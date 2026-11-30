@@ -1,0 +1,112 @@
+package dev.zremote.sim
+
+import dev.zremote.ptpip.PtpIpCodec
+import dev.zremote.ptpip.PtpIpPacket
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import kotlin.concurrent.thread
+
+/**
+ * Répondeur PTP/IP minimal (un seul initiateur à la fois) adossé à [FakeCamera].
+ * [allowedGuids] non vide : simule un appairage en refusant les GUID inconnus (InitFail).
+ */
+class PtpIpSimulator(
+    val camera: FakeCamera = FakeCamera(),
+    port: Int = 0,
+    bind: InetAddress = InetAddress.getLoopbackAddress(),
+    private val allowedGuids: Set<String> = emptySet(),
+    private val dataChunkSize: Int = 32 * 1024,
+    private val log: (String) -> Unit = {},
+) : Closeable {
+    private val server = ServerSocket(port, 4, bind)
+    val port: Int get() = server.localPort
+    @Volatile private var eventOut: OutputStream? = null
+    private val eventLock = Any()
+    private val sockets = mutableListOf<Socket>()
+
+    init {
+        thread(name = "ptpip-sim-accept", isDaemon = true) { acceptLoop() }
+    }
+
+    private fun acceptLoop() {
+        try {
+            while (!server.isClosed) {
+                val s = server.accept().also { synchronized(sockets) { sockets += it } }
+                thread(name = "ptpip-sim-conn", isDaemon = true) { runCatching { handleConnection(s) }.onFailure { log("connexion terminée : $it") } }
+            }
+        } catch (_: SocketException) { /* fermeture */ }
+    }
+
+    private fun handleConnection(s: Socket) {
+        val input = s.getInputStream()
+        val out = s.getOutputStream()
+        when (val first = PtpIpCodec.read(input).first) {
+            is PtpIpPacket.InitCommandRequest -> {
+                val guidHex = first.guid.joinToString("") { "%02x".format(it) }
+                if (allowedGuids.isNotEmpty() && guidHex !in allowedGuids) {
+                    log("GUID non appairé : $guidHex"); PtpIpCodec.write(out, PtpIpPacket.InitFail(1)); s.close(); return
+                }
+                log("initiateur « ${first.name} » ($guidHex)")
+                PtpIpCodec.write(out, PtpIpPacket.InitCommandAck(1, ByteArray(16) { it.toByte() }, camera.model))
+                commandLoop(s)
+            }
+            is PtpIpPacket.InitEventRequest -> {
+                PtpIpCodec.write(out, PtpIpPacket.InitEventAck)
+                eventOut = out
+                // Le canal reste ouvert ; on répond seulement aux sondes.
+                while (true) {
+                    if (PtpIpCodec.read(input).first == PtpIpPacket.ProbeRequest) synchronized(eventLock) { PtpIpCodec.write(out, PtpIpPacket.ProbeResponse) }
+                }
+            }
+            else -> s.close()
+        }
+    }
+
+    private fun commandLoop(s: Socket) {
+        val input = s.getInputStream()
+        val out = s.getOutputStream()
+        while (true) {
+            val req = PtpIpCodec.read(input).first as? PtpIpPacket.OperationRequest ?: continue
+            var dataIn: ByteArray? = null
+            if (req.dataPhase == 2) {
+                val buf = ByteArrayOutputStream()
+                loop@ while (true) when (val p = PtpIpCodec.read(input).first) {
+                    is PtpIpPacket.StartData -> Unit
+                    is PtpIpPacket.Data -> buf.write(p.payload)
+                    is PtpIpPacket.EndData -> { buf.write(p.payload); break@loop }
+                    else -> error("phase de données inattendue : $p")
+                }
+                dataIn = buf.toByteArray()
+            }
+            val r = camera.handle(req.code, req.params, dataIn)
+            log("op 0x%04X %s → 0x%04X".format(req.code, req.params, r.code))
+            r.data?.let { sendData(out, req.transactionId, it) }
+            PtpIpCodec.write(out, PtpIpPacket.OperationResponse(r.code, req.transactionId, r.params))
+            r.events.forEach { (code, params) -> emitEvent(code, params) }
+        }
+    }
+
+    private fun sendData(out: OutputStream, tx: Int, data: ByteArray) {
+        PtpIpCodec.write(out, PtpIpPacket.StartData(tx, data.size.toLong()))
+        var off = 0
+        while (data.size - off > dataChunkSize) {
+            PtpIpCodec.write(out, PtpIpPacket.Data(tx, data.copyOfRange(off, off + dataChunkSize))); off += dataChunkSize
+        }
+        PtpIpCodec.write(out, PtpIpPacket.EndData(tx, data.copyOfRange(off, data.size)))
+    }
+
+    fun emitEvent(code: Int, params: List<Int> = emptyList()) {
+        val o = eventOut ?: return
+        synchronized(eventLock) { PtpIpCodec.write(o, PtpIpPacket.Event(code, 0, params)) }
+    }
+
+    override fun close() {
+        server.close()
+        synchronized(sockets) { sockets.forEach { runCatching { it.close() } } }
+    }
+}

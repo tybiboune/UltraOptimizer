@@ -1,0 +1,130 @@
+package dev.zremote.camera
+
+import dev.zremote.ptp.DeviceInfo
+import dev.zremote.ptp.DevicePropDesc
+import dev.zremote.ptp.NikonEvent
+import dev.zremote.ptp.NikonOp
+import dev.zremote.ptp.Op
+import dev.zremote.ptp.PtpReader
+import dev.zremote.ptp.PtpValue
+import dev.zremote.ptp.Resp
+import dev.zremote.ptp.decodeNikonEvents
+import dev.zremote.ptp.decodeValue
+import dev.zremote.ptp.encodeValue
+import dev.zremote.ptpip.PtpIpClient
+import dev.zremote.ptpip.PtpResponseException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+
+/**
+ * Façade haut niveau sur une session PTP avec un boîtier Nikon.
+ * Les opérations Nikon sont vérifiées contre DeviceInfo avant envoi.
+ */
+class NikonCamera(val client: PtpIpClient) {
+    lateinit var deviceInfo: DeviceInfo
+        private set
+
+    /** Ouvre la session PTP et lit DeviceInfo. */
+    suspend fun open(sessionId: Int = 1): DeviceInfo {
+        val r = client.transaction(Op.OPEN_SESSION, listOf(sessionId))
+        if (!r.isOk && r.code != Resp.SESSION_ALREADY_OPEN) throw PtpResponseException(r.code, Op.OPEN_SESSION)
+        deviceInfo = DeviceInfo.decode(client.call(Op.GET_DEVICE_INFO).data)
+        return deviceInfo
+    }
+
+    suspend fun close() {
+        runCatching { client.transaction(Op.CLOSE_SESSION) }
+        client.close()
+    }
+
+    fun supports(op: Int) = ::deviceInfo.isInitialized && deviceInfo.supportsOperation(op)
+
+    private fun requireOp(op: Int) {
+        if (!supports(op)) throw UnsupportedOperationException("Opération 0x%04X non annoncée par l'appareil".format(op))
+    }
+
+    suspend fun propDesc(code: Int): DevicePropDesc = DevicePropDesc.decode(client.call(Op.GET_DEVICE_PROP_DESC, code).data)
+
+    suspend fun propValue(code: Int, dataType: Int): PtpValue = decodeValue(dataType, client.call(Op.GET_DEVICE_PROP_VALUE, code).data)
+
+    /** Écrit une propriété puis la relit : renvoie la valeur effectivement appliquée par l'appareil. */
+    suspend fun setProp(code: Int, dataType: Int, value: PtpValue): PtpValue {
+        client.call(Op.SET_DEVICE_PROP_VALUE, code, dataOut = encodeValue(dataType, value))
+        return propValue(code, dataType)
+    }
+
+    /** Propriétés Nikon propriétaires annoncées par GetVendorPropCodes (tableau u16). */
+    suspend fun vendorPropCodes(): List<Int> {
+        requireOp(NikonOp.GET_VENDOR_PROP_CODES)
+        return PtpReader(client.call(NikonOp.GET_VENDOR_PROP_CODES).data).u16Array()
+    }
+
+    /** Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). */
+    suspend fun waitReady(timeoutMs: Long = 10_000, pollMs: Long = 50) {
+        if (!supports(NikonOp.DEVICE_READY)) return
+        withTimeout(timeoutMs) {
+            while (true) {
+                val r = client.transaction(NikonOp.DEVICE_READY)
+                when (r.code) {
+                    Resp.OK -> return@withTimeout
+                    Resp.DEVICE_BUSY -> delay(pollMs)
+                    else -> throw PtpResponseException(r.code, NikonOp.DEVICE_READY)
+                }
+            }
+        }
+    }
+
+    /** Événements en attente, lus par interrogation (mode utilisé par les boîtiers Nikon). */
+    suspend fun pollEvents(): List<NikonEvent> {
+        requireOp(NikonOp.GET_EVENT)
+        return decodeNikonEvents(client.call(NikonOp.GET_EVENT).data)
+    }
+
+    /**
+     * Déclenchement. Préfère InitiateCaptureRecInMedia (enregistrement carte) puis repli sur
+     * InitiateCapture standard. Paramètres de 0x9207 repris de libgphoto2 : à valider sur Z6 III.
+     */
+    suspend fun capture(autofocus: Boolean = true) {
+        if (supports(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)) {
+            client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, if (autofocus) -1 else 0xFFFFFFFE.toInt(), 0)
+        } else {
+            requireOp(Op.INITIATE_CAPTURE)
+            client.call(Op.INITIATE_CAPTURE, 0, 0)
+        }
+        waitReady()
+    }
+
+    suspend fun startLiveView() {
+        requireOp(NikonOp.START_LIVE_VIEW)
+        client.call(NikonOp.START_LIVE_VIEW)
+        waitReady()
+    }
+
+    suspend fun stopLiveView() {
+        if (supports(NikonOp.END_LIVE_VIEW)) client.transaction(NikonOp.END_LIVE_VIEW)
+    }
+
+    /** Image de visée : en-tête Nikon (taille variable selon le modèle) suivi d'un JPEG. */
+    suspend fun liveViewFrame(): LiveViewFrame {
+        requireOp(NikonOp.GET_LIVE_VIEW_IMG)
+        return LiveViewFrame.parse(client.call(NikonOp.GET_LIVE_VIEW_IMG).data)
+    }
+}
+
+class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
+    companion object {
+        /** Repère le début JPEG (FF D8 FF) plutôt que de supposer une taille d'en-tête fixe. */
+        fun parse(data: ByteArray): LiveViewFrame {
+            val soi = findJpegStart(data)
+            require(soi >= 0) { "Aucun JPEG dans l'image de visée (${data.size} octets)" }
+            return LiveViewFrame(data.copyOfRange(0, soi), data.copyOfRange(soi, data.size))
+        }
+
+        fun findJpegStart(data: ByteArray): Int {
+            for (i in 0..data.size - 3) {
+                if (data[i] == 0xFF.toByte() && data[i + 1] == 0xD8.toByte() && data[i + 2] == 0xFF.toByte()) return i
+            }
+            return -1
+        }
+    }
+}

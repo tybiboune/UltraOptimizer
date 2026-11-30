@@ -1,0 +1,147 @@
+package dev.zremote.ptp
+
+/** Codes d'opération PTP standard (ISO 15740 tableau 22). */
+object Op {
+    const val GET_DEVICE_INFO = 0x1001
+    const val OPEN_SESSION = 0x1002
+    const val CLOSE_SESSION = 0x1003
+    const val GET_STORAGE_IDS = 0x1004
+    const val GET_STORAGE_INFO = 0x1005
+    const val GET_NUM_OBJECTS = 0x1006
+    const val GET_OBJECT_HANDLES = 0x1007
+    const val GET_OBJECT_INFO = 0x1008
+    const val GET_OBJECT = 0x1009
+    const val GET_THUMB = 0x100A
+    const val DELETE_OBJECT = 0x100B
+    const val INITIATE_CAPTURE = 0x100E
+    const val POWER_DOWN = 0x1013
+    const val GET_DEVICE_PROP_DESC = 0x1014
+    const val GET_DEVICE_PROP_VALUE = 0x1015
+    const val SET_DEVICE_PROP_VALUE = 0x1016
+    const val TERMINATE_OPEN_CAPTURE = 0x1018
+    const val GET_PARTIAL_OBJECT = 0x101B
+    const val INITIATE_OPEN_CAPTURE = 0x101C
+}
+
+/** Codes de réponse PTP standard (ISO 15740 tableau 27). */
+object Resp {
+    const val OK = 0x2001
+    const val GENERAL_ERROR = 0x2002
+    const val SESSION_NOT_OPEN = 0x2003
+    const val INVALID_TRANSACTION_ID = 0x2004
+    const val OPERATION_NOT_SUPPORTED = 0x2005
+    const val PARAMETER_NOT_SUPPORTED = 0x2006
+    const val INCOMPLETE_TRANSFER = 0x2007
+    const val INVALID_OBJECT_HANDLE = 0x2009
+    const val DEVICE_PROP_NOT_SUPPORTED = 0x200A
+    const val STORE_FULL = 0x200C
+    const val ACCESS_DENIED = 0x200F
+    const val DEVICE_BUSY = 0x2019
+    const val INVALID_DEVICE_PROP_FORMAT = 0x201B
+    const val INVALID_DEVICE_PROP_VALUE = 0x201C
+    const val INVALID_PARAMETER = 0x201D
+    const val SESSION_ALREADY_OPEN = 0x201E
+    const val TRANSACTION_CANCELLED = 0x201F
+}
+
+/** Codes d'événement PTP standard (ISO 15740 tableau 28). */
+object Evt {
+    const val CANCEL_TRANSACTION = 0x4001
+    const val OBJECT_ADDED = 0x4002
+    const val OBJECT_REMOVED = 0x4003
+    const val STORE_ADDED = 0x4004
+    const val STORE_REMOVED = 0x4005
+    const val DEVICE_PROP_CHANGED = 0x4006
+    const val OBJECT_INFO_CHANGED = 0x4007
+    const val DEVICE_INFO_CHANGED = 0x4008
+    const val STORE_FULL = 0x400A
+    const val STORAGE_INFO_CHANGED = 0x400C
+    const val CAPTURE_COMPLETE = 0x400D
+}
+
+/** Codes de propriété PTP standard (ISO 15740 tableau 30). */
+object Prop {
+    const val BATTERY_LEVEL = 0x5001
+    const val IMAGE_SIZE = 0x5003
+    const val COMPRESSION_SETTING = 0x5004
+    const val WHITE_BALANCE = 0x5005
+    const val F_NUMBER = 0x5007
+    const val FOCAL_LENGTH = 0x5008
+    const val FOCUS_MODE = 0x500A
+    const val EXPOSURE_METERING_MODE = 0x500B
+    const val FLASH_MODE = 0x500C
+    const val EXPOSURE_TIME = 0x500D
+    const val EXPOSURE_PROGRAM_MODE = 0x500E
+    const val EXPOSURE_INDEX = 0x500F
+    const val EXPOSURE_BIAS_COMPENSATION = 0x5010
+    const val DATE_TIME = 0x5011
+    const val STILL_CAPTURE_MODE = 0x5013
+    const val FOCUS_METERING_MODE = 0x501C
+}
+
+/**
+ * Codes propres à Nikon, repris de libgphoto2 (camlibs/ptp2/ptp.h).
+ * Leur disponibilité sur le Z6 III doit être confirmée par l'inventaire de la phase 0
+ * (DeviceInfo.operationsSupported) : rien ici n'est garanti pour ce boîtier.
+ */
+object NikonOp {
+    const val INITIATE_CAPTURE_REC_IN_SDRAM = 0x90C0
+    const val AF_DRIVE = 0x90C1
+    const val CHANGE_CAMERA_MODE = 0x90C2
+    const val GET_LARGE_THUMB = 0x90C4
+    const val GET_EVENT = 0x90C7
+    const val DEVICE_READY = 0x90C8
+    const val GET_VENDOR_PROP_CODES = 0x90CA
+    const val AF_AND_CAPTURE_REC_IN_SDRAM = 0x90CB
+    const val GET_PREVIEW_IMG = 0x9200
+    const val START_LIVE_VIEW = 0x9201
+    const val END_LIVE_VIEW = 0x9202
+    const val GET_LIVE_VIEW_IMG = 0x9203
+    const val MF_DRIVE = 0x9204
+    const val CHANGE_AF_AREA = 0x9205
+    const val AF_DRIVE_CANCEL = 0x9206
+    const val INITIATE_CAPTURE_REC_IN_MEDIA = 0x9207
+    const val GET_VENDOR_STORAGE_IDS = 0x9209
+    const val START_MOVIE_REC_IN_CARD = 0x920A
+    const val END_MOVIE_REC = 0x920B
+    const val TERMINATE_CAPTURE = 0x920C
+}
+
+/** Codes de réponse propres à Nikon (libgphoto2). */
+object NikonResp {
+    const val HARDWARE_ERROR = 0xA001
+    const val OUT_OF_FOCUS = 0xA002
+    const val CHANGE_CAMERA_MODE_FAILED = 0xA003
+    const val INVALID_STATUS = 0xA004
+    const val SET_PROPERTY_NOT_SUPPORTED = 0xA005
+    const val SHUTTER_SPEED_BULB = 0xA008
+    const val NOT_LIVE_VIEW = 0xA00B
+    const val MF_DRIVE_STEP_END = 0xA00C
+    const val MF_DRIVE_STEP_INSUFFICIENCY = 0xA00E
+}
+
+/** Codes d'événement propres à Nikon (libgphoto2). */
+object NikonEvt {
+    const val OBJECT_ADDED_IN_SDRAM = 0xC101
+    const val CAPTURE_COMPLETE_REC_IN_SDRAM = 0xC102
+}
+
+/** Libellés lisibles pour les journaux et le banc de test. */
+object PtpNames {
+    private fun table(vararg objs: Any): Map<Int, String> = objs.flatMap { o ->
+        o.javaClass.declaredFields.filter { it.type == Int::class.javaPrimitiveType && java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .map { f -> f.isAccessible = true; f.getInt(null) to f.name }
+    }.toMap()
+
+    private val ops by lazy { table(Op, NikonOp) }
+    private val resps by lazy { table(Resp, NikonResp) }
+    private val evts by lazy { table(Evt, NikonEvt) }
+    private val props by lazy { table(Prop) }
+
+    fun op(code: Int) = label(ops, code)
+    fun resp(code: Int) = label(resps, code)
+    fun evt(code: Int) = label(evts, code)
+    fun prop(code: Int) = label(props, code)
+
+    private fun label(t: Map<Int, String>, code: Int) = t[code]?.let { "$it(0x%04X)".format(code) } ?: "0x%04X".format(code)
+}
