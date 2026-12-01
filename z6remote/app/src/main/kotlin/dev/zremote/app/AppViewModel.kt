@@ -35,6 +35,10 @@ import dev.zremote.camera.bracket
 import dev.zremote.camera.capturePreset
 import dev.zremote.ptp.ObjectInfo
 import dev.zremote.app.ui.ExtraCameraUi
+import dev.zremote.app.ui.BleDeviceUi
+import dev.zremote.app.ui.BleUi
+import dev.zremote.app.ui.DiagnosticUi
+import dev.zremote.camera.NikonBle
 import dev.zremote.app.ui.StudioForm
 import dev.zremote.app.ui.StudioUi
 import dev.zremote.app.ui.UploadKind
@@ -80,6 +84,13 @@ import java.text.DateFormat
 import java.util.Date
 
 enum class Screen { CAMERA, GALLERY }
+
+/** Texte localisé hors de l'interface (messages, séquences). */
+private fun AndroidViewModel.str(@androidx.annotation.StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+
+/** Pluriel localisé (la quantité choisit la forme, puis sert d'argument). */
+private fun AndroidViewModel.plural(@androidx.annotation.PluralsRes id: Int, count: Int, vararg args: Any): String =
+    getApplication<Application>().resources.getQuantityString(id, count, *args)
 
 /** État propre à l'interface (hors miroir de l'appareil). */
 private data class LocalUi(
@@ -134,10 +145,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }) { it.toList() }
     }
 
-    private val pro = combine(controller.recording, studioUi, camerasUi, session.lut) { r, st, c, l -> Pro(r, st, c, l?.title?.ifBlank { "LUT" }) }
-    private val extrasAndPro = combine(extras, pro) { a, b -> a to b }
+    private val crash get() = getApplication<ZRemoteApp>().crashReporter
+    private val diagnostic = MutableStateFlow(DiagnosticUi())
+    private val ble = MutableStateFlow(BleUi())
+    private val bleScanner by lazy { BleScanner(getApplication()) }
 
-    val cameraUi: StateFlow<CameraUi> = combine(controller.state, controller.properties, local, session.settings, extrasAndPro) { st, props, l, s, (ex, p) ->
+    private fun refreshDiagnostic() {
+        val s = crash.stats
+        diagnostic.value = DiagnosticUi(BuildConfig.VERSION_NAME, s.sessions, s.crashes, s.crashFreeRate, crash.reports().size)
+    }
+
+    private val pro = combine(controller.recording, studioUi, camerasUi, session.lut) { r, st, c, l -> Pro(r, st, c, l?.title?.ifBlank { "LUT" }) }
+    private val finish = combine(diagnostic, ble) { d, b -> d to b }
+    private val extrasAndPro = combine(extras, pro, finish) { a, b, c -> Triple(a, b, c) }
+
+    val cameraUi: StateFlow<CameraUi> = combine(controller.state, controller.properties, local, session.settings, extrasAndPro) { st, props, l, s, (ex, p, fin) ->
         val (seq, presets, items) = ex
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
@@ -146,6 +168,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
+            diagnostic = fin.first, ble = fin.second,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -154,6 +177,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
+        refreshDiagnostic()
         viewModelScope.launch {
             controller.notices.collect { n -> if (n is CameraNotice.Warning) _messages.tryEmit(n.message) }
         }
@@ -209,7 +233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun capture() {
         if (local.value.capturing || session.runner.isRunning) return
-        launchAction("Déclenchement") {
+        launchAction(str(R.string.act_capture)) {
             local.update { it.copy(capturing = true) }
             try {
                 val t = controller.capture()
@@ -223,7 +247,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun focusAt(nx: Float, ny: Float) {
         val mark = FocusMark(nx, ny, FocusState.PENDING, System.nanoTime())
         local.update { it.copy(focus = mark) }
-        launchAction("Mise au point") {
+        launchAction(str(R.string.act_focus)) {
             val ok = try { controller.focusAt(nx, ny) } catch (t: Throwable) { local.update { it.copy(focus = null) }; throw t }
             local.update { if (it.focus?.id == mark.id) it.copy(focus = mark.copy(state = if (ok) FocusState.OK else FocusState.FAILED)) else it }
             delay(1_500)
@@ -231,8 +255,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    override fun step(code: Int, delta: Int) = launchAction("Réglage") { controller.step(code, delta) }
-    override fun set(code: Int, value: PtpValue) = launchAction("Réglage") { controller.setProperty(code, value) }
+    override fun step(code: Int, delta: Int) = launchAction(str(R.string.act_setting)) { controller.step(code, delta) }
+    override fun set(code: Int, value: PtpValue) = launchAction(str(R.string.act_setting)) { controller.setProperty(code, value) }
     override fun applyScene(scene: Scene) = launchAction(scene.name) { _messages.tryEmit(controller.applyScene(scene).summary()) }
     override fun setLevel(level: UiLevel) = session.updateSettings { it.copy(level = level) }
     override fun toggleLiveView() = local.update { it.copy(liveViewOn = !it.liveViewOn) }
@@ -245,46 +269,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Séquences ---
 
     private fun startSequence(title: String, block: suspend (update: (SequenceStatus.Running) -> Unit) -> String) {
-        if (!session.runner.start(title, block)) _messages.tryEmit("Une séquence est déjà en cours")
+        if (!session.runner.start(title, block)) _messages.tryEmit(str(R.string.seq_busy))
     }
 
-    override fun startSelfTimer(seconds: Int) = startSequence("Retardateur") { update ->
-        for (s in seconds downTo 1) { update(SequenceStatus.Running("Retardateur", "Déclenchement dans $s s")); delay(1_000) }
+    override fun startSelfTimer(seconds: Int) = startSequence(str(R.string.seq_self_timer)) { update ->
+        for (s in seconds downTo 1) { update(SequenceStatus.Running(str(R.string.seq_self_timer), str(R.string.seq_self_timer_in, s))); delay(1_000) }
         val t = controller.capture()
-        "Photo prise (${t.commandMs} ms)"
+        str(R.string.seq_photo_taken, t.commandMs.toInt())
     }
 
     override fun startInterval(plan: IntervalPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val fmt = DateFormat.getTimeInstance(DateFormat.MEDIUM)
-        startSequence("Timelapse") { update ->
+        startSequence(str(R.string.seq_timelapse)) { update ->
             val r = Intervalometer(plan, controller.shotTarget()).run { p ->
                 val pos = "${p.done + p.missed}/${p.total ?: "∞"}"
-                val next = p.nextShotAtMs?.let { " · suivante à ${fmt.format(Date(it))}" } ?: ""
-                val missed = if (p.missed > 0) " · ${p.missed} manquée(s)" else ""
-                update(SequenceStatus.Running("Timelapse", "Vue $pos$next$missed", p.done + p.missed, p.total))
+                val next = p.nextShotAtMs?.let { str(R.string.seq_next_at, fmt.format(Date(it))) } ?: ""
+                val missed = if (p.missed > 0) str(R.string.seq_missed, p.missed) else ""
+                update(SequenceStatus.Running(str(R.string.seq_timelapse), str(R.string.seq_shot_pos, pos) + next + missed, p.done + p.missed, p.total))
             }
-            "${r.done} vue(s) prise(s), ${r.missed} manquée(s)" + (r.errors.lastOrNull()?.let { " — $it" } ?: "")
+            str(R.string.seq_timelapse_done, r.done, r.missed) + (r.errors.lastOrNull()?.let { " — $it" } ?: "")
         }
     }
 
     override fun startBracket(plan: BracketPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
-        startSequence("Bracketing") { update ->
-            controller.bracket(plan) { i, n -> update(SequenceStatus.Running("Bracketing", "Vue ${i + 1}/$n", i, n)) }.summary()
+        startSequence(str(R.string.seq_bracketing)) { update ->
+            controller.bracket(plan) { i, n -> update(SequenceStatus.Running(str(R.string.seq_bracketing), str(R.string.seq_shot_n, i + 1, n), i, n)) }.summary()
         }
     }
 
     override fun startLongExposure(seconds: Int) {
-        if (seconds < 1) { _messages.tryEmit("Durée minimale : 1 s"); return }
-        startSequence("Pose longue") { update ->
+        if (seconds < 1) { _messages.tryEmit(str(R.string.seq_min_duration)); return }
+        startSequence(str(R.string.seq_long_exposure)) { update ->
             coroutineScope {
                 val ticker = launch {
-                    for (s in 0..seconds) { update(SequenceStatus.Running("Pose longue", "$s / $seconds s", s, seconds)); delay(1_000) }
+                    for (s in 0..seconds) { update(SequenceStatus.Running(str(R.string.seq_long_exposure), "$s / $seconds s", s, seconds)); delay(1_000) }
                 }
                 try { controller.longExposure(seconds * 1_000L) } finally { ticker.cancel() }
             }
-            "Pose de $seconds s terminée"
+            str(R.string.seq_long_exposure_done, seconds)
         }
     }
 
@@ -294,10 +318,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Presets ---
 
     override fun savePreset(name: String) {
-        if (name.isBlank()) { _messages.tryEmit("Donnez un nom au preset"); return }
+        if (name.isBlank()) { _messages.tryEmit(str(R.string.preset_name_needed)); return }
         runCatching { session.presets.put(controller.capturePreset(name)) }
-            .onSuccess { _messages.tryEmit("Preset « ${name.trim()} » enregistré") }
-            .onFailure { _messages.tryEmit(it.message ?: "Enregistrement impossible") }
+            .onSuccess { _messages.tryEmit(str(R.string.preset_saved, name.trim())) }
+            .onFailure { _messages.tryEmit(it.message ?: str(R.string.preset_save_failed)) }
     }
 
     override fun applyPreset(preset: Preset) = launchAction(preset.name) { _messages.tryEmit(controller.applyPreset(preset).summary()) }
@@ -309,13 +333,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     fun onImported(kind: ImportKind, text: String) {
         when (kind) {
             ImportKind.PRESETS -> runCatching { session.presets.import(text) }
-                .onSuccess { _messages.tryEmit("$it preset(s) importé(s)") }.onFailure { _messages.tryEmit(it.message ?: "Import impossible") }
+                .onSuccess { _messages.tryEmit(plural(R.plurals.presets_imported, it, it)) }.onFailure { _messages.tryEmit(it.message ?: str(R.string.import_failed)) }
             ImportKind.LUT -> runCatching { CubeLut.parse(text) }
-                .onSuccess { session.lut.value = it; session.updateSettings { s -> s.copy(lutOn = true, falseColor = false) }; _messages.tryEmit("LUT « ${it.title.ifBlank { "sans titre" }} » chargée (${it.size}³)") }
-                .onFailure { _messages.tryEmit(it.message ?: "LUT illisible") }
+                .onSuccess { session.lut.value = it; session.updateSettings { s -> s.copy(lutOn = true, falseColor = false) }; _messages.tryEmit(str(R.string.lut_loaded, it.title.ifBlank { str(R.string.untitled) }, it.size)) }
+                .onFailure { _messages.tryEmit(it.message ?: str(R.string.lut_unreadable)) }
             ImportKind.SCRIPT -> runCatching { ScriptCodec.decode(text) }
-                .onSuccess { startScript(it) }.onFailure { _messages.tryEmit(it.message ?: "Scénario illisible") }
-            ImportKind.CONFIG -> launchAction("Restauration") {
+                .onSuccess { startScript(it) }.onFailure { _messages.tryEmit(it.message ?: str(R.string.script_unreadable)) }
+            ImportKind.CONFIG -> launchAction(str(R.string.act_restore)) {
                 _messages.tryEmit(controller.restoreConfig(ConfigBackup.decode(text)).summary())
             }
         }
@@ -323,7 +347,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     // --- Pro ---
 
-    override fun toggleRecording() = launchAction("Vidéo") {
+    override fun toggleRecording() = launchAction(str(R.string.act_video)) {
         if (controller.recording.value != null) controller.stopRecording() else controller.startRecording()
     }
 
@@ -331,16 +355,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun startFocusStack(plan: FocusStackPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
-        startSequence("Empilement") { update ->
-            controller.focusStack(plan) { i, n -> update(SequenceStatus.Running("Empilement", "Vue ${i + 1}/$n", i, n)) }.summary()
+        startSequence(str(R.string.seq_focus_stack)) { update ->
+            controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(str(R.string.seq_focus_stack), str(R.string.seq_shot_n, i + 1, n), i, n)) }.summary()
         }
     }
 
     override fun startScript(script: Script) = startSequence(script.name) { update ->
         val shots = ScriptRunner(ScriptEnvironment(controller)).run(script) { p ->
-            update(SequenceStatus.Running(script.name, "Étape ${p.path} · ${p.description}", p.shots, null))
+            update(SequenceStatus.Running(script.name, str(R.string.seq_script_step, p.path, p.description), p.shots, null))
         }
-        "$shots vue(s) prise(s)"
+        plural(R.plurals.seq_script_done, shots, shots)
     }
 
     override fun importScript() { fileRequests.tryEmit(FileRequest.Import(ImportKind.SCRIPT)) }
@@ -351,7 +375,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun startStudio(form: StudioForm) {
         NamePattern.validate(form.pattern)?.let { _messages.tryEmit(it); return }
-        if (form.session.isBlank()) { _messages.tryEmit("Nommez la séance"); return }
+        if (form.session.isBlank()) { _messages.tryEmit(str(R.string.studio_name_needed)); return }
         val meta = StudioMeta(form.creator.trim(), form.copyright.trim(), keywords = form.keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() })
         val uploader: Uploader? = when (form.upload) {
             UploadKind.NONE -> null
@@ -360,32 +384,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 SmbUploader(form.host.trim(), parts[0], parts.getOrElse(1) { "" }, form.user, form.password, port = form.port.toIntOrNull() ?: 445)
             }
         }
-        if (uploader != null && form.host.isBlank()) { _messages.tryEmit("Indiquez le serveur"); return }
-        launchAction("Studio") {
+        if (uploader != null && form.host.isBlank()) { _messages.tryEmit(str(R.string.studio_server_needed)); return }
+        launchAction(str(R.string.studio)) {
             session.startStudio(StudioConfig(form.session.trim(), form.pattern.trim(), meta, formats = form.formats), uploader)
-            _messages.tryEmit("Séance « ${form.session.trim()} » ouverte : Téléchargements/ZRemote/${NamePattern.sanitize(form.session.trim())}")
+            _messages.tryEmit(str(R.string.studio_opened, form.session.trim(), NamePattern.sanitize(form.session.trim())))
         }
     }
 
-    override fun reconcileStudio() = launchAction("Rapprochement") {
+    override fun reconcileStudio() = launchAction(str(R.string.act_reconcile)) {
         val n = session.reconcileStudio()
-        _messages.tryEmit(if (n == 0) "Aucun fichier manquant" else "$n fichier(s) manquant(s) remis en transfert")
+        _messages.tryEmit(if (n == 0) str(R.string.reconcile_none) else plural(R.plurals.reconcile_some, n, n))
     }
 
     /** Clôture : rapprochement, attente des transferts (2 min au plus), puis retour à la galerie du téléphone. */
-    override fun stopStudio() = launchAction("Studio") {
+    override fun stopStudio() = launchAction(str(R.string.studio)) {
         val n = session.reconcileStudio()
         kotlinx.coroutines.withTimeoutOrNull(120_000) {
             session.transfers.items.first { l -> l.none { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING } }
         }
         val files = session.studio.value?.session?.files?.value?.size ?: 0
         session.stopStudio()
-        _messages.tryEmit("Séance close : $files fichier(s)" + if (n > 0) ", dont $n rattrapé(s)" else "")
+        _messages.tryEmit(plural(R.plurals.studio_closed, files, files) + if (n > 0) plural(R.plurals.studio_closed_recovered, n, n) else "")
     }
 
     override fun retryUploads() { session.studio.value?.uploads?.retryFailed() }
 
-    override fun backupConfig() = launchAction("Sauvegarde") {
+    override fun backupConfig() = launchAction(str(R.string.act_backup)) {
         val b = controller.backupConfig()
         fileRequests.tryEmit(FileRequest.Export("${b.model}-reglages.json", "application/json", b.encode()))
     }
@@ -394,14 +418,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun addCamera(host: String) = session.addExtraCamera(host)
     override fun removeCamera(host: String) { viewModelScope.launch { session.removeExtraCamera(host) } }
-    override fun captureAll() = launchAction("Déclenchement groupé") { _messages.tryEmit(session.group().captureAll().summary()) }
+    override fun captureAll() = launchAction(str(R.string.act_group)) { _messages.tryEmit(session.group().captureAll().summary()) }
+
+    // --- Diagnostic et Bluetooth ---
+
+    override fun shareDiagnostic() {
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText()))
+    }
+
+    override fun clearDiagnostic() { crash.clear(); refreshDiagnostic() }
+
+    override fun sendFeedback() {
+        fileRequests.tryEmit(FileRequest.Share("ZRemote ${BuildConfig.VERSION_NAME} — feedback", crash.shareText().lineSequence().take(2).joinToString("\n")))
+    }
+
+    override fun scanBle() { fileRequests.tryEmit(FileRequest.BlePermissions) }
+
+    /** Appelé par l'activité une fois les permissions Bluetooth accordées. */
+    fun scanBleGranted() {
+        if (ble.value.scanning) return
+        ble.value = ble.value.copy(scanning = true, gatt = null)
+        viewModelScope.launch {
+            runCatching { bleScanner.scan() }
+                .onSuccess { list -> ble.value = BleUi(false, list.map { BleDeviceUi(it.address, it.name, it.rssi, NikonBle.payloadHex(it)) }) }
+                .onFailure { ble.value = ble.value.copy(scanning = false); _messages.tryEmit(it.message ?: str(R.string.ble_off)) }
+        }
+    }
+
+    override fun exploreBle(address: String) = launchAction(str(R.string.ble_explore)) {
+        val text = bleScanner.explore(address)
+        ble.value = ble.value.copy(gatt = text)
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — GATT $address", text))
+    }
 
     private fun stateLabel(st: ControllerState) = when (st) {
         is ControllerState.Connected -> st.info.model
-        is ControllerState.Connecting -> "connexion…"
-        is ControllerState.Reconnecting -> "reconnexion ${st.attempt}/${st.maxAttempts}"
-        is ControllerState.Failed -> "échec : ${st.cause.message}"
-        ControllerState.Idle -> "déconnecté"
+        is ControllerState.Connecting -> str(R.string.cam_connecting)
+        is ControllerState.Reconnecting -> str(R.string.cam_reconnecting, st.attempt, st.maxAttempts)
+        is ControllerState.Failed -> str(R.string.cam_failed, st.cause.message ?: "")
+        ControllerState.Idle -> str(R.string.cam_disconnected)
     }
 
     // --- Galerie et transferts ---
@@ -425,7 +480,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         viewModelScope.launch {
             val info = runCatching { controller.objectInfo(handle) }.getOrNull()
             session.transfers.enqueue(handle, info)
-            _messages.tryEmit("Ajouté aux transferts : ${info?.filename ?: "#$handle"}")
+            _messages.tryEmit(str(R.string.transfer_added, info?.filename ?: "#$handle"))
         }
     }
 
@@ -445,14 +500,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                _messages.tryEmit("$label : ${describe(t)}")
+                _messages.tryEmit(str(R.string.error_label, label, describe(t)))
             }
         }
     }
 
     private fun describe(t: Throwable): String = when (t) {
-        is java.net.ConnectException, is java.net.SocketTimeoutException -> "appareil injoignable (${t.message})"
-        is dev.zremote.ptpip.PtpIpInitFailedException -> "connexion refusée par l'appareil (appairage ?)"
+        is java.net.ConnectException, is java.net.SocketTimeoutException -> str(R.string.err_unreachable, t.message ?: "")
+        is dev.zremote.ptpip.PtpIpInitFailedException -> str(R.string.err_refused)
         else -> t.message ?: t.javaClass.simpleName
     }
 }
@@ -460,6 +515,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 enum class ImportKind { PRESETS, LUT, SCRIPT, CONFIG }
 
 sealed interface FileRequest {
+    /** Partage d'un texte (rapport de diagnostic, avis, exploration GATT). */
+    data class Share(val subject: String, val text: String) : FileRequest
+    /** Permissions Bluetooth à obtenir avant un balayage. */
+    data object BlePermissions : FileRequest
     data class Import(val kind: ImportKind) : FileRequest
     data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
 }

@@ -20,7 +20,7 @@ import dev.zremote.ptp.PtpValue
 /** Niveau d'interface : Simple (scènes), Avancé (PASM, aides, séquences), Pro (vidéo, studio, automatismes). */
 enum class UiLevel { SIMPLE, ADVANCED, PRO;
     val advanced get() = this != SIMPLE
-    val label get() = when (this) { SIMPLE -> "Simple"; ADVANCED -> "Avancé"; PRO -> "Pro" }
+    val label get() = when (this) { SIMPLE -> dev.zremote.app.R.string.level_simple; ADVANCED -> dev.zremote.app.R.string.level_advanced; PRO -> dev.zremote.app.R.string.level_pro }
 }
 
 enum class FocusState { PENDING, OK, FAILED }
@@ -48,6 +48,14 @@ data class StudioUi(
     val uploadsPending: Int = 0,
     val uploadsFailed: Int = 0,
 )
+
+/** Diagnostic : version, sessions, plantages. */
+data class DiagnosticUi(val version: String = "", val sessions: Int = 0, val crashes: Int = 0, val crashFreeRate: Double = 100.0, val reports: Int = 0)
+
+/** Boîtier Nikon repéré en Bluetooth LE. */
+data class BleDeviceUi(val address: String, val name: String?, val rssi: Int, val payload: String?)
+
+data class BleUi(val scanning: Boolean = false, val devices: List<BleDeviceUi>? = null, val gatt: String? = null)
 
 /** Boîtier supplémentaire (mode routeur). */
 data class ExtraCameraUi(val host: String, val status: String, val connected: Boolean)
@@ -92,6 +100,8 @@ data class CameraUi(
     val studio: StudioUi? = null,
     val extras: List<ExtraCameraUi> = emptyList(),
     val lutName: String? = null,
+    val diagnostic: DiagnosticUi = DiagnosticUi(),
+    val ble: BleUi = BleUi(),
 ) {
     val connected get() = status is ControllerState.Connected
     val sequenceRunning get() = sequence is SequenceStatus.Running
@@ -145,6 +155,12 @@ interface CameraActions {
     fun addCamera(host: String) {}
     fun removeCamera(host: String) {}
     fun captureAll() {}
+    // Finition
+    fun shareDiagnostic() {}
+    fun clearDiagnostic() {}
+    fun sendFeedback() {}
+    fun scanBle() {}
+    fun exploreBle(address: String) {}
 }
 
 interface GalleryActions {

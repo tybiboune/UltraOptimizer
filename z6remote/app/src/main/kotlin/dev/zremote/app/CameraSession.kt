@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -157,7 +158,7 @@ class CameraSession(private val app: Application) {
     }
 
     fun group(): CameraGroup = CameraGroup(
-        listOf((controller.state.value as? ControllerState.Connected)?.info?.model.orEmpty().ifEmpty { "Principal" } to controller) +
+        listOf((controller.state.value as? ControllerState.Connected)?.info?.model.orEmpty().ifEmpty { app.getString(R.string.camera_main) } to controller) +
             extras.value.map { it.host to it.controller },
     )
 
@@ -166,6 +167,11 @@ class CameraSession(private val app: Application) {
     val lut = MutableStateFlow<CubeLut?>(null)
 
     init {
+        // Widget d'écran d'accueil tenu à jour (modèle, batterie)
+        scope.launch {
+            combine(controller.state, controller.properties) { st, p -> (st as? ControllerState.Connected)?.info?.model to p[Prop.BATTERY_LEVEL]?.current }
+                .distinctUntilChanged().collect { runCatching { ShutterWidget().updateAll(app) } }
+        }
         // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
         scope.launch {
             combine(controller.state, runner.status, transfers.items) { st, rs, items ->

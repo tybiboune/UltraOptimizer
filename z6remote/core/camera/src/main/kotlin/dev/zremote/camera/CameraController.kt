@@ -64,7 +64,7 @@ sealed interface CameraNotice {
     data class Warning(val message: String) : CameraNotice
 }
 
-class NotConnectedException : IllegalStateException("Appareil non connecté")
+class NotConnectedException : IllegalStateException(Tr.t("err.not_connected"))
 
 /**
  * Session de pilotage : connexion et reconnexion automatique, miroir des propriétés d'exposition,
@@ -147,12 +147,12 @@ class CameraController(
                 client?.close()
             }
             if (!everConnected) {
-                _state.value = ControllerState.Failed(cause ?: PtpIpException("Connexion impossible"))
+                _state.value = ControllerState.Failed(cause ?: PtpIpException(Tr.t("err.connect")))
                 return
             }
             attempt++
             if (attempt > policy.maxAttempts) {
-                _state.value = ControllerState.Failed(cause ?: PtpIpException("Liaison perdue"))
+                _state.value = ControllerState.Failed(cause ?: PtpIpException(Tr.t("err.link_lost")))
                 return
             }
             _state.value = ControllerState.Reconnecting(attempt, policy.maxAttempts, cause)
@@ -172,7 +172,7 @@ class CameraController(
         onReady()
         val end = cam.client.state.first { it !is ConnectionState.Connected }
         jobs.forEach { it.cancel() }
-        (end as? ConnectionState.Failed)?.cause ?: PtpIpException("Connexion fermée")
+        (end as? ConnectionState.Failed)?.cause ?: PtpIpException(Tr.t("err.closed"))
     }
 
     private suspend fun watch(cam: NikonCamera) {
@@ -258,16 +258,16 @@ class CameraController(
         cam()
         val outcomes = scene.steps.map { step ->
             val code = step.codes.firstOrNull { it in _properties.value }
-                ?: return@map StepOutcome.Skipped(step.codes.firstOrNull(), "non disponible")
+                ?: return@map StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
             val d = _properties.value.getValue(code)
-            val target = step.pick(d) ?: return@map StepOutcome.Skipped(code, "valeur indisponible")
+            val target = step.pick(d) ?: return@map StepOutcome.Skipped(code, Tr.t("skip.no_value"))
             when {
                 target == d.current -> StepOutcome.Applied(code, PropFormat.format(code, target))
-                !d.writable -> StepOutcome.Skipped(code, "réglé sur le boîtier")
+                !d.writable -> StepOutcome.Skipped(code, Tr.t("skip.on_camera"))
                 else -> try {
                     StepOutcome.Applied(code, PropFormat.format(code, setProperty(code, target)))
                 } catch (e: PtpResponseException) {
-                    StepOutcome.Skipped(code, "refusé (${PtpNames.resp(e.code)})")
+                    StepOutcome.Skipped(code, Tr.t("skip.refused", PtpNames.resp(e.code)))
                 }
             }
         }
@@ -280,10 +280,10 @@ class CameraController(
      */
     suspend fun longExposure(durationMs: Long) {
         val cam = cam()
-        val code = shutterCode ?: error("Vitesse non disponible")
+        val code = shutterCode ?: error(Tr.t("err.no_shutter"))
         val d = _properties.value.getValue(code)
         val bulb = PtpValue.Num(PropFormat.BULB)
-        require(bulb in d.allowedValues().orEmpty()) { "Pose B indisponible : passez le boîtier en mode M" }
+        require(bulb in d.allowedValues().orEmpty()) { Tr.t("err.bulb_needs_m") }
         val original = d.current
         if (original != bulb) setProperty(code, bulb)
         try {
@@ -388,7 +388,7 @@ class CameraController(
                             when (e.code) {
                                 Resp.DEVICE_BUSY -> delay(30)
                                 dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW -> { started = false; delay(200) }
-                                else -> { _notices.tryEmit(CameraNotice.Warning("Visée : ${e.message}")); delay(500) }
+                                else -> { _notices.tryEmit(CameraNotice.Warning(Tr.t("warn.liveview", e.message))); delay(500) }
                             }
                         }
                     }

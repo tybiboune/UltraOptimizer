@@ -41,6 +41,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import dev.zremote.app.R
 import dev.zremote.camera.TransferItem
 import dev.zremote.camera.TransferState
 import dev.zremote.ptp.ObjectFormat
@@ -55,23 +58,23 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = actions::back) { Text("‹ Visée") }
-                Text("Galerie du boîtier", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = actions::refresh) { Text("Actualiser") }
+                TextButton(onClick = actions::back) { Text(stringResource(R.string.gallery_back)) }
+                Text(stringResource(R.string.gallery_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = actions::refresh) { Text(stringResource(R.string.refresh)) }
             }
             Column(Modifier.padding(horizontal = 12.dp)) {
-                Text("Transfert automatique", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.auto_transfer), style = MaterialTheme.typography.labelMedium)
                 AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
             }
             if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
             when {
-                ui.error != null -> Text("Galerie indisponible : ${ui.error}", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 ui.handles == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                ui.handles.isEmpty() -> Text("Aucune photo sur la carte", Modifier.padding(16.dp))
+                ui.handles.isEmpty() -> Text(stringResource(R.string.gallery_empty), Modifier.padding(16.dp))
                 else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("${ui.handles.size} fichier(s)", Modifier.padding(4.dp), style = MaterialTheme.typography.labelMedium)
+                        Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(4.dp), style = MaterialTheme.typography.labelMedium)
                     }
                     items(ui.handles, key = { it }) { h -> Thumb(h, actions) { selected = h } }
                 }
@@ -83,9 +86,10 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
 
 @Composable
 private fun Thumb(handle: Int, actions: GalleryActions, onClick: () -> Unit) {
+    val photoDescription = stringResource(R.string.photo_description, handle)
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
-    Box(Modifier.aspectRatio(1.5f).background(Color(0xFF1C1F24)).clickable(onClick = onClick).semantics { contentDescription = "Photo $handle" }) {
+    Box(Modifier.aspectRatio(1.5f).background(Color(0xFF1C1F24)).clickable(onClick = onClick).semantics { contentDescription = photoDescription }) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         info?.let { i ->
             val tag = i.filename.substringAfterLast('.', "").uppercase()
@@ -97,6 +101,7 @@ private fun Thumb(handle: Int, actions: GalleryActions, onClick: () -> Unit) {
 
 @Composable
 private fun DetailDialog(handle: Int, actions: GalleryActions, onDismiss: () -> Unit) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
     AlertDialog(
@@ -106,13 +111,13 @@ private fun DetailDialog(handle: Int, actions: GalleryActions, onDismiss: () -> 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 image?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1.5f), contentScale = ContentScale.Fit) }
                 info?.let { i ->
-                    Text("${i.imageWidth} × ${i.imageHeight} · ${formatSize(i.compressedSize)}", style = MaterialTheme.typography.bodySmall)
-                    Text(formatDate(i.captureDate), style = MaterialTheme.typography.bodySmall)
+                    Text("${i.imageWidth} × ${i.imageHeight} · ${sizeText(i.compressedSize)}", style = MaterialTheme.typography.bodySmall)
+                    Text(formatDate(i.captureDate, locale), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { actions.download(handle); onDismiss() }) { Text("Télécharger") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        confirmButton = { TextButton(onClick = { actions.download(handle); onDismiss() }) { Text(stringResource(R.string.download)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
 }
 
@@ -121,18 +126,18 @@ private fun TransferList(items: List<TransferItem>, onClear: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val active = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
-            Text("Transferts${if (active > 0) " ($active en cours)" else ""}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = onClear) { Text("Effacer terminés") }
+            Text(if (active > 0) stringResource(R.string.transfers_active, active) else stringResource(R.string.transfers), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = onClear) { Text(stringResource(R.string.clear_finished)) }
         }
         items.take(4).forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 Text(
                     when (t.state) {
-                        TransferState.QUEUED -> "en attente"
+                        TransferState.QUEUED -> stringResource(R.string.transfer_queued)
                         TransferState.RUNNING -> "${(t.fraction * 100).toInt()} %"
-                        TransferState.DONE -> "✓ ${formatSize(t.size)}"
-                        TransferState.FAILED -> "échec"
+                        TransferState.DONE -> "✓ ${sizeText(t.size)}"
+                        TransferState.FAILED -> stringResource(R.string.transfer_failed)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (t.state == TransferState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -143,12 +148,16 @@ private fun TransferList(items: List<TransferItem>, onClear: () -> Unit) {
     }
 }
 
-fun formatSize(bytes: Long): String = when {
-    bytes >= 1 shl 20 -> String.format(Locale.ROOT, "%.1f Mo", bytes / 1048576.0)
-    bytes >= 1 shl 10 -> String.format(Locale.ROOT, "%d Ko", bytes / 1024)
-    else -> "$bytes o"
+/** Taille lisible dans la langue de l'interface (Mo/Ko/o ou MB/KB/B). */
+@Composable
+fun sizeText(bytes: Long): String = when {
+    bytes >= 1 shl 20 -> stringResource(R.string.size_mb, String.format(Locale.ROOT, "%.1f", bytes / 1048576.0))
+    bytes >= 1 shl 10 -> stringResource(R.string.size_kb, (bytes / 1024).toInt())
+    else -> stringResource(R.string.size_b, bytes.toInt())
 }
 
-/** Date PTP « AAAAMMJJThhmmss » → « JJ/MM/AAAA hh:mm:ss ». */
-fun formatDate(ptp: String): String =
-    if (ptp.length >= 15 && ptp[8] == 'T') "${ptp.substring(6, 8)}/${ptp.substring(4, 6)}/${ptp.substring(0, 4)} ${ptp.substring(9, 11)}:${ptp.substring(11, 13)}:${ptp.substring(13, 15)}" else ptp
+/** Date PTP « AAAAMMJJThhmmss » au format court de la langue (01/12/2026 10:15:30, 12/1/26 10:15:30 AM…). */
+fun formatDate(ptp: String, locale: Locale): String {
+    val d = runCatching { java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT).parse(ptp.take(15)) }.getOrNull() ?: return ptp
+    return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM, locale).format(d)
+}

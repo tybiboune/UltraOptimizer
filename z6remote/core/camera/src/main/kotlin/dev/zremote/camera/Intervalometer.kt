@@ -21,12 +21,12 @@ data class IntervalPlan(
     val ramp: ExposureRamp? = null,
 ) {
     fun validate(): String? = when {
-        intervalMs < 500 -> "Intervalle minimal : 0,5 s"
-        count < 0 -> "Nombre de vues invalide"
-        startDelayMs < 0 -> "Délai invalide"
-        exposureMs != null && exposureMs < 1_000 -> "Pose B minimale : 1 s"
-        exposureMs != null && exposureMs > intervalMs - 1_000 -> "La pose doit être plus courte que l'intervalle d'au moins 1 s"
-        ramp != null && count < 2 -> "Une rampe d'exposition demande un nombre de vues fixé (≥ 2)"
+        intervalMs < 500 -> Tr.t("interval.min")
+        count < 0 -> Tr.t("interval.count")
+        startDelayMs < 0 -> Tr.t("interval.delay")
+        exposureMs != null && exposureMs < 1_000 -> Tr.t("interval.bulb_min")
+        exposureMs != null && exposureMs > intervalMs - 1_000 -> Tr.t("interval.bulb_long")
+        ramp != null && count < 2 -> Tr.t("interval.ramp")
         else -> null
     }
 
@@ -72,7 +72,7 @@ class Intervalometer(
             val ready = target.ready.value || withTimeoutOrNull(deadline - clock()) { target.ready.first { it } } == true
             if (!ready || clock() > deadline) {
                 missed++
-                lastError = "Vue ${k + 1} manquée : appareil indisponible"
+                lastError = Tr.t("interval.missed", k + 1)
             } else {
                 try {
                     plan.ramp?.let { target.applyRamp(it, k.toDouble() / (plan.count - 1)) }
@@ -82,7 +82,7 @@ class Intervalometer(
                     throw e
                 } catch (t: Throwable) {
                     missed++
-                    lastError = "Vue ${k + 1} : ${t.message ?: t.javaClass.simpleName}"
+                    lastError = Tr.t("interval.shot_error", k + 1, t.message ?: t.javaClass.simpleName)
                 }
             }
             if (lastError != null && errors.lastOrNull() != lastError && errors.size < 100) errors += lastError

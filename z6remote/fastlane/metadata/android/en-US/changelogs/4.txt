@@ -1,0 +1,1 @@
+Beta 1: first test release. Please report any issue via Tools › Diagnostics › Send feedback.

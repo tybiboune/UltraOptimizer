@@ -30,14 +30,14 @@ class SequenceRunner(private val scope: CoroutineScope) {
     /** Lance [block] (qui renvoie un résumé) ; false si une séquence tourne déjà. */
     fun start(title: String, block: suspend (update: (SequenceStatus.Running) -> Unit) -> String): Boolean {
         if (isRunning) return false
-        _status.value = SequenceStatus.Running(title, "Démarrage…")
+        _status.value = SequenceStatus.Running(title, Tr.t("seq.starting"))
         job = scope.launch {
             try {
                 val summary = block { _status.value = it }
                 _status.value = SequenceStatus.Finished(title, summary, ok = true)
             } catch (e: CancellationException) {
                 val last = _status.value as? SequenceStatus.Running
-                _status.value = SequenceStatus.Finished(title, "Arrêtée" + (last?.let { " après ${it.done} vue(s)" } ?: ""), ok = false)
+                _status.value = SequenceStatus.Finished(title, last?.let { Tr.t("seq.stopped_after", it.done) } ?: Tr.t("seq.stopped"), ok = false)
                 throw e
             } catch (t: Throwable) {
                 _status.value = SequenceStatus.Finished(title, t.message ?: t.javaClass.simpleName, ok = false)

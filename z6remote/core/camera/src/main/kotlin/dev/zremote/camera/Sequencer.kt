@@ -19,11 +19,11 @@ sealed interface Step {
 
     @Serializable @SerialName("capture")
     data class Capture(val count: Int = 1, val intervalMs: Long = 0) : Step {
-        override fun describe() = if (count == 1) "Déclencher" else "Déclencher $count fois (toutes les ${intervalMs / 1000.0} s)"
+        override fun describe() = if (count == 1) Tr.t("step.capture") else Tr.t("step.capture_n", count, (intervalMs / 1000.0).toString())
     }
 
     @Serializable @SerialName("wait")
-    data class Wait(val ms: Long) : Step { override fun describe() = "Attendre ${formatMs(ms)}" }
+    data class Wait(val ms: Long) : Step { override fun describe() = Tr.t("step.wait", formatMs(ms)) }
 
     @Serializable @SerialName("set")
     data class SetProperty(val code: Int, val value: Long) : Step {
@@ -32,36 +32,36 @@ sealed interface Step {
 
     /** Attente d'une heure locale (« 21:30 ») ; le lendemain si elle est passée. */
     @Serializable @SerialName("at")
-    data class WaitUntil(val time: String) : Step { override fun describe() = "Attendre $time" }
+    data class WaitUntil(val time: String) : Step { override fun describe() = Tr.t("step.wait", time) }
 
     @Serializable @SerialName("sun")
     data class WaitSun(val event: SunEvent, val offsetMinutes: Int, val latitude: Double, val longitude: Double) : Step {
-        override fun describe() = (if (event == SunEvent.SUNRISE) "Lever" else "Coucher") + " du soleil" +
+        override fun describe() = Tr.t(if (event == SunEvent.SUNRISE) "step.sunrise" else "step.sunset") +
             (if (offsetMinutes != 0) " ${if (offsetMinutes > 0) "+" else "−"}${kotlin.math.abs(offsetMinutes)} min" else "")
     }
 
     /** Attente d'un mouvement dans la visée (piège photo) ; abandon après [timeoutMs] si fixé. */
     @Serializable @SerialName("motion")
     data class WaitMotion(val sensitivity: Float = 0.5f, val timeoutMs: Long? = null) : Step {
-        override fun describe() = "Attendre un mouvement (sensibilité ${(sensitivity * 100).toInt()} %)"
+        override fun describe() = Tr.t("step.motion", (sensitivity * 100).toInt())
     }
 
     /** Attente d'un éclair ou d'un flash dans la visée. */
     @Serializable @SerialName("flash")
-    data class WaitFlash(val jump: Int = 40, val timeoutMs: Long? = null) : Step { override fun describe() = "Attendre un éclair" }
+    data class WaitFlash(val jump: Int = 40, val timeoutMs: Long? = null) : Step { override fun describe() = Tr.t("step.flash") }
 
     @Serializable @SerialName("bracket")
-    data class Bracket(val frames: Int, val stepEv: Double) : Step { override fun describe() = "Bracketing $frames vues ±$stepEv IL" }
+    data class Bracket(val frames: Int, val stepEv: Double) : Step { override fun describe() = Tr.t("step.bracket", frames, stepEv.toString()) }
 
     @Serializable @SerialName("stack")
     data class FocusStack(val frames: Int, val step: Int, val towardInfinity: Boolean = true) : Step {
-        override fun describe() = "Empilement $frames vues, pas $step"
+        override fun describe() = Tr.t("step.stack", frames, step)
     }
 
     /** Répète les étapes [times] fois (0 = sans fin). */
     @Serializable @SerialName("repeat")
     data class Repeat(val times: Int, val steps: List<Step>) : Step {
-        override fun describe() = "Répéter ${if (times == 0) "sans fin" else "$times fois"} (${steps.size} étape(s))"
+        override fun describe() = if (times == 0) Tr.t("step.repeat_inf", steps.size) else Tr.t("step.repeat_n", times, steps.size)
     }
 }
 
@@ -74,7 +74,7 @@ object ScriptCodec {
     fun decode(text: String): Script = try {
         json.decodeFromString(Script.serializer(), text)
     } catch (e: Exception) {
-        throw IllegalArgumentException("Scénario illisible : ${e.message?.lineSequence()?.first()}")
+        throw IllegalArgumentException(Tr.t("file.script", e.message?.lineSequence()?.first()))
     }
 }
 
@@ -113,7 +113,7 @@ class ScriptRunner(private val env: ScriptEnv) {
             } catch (e: ScriptException) {
                 throw e
             } catch (t: Throwable) {
-                throw ScriptException("Étape $path (${step.describe()}) : ${t.message ?: t.javaClass.simpleName}", t)
+                throw ScriptException(Tr.t("step.error", path, step.describe(), t.message ?: t.javaClass.simpleName), t)
             }
         }
     }
@@ -132,7 +132,7 @@ class ScriptRunner(private val env: ScriptEnv) {
                 val today = env.now().atZone(env.zone).toLocalDate()
                 val target = (0..2).asSequence()
                     .mapNotNull { d -> Sun.eventUtc(today.plusDays(d.toLong()), step.latitude, step.longitude, step.event)?.plusMinutes(step.offsetMinutes.toLong()) }
-                    .firstOrNull { it.toInstant().isAfter(env.now()) } ?: error("Pas de ${step.describe().lowercase()} dans les 3 jours (latitude polaire ?)")
+                    .firstOrNull { it.toInstant().isAfter(env.now()) } ?: error(Tr.t("step.no_sun", step.describe()))
                 delay(target.toInstant().toEpochMilli() - env.now().toEpochMilli())
             }
             is Step.WaitMotion -> waitFrames(step.timeoutMs) { MotionDetector(step.sensitivity).let { d -> { g: IntArray -> d.feed(g) } } }

@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Français : généré par tools/i18n/generate.py, ne pas modifier à la main. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">ZRemote</string>
+    <string name="app_tagline">Pilotage Wi-Fi des hybrides Nikon Z</string>
+    <string name="connect_help">Sur le boîtier : Réseau › Connecter à l\'ordinateur › connexion directe (point d\'accès). Saisissez ici le SSID et le mot de passe affichés par l\'appareil.</string>
+    <string name="connect_ssid">SSID de l\'appareil</string>
+    <string name="connect_ssid_hint">Laisser vide pour utiliser le réseau actuel (simulateur, mode routeur)</string>
+    <string name="connect_password">Mot de passe Wi-Fi</string>
+    <string name="connect_host">Adresse IP de l\'appareil</string>
+    <string name="connect_connecting">Connexion…</string>
+    <string name="connect_button">Connecter</string>
+    <string name="connect_failed">Échec : %1$s</string>
+    <string name="assist_histogram">Histo</string>
+    <string name="assist_peaking">Peaking</string>
+    <string name="assist_peaking_low">Peaking −</string>
+    <string name="assist_peaking_mid">Peaking =</string>
+    <string name="assist_peaking_high">Peaking +</string>
+    <string name="assist_zebra">Zébras</string>
+    <string name="assist_false_color">Fausses coul.</string>
+    <string name="assist_lut_named">LUT %1$s</string>
+    <string name="assist_lut_load">LUT…</string>
+    <string name="stop">Arrêter</string>
+    <string name="ok">OK</string>
+    <string name="sequence_result">%1$s : %2$s</string>
+    <string name="status_reconnecting">Reconnexion %1$d/%2$d…</string>
+    <string name="status_connecting">Connexion…</string>
+    <string name="status_lost">Liaison perdue</string>
+    <string name="status_disconnected">Déconnecté</string>
+    <string name="battery">Batterie %1$s</string>
+    <string name="quit">Quitter</string>
+    <string name="studio_status_upload" tools:ignore="PluralsCandidate">" · envoi %1$d/%2$d"</string>
+    <string name="studio_status_failed" tools:ignore="PluralsCandidate">" · en échec : %1$d"</string>
+    <string name="lv_description">Visée : toucher pour faire la mise au point</string>
+    <string name="lv_starting">Démarrage de la visée…</string>
+    <string name="lv_paused">Visée en pause</string>
+    <string name="lv_reconnecting">Liaison perdue, reconnexion en cours…</string>
+    <string name="fps">%1$d i/s</string>
+    <string name="gallery">Galerie</string>
+    <string name="gallery_pending">Galerie ↓%1$d</string>
+    <string name="rec_stop">■ Stop</string>
+    <string name="rec_start">● REC</string>
+    <string name="last_capture" tools:ignore="PluralsCandidate">Déclenché en %1$d ms</string>
+    <string name="shutter">Déclencher</string>
+    <string name="tools">Outils</string>
+    <string name="lv_pause">Pause visée</string>
+    <string name="lv_resume">Reprendre</string>
+    <string name="histogram">Histogramme</string>
+    <string name="clipped" tools:ignore="PluralsCandidate">Écrêté %1$d %%</string>
+    <string name="set_on_camera">Réglé sur le boîtier (molette ou mode)</string>
+    <string name="level_simple">Simple</string>
+    <string name="level_advanced">Avancé</string>
+    <string name="level_pro">Pro</string>
+    <string name="gallery_back">‹ Visée</string>
+    <string name="gallery_title">Galerie du boîtier</string>
+    <string name="refresh">Actualiser</string>
+    <string name="auto_transfer">Transfert automatique</string>
+    <string name="gallery_unavailable">Galerie indisponible : %1$s</string>
+    <string name="gallery_empty">Aucune photo sur la carte</string>
+    <string name="photo_description">Photo %1$d</string>
+    <string name="download">Télécharger</string>
+    <string name="close">Fermer</string>
+    <string name="transfers">Transferts</string>
+    <string name="transfers_active">Transferts (%1$d en cours)</string>
+    <string name="clear_finished">Effacer terminés</string>
+    <string name="transfer_queued">en attente</string>
+    <string name="transfer_failed">échec</string>
+    <string name="size_mb">%1$s Mo</string>
+    <string name="size_kb">%1$d Ko</string>
+    <string name="size_b">%1$d o</string>
+    <string name="self_timer">Retardateur</string>
+    <string name="auto_transfer_phone">Transfert automatique vers le téléphone</string>
+    <string name="transfer_off">Non</string>
+    <string name="transfer_jpeg">JPEG</string>
+    <string name="transfer_all">Tout</string>
+    <string name="timelapse">Timelapse (intervalomètre)</string>
+    <string name="interval_s">Intervalle (s)</string>
+    <string name="shots_inf">Vues (0 = ∞)</string>
+    <string name="start_in_s">Départ dans (s)</string>
+    <string name="bulb_optional">Pose B (s, option)</string>
+    <string name="interval_invalid">Intervalle invalide</string>
+    <string name="timelapse_duration">Durée : %1$s · vidéo de %2$s s à 25 i/s</string>
+    <string name="timelapse_unlimited">Sans limite : arrêt manuel</string>
+    <string name="timelapse_start">Démarrer le timelapse</string>
+    <string name="bracketing">Bracketing d\'exposition (HDR)</string>
+    <string name="shots">Vues</string>
+    <string name="ev_step">Écart</string>
+    <string name="bracketing_help">Mode M : la vitesse varie ; autres modes : la correction d\'exposition. Le réglage d\'origine est restauré.</string>
+    <string name="long_exposure">Pose longue (pose B)</string>
+    <string name="duration_s">Durée (s)</string>
+    <string name="expose">Exposer</string>
+    <string name="long_exposure_help">Boîtier en mode M. La vitesse d\'origine est restaurée après la pose.</string>
+    <string name="presets">Presets</string>
+    <string name="name">Nom</string>
+    <string name="save_settings">Mémoriser</string>
+    <string name="no_presets">Aucun preset enregistré</string>
+    <string name="apply">Appliquer</string>
+    <string name="delete_short">Suppr.</string>
+    <string name="import_action">Importer</string>
+    <string name="export">Exporter</string>
+    <string name="tpl_trap">Piège photo</string>
+    <string name="tpl_storm">Orage</string>
+    <string name="tpl_sunset">Coucher de soleil</string>
+    <string name="tpl_macro">Macro empilée ×3</string>
+    <string name="camera_settings">Réglages du boîtier</string>
+    <string name="backup">Sauvegarder</string>
+    <string name="restore">Restaurer</string>
+    <string name="backup_help">Toutes les propriétés modifiables, dans un fichier JSON.</string>
+    <string name="focus_stack">Empilement de mises au point</string>
+    <string name="motor_step">Pas moteur</string>
+    <string name="pause_s">Pause (s)</string>
+    <string name="toward_infinity">Vers l\'infini</string>
+    <string name="toward_near">Vers le proche</string>
+    <string name="focus_stack_start">Lancer l\'empilement</string>
+    <string name="sequencer">Séquenceur</string>
+    <string name="latitude">Latitude</string>
+    <string name="longitude">Longitude</string>
+    <string name="sequencer_coords_help">Coordonnées pour les scénarios solaires (ex. 48.8566 / 2.3522). Valeurs négatives : ouest et sud.</string>
+    <string name="run">Lancer</string>
+    <string name="script_import">Importer et lancer un scénario (JSON)</string>
+    <string name="studio">Studio</string>
+    <string name="studio_last">, dernier %1$s</string>
+    <string name="studio_uploads" tools:ignore="PluralsCandidate">Envoi vers %1$s — faits : %2$d, en cours : %3$d, en échec : %4$d</string>
+    <string name="studio_check_card">Vérifier la carte</string>
+    <string name="studio_resend">Renvoyer</string>
+    <string name="studio_close">Clore</string>
+    <string name="studio_session">Séance</string>
+    <string name="studio_pattern">Nom des fichiers</string>
+    <string name="studio_creator">Auteur</string>
+    <string name="studio_copyright">Copyright</string>
+    <string name="studio_keywords">Mots-clés (séparés par des virgules)</string>
+    <string name="studio_files">Fichiers</string>
+    <string name="studio_all_files">Tout (RAW, vidéo)</string>
+    <string name="studio_upload">Envoi</string>
+    <string name="upload_none">Non</string>
+    <string name="upload_smb">Partage (SMB)</string>
+    <string name="server">Serveur</string>
+    <string name="port">Port</string>
+    <string name="user">Utilisateur</string>
+    <string name="password">Mot de passe</string>
+    <string name="smb_path">Partage/dossier (ex. Photos/Clients)</string>
+    <string name="ftp_path">Dossier distant</string>
+    <string name="studio_help">Fichiers enregistrés dans Téléchargements/ZRemote/&lt;séance&gt;, renommés, avec auteur, copyright et mots-clés (XMP), plus journal.csv.</string>
+    <string name="studio_open">Ouvrir la séance</string>
+    <string name="multi_camera">Plusieurs boîtiers (mode routeur)</string>
+    <string name="remove">Retirer</string>
+    <string name="other_camera_ip">Adresse IP d\'un autre boîtier</string>
+    <string name="add">Ajouter</string>
+    <string name="act_capture">Déclenchement</string>
+    <string name="act_focus">Mise au point</string>
+    <string name="act_setting">Réglage</string>
+    <string name="seq_busy">Une séquence est déjà en cours</string>
+    <string name="seq_self_timer">Retardateur</string>
+    <string name="seq_self_timer_in">Déclenchement dans %1$d s</string>
+    <string name="seq_photo_taken">Photo prise (%1$d ms)</string>
+    <string name="seq_timelapse">Timelapse</string>
+    <string name="seq_shot_pos" tools:ignore="PluralsCandidate">Vue %1$s</string>
+    <string name="seq_next_at">" · suivante à %1$s"</string>
+    <string name="seq_missed" tools:ignore="PluralsCandidate">" · manquées : %1$d"</string>
+    <string name="seq_timelapse_done" tools:ignore="PluralsCandidate">Vues prises : %1$d, manquées : %2$d</string>
+    <string name="seq_bracketing">Bracketing</string>
+    <string name="seq_shot_n" tools:ignore="PluralsCandidate">Vue %1$d/%2$d</string>
+    <string name="seq_min_duration">Durée minimale : 1 s</string>
+    <string name="seq_long_exposure">Pose longue</string>
+    <string name="seq_long_exposure_done">Pose de %1$d s terminée</string>
+    <string name="preset_name_needed">Donnez un nom au preset</string>
+    <string name="preset_saved">Preset « %1$s » enregistré</string>
+    <string name="preset_save_failed">Enregistrement impossible</string>
+    <string name="import_failed">Import impossible</string>
+    <string name="lut_loaded">LUT « %1$s » chargée (%2$d³)</string>
+    <string name="untitled">sans titre</string>
+    <string name="lut_unreadable">LUT illisible</string>
+    <string name="script_unreadable">Scénario illisible</string>
+    <string name="act_restore">Restauration</string>
+    <string name="act_video">Vidéo</string>
+    <string name="seq_focus_stack">Empilement</string>
+    <string name="seq_script_step">Étape %1$s · %2$s</string>
+    <string name="studio_name_needed">Nommez la séance</string>
+    <string name="studio_server_needed">Indiquez le serveur</string>
+    <string name="studio_opened">Séance « %1$s » ouverte : Téléchargements/ZRemote/%2$s</string>
+    <string name="act_reconcile">Rapprochement</string>
+    <string name="reconcile_none">Aucun fichier manquant</string>
+    <string name="act_backup">Sauvegarde</string>
+    <string name="act_group">Déclenchement groupé</string>
+    <string name="cam_connecting">connexion…</string>
+    <string name="cam_reconnecting">reconnexion %1$d/%2$d</string>
+    <string name="cam_failed">échec : %1$s</string>
+    <string name="cam_disconnected">déconnecté</string>
+    <string name="transfer_added">Ajouté aux transferts : %1$s</string>
+    <string name="error_label">%1$s : %2$s</string>
+    <string name="err_unreachable">appareil injoignable (%1$s)</string>
+    <string name="err_refused">connexion refusée par l\'appareil (appairage ?)</string>
+    <string name="notif_channel">Session de prise de vue</string>
+    <string name="notif_linked">Relié à %1$s</string>
+    <string name="notif_disconnected">Appareil déconnecté</string>
+    <string name="camera_main">Principal</string>
+    <string name="err_write">Écriture impossible dans %1$s</string>
+    <string name="err_stream">Flux indisponible</string>
+    <string name="err_wifi">Réseau « %1$s » indisponible ou refusé</string>
+    <string name="tile_label">Déclencheur</string>
+    <string name="tile_disconnected">Aucun boîtier</string>
+    <string name="tile_shot">Déclenché (%1$d ms)</string>
+    <string name="tile_failed">Échec</string>
+    <string name="widget_battery">Batterie %1$s</string>
+    <string name="widget_shoot">Déclencher</string>
+    <string name="widget_description">Déclencheur à distance et état du boîtier</string>
+    <string name="ble_off">Bluetooth désactivé ou indisponible</string>
+    <string name="ble_title">Bluetooth (découverte)</string>
+    <string name="ble_scan">Rechercher les boîtiers Nikon</string>
+    <string name="ble_scanning">Recherche…</string>
+    <string name="ble_none">Aucun boîtier Nikon à proximité</string>
+    <string name="ble_explore">Explorer</string>
+    <string name="ble_help">Outil de recherche : repère les boîtiers proches et liste leurs services Bluetooth, pour préparer le réveil et le déclenchement à distance.</string>
+    <string name="ble_device">%1$s · %2$d dBm</string>
+    <string name="unknown_name">(sans nom)</string>
+    <string name="diagnostic">Diagnostic</string>
+    <string name="diag_version">Version %1$s</string>
+    <string name="diag_stats" tools:ignore="PluralsCandidate">Sessions : %1$d · plantages : %2$d · sans plantage : %3$s %%</string>
+    <string name="diag_share">Partager le rapport</string>
+    <string name="diag_clear">Effacer</string>
+    <string name="diag_privacy">Rien n\'est envoyé automatiquement. Un rapport ne contient que la version de l\'application, le modèle du téléphone et la trace technique.</string>
+    <string name="feedback">Envoyer un avis</string>
+    <string name="share_title">Partager</string>
+    <plurals name="studio_status">
+        <item quantity="one">Studio « %1$s » : %2$d fichier</item>
+        <item quantity="many">Studio « %1$s » : %2$d fichiers</item>
+        <item quantity="other">Studio « %1$s » : %2$d fichiers</item>
+    </plurals>
+    <plurals name="gallery_count">
+        <item quantity="one">%1$d fichier</item>
+        <item quantity="many">%1$d fichiers</item>
+        <item quantity="other">%1$d fichiers</item>
+    </plurals>
+    <plurals name="bracketing_start">
+        <item quantity="one">Lancer %1$d vue</item>
+        <item quantity="many">Lancer %1$d vues</item>
+        <item quantity="other">Lancer %1$d vues</item>
+    </plurals>
+    <plurals name="focus_stack_help">
+        <item quantity="one">Mise au point au plus proche du sujet, puis %1$d vue. Retour au point de départ à la fin.</item>
+        <item quantity="many">Mise au point au plus proche du sujet, puis %1$d vues. Retour au point de départ à la fin.</item>
+        <item quantity="other">Mise au point au plus proche du sujet, puis %1$d vues. Retour au point de départ à la fin.</item>
+    </plurals>
+    <plurals name="studio_session_files">
+        <item quantity="one">Séance « %1$s » : %2$d fichier</item>
+        <item quantity="many">Séance « %1$s » : %2$d fichiers</item>
+        <item quantity="other">Séance « %1$s » : %2$d fichiers</item>
+    </plurals>
+    <plurals name="fire_all">
+        <item quantity="one">Déclencher %1$d boîtier</item>
+        <item quantity="many">Déclencher les %1$d boîtiers</item>
+        <item quantity="other">Déclencher les %1$d boîtiers</item>
+    </plurals>
+    <plurals name="presets_imported">
+        <item quantity="one">%1$d preset importé</item>
+        <item quantity="many">%1$d presets importés</item>
+        <item quantity="other">%1$d presets importés</item>
+    </plurals>
+    <plurals name="seq_script_done">
+        <item quantity="one">%1$d vue prise</item>
+        <item quantity="many">%1$d vues prises</item>
+        <item quantity="other">%1$d vues prises</item>
+    </plurals>
+    <plurals name="reconcile_some">
+        <item quantity="one">%1$d fichier manquant remis en transfert</item>
+        <item quantity="many">%1$d fichiers manquants remis en transfert</item>
+        <item quantity="other">%1$d fichiers manquants remis en transfert</item>
+    </plurals>
+    <plurals name="studio_closed">
+        <item quantity="one">Séance close : %1$d fichier</item>
+        <item quantity="many">Séance close : %1$d fichiers</item>
+        <item quantity="other">Séance close : %1$d fichiers</item>
+    </plurals>
+    <plurals name="studio_closed_recovered">
+        <item quantity="one">, dont %1$d rattrapé</item>
+        <item quantity="many">, dont %1$d rattrapés</item>
+        <item quantity="other">, dont %1$d rattrapés</item>
+    </plurals>
+    <plurals name="notif_transfers">
+        <item quantity="one">Transfert : %1$d fichier en attente</item>
+        <item quantity="many">Transfert : %1$d fichiers en attente</item>
+        <item quantity="other">Transfert : %1$d fichiers en attente</item>
+    </plurals>
+    <plurals name="diag_reports">
+        <item quantity="one">%1$d rapport de plantage enregistré sur ce téléphone</item>
+        <item quantity="many">%1$d rapports de plantage enregistrés sur ce téléphone</item>
+        <item quantity="other">%1$d rapports de plantage enregistrés sur ce téléphone</item>
+    </plurals>
+</resources>

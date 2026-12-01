@@ -1,0 +1,12 @@
+ZRemote pilote votre hybride Nikon Z (Z6 III en priorité) depuis votre téléphone, en Wi-Fi, sans câble ni boîtier supplémentaire.
+
+Trois niveaux d'interface :
+• Simple : visée en direct, mise au point par toucher, déclenchement, scènes prêtes à l'emploi (portrait, paysage, sport, basse lumière).
+• Avancé : réglages PASM complets, histogramme, focus peaking, zébras, timelapse, bracketing HDR, pose B, presets.
+• Pro : vidéo, fausses couleurs, LUT 3D, empilement de mises au point, séquenceur (heure, soleil, mouvement, éclair), séances studio avec renommage, métadonnées et envoi FTP ou partage réseau, plusieurs boîtiers.
+
+Et aussi : reconnexion automatique, séances longues écran éteint, galerie et transferts vers le téléphone, widget et tuile de déclenchement, interface en français et en anglais.
+
+Aucune donnée n'est collectée : tout reste sur votre téléphone.
+
+ZRemote est une application indépendante, non affiliée à Nikon.

@@ -29,12 +29,12 @@ object PresetCodec {
         val file = try {
             json.decodeFromString(PresetFile.serializer(), text)
         } catch (e: Exception) {
-            throw IllegalArgumentException("Fichier de presets illisible : ${e.message?.lineSequence()?.first()}")
+            throw IllegalArgumentException(Tr.t("file.presets", e.message?.lineSequence()?.first()))
         }
-        require(file.format == FORMAT) { "Format de presets ${file.format} non pris en charge" }
+        require(file.format == FORMAT) { Tr.t("file.format", file.format) }
         file.presets.forEach { p ->
-            require(p.name.isNotBlank()) { "Preset sans nom" }
-            require(p.values.isNotEmpty()) { "Preset « ${p.name} » vide" }
+            require(p.name.isNotBlank()) { Tr.t("preset.no_name") }
+            require(p.values.isNotEmpty()) { Tr.t("preset.empty", p.name) }
         }
         return file.presets
     }
@@ -53,7 +53,7 @@ fun CameraController.capturePreset(name: String): Preset {
     val values = PresetCodec.CODES
         .filter { it in props && (it == shutter || it !in CameraController.SHUTTER_CODES) }
         .mapNotNull { code -> props.getValue(code).takeIf { it.writable }?.let { d -> (d.current as? PtpValue.Num)?.let { PresetValue(code, it.value) } } }
-    require(values.isNotEmpty()) { "Aucun réglage modifiable à mémoriser" }
+    require(values.isNotEmpty()) { Tr.t("preset.nothing") }
     return Preset(name.trim(), values)
 }
 

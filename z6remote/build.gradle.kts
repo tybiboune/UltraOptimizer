@@ -19,6 +19,9 @@ subprojects {
         }
         tasks.withType<Test>().configureEach {
             useJUnitPlatform()
+            // Langue française pour les attentes historiques ; TrTest vérifie l'anglais explicitement
+            systemProperty("user.language", "fr")
+            systemProperty("user.country", "FR")
             testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
         }
     }

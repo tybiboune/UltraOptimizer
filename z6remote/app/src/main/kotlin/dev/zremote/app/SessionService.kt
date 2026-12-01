@@ -33,24 +33,24 @@ class SessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Session de prise de vue", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
         ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, build("Connexion…", null, null, false),
+            this, NOTIFICATION_ID, build(getString(R.string.status_connecting), null, null, false),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
         job = session.scope.launch {
             combine(session.controller.state, session.runner.status, session.transfers.items) { st, rs, items -> Triple(st, rs, items) }
                 .collect { (st, rs, items) ->
                     val title = when (st) {
-                        is ControllerState.Connected -> "Relié à ${st.info.model}"
-                        is ControllerState.Reconnecting -> "Reconnexion ${st.attempt}/${st.maxAttempts}…"
-                        is ControllerState.Connecting -> "Connexion…"
-                        else -> "Appareil déconnecté"
+                        is ControllerState.Connected -> getString(R.string.notif_linked, st.info.model)
+                        is ControllerState.Reconnecting -> getString(R.string.status_reconnecting, st.attempt, st.maxAttempts)
+                        is ControllerState.Connecting -> getString(R.string.status_connecting)
+                        else -> getString(R.string.notif_disconnected)
                     }
                     val active = items.filter { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
                     val running = rs as? SequenceStatus.Running
                     val text = running?.let { "${it.title} · ${it.detail}" }
-                        ?: active.takeIf { it.isNotEmpty() }?.let { "Transfert : ${it.size} fichier(s) en attente" }
+                        ?: active.takeIf { it.isNotEmpty() }?.let { resources.getQuantityString(R.plurals.notif_transfers, it.size, it.size) }
                     nm.notify(NOTIFICATION_ID, build(title, text, running, running != null))
                     holdLocks(running != null || active.isNotEmpty())
                 }
@@ -72,7 +72,7 @@ class SessionService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .apply {
                 if (seq != null) setProgress(seq.total ?: 0, seq.done, seq.total == null)
-                if (stoppable) addAction(0, "Arrêter", PendingIntent.getService(this@SessionService, 1,
+                if (stoppable) addAction(0, getString(R.string.stop), PendingIntent.getService(this@SessionService, 1,
                     Intent(this@SessionService, SessionService::class.java).setAction(ACTION_STOP_SEQUENCE), PendingIntent.FLAG_IMMUTABLE))
             }
             .build()

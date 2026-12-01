@@ -16,11 +16,11 @@ data class ConfigBackup(val format: Int = 1, val model: String, val firmware: St
     companion object {
         private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
         fun decode(text: String): ConfigBackup = try {
-            json.decodeFromString(serializer(), text).also { require(it.format == 1) { "Format ${it.format} non pris en charge" } }
+            json.decodeFromString(serializer(), text).also { require(it.format == 1) { Tr.t("file.format", it.format) } }
         } catch (e: IllegalArgumentException) {
             throw e
         } catch (e: Exception) {
-            throw IllegalArgumentException("Sauvegarde illisible : ${e.message?.lineSequence()?.first()}")
+            throw IllegalArgumentException(Tr.t("file.backup", e.message?.lineSequence()?.first()))
         }
     }
 }
@@ -46,17 +46,17 @@ suspend fun CameraController.restoreConfig(backup: ConfigBackup): SceneReport {
     val ordered = backup.properties.sortedBy { if (it.code == dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE) 0 else 1 }
     val cam = cameraOrThrow()
     val outcomes = ordered.map { sp ->
-        val d = runCatching { cam.propDesc(sp.code) }.getOrNull() ?: return@map StepOutcome.Skipped(sp.code, "absente sur ce boîtier")
+        val d = runCatching { cam.propDesc(sp.code) }.getOrNull() ?: return@map StepOutcome.Skipped(sp.code, Tr.t("skip.absent"))
         val v = PtpValue.Num(sp.value)
         when {
             d.current == v -> StepOutcome.Applied(sp.code, PropFormat.format(sp.code, v))
-            !d.writable -> StepOutcome.Skipped(sp.code, "en lecture seule")
+            !d.writable -> StepOutcome.Skipped(sp.code, Tr.t("skip.read_only"))
             else -> runCatching { cam.setProp(sp.code, d.dataType, v) }.fold(
                 { StepOutcome.Applied(sp.code, PropFormat.format(sp.code, it)) },
-                { StepOutcome.Skipped(sp.code, "refusée (${it.message})") },
+                { StepOutcome.Skipped(sp.code, Tr.t("skip.refused_msg", it.message)) },
             )
         }
     }
     setPropertyRefresh()
-    return SceneReport(Scene("backup", "Restauration ${backup.model}", "", emptyList()), outcomes)
+    return SceneReport(Scene("backup", Tr.t("restore.title", backup.model), "", emptyList()), outcomes)
 }

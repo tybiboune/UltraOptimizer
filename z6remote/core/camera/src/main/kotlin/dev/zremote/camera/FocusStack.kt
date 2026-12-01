@@ -19,15 +19,15 @@ data class FocusStackPlan(
     val returnToStart: Boolean = true,
 ) {
     fun validate(): String? = when {
-        frames !in 2..500 -> "2 à 500 vues"
-        step !in 1..10_000 -> "Pas entre 1 et 10 000"
-        settleMs !in 0..10_000 -> "Stabilisation entre 0 et 10 s"
+        frames !in 2..500 -> Tr.t("stack.frames")
+        step !in 1..10_000 -> Tr.t("stack.step")
+        settleMs !in 0..10_000 -> Tr.t("stack.settle")
         else -> null
     }
 }
 
 data class FocusStackReport(val frames: Int, val reachedLimit: Boolean, val returned: Boolean) {
-    fun summary() = "$frames vue(s)" + (if (reachedLimit) ", butée de mise au point atteinte" else "") + (if (returned) ", retour au point de départ" else "")
+    fun summary() = Tr.t("stack.summary", frames) + (if (reachedLimit) Tr.t("stack.limit") else "") + (if (returned) Tr.t("stack.returned") else "")
 }
 
 /**

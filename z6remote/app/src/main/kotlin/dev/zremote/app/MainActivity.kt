@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +48,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Bluetooth LE : SCAN/CONNECT (Android 12+), localisation avant. */
+private val blePermissionList: Array<String> =
+    if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
 /** Permissions demandées à la connexion : Wi-Fi de l'appareil et notification du service (Android 13+). */
 private fun permissionsFor(ssid: String): Array<String> = buildList {
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -66,6 +72,10 @@ private fun App(vm: AppViewModel) {
 
     // Import / export (presets, scénarios, LUT, sauvegardes) via le sélecteur de fichiers du système
     val pendingExport = remember { mutableStateOf<FileRequest.Export?>(null) }
+    val shareTitle = stringResource(R.string.share_title)
+    val blePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) vm.scanBleGranted()
+    }
     val pendingImport = remember { mutableStateOf<ImportKind?>(null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val e = pendingExport.value
@@ -84,6 +94,11 @@ private fun App(vm: AppViewModel) {
             when (r) {
                 is FileRequest.Export -> { pendingExport.value = r; exporter.launch(r.fileName) }
                 is FileRequest.Import -> { pendingImport.value = r.kind; importer.launch(arrayOf("*/*")) }
+                is FileRequest.Share -> context.startActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, r.subject).putExtra(android.content.Intent.EXTRA_TEXT, r.text),
+                    shareTitle))
+                FileRequest.BlePermissions -> blePermissions.launch(blePermissionList)
             }
         }
     }

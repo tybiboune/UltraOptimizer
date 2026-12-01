@@ -60,6 +60,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import dev.zremote.app.R
+import kotlin.math.roundToInt
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.PropFormat
 import dev.zremote.ptp.Prop
@@ -112,18 +116,18 @@ fun CameraScreen(
 @Composable
 private fun AssistChips(a: Assists, pro: Boolean, lutName: String?, onChange: (Assists) -> Unit, modifier: Modifier) {
     FlowRow(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SmallToggle("Histo", a.histogram) { onChange(a.copy(histogram = !a.histogram)) }
+        SmallToggle(stringResource(R.string.assist_histogram), a.histogram) { onChange(a.copy(histogram = !a.histogram)) }
         SmallToggle(
-            when (a.peaking) { null -> "Peaking"; PeakingLevel.LOW -> "Peaking −"; PeakingLevel.MEDIUM -> "Peaking ="; PeakingLevel.HIGH -> "Peaking +" },
+            stringResource(when (a.peaking) { null -> R.string.assist_peaking; PeakingLevel.LOW -> R.string.assist_peaking_low; PeakingLevel.MEDIUM -> R.string.assist_peaking_mid; PeakingLevel.HIGH -> R.string.assist_peaking_high }),
             a.peaking != null,
         ) {
             // Cycle : arrêt → faible → moyen → fort → arrêt
             onChange(a.copy(peaking = when (a.peaking) { null -> PeakingLevel.LOW; PeakingLevel.LOW -> PeakingLevel.MEDIUM; PeakingLevel.MEDIUM -> PeakingLevel.HIGH; PeakingLevel.HIGH -> null }))
         }
-        SmallToggle("Zébras", a.zebra) { onChange(a.copy(zebra = !a.zebra)) }
+        SmallToggle(stringResource(R.string.assist_zebra), a.zebra) { onChange(a.copy(zebra = !a.zebra)) }
         if (pro) {
-            SmallToggle("Fausses coul.", a.falseColor) { onChange(a.copy(falseColor = !a.falseColor, lut = false)) }
-            SmallToggle(lutName?.let { "LUT $it" } ?: "LUT…", a.lut) { onChange(a.copy(lut = !a.lut, falseColor = false)) }
+            SmallToggle(stringResource(R.string.assist_false_color), a.falseColor) { onChange(a.copy(falseColor = !a.falseColor, lut = false)) }
+            SmallToggle(lutName?.let { stringResource(R.string.assist_lut_named, it) } ?: stringResource(R.string.assist_lut_load), a.lut) { onChange(a.copy(lut = !a.lut, falseColor = false)) }
         }
     }
 }
@@ -150,7 +154,7 @@ private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
                         Text(seq.title, style = MaterialTheme.typography.titleSmall)
                         Text(seq.detail, style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = actions::cancelSequence) { Text("Arrêter") }
+                    TextButton(onClick = actions::cancelSequence) { Text(stringResource(R.string.stop)) }
                 }
                 val f = seq.fraction
                 if (f != null) LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -158,9 +162,9 @@ private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
         }
         is SequenceStatus.Finished -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
             Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${seq.title} : ${seq.summary}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed)
-                TextButton(onClick = actions::dismissSequence) { Text("OK") }
+                TextButton(onClick = actions::dismissSequence) { Text(stringResource(R.string.ok)) }
             }
         }
     }
@@ -172,10 +176,10 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (dot, text) = when (val s = ui.status) {
                 is ControllerState.Connected -> OkGreen to s.info.model
-                is ControllerState.Reconnecting -> Amber to "Reconnexion ${s.attempt}/${s.maxAttempts}…"
-                is ControllerState.Connecting -> Amber to "Connexion…"
-                is ControllerState.Failed -> ErrorRed to "Liaison perdue"
-                ControllerState.Idle -> Color.Gray to "Déconnecté"
+                is ControllerState.Reconnecting -> Amber to stringResource(R.string.status_reconnecting, s.attempt, s.maxAttempts)
+                is ControllerState.Connecting -> Amber to stringResource(R.string.status_connecting)
+                is ControllerState.Failed -> ErrorRed to stringResource(R.string.status_lost)
+                ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
             }
             Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
             Text(text, Modifier.padding(start = 8.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -185,14 +189,15 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
                 Text(String.format(Locale.ROOT, "● REC %02d:%02d ", elapsed / 60, elapsed % 60), color = ErrorRed, style = MaterialTheme.typography.labelMedium)
             }
             ui.properties[Prop.BATTERY_LEVEL]?.let {
-                Text("Batterie " + PropFormat.format(Prop.BATTERY_LEVEL, it.current), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.battery, PropFormat.format(Prop.BATTERY_LEVEL, it.current)), style = MaterialTheme.typography.labelMedium)
             }
-            TextButton(onClick = actions::disconnect) { Text("Quitter") }
+            TextButton(onClick = actions::disconnect) { Text(stringResource(R.string.quit)) }
         }
         ui.studio?.let { st ->
             Text(
-                "Studio « ${st.session} » : ${st.files} fichier(s)" + (st.uploadTarget?.let { " · envoi ${st.uploadsDone}/${st.uploadsDone + st.uploadsPending + st.uploadsFailed}" } ?: "") +
-                    (if (st.uploadsFailed > 0) " · ${st.uploadsFailed} en échec" else ""),
+                pluralStringResource(R.plurals.studio_status, st.files, st.session, st.files) +
+                    (st.uploadTarget?.let { stringResource(R.string.studio_status_upload, st.uploadsDone, st.uploadsDone + st.uploadsPending + st.uploadsFailed) } ?: "") +
+                    (if (st.uploadsFailed > 0) stringResource(R.string.studio_status_failed, st.uploadsFailed) else ""),
                 style = MaterialTheme.typography.labelSmall, color = Amber, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -202,7 +207,7 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
                     selected = ui.level == level,
                     onClick = { actions.setLevel(level) },
                     shape = SegmentedButtonDefaults.itemShape(i, UiLevel.entries.size),
-                ) { Text(level.label) }
+                ) { Text(stringResource(level.label)) }
             }
         }
     }
@@ -211,11 +216,12 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
 @Composable
 private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
     val frame = ui.frame
+    val lvDescription = stringResource(R.string.lv_description)
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
     Box(
         Modifier.fillMaxWidth().aspectRatio(aspect)
             .background(Color(0xFF15171A))
-            .semantics { contentDescription = "Visée : toucher pour faire la mise au point" }
+            .semantics { contentDescription = lvDescription }
             .pointerInput(ui.connected) {
                 if (ui.connected) detectTapGestures { o -> onTap(o.x / size.width, o.y / size.height) }
             },
@@ -224,7 +230,7 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
             Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         } else if (ui.status !is ControllerState.Reconnecting) {
-            Text(if (ui.liveViewOn) "Démarrage de la visée…" else "Visée en pause",
+            Text(stringResource(if (ui.liveViewOn) R.string.lv_starting else R.string.lv_paused),
                 Modifier.align(Alignment.Center), color = Color.Gray)
         }
         val focus = ui.focus
@@ -241,13 +247,13 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
             }
         }
         if (frame != null && ui.liveViewOn && ui.fps > 0) {
-            Text(String.format(Locale.ROOT, "%.0f i/s", ui.fps), Modifier.align(Alignment.TopEnd).padding(6.dp),
+            Text(stringResource(R.string.fps, ui.fps.roundToInt()), Modifier.align(Alignment.TopEnd).padding(6.dp),
                 color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
         }
         ui.histogram?.takeIf { frame != null }?.let { HistogramView(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
         if (ui.status is ControllerState.Reconnecting) {
             Surface(Modifier.align(Alignment.Center), color = Color.Black.copy(alpha = 0.7f), shape = RoundedCornerShape(8.dp)) {
-                Text("Liaison perdue, reconnexion en cours…", Modifier.padding(12.dp), color = Amber)
+                Text(stringResource(R.string.lv_reconnecting), Modifier.padding(12.dp), color = Amber)
             }
         }
     }
@@ -256,6 +262,7 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
 @Composable
 private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val shutterDescription = stringResource(R.string.shutter)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -263,14 +270,14 @@ private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit
     ) {
         Column(Modifier.width(96.dp)) {
             OutlinedButton(onClick = actions::openGallery, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ui.pendingTransfers > 0) "Galerie ↓${ui.pendingTransfers}" else "Galerie", maxLines = 1)
+                Text(if (ui.pendingTransfers > 0) stringResource(R.string.gallery_pending, ui.pendingTransfers) else stringResource(R.string.gallery), maxLines = 1)
             }
             if (ui.level == UiLevel.PRO) {
                 TextButton(onClick = actions::toggleRecording, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (ui.recordingSince != null) "■ Stop" else "● REC", color = ErrorRed)
+                    Text(stringResource(if (ui.recordingSince != null) R.string.rec_stop else R.string.rec_start), color = ErrorRed)
                 }
             } else {
-                Text(ui.lastCaptureMs?.let { "Déclenché en $it ms" } ?: "", style = MaterialTheme.typography.labelSmall,
+                Text(ui.lastCaptureMs?.let { stringResource(R.string.last_capture, it.toInt()) } ?: "", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -281,14 +288,14 @@ private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit
             shape = CircleShape,
             color = Color.Transparent,
             border = BorderStroke(4.dp, if (enabled) Color.White else Color.Gray),
-            modifier = Modifier.size(78.dp).semantics { contentDescription = "Déclencher" },
+            modifier = Modifier.size(78.dp).semantics { contentDescription = shutterDescription },
         ) {
             Box(Modifier.padding(8.dp).fillMaxSize().clip(CircleShape).background(if (ui.capturing) Amber else if (enabled) Color.White else Color.DarkGray))
         }
         Column(Modifier.width(96.dp)) {
-            OutlinedButton(onClick = onTools, modifier = Modifier.fillMaxWidth()) { Text("Outils") }
+            OutlinedButton(onClick = onTools, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tools)) }
             TextButton(onClick = actions::toggleLiveView, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ui.liveViewOn) "Pause visée" else "Reprendre", style = MaterialTheme.typography.labelSmall)
+                Text(stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -298,8 +305,9 @@ private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit
 /** Histogramme de luminance (blanc) et des trois couches, part écrêtée en rouge. */
 @Composable
 private fun HistogramView(h: Histogram, modifier: Modifier) {
+    val histDescription = stringResource(R.string.histogram)
     Column(modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(4.dp)) {
-        Canvas(Modifier.size(128.dp, 56.dp).semantics { contentDescription = "Histogramme" }) {
+        Canvas(Modifier.size(128.dp, 56.dp).semantics { contentDescription = histDescription }) {
             val peak = (1..254).maxOf { maxOf(h.luma[it], h.r[it], h.g[it], h.b[it]) }.coerceAtLeast(1)
             fun curve(bins: IntArray, color: Color) {
                 val path = Path().apply {
@@ -313,7 +321,7 @@ private fun HistogramView(h: Histogram, modifier: Modifier) {
             curve(h.r, Color.Red.copy(alpha = 0.35f)); curve(h.g, Color.Green.copy(alpha = 0.35f)); curve(h.b, Color.Blue.copy(alpha = 0.45f))
             curve(h.luma, Color.White.copy(alpha = 0.5f))
         }
-        if (h.clippedHigh > 0.01f) Text("Écrêté ${(h.clippedHigh * 100).toInt()} %", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
+        if (h.clippedHigh > 0.01f) Text(stringResource(R.string.clipped, (h.clippedHigh * 100).toInt()), color = ErrorRed, style = MaterialTheme.typography.labelSmall)
     }
 }
 

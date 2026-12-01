@@ -14,12 +14,25 @@ android {
         applicationId = "dev.zremote.app"
         minSdk = 29 // WifiNetworkSpecifier
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-phase0"
+        // Code de version fourni par la CI (numéro d'exécution) pour des téléversements Play croissants
+        versionCode = (System.getenv("ZREMOTE_VERSION_CODE") ?: "4").toInt()
+        versionName = "0.4.0-beta1"
+    }
+
+    // Signature de publication : uniquement par variables d'environnement (secrets de CI), jamais dans le dépôt
+    val keystore = System.getenv("ZREMOTE_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("ZREMOTE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ZREMOTE_KEY_ALIAS")
+            keyPassword = System.getenv("ZREMOTE_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -31,7 +44,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -50,6 +66,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.glance.appwidget)
+    implementation(libs.glance.material3)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 
@@ -61,4 +79,5 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.glance.testing)
 }

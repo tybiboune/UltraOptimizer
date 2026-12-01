@@ -5,6 +5,7 @@ import dev.zremote.camera.CameraController
 import dev.zremote.camera.TransferManager
 import dev.zremote.camera.TransferSink
 import dev.zremote.camera.TransferTarget
+import dev.zremote.camera.Tr
 import dev.zremote.ptp.ObjectFormat
 import dev.zremote.ptp.ObjectInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,7 +81,7 @@ class StudioSession(
         val received = buffer?.size()?.toLong() ?: storage.size(part)
         if (received != info.compressedSize) {
             if (buffer == null) storage.delete(part)
-            throw StudioIntegrityException("${info.filename} : $received octets reçus sur ${info.compressedSize}")
+            throw StudioIntegrityException(Tr.t("studio.integrity", info.filename, received, info.compressedSize))
         }
         if (contains(info)) { if (buffer == null) storage.delete(part); return@synchronized } // doublon (reprise)
         val n = (_files.value.maxOfOrNull { it.n } ?: 0) + 1

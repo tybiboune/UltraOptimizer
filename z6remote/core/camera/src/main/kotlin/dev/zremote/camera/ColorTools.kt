@@ -32,8 +32,8 @@ object FalseColor {
  */
 class CubeLut(val title: String, val size: Int, private val data: FloatArray, private val domainMin: FloatArray, private val domainMax: FloatArray) {
     init {
-        require(size in 2..256) { "Taille de LUT invalide : $size" }
-        require(data.size == size * size * size * 3) { "Données de LUT incomplètes" }
+        require(size in 2..256) { Tr.t("lut.size", size) }
+        require(data.size == size * size * size * 3) { Tr.t("lut.incomplete") }
     }
 
     private fun at(r: Int, g: Int, b: Int, c: Int) = data[((b * size + g) * size + r) * 3 + c]
@@ -76,21 +76,21 @@ class CubeLut(val title: String, val size: Int, private val data: FloatArray, pr
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
                 val parts = line.split(Regex("\\s+"))
-                fun floats(k: Int) = parts.drop(1).take(k).map { it.toFloatOrNull() ?: throw IllegalArgumentException("Ligne ${n + 1} : nombre attendu") }
+                fun floats(k: Int) = parts.drop(1).take(k).map { it.toFloatOrNull() ?: throw IllegalArgumentException(Tr.t("lut.number", n + 1)) }
                 when (parts[0].uppercase()) {
                     "TITLE" -> title = line.substringAfter("TITLE").trim().trim('"')
-                    "LUT_3D_SIZE" -> size = parts.getOrNull(1)?.toIntOrNull() ?: throw IllegalArgumentException("Ligne ${n + 1} : taille invalide")
-                    "LUT_1D_SIZE" -> throw IllegalArgumentException("LUT 1D non prise en charge")
+                    "LUT_3D_SIZE" -> size = parts.getOrNull(1)?.toIntOrNull() ?: throw IllegalArgumentException(Tr.t("lut.bad_size", n + 1))
+                    "LUT_1D_SIZE" -> throw IllegalArgumentException(Tr.t("lut.1d"))
                     "DOMAIN_MIN" -> floats(3).forEachIndexed { i, v -> min[i] = v }
                     "DOMAIN_MAX" -> floats(3).forEachIndexed { i, v -> max[i] = v }
                     else -> {
-                        if (parts.size != 3) throw IllegalArgumentException("Ligne ${n + 1} : 3 valeurs attendues")
-                        parts.forEach { values += it.toFloatOrNull() ?: throw IllegalArgumentException("Ligne ${n + 1} : nombre attendu") }
+                        if (parts.size != 3) throw IllegalArgumentException(Tr.t("lut.three", n + 1))
+                        parts.forEach { values += it.toFloatOrNull() ?: throw IllegalArgumentException(Tr.t("lut.number", n + 1)) }
                     }
                 }
             }
-            require(size > 0) { "LUT_3D_SIZE manquant" }
-            require(values.size == size * size * size * 3) { "${values.size / 3} entrées pour ${size * size * size} attendues" }
+            require(size > 0) { Tr.t("lut.no_size") }
+            require(values.size == size * size * size * 3) { Tr.t("lut.count", values.size / 3, size * size * size) }
             return CubeLut(title, size, values.toFloatArray(), min, max)
         }
     }

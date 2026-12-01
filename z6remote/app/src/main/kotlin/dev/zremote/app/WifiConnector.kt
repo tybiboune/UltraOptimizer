@@ -15,7 +15,7 @@ import kotlinx.coroutines.withTimeout
  * via [Network.getSocketFactory]. Le réseau obtenu est réutilisé tant qu'il n'est pas perdu
  * (une reconnexion PTP/IP ne redemande pas l'accord de l'utilisateur).
  */
-class WifiConnector(context: Context) {
+class WifiConnector(private val context: Context) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var network: Network? = null
@@ -37,7 +37,7 @@ class WifiConnector(context: Context) {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) { network = n; result.complete(n) }
             override fun onLost(n: Network) { if (network == n) network = null }
-            override fun onUnavailable() { result.completeExceptionally(IllegalStateException("Réseau « $ssid » indisponible ou refusé")) }
+            override fun onUnavailable() { result.completeExceptionally(IllegalStateException(context.getString(R.string.err_wifi, ssid))) }
         }
         callback = cb
         cm.requestNetwork(request, cb)

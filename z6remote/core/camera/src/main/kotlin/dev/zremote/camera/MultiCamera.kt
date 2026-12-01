@@ -11,7 +11,7 @@ data class GroupCaptureReport(val shots: List<GroupShot>) {
     /** Écart entre le premier et le dernier envoi de commande (ms). */
     val skewMs: Double get() = shots.mapNotNull { it.sentAtNanos }.let { if (it.size < 2) 0.0 else (it.max() - it.min()) / 1e6 }
     val ok get() = shots.all { it.error == null }
-    fun summary() = "${shots.count { it.error == null }}/${shots.size} boîtier(s), écart ${"%.1f".format(java.util.Locale.ROOT, skewMs)} ms" +
+    fun summary() = Tr.t("group.summary", shots.count { it.error == null }, shots.size, "%.1f".format(java.util.Locale.ROOT, skewMs)) +
         shots.filter { it.error != null }.joinToString("") { " — ${it.name} : ${it.error}" }
 }
 

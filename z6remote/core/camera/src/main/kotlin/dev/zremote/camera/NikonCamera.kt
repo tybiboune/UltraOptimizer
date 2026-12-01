@@ -45,7 +45,7 @@ class NikonCamera(val client: PtpIpClient) {
     fun supports(op: Int) = ::deviceInfo.isInitialized && deviceInfo.supportsOperation(op)
 
     private fun requireOp(op: Int) {
-        if (!supports(op)) throw UnsupportedOperationException("Opération 0x%04X non annoncée par l'appareil".format(op))
+        if (!supports(op)) throw UnsupportedOperationException(Tr.t("ptp.unsupported_op", op))
     }
 
     suspend fun propDesc(code: Int): DevicePropDesc = DevicePropDesc.decode(client.call(Op.GET_DEVICE_PROP_DESC, code).data)
@@ -186,7 +186,7 @@ class NikonCamera(val client: PtpIpClient) {
         while (pos < size) {
             val n = minOf(chunk.toLong(), size - pos).toInt()
             val data = client.call(Op.GET_PARTIAL_OBJECT, handle, pos.toInt(), n).data
-            if (data.isEmpty()) throw java.io.IOException("Bloc vide à l'offset $pos")
+            if (data.isEmpty()) throw java.io.IOException(Tr.t("ptp.empty_block", pos))
             out.write(data)
             pos += data.size
             progress(pos)
@@ -221,7 +221,7 @@ class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
         /** Repère le début JPEG (FF D8 FF) plutôt que de supposer une taille d'en-tête fixe. */
         fun parse(data: ByteArray): LiveViewFrame {
             val soi = findJpegStart(data)
-            require(soi >= 0) { "Aucun JPEG dans l'image de visée (${data.size} octets)" }
+            require(soi >= 0) { Tr.t("ptp.no_jpeg", data.size) }
             return LiveViewFrame(data.copyOfRange(0, soi), data.copyOfRange(soi, data.size))
         }
 

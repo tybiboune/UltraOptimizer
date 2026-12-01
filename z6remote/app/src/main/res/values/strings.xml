@@ -1,4 +1,276 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- Anglais (langue par défaut) : généré par tools/i18n/generate.py, ne pas modifier à la main. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">ZRemote</string>
+    <string name="app_tagline">Wi-Fi remote control for Nikon Z mirrorless cameras</string>
+    <string name="connect_help">On the camera: Network › Connect to computer › direct connection (access point). Enter the SSID and password shown by the camera.</string>
+    <string name="connect_ssid">Camera SSID</string>
+    <string name="connect_ssid_hint">Leave empty to use the current network (simulator, router mode)</string>
+    <string name="connect_password">Wi-Fi password</string>
+    <string name="connect_host">Camera IP address</string>
+    <string name="connect_connecting">Connecting…</string>
+    <string name="connect_button">Connect</string>
+    <string name="connect_failed">Failed: %1$s</string>
+    <string name="assist_histogram">Histo</string>
+    <string name="assist_peaking">Peaking</string>
+    <string name="assist_peaking_low">Peaking −</string>
+    <string name="assist_peaking_mid">Peaking =</string>
+    <string name="assist_peaking_high">Peaking +</string>
+    <string name="assist_zebra">Zebras</string>
+    <string name="assist_false_color">False color</string>
+    <string name="assist_lut_named">LUT %1$s</string>
+    <string name="assist_lut_load">LUT…</string>
+    <string name="stop">Stop</string>
+    <string name="ok">OK</string>
+    <string name="sequence_result">%1$s: %2$s</string>
+    <string name="status_reconnecting">Reconnecting %1$d/%2$d…</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_lost">Link lost</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="battery">Battery %1$s</string>
+    <string name="quit">Quit</string>
+    <string name="studio_status_upload" tools:ignore="PluralsCandidate">" · upload %1$d/%2$d"</string>
+    <string name="studio_status_failed" tools:ignore="PluralsCandidate">" · failed: %1$d"</string>
+    <string name="lv_description">Live view: tap to focus</string>
+    <string name="lv_starting">Starting live view…</string>
+    <string name="lv_paused">Live view paused</string>
+    <string name="lv_reconnecting">Link lost, reconnecting…</string>
+    <string name="fps">%1$d fps</string>
+    <string name="gallery">Gallery</string>
+    <string name="gallery_pending">Gallery ↓%1$d</string>
+    <string name="rec_stop">■ Stop</string>
+    <string name="rec_start">● REC</string>
+    <string name="last_capture" tools:ignore="PluralsCandidate">Shot in %1$d ms</string>
+    <string name="shutter">Shutter</string>
+    <string name="tools">Tools</string>
+    <string name="lv_pause">Pause view</string>
+    <string name="lv_resume">Resume</string>
+    <string name="histogram">Histogram</string>
+    <string name="clipped" tools:ignore="PluralsCandidate">Clipped %1$d %%</string>
+    <string name="set_on_camera">Set on the camera (dial or mode)</string>
+    <string name="level_simple">Simple</string>
+    <string name="level_advanced">Advanced</string>
+    <string name="level_pro">Pro</string>
+    <string name="gallery_back">‹ Live view</string>
+    <string name="gallery_title">Camera gallery</string>
+    <string name="refresh">Refresh</string>
+    <string name="auto_transfer">Automatic transfer</string>
+    <string name="gallery_unavailable">Gallery unavailable: %1$s</string>
+    <string name="gallery_empty">No photos on the card</string>
+    <string name="photo_description">Photo %1$d</string>
+    <string name="download">Download</string>
+    <string name="close">Close</string>
+    <string name="transfers">Transfers</string>
+    <string name="transfers_active">Transfers (%1$d in progress)</string>
+    <string name="clear_finished">Clear finished</string>
+    <string name="transfer_queued">queued</string>
+    <string name="transfer_failed">failed</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$d KB</string>
+    <string name="size_b">%1$d B</string>
+    <string name="self_timer">Self-timer</string>
+    <string name="auto_transfer_phone">Automatic transfer to the phone</string>
+    <string name="transfer_off">No</string>
+    <string name="transfer_jpeg">JPEG</string>
+    <string name="transfer_all">All</string>
+    <string name="timelapse">Time-lapse (intervalometer)</string>
+    <string name="interval_s">Interval (s)</string>
+    <string name="shots_inf">Shots (0 = ∞)</string>
+    <string name="start_in_s">Start in (s)</string>
+    <string name="bulb_optional">Bulb (s, optional)</string>
+    <string name="interval_invalid">Invalid interval</string>
+    <string name="timelapse_duration">Duration: %1$s · %2$s s video at 25 fps</string>
+    <string name="timelapse_unlimited">No limit: stop manually</string>
+    <string name="timelapse_start">Start time-lapse</string>
+    <string name="bracketing">Exposure bracketing (HDR)</string>
+    <string name="shots">Shots</string>
+    <string name="ev_step">Step</string>
+    <string name="bracketing_help">Mode M: shutter speed varies; other modes: exposure compensation. The original setting is restored.</string>
+    <string name="long_exposure">Long exposure (bulb)</string>
+    <string name="duration_s">Duration (s)</string>
+    <string name="expose">Expose</string>
+    <string name="long_exposure_help">Camera in M mode. The original shutter speed is restored afterwards.</string>
+    <string name="presets">Presets</string>
+    <string name="name">Name</string>
+    <string name="save_settings">Save</string>
+    <string name="no_presets">No saved preset</string>
+    <string name="apply">Apply</string>
+    <string name="delete_short">Delete</string>
+    <string name="import_action">Import</string>
+    <string name="export">Export</string>
+    <string name="tpl_trap">Camera trap</string>
+    <string name="tpl_storm">Storm</string>
+    <string name="tpl_sunset">Sunset</string>
+    <string name="tpl_macro">Focus-stacked macro ×3</string>
+    <string name="camera_settings">Camera settings</string>
+    <string name="backup">Back up</string>
+    <string name="restore">Restore</string>
+    <string name="backup_help">All writable properties, in a JSON file.</string>
+    <string name="focus_stack">Focus stacking</string>
+    <string name="motor_step">Motor step</string>
+    <string name="pause_s">Pause (s)</string>
+    <string name="toward_infinity">Toward infinity</string>
+    <string name="toward_near">Toward near</string>
+    <string name="focus_stack_start">Start stacking</string>
+    <string name="sequencer">Sequencer</string>
+    <string name="latitude">Latitude</string>
+    <string name="longitude">Longitude</string>
+    <string name="sequencer_coords_help">Coordinates for sun-based scripts (e.g. 48.8566 / 2.3522). Negative values: west and south.</string>
+    <string name="run">Run</string>
+    <string name="script_import">Import and run a script (JSON)</string>
+    <string name="studio">Studio</string>
+    <string name="studio_last">, last %1$s</string>
+    <string name="studio_uploads" tools:ignore="PluralsCandidate">Upload to %1$s — done: %2$d, in progress: %3$d, failed: %4$d</string>
+    <string name="studio_check_card">Check the card</string>
+    <string name="studio_resend">Resend</string>
+    <string name="studio_close">Close session</string>
+    <string name="studio_session">Session</string>
+    <string name="studio_pattern">File names</string>
+    <string name="studio_creator">Author</string>
+    <string name="studio_copyright">Copyright</string>
+    <string name="studio_keywords">Keywords (comma-separated)</string>
+    <string name="studio_files">Files</string>
+    <string name="studio_all_files">All (RAW, video)</string>
+    <string name="studio_upload">Upload</string>
+    <string name="upload_none">No</string>
+    <string name="upload_smb">Share (SMB)</string>
+    <string name="server">Server</string>
+    <string name="port">Port</string>
+    <string name="user">User</string>
+    <string name="password">Password</string>
+    <string name="smb_path">Share/folder (e.g. Photos/Clients)</string>
+    <string name="ftp_path">Remote folder</string>
+    <string name="studio_help">Files saved to Downloads/ZRemote/&lt;session&gt;, renamed, with author, copyright and keywords (XMP), plus journal.csv.</string>
+    <string name="studio_open">Open session</string>
+    <string name="multi_camera">Several cameras (router mode)</string>
+    <string name="remove">Remove</string>
+    <string name="other_camera_ip">IP address of another camera</string>
+    <string name="add">Add</string>
+    <string name="act_capture">Shutter</string>
+    <string name="act_focus">Focus</string>
+    <string name="act_setting">Setting</string>
+    <string name="seq_busy">A sequence is already running</string>
+    <string name="seq_self_timer">Self-timer</string>
+    <string name="seq_self_timer_in">Shooting in %1$d s</string>
+    <string name="seq_photo_taken">Photo taken (%1$d ms)</string>
+    <string name="seq_timelapse">Time-lapse</string>
+    <string name="seq_shot_pos" tools:ignore="PluralsCandidate">Shot %1$s</string>
+    <string name="seq_next_at">" · next at %1$s"</string>
+    <string name="seq_missed" tools:ignore="PluralsCandidate">" · missed: %1$d"</string>
+    <string name="seq_timelapse_done" tools:ignore="PluralsCandidate">Shots taken: %1$d, missed: %2$d</string>
+    <string name="seq_bracketing">Bracketing</string>
+    <string name="seq_shot_n" tools:ignore="PluralsCandidate">Shot %1$d/%2$d</string>
+    <string name="seq_min_duration">Minimum duration: 1 s</string>
+    <string name="seq_long_exposure">Long exposure</string>
+    <string name="seq_long_exposure_done">%1$d s exposure finished</string>
+    <string name="preset_name_needed">Name the preset</string>
+    <string name="preset_saved">Preset “%1$s” saved</string>
+    <string name="preset_save_failed">Could not save</string>
+    <string name="import_failed">Import failed</string>
+    <string name="lut_loaded">LUT “%1$s” loaded (%2$d³)</string>
+    <string name="untitled">untitled</string>
+    <string name="lut_unreadable">Unreadable LUT</string>
+    <string name="script_unreadable">Unreadable script</string>
+    <string name="act_restore">Restore</string>
+    <string name="act_video">Video</string>
+    <string name="seq_focus_stack">Focus stack</string>
+    <string name="seq_script_step">Step %1$s · %2$s</string>
+    <string name="studio_name_needed">Name the session</string>
+    <string name="studio_server_needed">Enter the server</string>
+    <string name="studio_opened">Session “%1$s” opened: Downloads/ZRemote/%2$s</string>
+    <string name="act_reconcile">Card check</string>
+    <string name="reconcile_none">No missing file</string>
+    <string name="act_backup">Backup</string>
+    <string name="act_group">Group shot</string>
+    <string name="cam_connecting">connecting…</string>
+    <string name="cam_reconnecting">reconnecting %1$d/%2$d</string>
+    <string name="cam_failed">failed: %1$s</string>
+    <string name="cam_disconnected">disconnected</string>
+    <string name="transfer_added">Added to transfers: %1$s</string>
+    <string name="error_label">%1$s: %2$s</string>
+    <string name="err_unreachable">camera unreachable (%1$s)</string>
+    <string name="err_refused">connection refused by the camera (pairing?)</string>
+    <string name="notif_channel">Shooting session</string>
+    <string name="notif_linked">Linked to %1$s</string>
+    <string name="notif_disconnected">Camera disconnected</string>
+    <string name="camera_main">Main</string>
+    <string name="err_write">Cannot write to %1$s</string>
+    <string name="err_stream">Stream unavailable</string>
+    <string name="err_wifi">Network “%1$s” unavailable or refused</string>
+    <string name="tile_label">Shutter</string>
+    <string name="tile_disconnected">No camera</string>
+    <string name="tile_shot">Shot (%1$d ms)</string>
+    <string name="tile_failed">Failed</string>
+    <string name="widget_battery">Battery %1$s</string>
+    <string name="widget_shoot">Shoot</string>
+    <string name="widget_description">Remote shutter and camera status</string>
+    <string name="ble_off">Bluetooth is off or unavailable</string>
+    <string name="ble_title">Bluetooth (discovery)</string>
+    <string name="ble_scan">Search for Nikon cameras</string>
+    <string name="ble_scanning">Searching…</string>
+    <string name="ble_none">No Nikon camera found nearby</string>
+    <string name="ble_explore">Explore</string>
+    <string name="ble_help">Research tool: identifies nearby cameras and lists their Bluetooth services, to prepare remote wake-up and shutter.</string>
+    <string name="ble_device">%1$s · %2$d dBm</string>
+    <string name="unknown_name">(unnamed)</string>
+    <string name="diagnostic">Diagnostics</string>
+    <string name="diag_version">Version %1$s</string>
+    <string name="diag_stats" tools:ignore="PluralsCandidate">Sessions: %1$d · crashes: %2$d · crash-free: %3$s %%</string>
+    <string name="diag_share">Share report</string>
+    <string name="diag_clear">Clear</string>
+    <string name="diag_privacy">Nothing is sent automatically. A report contains the app version, phone model and technical trace only.</string>
+    <string name="feedback">Send feedback</string>
+    <string name="share_title">Share</string>
+    <plurals name="studio_status">
+        <item quantity="one">Studio “%1$s”: %2$d file</item>
+        <item quantity="other">Studio “%1$s”: %2$d files</item>
+    </plurals>
+    <plurals name="gallery_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="bracketing_start">
+        <item quantity="one">Take %1$d shot</item>
+        <item quantity="other">Take %1$d shots</item>
+    </plurals>
+    <plurals name="focus_stack_help">
+        <item quantity="one">Focus on the nearest point of the subject, then %1$d shot. Returns to the starting point at the end.</item>
+        <item quantity="other">Focus on the nearest point of the subject, then %1$d shots. Returns to the starting point at the end.</item>
+    </plurals>
+    <plurals name="studio_session_files">
+        <item quantity="one">Session “%1$s”: %2$d file</item>
+        <item quantity="other">Session “%1$s”: %2$d files</item>
+    </plurals>
+    <plurals name="fire_all">
+        <item quantity="one">Fire %1$d camera</item>
+        <item quantity="other">Fire the %1$d cameras</item>
+    </plurals>
+    <plurals name="presets_imported">
+        <item quantity="one">%1$d preset imported</item>
+        <item quantity="other">%1$d presets imported</item>
+    </plurals>
+    <plurals name="seq_script_done">
+        <item quantity="one">%1$d shot taken</item>
+        <item quantity="other">%1$d shots taken</item>
+    </plurals>
+    <plurals name="reconcile_some">
+        <item quantity="one">%1$d missing file queued again</item>
+        <item quantity="other">%1$d missing files queued again</item>
+    </plurals>
+    <plurals name="studio_closed">
+        <item quantity="one">Session closed: %1$d file</item>
+        <item quantity="other">Session closed: %1$d files</item>
+    </plurals>
+    <plurals name="studio_closed_recovered">
+        <item quantity="one">, including %1$d recovered</item>
+        <item quantity="other">, including %1$d recovered</item>
+    </plurals>
+    <plurals name="notif_transfers">
+        <item quantity="one">Transfer: %1$d file pending</item>
+        <item quantity="other">Transfer: %1$d files pending</item>
+    </plurals>
+    <plurals name="diag_reports">
+        <item quantity="one">%1$d crash report stored on this phone</item>
+        <item quantity="other">%1$d crash reports stored on this phone</item>
+    </plurals>
 </resources>

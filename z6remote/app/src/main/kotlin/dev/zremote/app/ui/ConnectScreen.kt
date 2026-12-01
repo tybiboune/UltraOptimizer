@@ -27,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
+import dev.zremote.app.R
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -42,21 +44,20 @@ fun ConnectScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("ZRemote", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-            Text("Pilotage Wi-Fi des hybrides Nikon Z", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodyMedium)
             Card(Modifier.fillMaxWidth()) {
                 Text(
-                    "Sur le boîtier : Réseau › Connecter à l'ordinateur › connexion directe (point d'accès). " +
-                        "Saisissez ici le SSID et le mot de passe affichés par l'appareil.",
+                    stringResource(R.string.connect_help),
                     Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
                 )
             }
             OutlinedTextField(ssid, { ssid = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("SSID de l'appareil") },
-                supportingText = { Text("Laisser vide pour utiliser le réseau actuel (simulateur, mode routeur)") })
-            OutlinedSecureTextField(passphrase, Modifier.fillMaxWidth(), label = { Text("Mot de passe Wi-Fi") })
+                label = { Text(stringResource(R.string.connect_ssid)) },
+                supportingText = { Text(stringResource(R.string.connect_ssid_hint)) })
+            OutlinedSecureTextField(passphrase, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.connect_password)) })
             OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Adresse IP de l'appareil") },
+                label = { Text(stringResource(R.string.connect_host)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             Button(
                 onClick = { onConnect(ssid, host, passphrase.text.toString()) },
@@ -64,9 +65,9 @@ fun ConnectScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
-                Text(if (ui.connecting) "Connexion…" else "Connecter")
+                Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button))
             }
-            ui.error?.let { Text("Échec : $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            ui.error?.let { Text(stringResource(R.string.connect_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

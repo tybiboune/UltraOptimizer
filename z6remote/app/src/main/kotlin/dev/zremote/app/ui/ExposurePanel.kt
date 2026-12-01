@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import dev.zremote.app.R
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.allowedValues
 import dev.zremote.camera.stepped
@@ -96,7 +98,7 @@ private fun ValuePicker(d: DevicePropDesc, connected: Boolean, actions: CameraAc
             contentPadding = PaddingValues(0.dp)) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
     if (!d.writable) {
-        Text("Réglé sur le boîtier (molette ou mode)", Modifier.padding(horizontal = 16.dp),
+        Text(stringResource(R.string.set_on_camera), Modifier.padding(horizontal = 16.dp),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

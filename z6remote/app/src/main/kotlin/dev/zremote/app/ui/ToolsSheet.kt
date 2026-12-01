@@ -34,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import dev.zremote.app.R
 import dev.zremote.camera.AutoTransfer
 import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.IntervalPlan
@@ -55,7 +58,7 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
     val advanced = ui.level.advanced
     val canStart = ui.connected && !ui.sequenceRunning
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Section("Retardateur") {
+        Section(stringResource(R.string.self_timer)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(2, 5, 10).forEach { s ->
                     OutlinedButton(onClick = { actions.startSelfTimer(s); onStarted() }, enabled = canStart) { Text("$s s") }
@@ -74,9 +77,11 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
         }
         if (ui.level == UiLevel.PRO) ProTools(ui, actions, onStarted)
         HorizontalDivider()
-        Section("Transfert automatique vers le téléphone") {
+        Section(stringResource(R.string.auto_transfer_phone)) {
             AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
         }
+        HorizontalDivider()
+        DiagnosticSection(ui.diagnostic, actions)
     }
 }
 
@@ -93,7 +98,7 @@ fun AutoTransferSelector(mode: AutoTransfer, onChange: (AutoTransfer) -> Unit) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         AutoTransfer.entries.forEachIndexed { i, m ->
             SegmentedButton(selected = mode == m, onClick = { onChange(m) }, shape = SegmentedButtonDefaults.itemShape(i, AutoTransfer.entries.size)) {
-                Text(when (m) { AutoTransfer.OFF -> "Non"; AutoTransfer.JPEG -> "JPEG"; AutoTransfer.ALL -> "Tout" })
+                Text(stringResource(when (m) { AutoTransfer.OFF -> R.string.transfer_off; AutoTransfer.JPEG -> R.string.transfer_jpeg; AutoTransfer.ALL -> R.string.transfer_all }))
             }
         }
     }
@@ -117,18 +122,18 @@ fun formatDuration(ms: Long): String {
 }
 
 @Composable
-private fun IntervalSection(advanced: Boolean, canStart: Boolean, onStart: (IntervalPlan) -> Unit) = Section("Timelapse (intervalomètre)") {
+private fun IntervalSection(advanced: Boolean, canStart: Boolean, onStart: (IntervalPlan) -> Unit) = Section(stringResource(R.string.timelapse)) {
     var interval by rememberSaveable { mutableStateOf("5") }
     var count by rememberSaveable { mutableStateOf("100") }
     var delay by rememberSaveable { mutableStateOf("0") }
     var bulb by rememberSaveable { mutableStateOf("") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField("Intervalle (s)", interval, { interval = it }, Modifier.weight(1f))
-        NumberField("Vues (0 = ∞)", count, { count = it }, Modifier.weight(1f))
+        NumberField(stringResource(R.string.interval_s), interval, { interval = it }, Modifier.weight(1f))
+        NumberField(stringResource(R.string.shots_inf), count, { count = it }, Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField("Départ dans (s)", delay, { delay = it }, Modifier.weight(1f))
-        if (advanced) NumberField("Pose B (s, option)", bulb, { bulb = it }, Modifier.weight(1f))
+        NumberField(stringResource(R.string.start_in_s), delay, { delay = it }, Modifier.weight(1f))
+        if (advanced) NumberField(stringResource(R.string.bulb_optional), bulb, { bulb = it }, Modifier.weight(1f))
     }
     val plan = interval.seconds()?.let { i ->
         IntervalPlan(
@@ -138,65 +143,79 @@ private fun IntervalSection(advanced: Boolean, canStart: Boolean, onStart: (Inte
             exposureMs = bulb.seconds()?.takeIf { advanced && it > 0 }?.let { (it * 1000).toLong() },
         )
     }
-    val error = plan?.validate() ?: if (plan == null) "Intervalle invalide" else null
+    val error = plan?.validate() ?: if (plan == null) stringResource(R.string.interval_invalid) else null
     Text(
-        error ?: plan?.durationMs?.let { "Durée : ${formatDuration(it)} · vidéo de ${String.format(Locale.ROOT, "%.1f", plan.count / 25.0)} s à 25 i/s" } ?: "Sans limite : arrêt manuel",
+        error ?: plan?.durationMs?.let { stringResource(R.string.timelapse_duration, formatDuration(it), String.format(Locale.ROOT, "%.1f", plan.count / 25.0)) } ?: stringResource(R.string.timelapse_unlimited),
         style = MaterialTheme.typography.bodySmall,
         color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Button(onClick = { plan?.let(onStart) }, enabled = canStart && error == null) { Text("Démarrer le timelapse") }
+    Button(onClick = { plan?.let(onStart) }, enabled = canStart && error == null) { Text(stringResource(R.string.timelapse_start)) }
 }
 
 @Composable
-private fun BracketSection(canStart: Boolean, onStart: (BracketPlan) -> Unit) = Section("Bracketing d'exposition (HDR)") {
+private fun BracketSection(canStart: Boolean, onStart: (BracketPlan) -> Unit) = Section(stringResource(R.string.bracketing)) {
     var frames by rememberSaveable { mutableIntStateOf(3) }
     var step by rememberSaveable { mutableDoubleStateOf(1.0) }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Vues", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.shots), style = MaterialTheme.typography.labelMedium)
         listOf(3, 5, 7, 9).forEach { n -> FilterChip(frames == n, { frames = n }, label = { Text("$n") }) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Écart", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.ev_step), style = MaterialTheme.typography.labelMedium)
         listOf(1.0 / 3, 2.0 / 3, 1.0, 2.0, 3.0).forEach { e ->
             FilterChip(step == e, { step = e }, label = { Text(String.format(Locale.ROOT, "%.1f", e)) })
         }
     }
-    Text("Mode M : la vitesse varie ; autres modes : la correction d'exposition. Le réglage d'origine est restauré.",
+    Text(stringResource(R.string.bracketing_help),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Button(onClick = { onStart(BracketPlan(frames, step)) }, enabled = canStart) { Text("Lancer $frames vues") }
+    Button(onClick = { onStart(BracketPlan(frames, step)) }, enabled = canStart) { Text(pluralStringResource(R.plurals.bracketing_start, frames, frames)) }
 }
 
 @Composable
-private fun LongExposureSection(canStart: Boolean, onStart: (Int) -> Unit) = Section("Pose longue (pose B)") {
+private fun LongExposureSection(canStart: Boolean, onStart: (Int) -> Unit) = Section(stringResource(R.string.long_exposure)) {
     var seconds by rememberSaveable { mutableStateOf("60") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        NumberField("Durée (s)", seconds, { seconds = it }, Modifier.weight(1f))
-        Button(onClick = { seconds.seconds()?.toInt()?.let(onStart) }, enabled = canStart && (seconds.seconds() ?: 0.0) >= 1) { Text("Exposer") }
+        NumberField(stringResource(R.string.duration_s), seconds, { seconds = it }, Modifier.weight(1f))
+        Button(onClick = { seconds.seconds()?.toInt()?.let(onStart) }, enabled = canStart && (seconds.seconds() ?: 0.0) >= 1) { Text(stringResource(R.string.expose)) }
     }
-    Text("Boîtier en mode M. La vitesse d'origine est restaurée après la pose.", style = MaterialTheme.typography.bodySmall,
+    Text(stringResource(R.string.long_exposure_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun PresetSection(ui: CameraUi, actions: CameraActions) = Section("Presets") {
+private fun PresetSection(ui: CameraUi, actions: CameraActions) = Section(stringResource(R.string.presets)) {
     var name by rememberSaveable { mutableStateOf("") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(name, { name = it.take(40) }, Modifier.weight(1f), label = { Text("Nom") }, singleLine = true)
-        Button(onClick = { actions.savePreset(name); name = "" }, enabled = ui.connected && name.isNotBlank()) { Text("Mémoriser") }
+        OutlinedTextField(name, { name = it.take(40) }, Modifier.weight(1f), label = { Text(stringResource(R.string.name)) }, singleLine = true)
+        Button(onClick = { actions.savePreset(name); name = "" }, enabled = ui.connected && name.isNotBlank()) { Text(stringResource(R.string.save_settings)) }
     }
-    if (ui.presets.isEmpty()) Text("Aucun preset enregistré", style = MaterialTheme.typography.bodySmall)
+    if (ui.presets.isEmpty()) Text(stringResource(R.string.no_presets), style = MaterialTheme.typography.bodySmall)
     ui.presets.forEach { p ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(p.name, style = MaterialTheme.typography.bodyMedium)
                 Text(p.describe(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = { actions.applyPreset(p) }, enabled = ui.connected) { Text("Appliquer") }
-            TextButton(onClick = { actions.deletePreset(p.name) }) { Text("Suppr.") }
+            TextButton(onClick = { actions.applyPreset(p) }, enabled = ui.connected) { Text(stringResource(R.string.apply)) }
+            TextButton(onClick = { actions.deletePreset(p.name) }) { Text(stringResource(R.string.delete_short)) }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = actions::importPresets) { Text("Importer") }
-        OutlinedButton(onClick = actions::exportPresets, enabled = ui.presets.isNotEmpty()) { Text("Exporter") }
+        OutlinedButton(onClick = actions::importPresets) { Text(stringResource(R.string.import_action)) }
+        OutlinedButton(onClick = actions::exportPresets, enabled = ui.presets.isNotEmpty()) { Text(stringResource(R.string.export)) }
     }
+}
+
+/** Diagnostic (tous niveaux) : taux de sessions sans plantage, rapports locaux, avis. */
+@Composable
+fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions) = Section(stringResource(R.string.diagnostic)) {
+    Text(stringResource(R.string.diag_version, d.version), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.diag_stats, d.sessions, d.crashes, String.format(Locale.ROOT, "%.1f", d.crashFreeRate)), style = MaterialTheme.typography.bodySmall)
+    if (d.reports > 0) Text(pluralStringResource(R.plurals.diag_reports, d.reports, d.reports), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = actions::shareDiagnostic) { Text(stringResource(R.string.diag_share)) }
+        if (d.reports > 0) TextButton(onClick = actions::clearDiagnostic) { Text(stringResource(R.string.diag_clear)) }
+        TextButton(onClick = actions::sendFeedback) { Text(stringResource(R.string.feedback)) }
+    }
+    Text(stringResource(R.string.diag_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

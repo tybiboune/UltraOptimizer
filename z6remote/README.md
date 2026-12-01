@@ -1,6 +1,6 @@
 # ZRemote — pilotage Wi-Fi des hybrides Nikon Z (cible : Z6 III)
 
-Application Android de contrôle à distance par PTP/IP. **État : phases 1 à 3 livrées sur simulateur.** MVP (visée, mise au point par toucher, déclenchement, PASM, scènes, reconnexion automatique) ; outils avancés (histogramme, focus peaking, zébras, timelapse, bracketing, pose B, presets, galerie, transferts, séance écran éteint) ; outils pro (vidéo, fausses couleurs, LUT, empilement de mises au point, séquenceur, studio avec XMP et envoi FTP/SMB, plusieurs boîtiers, sauvegarde des réglages, tablette). La validation sur un vrai boîtier (phase 0) reste à faire.
+Application Android de contrôle à distance par PTP/IP. **État : phases 1 à 4 livrées sur simulateur, prête pour une bêta fermée (0.4.0-beta1).** Interface en anglais et en français, widget, tuile, diagnostic. MVP (visée, mise au point par toucher, déclenchement, PASM, scènes, reconnexion automatique) ; outils avancés (histogramme, focus peaking, zébras, timelapse, bracketing, pose B, presets, galerie, transferts, séance écran éteint) ; outils pro (vidéo, fausses couleurs, LUT, empilement de mises au point, séquenceur, studio avec XMP et envoi FTP/SMB, plusieurs boîtiers, sauvegarde des réglages, tablette). La validation sur un vrai boîtier (phase 0) reste à faire.
 
 > Projet indépendant, non affilié à Nikon. « Nikon » et « Z6 III » ne servent qu'à indiquer la compatibilité.
 
@@ -51,4 +51,6 @@ $B --host 127.0.0.1 mf far 500                # mise au point motorisée
 
 Le GUID de l'initiateur est conservé dans `.zremote-guid` (l'appairage Nikon pourrait en dépendre) ; on peut l'imposer avec `--guid`.
 
-Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md) · [phase 2 — outils avancés](docs/phase2/README.md) · [phase 3 — outils pro](docs/phase3/README.md).
+Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md) · [phase 2 — outils avancés](docs/phase2/README.md) · [phase 3 — outils pro](docs/phase3/README.md) · [phase 4 — finition](docs/phase4/README.md) · [bêta fermée](docs/beta/README.md) · [confidentialité](PRIVACY.md).
+
+Traductions : modifier `tools/i18n/strings.py`, puis `python3 tools/i18n/generate.py`.

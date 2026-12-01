@@ -76,7 +76,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Rendu et interactions des écrans, sans appareil ni émulateur. Captures dans build/outputs/roborazzi. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [36], qualifiers = "fr-rFR-w411dp-h891dp-xxhdpi")
 class ScreensTest {
     @get:Rule val compose = createComposeRule()
 
@@ -259,7 +259,7 @@ class ScreensTest {
         )
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithText("● REC 01:23 ").assertExists()
-        compose.onNodeWithText("Studio « Catalogue » : 137 fichier(s) · envoi 130/137").assertExists()
+        compose.onNodeWithText("Studio « Catalogue » : 137 fichiers · envoi 130/137").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_pro.png")
         compose.onNodeWithText("■ Stop").performClick()
         compose.onNodeWithText("Fausses coul.").performClick()
@@ -292,19 +292,33 @@ class ScreensTest {
         val rec = Recorder()
         val ui = connected(UiLevel.PRO).copy(studio = StudioUi("Catalogue", 12, "Catalogue_0012.jpg", "smb://nas:445/Photos/", 10, 0, 2))
         compose.setContent { ZRemoteTheme { Surface { ToolsContent(ui, rec) {} } } }
-        compose.onNodeWithText("Envoi vers smb://nas:445/Photos/ : 10 fait(s), 0 en cours, 2 en échec").performScrollTo().assertExists()
+        compose.onNodeWithText("Envoi vers smb://nas:445/Photos/ — faits : 10, en cours : 0, en échec : 2").performScrollTo().assertExists()
         compose.onNodeWithText("Renvoyer").assertExists()
         compose.onNodeWithText("Clore").performScrollTo().performClick()
         assertEquals(listOf("studio stop"), rec.calls)
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Config(qualifiers = "fr-rFR-w1280dp-h800dp-xhdpi")
     fun tablette() {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), Recorder()) } }
         compose.onNodeWithContentDescription("Déclencher").assertExists()
         compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/tablette.png")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
+    fun interfaceEnAnglais() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
+        compose.onNodeWithText("Landscape").assertExists()          // scène traduite par le cœur
+        compose.onNodeWithText("Maximum sharpness").assertExists()
+        compose.onNodeWithText("Tools").assertExists()
+        compose.onNodeWithText("Advanced").assertExists()
+        compose.onNodeWithContentDescription("Shutter").performClick()
+        assertEquals(listOf("capture"), rec.calls)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_en.png")
     }
 
     @Test

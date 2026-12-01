@@ -14,7 +14,7 @@ import java.io.OutputStream
  * Dossier de session studio dans Téléchargements (visible par l'utilisateur, copiable sur
  * ordinateur), via MediaStore : pas de permission de stockage nécessaire.
  */
-class MediaStoreStorage(context: Context, private val relativeDir: String) : StudioStorage {
+class MediaStoreStorage(private val context: Context, private val relativeDir: String) : StudioStorage {
     private val resolver = context.contentResolver
     private val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     private val dir = relativeDir.trimEnd('/') + "/"
@@ -33,7 +33,7 @@ class MediaStoreStorage(context: Context, private val relativeDir: String) : Stu
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime(name))
             put(MediaStore.MediaColumns.RELATIVE_PATH, dir)
-        }) ?: throw FileNotFoundException("Création impossible : $dir$name")
+        }) ?: throw FileNotFoundException(context.getString(R.string.err_write, "$dir$name"))
         return resolver.openOutputStream(uri, "w") ?: throw FileNotFoundException(name)
     }
 

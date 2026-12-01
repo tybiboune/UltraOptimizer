@@ -27,8 +27,8 @@ class MediaStoreSink(private val context: Context) : TransferSink {
             put(MediaStore.MediaColumns.RELATIVE_PATH, dir)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(collection, values) ?: throw IOException("Écriture impossible dans $dir")
-        val out = resolver.openOutputStream(uri) ?: run { resolver.delete(uri, null, null); throw IOException("Flux indisponible") }
+        val uri = resolver.insert(collection, values) ?: throw IOException(context.getString(R.string.err_write, dir))
+        val out = resolver.openOutputStream(uri) ?: run { resolver.delete(uri, null, null); throw IOException(context.getString(R.string.err_stream)) }
         return object : TransferTarget {
             override val out = out
             override fun commit() {

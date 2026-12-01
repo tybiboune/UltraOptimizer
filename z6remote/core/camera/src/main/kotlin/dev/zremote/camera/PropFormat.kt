@@ -13,22 +13,22 @@ object PropFormat {
     const val BULB = 0xFFFF_FFFFL
 
     fun label(code: Int): String = when (code) {
-        Prop.EXPOSURE_PROGRAM_MODE -> "Mode"
-        Prop.F_NUMBER -> "Ouverture"
-        Prop.EXPOSURE_TIME, NikonProp.SHUTTER_SPEED -> "Vitesse"
-        Prop.EXPOSURE_INDEX -> "ISO"
-        Prop.EXPOSURE_BIAS_COMPENSATION -> "Correction"
-        Prop.WHITE_BALANCE -> "Balance"
-        Prop.FOCUS_MODE -> "Mise au point"
-        Prop.BATTERY_LEVEL -> "Batterie"
+        Prop.EXPOSURE_PROGRAM_MODE -> Tr.t("label.mode")
+        Prop.F_NUMBER -> Tr.t("label.aperture")
+        Prop.EXPOSURE_TIME, NikonProp.SHUTTER_SPEED -> Tr.t("label.shutter")
+        Prop.EXPOSURE_INDEX -> Tr.t("label.iso")
+        Prop.EXPOSURE_BIAS_COMPENSATION -> Tr.t("label.bias")
+        Prop.WHITE_BALANCE -> Tr.t("label.wb")
+        Prop.FOCUS_MODE -> Tr.t("label.focus")
+        Prop.BATTERY_LEVEL -> Tr.t("label.battery")
         else -> PtpNames.prop(code)
     }
 
     private val programModes = mapOf(1L to "M", 2L to "P", 3L to "A", 4L to "S")
     private val whiteBalances = mapOf(
-        1L to "Manuelle", 2L to "Auto", 3L to "Mesure", 4L to "Soleil", 5L to "Fluorescent",
-        6L to "Incandescent", 7L to "Flash", 0x8010L to "Nuageux", 0x8011L to "Ombre",
-        0x8012L to "Kelvin", 0x8013L to "Pré-réglage",
+        1L to "wb.manual", 2L to "wb.auto", 3L to "wb.measure", 4L to "wb.daylight", 5L to "wb.fluorescent",
+        6L to "wb.tungsten", 7L to "wb.flash", 0x8010L to "wb.cloudy", 0x8011L to "wb.shade",
+        0x8012L to "wb.kelvin", 0x8013L to "wb.preset",
     )
     private val focusModes = mapOf(1L to "MF", 2L to "AF", 3L to "Macro", 0x8010L to "AF-S", 0x8011L to "AF-C", 0x8012L to "AF-A")
 
@@ -41,7 +41,7 @@ object PropFormat {
             Prop.EXPOSURE_INDEX -> "ISO $v"
             Prop.EXPOSURE_BIAS_COMPENSATION -> (v / 100.0).roundToLong().let { if (it == 0L) "±0" else String.format(Locale.ROOT, "%+.1f", it / 10.0) }
             Prop.EXPOSURE_PROGRAM_MODE -> programModes[v] ?: hex(v)
-            Prop.WHITE_BALANCE -> whiteBalances[v] ?: hex(v)
+            Prop.WHITE_BALANCE -> whiteBalances[v]?.let { Tr.t(it) } ?: hex(v)
             Prop.FOCUS_MODE -> focusModes[v] ?: hex(v)
             Prop.BATTERY_LEVEL -> "$v %"
             else -> v.toString()

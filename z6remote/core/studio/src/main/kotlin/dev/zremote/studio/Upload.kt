@@ -8,6 +8,7 @@ import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
+import dev.zremote.camera.Tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -57,23 +58,23 @@ class FtpUploader(
         ftp.setDataTimeout(java.time.Duration.ofSeconds(30))
         try {
             ftp.connect(host, port)
-            if (!FTPReply.isPositiveCompletion(ftp.replyCode)) throw IOException("FTP refusé : ${ftp.replyString.trim()}")
-            if (!ftp.login(user, password)) throw IOException("Identifiants FTP refusés")
+            if (!FTPReply.isPositiveCompletion(ftp.replyCode)) throw IOException(Tr.t("ftp.refused", ftp.replyString.trim()))
+            if (!ftp.login(user, password)) throw IOException(Tr.t("ftp.login"))
             if (ftp is FTPSClient) { ftp.execPBSZ(0); ftp.execPROT("P") }
             ftp.enterLocalPassiveMode()
             ftp.setFileType(FTP.BINARY_FILE_TYPE)
             if (directory.isNotBlank()) {
                 for (part in directory.trim('/').split('/')) {
                     if (!ftp.changeWorkingDirectory(part)) {
-                        if (!ftp.makeDirectory(part) || !ftp.changeWorkingDirectory(part)) throw IOException("Dossier FTP inaccessible : $part")
+                        if (!ftp.makeDirectory(part) || !ftp.changeWorkingDirectory(part)) throw IOException(Tr.t("ftp.dir", part))
                     }
                 }
             }
             // Écriture sous un nom temporaire puis renommage : jamais de fichier partiel visible côté serveur
             val tmp = "$name.part"
-            input().use { if (!ftp.storeFile(tmp, it)) throw IOException("Envoi FTP refusé : ${ftp.replyString.trim()}") }
+            input().use { if (!ftp.storeFile(tmp, it)) throw IOException(Tr.t("ftp.store", ftp.replyString.trim())) }
             ftp.deleteFile(name)
-            if (!ftp.rename(tmp, name)) throw IOException("Renommage FTP refusé : ${ftp.replyString.trim()}")
+            if (!ftp.rename(tmp, name)) throw IOException(Tr.t("ftp.rename", ftp.replyString.trim()))
             ftp.logout()
             Unit
         } finally {

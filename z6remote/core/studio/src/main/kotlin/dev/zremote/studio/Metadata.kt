@@ -1,5 +1,6 @@
 package dev.zremote.studio
 
+import dev.zremote.camera.Tr
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -42,8 +43,8 @@ object NamePattern {
     fun sanitize(s: String) = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().trim('.')
 
     fun validate(pattern: String): String? = when {
-        pattern.isBlank() -> "Modèle vide"
-        !pattern.contains("{n") && !pattern.contains("{name}") -> "Le modèle doit contenir {n} ou {name} pour des noms uniques"
+        pattern.isBlank() -> Tr.t("studio.pattern_empty")
+        !pattern.contains("{n") && !pattern.contains("{name}") -> Tr.t("studio.pattern_unique")
         else -> null
     }
 }
@@ -73,9 +74,9 @@ object Xmp {
      * un XMP déjà présent est remplacé. Les données d'image ne sont pas modifiées.
      */
     fun injectJpeg(jpeg: ByteArray, xmp: String): ByteArray {
-        require(jpeg.size >= 4 && jpeg[0] == 0xFF.toByte() && jpeg[1] == 0xD8.toByte()) { "JPEG invalide" }
+        require(jpeg.size >= 4 && jpeg[0] == 0xFF.toByte() && jpeg[1] == 0xD8.toByte()) { Tr.t("studio.jpeg_invalid") }
         val payload = (APP1_NS + xmp).toByteArray(Charsets.UTF_8)
-        require(payload.size + 2 <= 0xFFFF) { "XMP trop volumineux pour un segment" }
+        require(payload.size + 2 <= 0xFFFF) { Tr.t("studio.xmp_big") }
         val out = java.io.ByteArrayOutputStream(jpeg.size + payload.size + 4)
         out.write(jpeg, 0, 2)
         var i = 2
@@ -90,7 +91,8 @@ object Xmp {
             val m = jpeg[i + 1].toInt() and 0xFF
             if (m == 0xDA || m == 0xD9) break
             val len = ((jpeg[i + 2].toInt() and 0xFF) shl 8) or (jpeg[i + 3].toInt() and 0xFF)
-            val isXmp = m == 0xE1 && String(jpeg, i + 4, minOf(APP1_NS.length, len - 2), Charsets.ISO_8859_1) == APP1_NS
+            require(len >= 2 && i + 2 + len <= jpeg.size) { Tr.t("studio.jpeg_corrupt", m) }
+            val isXmp = m == 0xE1 && len - 2 >= APP1_NS.length && String(jpeg, i + 4, APP1_NS.length, Charsets.ISO_8859_1) == APP1_NS
             val isAppHeader = m == 0xE0 || (m == 0xE1 && !isXmp)
             if (!isAppHeader && !isXmp && !inserted) insert()
             if (!isXmp) out.write(jpeg, i, len + 2)
@@ -108,6 +110,7 @@ object Xmp {
             val m = jpeg[i + 1].toInt() and 0xFF
             if (m == 0xDA) return null
             val len = ((jpeg[i + 2].toInt() and 0xFF) shl 8) or (jpeg[i + 3].toInt() and 0xFF)
+            if (len < 2 || i + 2 + len > jpeg.size) return null // segment tronqué : pas de XMP exploitable
             if (m == 0xE1 && len - 2 > APP1_NS.length && String(jpeg, i + 4, APP1_NS.length, Charsets.ISO_8859_1) == APP1_NS) {
                 return String(jpeg, i + 4 + APP1_NS.length, len - 2 - APP1_NS.length, Charsets.UTF_8)
             }

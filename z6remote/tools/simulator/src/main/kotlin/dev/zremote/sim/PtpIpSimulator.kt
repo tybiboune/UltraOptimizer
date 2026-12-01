@@ -12,6 +12,12 @@ import java.net.SocketException
 import kotlin.concurrent.thread
 
 /**
+ * Perturbations aléatoires (reproductibles par [seed]) appliquées à chaque opération :
+ * coupure, trame corrompue, réponse « occupé », latence. Sert à mesurer la robustesse.
+ */
+data class Chaos(val seed: Long, val drop: Double = 0.01, val garbage: Double = 0.005, val busy: Double = 0.03, val maxDelayMs: Long = 15)
+
+/**
  * Répondeur PTP/IP minimal (un seul initiateur à la fois) adossé à [FakeCamera].
  * [allowedGuids] non vide : simule un appairage en refusant les GUID inconnus (InitFail).
  */
@@ -22,7 +28,18 @@ class PtpIpSimulator(
     private val allowedGuids: Set<String> = emptySet(),
     private val dataChunkSize: Int = 32 * 1024,
     private val log: (String) -> Unit = {},
+    @Volatile var chaos: Chaos? = null,
 ) : Closeable {
+    private var chaosRnd: kotlin.random.Random? = null
+    private var chaosSeed: Long? = null
+
+    /** Tirage reproductible ; réinitialisé quand la graine change. */
+    @Synchronized
+    private fun roll(): Double {
+        val c = chaos ?: return 1.0
+        if (chaosSeed != c.seed) { chaosRnd = kotlin.random.Random(c.seed); chaosSeed = c.seed }
+        return chaosRnd!!.nextDouble()
+    }
     private val server = ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress(bind, port), 4) }
     val port: Int get() = server.localPort
     @Volatile private var eventOut: OutputStream? = null
@@ -82,6 +99,21 @@ class PtpIpSimulator(
                     else -> error("phase de données inattendue : $p")
                 }
                 dataIn = buf.toByteArray()
+            }
+            chaos?.let { c ->
+                if (c.maxDelayMs > 0) Thread.sleep((roll() * c.maxDelayMs).toLong())
+                val x = roll()
+                when {
+                    x < c.drop -> { log("chaos : coupure"); dropConnections(); return }
+                    x < c.drop + c.garbage -> {
+                        log("chaos : trame corrompue")
+                        out.write(ByteArray(24) { (roll() * 256).toInt().toByte() }.also { it[4] = 99 }); out.flush()
+                        dropConnections(); return
+                    }
+                    x < c.drop + c.garbage + c.busy && req.code != dev.zremote.ptp.Op.OPEN_SESSION && req.code != dev.zremote.ptp.Op.GET_DEVICE_INFO -> {
+                        PtpIpCodec.write(out, PtpIpPacket.OperationResponse(dev.zremote.ptp.Resp.DEVICE_BUSY, req.transactionId)); continue
+                    }
+                }
             }
             val r = camera.handle(req.code, req.params, dataIn)
             log("op 0x%04X %s → 0x%04X".format(req.code, req.params, r.code))
