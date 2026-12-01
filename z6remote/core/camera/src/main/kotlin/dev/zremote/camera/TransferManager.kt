@@ -1,0 +1,117 @@
+package dev.zremote.camera
+
+import dev.zremote.ptp.ObjectFormat
+import dev.zremote.ptp.ObjectInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.OutputStream
+
+enum class AutoTransfer { OFF, JPEG, ALL }
+
+enum class TransferState { QUEUED, RUNNING, DONE, FAILED }
+
+data class TransferItem(val handle: Int, val name: String, val size: Long, val transferred: Long, val state: TransferState, val error: String? = null) {
+    val fraction: Float get() = if (size <= 0) 0f else (transferred.toFloat() / size).coerceIn(0f, 1f)
+}
+
+/** Destination d'un fichier : flux d'écriture, validation ou abandon (fichier partiel supprimé). */
+interface TransferTarget {
+    val out: OutputStream
+    fun commit()
+    fun abort()
+}
+
+/** Fournit la destination de chaque fichier (MediaStore sur Android, dossier sur JVM). */
+fun interface TransferSink {
+    fun open(info: ObjectInfo): TransferTarget
+}
+
+/**
+ * File de transferts boîtier → téléphone, un fichier à la fois. En mode automatique, les vues
+ * nouvellement enregistrées sont ajoutées dès l'événement ObjectAdded. Un transfert interrompu
+ * par une coupure est repris depuis le début après reconnexion (3 tentatives).
+ */
+class TransferManager(
+    private val scope: CoroutineScope,
+    private val controller: CameraController,
+    private val sink: TransferSink,
+    private val maxAttempts: Int = 3,
+) {
+    @Volatile var auto: AutoTransfer = AutoTransfer.OFF
+
+    private val _items = MutableStateFlow<List<TransferItem>>(emptyList())
+    val items: StateFlow<List<TransferItem>> = _items.asStateFlow()
+
+    private val queue = Channel<Int>(Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            controller.notices.filterIsInstance<CameraNotice.ObjectAdded>().collect { n ->
+                val mode = auto
+                if (mode == AutoTransfer.OFF) return@collect
+                val info = runCatching { controller.objectInfo(n.handle) }.getOrNull() ?: return@collect
+                if (accepts(mode, info)) enqueue(n.handle, info)
+            }
+        }
+        scope.launch { for (h in queue) process(h) }
+    }
+
+    fun accepts(mode: AutoTransfer, info: ObjectInfo) = when (mode) {
+        AutoTransfer.OFF -> false
+        AutoTransfer.JPEG -> info.format == ObjectFormat.JPEG
+        AutoTransfer.ALL -> !ObjectFormat.isFolder(info.format)
+    }
+
+    /** Ajoute un fichier à la file (sans doublon tant qu'il n'a pas échoué). */
+    fun enqueue(handle: Int, info: ObjectInfo? = null) {
+        val existing = _items.value.firstOrNull { it.handle == handle }
+        if (existing != null && existing.state != TransferState.FAILED) return
+        val item = TransferItem(handle, info?.filename ?: "#$handle", info?.compressedSize ?: 0, 0, TransferState.QUEUED)
+        _items.update { list -> list.filterNot { it.handle == handle } + item }
+        queue.trySend(handle)
+    }
+
+    fun clearFinished() = _items.update { list -> list.filter { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING } }
+
+    private fun set(handle: Int, f: (TransferItem) -> TransferItem) = _items.update { list -> list.map { if (it.handle == handle) f(it) else it } }
+
+    private suspend fun process(handle: Int) {
+        var attempt = 0
+        while (true) {
+            attempt++
+            controller.state.filterIsInstance<ControllerState.Connected>().first()
+            var target: TransferTarget? = null
+            try {
+                val info = controller.objectInfo(handle)
+                set(handle) { it.copy(name = info.filename, size = info.compressedSize, transferred = 0, state = TransferState.RUNNING, error = null) }
+                target = sink.open(info)
+                val t = target
+                controller.download(handle, t.out) { pos -> set(handle) { it.copy(transferred = pos) } }
+                t.out.close()
+                t.commit()
+                set(handle) { it.copy(transferred = it.size, state = TransferState.DONE) }
+                return
+            } catch (e: CancellationException) {
+                target?.abort()
+                throw e
+            } catch (t: Throwable) {
+                target?.abort()
+                if (attempt >= maxAttempts) {
+                    set(handle) { it.copy(state = TransferState.FAILED, error = t.message ?: t.javaClass.simpleName) }
+                    return
+                }
+                set(handle) { it.copy(state = TransferState.QUEUED, transferred = 0, error = t.message) }
+                delay(500)
+            }
+        }
+    }
+}

@@ -3,6 +3,8 @@ package dev.zremote.camera
 import dev.zremote.ptp.DeviceInfo
 import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.NikonEvent
+import dev.zremote.ptp.ObjectInfo
+import dev.zremote.ptp.decodeU32Array
 import dev.zremote.ptp.NikonOp
 import dev.zremote.ptp.NikonResp
 import dev.zremote.ptp.Op
@@ -14,7 +16,9 @@ import dev.zremote.ptp.decodeValue
 import dev.zremote.ptp.encodeValue
 import dev.zremote.ptpip.PtpIpClient
 import dev.zremote.ptpip.PtpResponseException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -113,6 +117,50 @@ class NikonCamera(val client: PtpIpClient) {
             true
         } catch (e: PtpResponseException) {
             if (e.code == NikonResp.OUT_OF_FOCUS) false else throw e
+        }
+    }
+
+    /**
+     * Pose B : ouvre l'obturateur (réglé sur Bulb), attend [durationMs], puis le referme par
+     * TerminateCapture (0x920C), selon libgphoto2. Hypothèse H14, à valider sur Z6 III.
+     */
+    suspend fun bulb(durationMs: Long) {
+        requireOp(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)
+        requireOp(NikonOp.TERMINATE_CAPTURE)
+        client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, 0xFFFFFFFE.toInt(), 0)
+        try {
+            delay(durationMs)
+        } finally {
+            withContext(NonCancellable) { client.call(NikonOp.TERMINATE_CAPTURE, 0, 0) }
+        }
+        waitReady(timeoutMs = 60_000)
+    }
+
+    suspend fun storageIds(): List<Int> = decodeU32Array(client.call(Op.GET_STORAGE_IDS).data)
+
+    /** Tous les objets d'un stockage (dossiers compris). */
+    suspend fun objectHandles(storageId: Int): List<Int> = decodeU32Array(client.call(Op.GET_OBJECT_HANDLES, storageId, 0, 0).data)
+
+    suspend fun objectInfo(handle: Int): ObjectInfo = ObjectInfo.decode(client.call(Op.GET_OBJECT_INFO, handle).data)
+
+    suspend fun thumbnail(handle: Int): ByteArray = client.call(Op.GET_THUMB, handle).data
+
+    /**
+     * Télécharge un objet par blocs (GetPartialObject) pour suivre la progression et reprendre
+     * après une coupure ; repli sur GetObject en un seul transfert.
+     */
+    suspend fun download(handle: Int, size: Long, out: java.io.OutputStream, offset: Long = 0, chunk: Int = 1 shl 20, progress: (Long) -> Unit = {}) {
+        if (!supports(Op.GET_PARTIAL_OBJECT) || size > 0xFFFF_FFFFL) {
+            out.write(client.call(Op.GET_OBJECT, handle).data); progress(size); return
+        }
+        var pos = offset
+        while (pos < size) {
+            val n = minOf(chunk.toLong(), size - pos).toInt()
+            val data = client.call(Op.GET_PARTIAL_OBJECT, handle, pos.toInt(), n).data
+            if (data.isEmpty()) throw java.io.IOException("Bloc vide à l'offset $pos")
+            out.write(data)
+            pos += data.size
+            progress(pos)
         }
     }
 

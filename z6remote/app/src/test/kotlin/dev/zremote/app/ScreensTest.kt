@@ -33,6 +33,30 @@ import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PropForm
 import dev.zremote.ptp.PtpValue
 import dev.zremote.sim.FakeCamera
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import dev.zremote.app.ui.Assists
+import dev.zremote.app.ui.GalleryActions
+import dev.zremote.app.ui.GalleryScreen
+import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.ToolsContent
+import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.BracketPlan
+import dev.zremote.camera.ImageAnalysis
+import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.Preset
+import dev.zremote.camera.PresetValue
+import dev.zremote.camera.SequenceStatus
+import dev.zremote.camera.TransferItem
+import dev.zremote.camera.TransferState
+import dev.zremote.ptp.ObjectFormat
+import dev.zremote.ptp.ObjectInfo
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,6 +83,24 @@ class ScreensTest {
         override fun setLevel(level: UiLevel) { calls += "level $level" }
         override fun toggleLiveView() { calls += "liveview" }
         override fun disconnect() { calls += "disconnect" }
+        override fun setAssists(assists: Assists) { calls += "assists $assists" }
+        override fun openGallery() { calls += "gallery" }
+        override fun startInterval(plan: IntervalPlan) { calls += "interval $plan" }
+        override fun startBracket(plan: BracketPlan) { calls += "bracket $plan" }
+        override fun cancelSequence() { calls += "cancel" }
+    }
+
+    private class FakeGallery(val thumb: ImageBitmap) : GalleryActions {
+        val calls = mutableListOf<String>()
+        override fun back() { calls += "back" }
+        override fun refresh() { calls += "refresh" }
+        override fun download(handle: Int) { calls += "download $handle" }
+        override fun setAutoTransfer(mode: AutoTransfer) { calls += "auto $mode" }
+        override fun clearFinished() { calls += "clear" }
+        override suspend fun thumbnail(handle: Int) = thumb
+        override suspend fun info(handle: Int) = ObjectInfo(0x00010001, if (handle % 2 == 0) ObjectFormat.JPEG else ObjectFormat.UNDEFINED,
+            compressedSize = 9_876_543, imageWidth = 6048, imageHeight = 4032,
+            filename = "DSC_%04d.%s".format(handle, if (handle % 2 == 0) "JPG" else "NEF"), captureDate = "20261201T101530")
     }
 
     /** Propriétés telles que les expose le simulateur (même source que les tests du cœur). */
@@ -68,12 +110,15 @@ class ScreensTest {
             .associateWith { code -> DevicePropDesc.decode(cam.handle(0x1002, listOf(1), null).let { cam.handle(0x1014, listOf(code), null) }.data!!) }
     }
 
-    private fun frame() = Bitmap.createBitmap(640, 426, Bitmap.Config.ARGB_8888).also { b ->
+    private fun frame() = frameBitmap().asImageBitmap()
+
+    private fun frameBitmap() = Bitmap.createBitmap(640, 426, Bitmap.Config.ARGB_8888).also { b ->
         val c = Canvas(b)
         c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 426f, 0xFF46699A.toInt(), 0xFFC8AA78.toInt(), Shader.TileMode.CLAMP) })
         c.drawRect(0f, 300f, 640f, 426f, Paint().apply { color = 0xFF3C5A3C.toInt() })
         c.drawCircle(420f, 200f, 30f, Paint().apply { color = 0xFFE65A3C.toInt() })
-    }.asImageBitmap()
+        c.drawRect(60f, 40f, 160f, 90f, Paint().apply { color = 0xFFFFFFFF.toInt() }) // zone écrêtée (zébras)
+    }
 
     private fun connected(level: UiLevel, focus: FocusMark? = null) = CameraUi(
         status = ControllerState.Connected(FakeCamera().deviceInfo(), 1), properties = props, shutterCode = NikonProp.SHUTTER_SPEED,
@@ -117,6 +162,76 @@ class ScreensTest {
         assertEquals("set 0xD100 ${(1L shl 16) or 250}", rec.calls[2])
         assertTrue(rec.calls[3], rec.calls[3] == "focus 0.25 0.50")
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_avance_vitesse.png")
+    }
+
+    @Test
+    fun aidesVisuellesEtSequence() {
+        val rec = Recorder()
+        val bmp = frameBitmap()
+        val px = IntArray(640 * 426).also { bmp.getPixels(it, 0, 640, 0, 0, 640, 426) }
+        val overlay = ImageAnalysis.overlay(px, 640, 426, peaking = PeakingLevel.MEDIUM, zebraThreshold = 245)!!
+        val ui = connected(UiLevel.ADVANCED).copy(
+            histogram = ImageAnalysis.histogram(px),
+            overlay = Bitmap.createBitmap(overlay, 640, 426, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            assists = Assists(histogram = true, peaking = PeakingLevel.MEDIUM, zebra = true),
+            sequence = SequenceStatus.Running("Timelapse", "Vue 120/2881 · suivante à 22:14:05", 120, 2881),
+        )
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Histogramme").assertExists()
+        compose.onNodeWithText("Peaking =").performClick()   // cycle vers « fort »
+        compose.onNodeWithText("Arrêter").performClick()
+        compose.onNodeWithContentDescription("Déclencher").performClick() // inactif pendant la séquence
+        assertEquals(listOf("assists ${Assists(true, PeakingLevel.HIGH, true)}", "cancel"), rec.calls)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_aides_timelapse.png")
+    }
+
+    @Test
+    fun outilsAvance() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED).copy(
+            presets = listOf(Preset("Paysage perso", listOf(PresetValue(Prop.F_NUMBER, 800), PresetValue(Prop.EXPOSURE_INDEX, 100)))),
+        ), rec) {} } } }
+        compose.onNodeWithText("Intervalle (s)").performTextReplacement("5")
+        compose.onNodeWithText("Vues (0 = ∞)").performTextReplacement("2881")
+        compose.onNodeWithText("Durée : 4 h 00 min · vidéo de 115.2 s à 25 i/s").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_avance.png")
+        compose.onNodeWithText("Démarrer le timelapse").performClick()
+        compose.onNode(hasText("5") and !hasSetTextAction()).performScrollTo().performClick()  // puce « 5 vues »
+        compose.onNodeWithText("Lancer 5 vues").performScrollTo().performClick()
+        compose.onNodeWithText("f/8 · ISO 100").performScrollTo().assertExists()
+        assertEquals("interval ${IntervalPlan(5_000, 2881)}", rec.calls[0])
+        assertEquals("bracket ${BracketPlan(5, 1.0)}", rec.calls[1])
+    }
+
+    @Test
+    fun outilsSimple() {
+        compose.setContent { ZRemoteTheme { ToolsContent(connected(UiLevel.SIMPLE), Recorder()) {} } }
+        compose.onNodeWithText("Démarrer le timelapse").assertExists()
+        compose.onNodeWithText("Bracketing d'exposition (HDR)").assertDoesNotExist()
+        compose.onNodeWithText("Pose B (s, option)").assertDoesNotExist()
+    }
+
+    @Test
+    fun galerie() {
+        val g = FakeGallery(frame())
+        val ui = GalleryUi(
+            handles = (20 downTo 9).toList(),
+            transfers = listOf(
+                TransferItem(20, "DSC_0020.JPG", 2_000_000, 1_200_000, TransferState.RUNNING),
+                TransferItem(18, "DSC_0018.JPG", 3_100_000, 3_100_000, TransferState.DONE),
+                TransferItem(17, "DSC_0017.NEF", 25_000_000, 0, TransferState.FAILED, "délai dépassé"),
+            ),
+            autoTransfer = AutoTransfer.JPEG,
+        )
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie.png")
+        compose.onNodeWithContentDescription("Photo 19").performClick()
+        compose.onNodeWithText("6048 × 4032 · 9.4 Mo").assertExists()
+        compose.onNodeWithText("01/12/2026 10:15:30").assertExists()
+        compose.onNodeWithText("Télécharger").performClick()
+        compose.onNodeWithText("Tout").performClick()
+        assertEquals(listOf("download 19", "auto ALL"), g.calls)
     }
 
     @Test

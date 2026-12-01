@@ -44,6 +44,9 @@ Commandes :
   liveview <n> <dossier>  enregistre n images de visée et mesure la cadence
   events <secondes>       écoute le canal d'événements et GetEvent Nikon
   op <code> [params...]   envoie une opération brute (exploration)
+  ls                      liste les fichiers des cartes (handle, nom, taille)
+  fetch <handle> <fich.>  télécharge un fichier par blocs (GetPartialObject)
+  bulb <secondes>         pose B (boîtier en mode M, vitesse Bulb)
 """
 
 fun main(argv: Array<String>) {
@@ -104,6 +107,22 @@ private suspend fun run(cam: NikonCamera, args: List<String>) {
         "capture" -> cam.capture(autofocus = "--no-af" !in args).let { println("Déclenchement : commande ${it.commandMs} ms, boîtier prêt après ${it.totalMs} ms") }
         "liveview" -> liveView(cam, args[1].toInt(), File(args[2]))
         "events" -> listenEvents(cam, args[1].toLong())
+        "ls" -> for (st in cam.storageIds()) {
+            val handles = cam.objectHandles(st)
+            println("Stockage 0x%08X : %d objet(s)".format(st, handles.size))
+            handles.forEach { h -> val i = cam.objectInfo(h); println("  0x%08X  %-14s %10d o  %s".format(h, i.filename, i.compressedSize, i.captureDate)) }
+        }
+        "fetch" -> {
+            val h = parseInt(args[1])
+            val info = cam.objectInfo(h)
+            val t = measureTime { File(args[2]).outputStream().use { out -> cam.download(h, info.compressedSize, out) { p -> print("\r${p * 100 / info.compressedSize.coerceAtLeast(1)} %") } } }
+            println("\n${info.filename} : ${info.compressedSize} o en $t (%.1f Mo/s)".format(info.compressedSize / 1048576.0 / (t.inWholeMilliseconds.coerceAtLeast(1) / 1000.0)))
+        }
+        "bulb" -> {
+            val s = args[1].toLong()
+            println("Pose B de $s s…")
+            println("Terminée en %s".format(measureTime { cam.bulb(s * 1000) }))
+        }
         "op" -> {
             val r = cam.client.transaction(parseInt(args[1]), args.drop(2).map(::parseInt))
             println("${PtpNames.resp(r.code)} params=${r.params.map { "0x%X".format(it) }} données=${r.data.size} o")

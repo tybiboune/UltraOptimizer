@@ -1,34 +1,63 @@
 package dev.zremote.app.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.ControllerState
+import dev.zremote.camera.Histogram
+import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.Preset
 import dev.zremote.camera.Scene
+import dev.zremote.camera.SequenceStatus
+import dev.zremote.camera.TransferItem
 import dev.zremote.ptp.DevicePropDesc
+import dev.zremote.ptp.ObjectInfo
 import dev.zremote.ptp.PtpValue
 
-/** Niveau d'interface : Simple (scènes) ou Avancé (réglages PASM). */
+/** Niveau d'interface : Simple (scènes) ou Avancé (réglages PASM et outils). */
 enum class UiLevel { SIMPLE, ADVANCED }
 
 enum class FocusState { PENDING, OK, FAILED }
 
 data class FocusMark(val nx: Float, val ny: Float, val state: FocusState, val id: Long)
 
+/** Aides visuelles superposées à la visée. */
+data class Assists(val histogram: Boolean = false, val peaking: PeakingLevel? = null, val zebra: Boolean = false) {
+    val any get() = histogram || peaking != null || zebra
+}
+
 data class CameraUi(
     val status: ControllerState = ControllerState.Idle,
     val properties: Map<Int, DevicePropDesc> = emptyMap(),
     val shutterCode: Int? = null,
     val frame: ImageBitmap? = null,
+    val overlay: ImageBitmap? = null,
+    val histogram: Histogram? = null,
+    val assists: Assists = Assists(),
     val fps: Double = 0.0,
     val liveViewOn: Boolean = true,
     val level: UiLevel = UiLevel.SIMPLE,
     val focus: FocusMark? = null,
     val lastCaptureMs: Long? = null,
     val capturing: Boolean = false,
+    val sequence: SequenceStatus = SequenceStatus.Idle,
+    val presets: List<Preset> = emptyList(),
+    val autoTransfer: AutoTransfer = AutoTransfer.OFF,
+    val pendingTransfers: Int = 0,
 ) {
     val connected get() = status is ControllerState.Connected
+    val sequenceRunning get() = sequence is SequenceStatus.Running
 }
 
 data class ConnectUi(val ssid: String, val host: String, val connecting: Boolean, val error: String?)
+
+data class GalleryUi(
+    val handles: List<Int>? = null,
+    val error: String? = null,
+    val transfers: List<TransferItem> = emptyList(),
+    val autoTransfer: AutoTransfer = AutoTransfer.OFF,
+)
 
 interface CameraActions {
     fun capture()
@@ -39,4 +68,28 @@ interface CameraActions {
     fun setLevel(level: UiLevel)
     fun toggleLiveView()
     fun disconnect()
+    fun setAssists(assists: Assists) {}
+    fun openGallery() {}
+    fun startSelfTimer(seconds: Int) {}
+    fun startInterval(plan: IntervalPlan) {}
+    fun startBracket(plan: BracketPlan) {}
+    fun startLongExposure(seconds: Int) {}
+    fun cancelSequence() {}
+    fun dismissSequence() {}
+    fun savePreset(name: String) {}
+    fun applyPreset(preset: Preset) {}
+    fun deletePreset(name: String) {}
+    fun importPresets() {}
+    fun exportPresets() {}
+    fun setAutoTransfer(mode: AutoTransfer) {}
+}
+
+interface GalleryActions {
+    fun back()
+    fun refresh()
+    fun download(handle: Int)
+    fun setAutoTransfer(mode: AutoTransfer)
+    fun clearFinished()
+    suspend fun thumbnail(handle: Int): ImageBitmap?
+    suspend fun info(handle: Int): ObjectInfo?
 }

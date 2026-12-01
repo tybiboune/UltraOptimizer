@@ -1,6 +1,6 @@
 # ZRemote — pilotage Wi-Fi des hybrides Nikon Z (cible : Z6 III)
 
-Application Android de contrôle à distance par PTP/IP. **État : phase 1 (MVP) livrée sur simulateur** : visée, mise au point par toucher, déclenchement, réglages PASM, scènes, reconnexion automatique. La validation sur un vrai boîtier (phase 0) reste à faire.
+Application Android de contrôle à distance par PTP/IP. **État : phase 2 livrée sur simulateur.** MVP (visée, mise au point par toucher, déclenchement, réglages PASM, scènes, reconnexion automatique), plus histogramme, focus peaking, zébras, timelapse, bracketing, pose B, presets, galerie et transferts, séance écran éteint. La validation sur un vrai boîtier (phase 0) reste à faire.
 
 > Projet indépendant, non affilié à Nikon. « Nikon » et « Z6 III » ne servent qu'à indiquer la compatibilité.
 
@@ -41,8 +41,11 @@ $B --host 127.0.0.1 props inventaire.tsv      # inventaire complet des propriét
 $B --host 127.0.0.1 --trace trace.log capture # déclenchement + journal hexadécimal
 $B --host 127.0.0.1 liveview 50 lv/           # cadence de visée, en-tête Nikon conservé
 $B --host 127.0.0.1 op 0x90C8                 # opération brute (exploration)
+$B --host 127.0.0.1 ls                        # fichiers des cartes
+$B --host 127.0.0.1 fetch 0x10001 photo.jpg   # téléchargement par blocs, débit
+$B --host 127.0.0.1 bulb 5                    # pose B de 5 s (vitesse sur Bulb, mode M)
 ```
 
 Le GUID de l'initiateur est conservé dans `.zremote-guid` (l'appairage Nikon pourrait en dépendre) ; on peut l'imposer avec `--guid`.
 
-Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md).
+Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md) · [phase 2 — outils avancés](docs/phase2/README.md).

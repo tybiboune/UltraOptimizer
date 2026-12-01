@@ -1,0 +1,124 @@
+package dev.zremote.app
+
+import android.app.Application
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import dev.zremote.app.ui.UiLevel
+import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.CameraController
+import dev.zremote.camera.ControllerState
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.SequenceRunner
+import dev.zremote.camera.SequenceStatus
+import dev.zremote.camera.TransferManager
+import dev.zremote.camera.TransferState
+import dev.zremote.ptpip.PTPIP_PORT
+import dev.zremote.ptpip.PtpIpClient
+import dev.zremote.ptpip.PtpIpConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.net.SocketFactory
+
+data class Settings(
+    val ssid: String,
+    val host: String,
+    val level: UiLevel,
+    val autoTransfer: AutoTransfer,
+    val histogram: Boolean,
+    val peaking: PeakingLevel?,
+    val zebra: Boolean,
+)
+
+/**
+ * Session de prise de vue au niveau de l'application : elle survit aux écrans et à leur
+ * recréation ; le service de premier plan la maintient en vie écran éteint.
+ */
+class CameraSession(private val app: Application) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val prefs = app.getSharedPreferences("zremote", 0)
+    private val wifi = WifiConnector(app)
+    /** Mot de passe Wi-Fi : en mémoire uniquement, jamais persisté. */
+    @Volatile private var passphrase = ""
+
+    val settings = MutableStateFlow(
+        Settings(
+            ssid = prefs.getString("ssid", "") ?: "",
+            host = prefs.getString("host", "192.168.1.1") ?: "192.168.1.1",
+            level = enumPref("level", UiLevel.SIMPLE),
+            autoTransfer = enumPref("autoTransfer", AutoTransfer.OFF),
+            histogram = prefs.getBoolean("histogram", false),
+            peaking = prefs.getString("peaking", null)?.let { runCatching { PeakingLevel.valueOf(it) }.getOrNull() },
+            zebra = prefs.getBoolean("zebra", false),
+        ),
+    )
+
+    private inline fun <reified E : Enum<E>> enumPref(key: String, def: E): E =
+        prefs.getString(key, null)?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: def
+
+    fun updateSettings(f: (Settings) -> Settings) {
+        val s = settings.updateAndGet(f)
+        prefs.edit {
+            putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
+            putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
+            putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra)
+        }
+        transfers.auto = s.autoTransfer
+    }
+
+    private fun MutableStateFlow<Settings>.updateAndGet(f: (Settings) -> Settings): Settings { update(f); return value }
+
+    /** GUID stable : si l'appairage Nikon repose sur l'identité de l'initiateur, il doit survivre aux redémarrages. */
+    private val guid: ByteArray by lazy {
+        prefs.getString("guid", null)?.let { h -> ByteArray(16) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
+            ?: PtpIpConfig.randomGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
+    }
+
+    val controller = CameraController(scope, ::openClient)
+    val runner = SequenceRunner(scope)
+    val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
+    val presets = PresetStore(app)
+
+    init {
+        // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
+        scope.launch {
+            combine(controller.state, runner.status, transfers.items) { st, rs, items ->
+                st is ControllerState.Connected || st is ControllerState.Reconnecting || st is ControllerState.Connecting ||
+                    rs is SequenceStatus.Running || items.any { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
+            }.distinctUntilChanged().collect { needed ->
+                val intent = Intent(app, SessionService::class.java)
+                if (needed) runCatching { ContextCompat.startForegroundService(app, intent) } else app.stopService(intent)
+            }
+        }
+    }
+
+    private suspend fun openClient(): PtpIpClient {
+        val s = settings.value
+        val factory = if (s.ssid.isBlank()) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
+        val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
+        try {
+            client.connect()
+        } catch (t: Throwable) {
+            client.close(); throw t
+        }
+        return client
+    }
+
+    fun connect(ssid: String, host: String, pass: String) {
+        passphrase = pass
+        updateSettings { it.copy(ssid = ssid.trim(), host = host.trim()) }
+        controller.connect()
+    }
+
+    suspend fun disconnect() {
+        runner.cancel()
+        controller.disconnect()
+        wifi.release()
+    }
+}

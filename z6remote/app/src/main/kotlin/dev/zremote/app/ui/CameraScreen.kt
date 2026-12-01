@@ -30,7 +30,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.Path
+import dev.zremote.camera.Histogram
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.SequenceStatus
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,18 +61,81 @@ import dev.zremote.ptp.Prop
 import java.util.Locale
 
 @Composable
-fun CameraScreen(ui: CameraUi, actions: CameraActions, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
+fun CameraScreen(
+    ui: CameraUi,
+    actions: CameraActions,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    toolsOpen: Boolean = false,
+) {
+    var showTools by rememberSaveable { mutableStateOf(toolsOpen) }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             StatusBar(ui, actions)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LiveViewPanel(ui, actions::focusAt)
+                if (ui.level == UiLevel.ADVANCED) AssistChips(ui.assists, actions::setAssists, Modifier.align(Alignment.TopStart))
             }
+            SequenceBanner(ui.sequence, actions)
             when (ui.level) {
                 UiLevel.SIMPLE -> ScenePanel(ui, actions)
                 UiLevel.ADVANCED -> ExposurePanel(ui, actions)
             }
-            ShutterRow(ui, actions)
+            ShutterRow(ui, actions, onTools = { showTools = true })
+        }
+    }
+    if (showTools) ToolsSheet(ui, actions, onDismiss = { showTools = false })
+}
+
+/** Raccourcis des aides visuelles (mode Avancé). */
+@Composable
+private fun AssistChips(a: Assists, onChange: (Assists) -> Unit, modifier: Modifier) {
+    Row(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        SmallToggle("Histo", a.histogram) { onChange(a.copy(histogram = !a.histogram)) }
+        SmallToggle(
+            when (a.peaking) { null -> "Peaking"; PeakingLevel.LOW -> "Peaking −"; PeakingLevel.MEDIUM -> "Peaking ="; PeakingLevel.HIGH -> "Peaking +" },
+            a.peaking != null,
+        ) {
+            // Cycle : arrêt → faible → moyen → fort → arrêt
+            onChange(a.copy(peaking = when (a.peaking) { null -> PeakingLevel.LOW; PeakingLevel.LOW -> PeakingLevel.MEDIUM; PeakingLevel.MEDIUM -> PeakingLevel.HIGH; PeakingLevel.HIGH -> null }))
+        }
+        SmallToggle("Zébras", a.zebra) { onChange(a.copy(zebra = !a.zebra)) }
+    }
+}
+
+@Composable
+private fun SmallToggle(label: String, on: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(6.dp),
+        color = if (on) Amber.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.55f),
+        contentColor = if (on) Color.Black else Color.White,
+    ) { Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall) }
+}
+
+/** Séquence en cours (progression, arrêt) ou terminée (résumé à fermer). */
+@Composable
+private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
+    when (seq) {
+        SequenceStatus.Idle -> Unit
+        is SequenceStatus.Running -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) {
+            Column(Modifier.padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(seq.title, style = MaterialTheme.typography.titleSmall)
+                        Text(seq.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = actions::cancelSequence) { Text("Arrêter") }
+                }
+                val f = seq.fraction
+                if (f != null) LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+        is SequenceStatus.Finished -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
+            Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${seq.title} : ${seq.summary}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed)
+                TextButton(onClick = actions::dismissSequence) { Text("OK") }
+            }
         }
     }
 }
@@ -113,6 +185,7 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
     ) {
         if (frame != null) {
             Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         } else if (ui.status !is ControllerState.Reconnecting) {
             Text(if (ui.liveViewOn) "Démarrage de la visée…" else "Visée en pause",
                 Modifier.align(Alignment.Center), color = Color.Gray)
@@ -134,6 +207,7 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
             Text(String.format(Locale.ROOT, "%.0f i/s", ui.fps), Modifier.align(Alignment.TopEnd).padding(6.dp),
                 color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
         }
+        ui.histogram?.takeIf { frame != null }?.let { HistogramView(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
         if (ui.status is ControllerState.Reconnecting) {
             Surface(Modifier.align(Alignment.Center), color = Color.Black.copy(alpha = 0.7f), shape = RoundedCornerShape(8.dp)) {
                 Text("Liaison perdue, reconnexion en cours…", Modifier.padding(12.dp), color = Amber)
@@ -143,16 +217,21 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
 }
 
 @Composable
-private fun ShutterRow(ui: CameraUi, actions: CameraActions) {
+private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(ui.lastCaptureMs?.let { "Déclenché en\n$it ms" } ?: "", Modifier.width(96.dp),
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val enabled = ui.connected && !ui.capturing
+        Column(Modifier.width(96.dp)) {
+            OutlinedButton(onClick = actions::openGallery, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
+                Text(if (ui.pendingTransfers > 0) "Galerie ↓${ui.pendingTransfers}" else "Galerie", maxLines = 1)
+            }
+            Text(ui.lastCaptureMs?.let { "Déclenché en $it ms" } ?: "", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val enabled = ui.connected && !ui.capturing && !ui.sequenceRunning
         Surface(
             onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); actions.capture() },
             enabled = enabled,
@@ -163,11 +242,36 @@ private fun ShutterRow(ui: CameraUi, actions: CameraActions) {
         ) {
             Box(Modifier.padding(8.dp).fillMaxSize().clip(CircleShape).background(if (ui.capturing) Amber else if (enabled) Color.White else Color.DarkGray))
         }
-        OutlinedButton(onClick = actions::toggleLiveView, modifier = Modifier.width(96.dp)) {
-            Text(if (ui.liveViewOn) "Pause" else "Visée")
+        Column(Modifier.width(96.dp)) {
+            OutlinedButton(onClick = onTools, modifier = Modifier.fillMaxWidth()) { Text("Outils") }
+            TextButton(onClick = actions::toggleLiveView, modifier = Modifier.fillMaxWidth()) {
+                Text(if (ui.liveViewOn) "Pause visée" else "Reprendre", style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
     Spacer(Modifier.size(4.dp))
+}
+
+/** Histogramme de luminance (blanc) et des trois couches, part écrêtée en rouge. */
+@Composable
+private fun HistogramView(h: Histogram, modifier: Modifier) {
+    Column(modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(4.dp)) {
+        Canvas(Modifier.size(128.dp, 56.dp).semantics { contentDescription = "Histogramme" }) {
+            val peak = (1..254).maxOf { maxOf(h.luma[it], h.r[it], h.g[it], h.b[it]) }.coerceAtLeast(1)
+            fun curve(bins: IntArray, color: Color) {
+                val path = Path().apply {
+                    moveTo(0f, size.height)
+                    // Échelle racine carrée : une teinte unie très présente n'écrase pas le reste
+                    for (i in 0..255) lineTo(i * size.width / 255, size.height - kotlin.math.sqrt((bins[i].toFloat() / peak).coerceAtMost(1f)) * size.height)
+                    lineTo(size.width, size.height); close()
+                }
+                drawPath(path, color)
+            }
+            curve(h.r, Color.Red.copy(alpha = 0.35f)); curve(h.g, Color.Green.copy(alpha = 0.35f)); curve(h.b, Color.Blue.copy(alpha = 0.45f))
+            curve(h.luma, Color.White.copy(alpha = 0.5f))
+        }
+        if (h.clippedHigh > 0.01f) Text("Écrêté ${(h.clippedHigh * 100).toInt()} %", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
+    }
 }
 
 /** Résumé d'exposition affiché en mode Simple : « A · f/4 · 1/125 · ISO 100 · ±0 ». */

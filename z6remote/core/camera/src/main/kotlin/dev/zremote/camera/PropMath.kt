@@ -14,7 +14,13 @@ fun DevicePropDesc.allowedValues(maxRange: Int = 2_000): List<PtpValue>? = when 
         val max = (f.max as? PtpValue.Num)?.value
         val step = (f.step as? PtpValue.Num)?.value
         if (min == null || max == null || step == null || step <= 0 || max < min || (max - min) / step >= maxRange) null
-        else (min..max step step).map { PtpValue.Num(it) }
+        else {
+            // La valeur courante est toujours sélectionnable, même hors de la grille min + k × pas
+            val cur = (current as? PtpValue.Num)?.value
+            val grid = (min..max step step).toMutableList()
+            if (cur != null && cur in min..max && cur !in grid) { grid += cur; grid.sort() }
+            grid.map { PtpValue.Num(it) }
+        }
     }
     PropForm.None -> null
 }

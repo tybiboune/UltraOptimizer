@@ -7,6 +7,9 @@ import dev.zremote.ptp.Evt
 import dev.zremote.ptp.NikonOp
 import dev.zremote.ptp.NikonProp
 import dev.zremote.ptp.NikonResp
+import dev.zremote.ptp.ObjectFormat
+import dev.zremote.ptp.ObjectInfo
+import dev.zremote.ptp.encodeU32Array
 import dev.zremote.ptp.Op
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PropForm
@@ -39,7 +42,20 @@ class FakeCamera(
     val model: String = "Z6III-SIM",
     programModeWritable: Boolean = true,
     val eventsViaGetEvent: Boolean = false,
+    /** Chaque vue produit un NEF (format « Undefined ») en plus du JPEG. */
+    val rawPlusJpeg: Boolean = false,
+    initialImages: Int = 3,
 ) {
+    class SimObject(val info: ObjectInfo, val data: ByteArray, val thumb: ByteArray)
+
+    private val objects = linkedMapOf<Int, SimObject>()
+    private var fileNo = 1
+    private var exposing = false
+    /** Appelé à chaque GetPartialObject (les tests y simulent une coupure). */
+    @Volatile var onPartialObject: ((offset: Int) -> Unit)? = null
+    var bulbExposures = 0
+        private set
+
     private val props = linkedMapOf(
         Prop.BATTERY_LEVEL to desc(Prop.BATTERY_LEVEL, DataType.UINT8, false, 87, PropForm.Range(n(0), n(100), n(1))),
         Prop.EXPOSURE_PROGRAM_MODE to desc(Prop.EXPOSURE_PROGRAM_MODE, DataType.UINT16, programModeWritable, 2, enumOf(1, 2, 3, 4)),
@@ -49,7 +65,7 @@ class FakeCamera(
             enumOf(frac(1, 8000), frac(1, 4000), frac(1, 2000), frac(1, 1000), frac(1, 500), frac(1, 250), frac(1, 125),
                 frac(1, 60), frac(1, 30), frac(1, 15), frac(1, 4), frac(1, 1), frac(30, 1), 0xFFFFFFFFL)),
         Prop.EXPOSURE_INDEX to desc(Prop.EXPOSURE_INDEX, DataType.UINT16, true, 100, enumOf(100, 200, 400, 800, 1600, 3200, 6400, 12800)),
-        Prop.EXPOSURE_BIAS_COMPENSATION to desc(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, 0, PropForm.Range(n(-3000), n(3000), n(333))),
+        Prop.EXPOSURE_BIAS_COMPENSATION to desc(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, 0, PropForm.Range(n(-2997), n(2997), n(333))),
         Prop.WHITE_BALANCE to desc(Prop.WHITE_BALANCE, DataType.UINT16, true, 2, enumOf(2, 4, 6, 7, 0x8010, 0x8011)),
         Prop.FOCUS_MODE to desc(Prop.FOCUS_MODE, DataType.UINT16, true, 0x8010, enumOf(1, 0x8010, 0x8011)),
     )
@@ -76,12 +92,44 @@ class FakeCamera(
         addAll(listOf(Op.GET_DEVICE_INFO, Op.OPEN_SESSION, Op.CLOSE_SESSION, Op.GET_DEVICE_PROP_DESC, Op.GET_DEVICE_PROP_VALUE,
             Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, NikonOp.DEVICE_READY, NikonOp.GET_VENDOR_PROP_CODES,
             NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
-            NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE))
+            NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE, NikonOp.TERMINATE_CAPTURE,
+            Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT))
         if (eventsViaGetEvent) add(NikonOp.GET_EVENT)
     }
 
     init {
         if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true")
+        repeat(initialImages) { addShot() }
+    }
+
+    val objectCount: Int @Synchronized get() = objects.size
+
+    @Synchronized
+    fun objectData(handle: Int): ByteArray? = objects[handle]?.data
+
+    /** Enregistre une vue sur la « carte » ; renvoie les handles créés (NEF puis JPEG). */
+    private fun addShot(): List<Int> {
+        val no = fileNo++
+        val handles = mutableListOf<Int>()
+        val thumb = jpeg(render(160, 106))
+        if (rawPlusJpeg) {
+            val raw = ByteArray(2 * 1024 * 1024) { (it * 31 + no).toByte() }
+            handles += add(ObjectFormat.UNDEFINED, "DSC_%04d.NEF".format(no), raw, thumb, 6048, 4032)
+        }
+        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), jpeg(render(1200, 800)), thumb, 1200, 800)
+        return handles
+    }
+
+    private fun add(format: Int, name: String, data: ByteArray, thumb: ByteArray, w: Int, h: Int): Int {
+        val handle = nextHandle++
+        val date = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+        objects[handle] = SimObject(
+            ObjectInfo(STORAGE, format, compressedSize = data.size.toLong(), thumbFormat = ObjectFormat.JPEG, thumbSize = thumb.size.toLong(),
+                thumbWidth = 160, thumbHeight = 106, imageWidth = w, imageHeight = h, bitDepth = 24, sequenceNumber = 0,
+                filename = name, captureDate = date, modificationDate = date),
+            data, thumb,
+        )
+        return handle
     }
 
     fun deviceInfo() = DeviceInfo(
@@ -123,17 +171,44 @@ class FakeCamera(
             NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(NikonResp.NOT_LIVE_VIEW)
             NikonOp.CHANGE_AF_AREA -> if (params.size < 2) SimResult(Resp.INVALID_PARAMETER) else { lastAfArea = params[0] to params[1]; SimResult(Resp.OK) }
             NikonOp.AF_DRIVE -> { afPending = true; busyPolls = 1; SimResult(Resp.OK) }
-            NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, Op.INITIATE_CAPTURE -> {
+            NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, Op.INITIATE_CAPTURE -> when {
+                exposing -> SimResult(Resp.DEVICE_BUSY)
+                props[NikonProp.SHUTTER_SPEED]?.current == n(0xFFFFFFFFL) -> { exposing = true; SimResult(Resp.OK) }
+                else -> {
+                    captures++
+                    busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
+                    SimResult(Resp.OK, events = shotEvents(addShot()))
+                }
+            }
+            NikonOp.TERMINATE_CAPTURE -> if (!exposing) SimResult(NikonResp.INVALID_STATUS) else {
+                exposing = false
                 captures++
-                busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
-                val h = nextHandle++
-                SimResult(Resp.OK, events = events(Evt.OBJECT_ADDED to listOf(h), Evt.CAPTURE_COMPLETE to emptyList()))
+                bulbExposures++
+                busyPolls = 1
+                SimResult(Resp.OK, events = shotEvents(addShot()))
+            }
+            Op.GET_STORAGE_IDS -> SimResult(Resp.OK, encodeU32Array(listOf(STORAGE)))
+            Op.GET_OBJECT_HANDLES -> if (params.firstOrNull() !in listOf(STORAGE, -1)) SimResult(0x2008) else SimResult(Resp.OK, encodeU32Array(objects.keys.toList()))
+            Op.GET_OBJECT_INFO -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.info.encode()) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
+            Op.GET_THUMB -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.thumb) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
+            Op.GET_OBJECT -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.data) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
+            Op.GET_PARTIAL_OBJECT -> {
+                val o = objects[params.getOrNull(0)] ?: return SimResult(Resp.INVALID_OBJECT_HANDLE)
+                val off = params.getOrElse(1) { 0 }
+                val len = params.getOrElse(2) { 0 }
+                if (off < 0 || off > o.data.size || len <= 0) return SimResult(Resp.INVALID_PARAMETER)
+                onPartialObject?.invoke(off)
+                val chunk = o.data.copyOfRange(off, minOf(o.data.size, off + len))
+                SimResult(Resp.OK, chunk, params = listOf(chunk.size))
             }
             else -> SimResult(Resp.OPERATION_NOT_SUPPORTED)
         }
     }
 
+    private fun shotEvents(handles: List<Int>) = events(*(handles.map { Evt.OBJECT_ADDED to listOf(it) } + (Evt.CAPTURE_COMPLETE to emptyList<Int>())).toTypedArray())
+
     private fun deviceReady(): SimResult {
+        if (exposing) return SimResult(Resp.DEVICE_BUSY)
         if (busyPolls > 0) { busyPolls--; return SimResult(Resp.DEVICE_BUSY) }
         if (afPending) { afPending = false; if (!focusSucceeds) return SimResult(NikonResp.OUT_OF_FOCUS) }
         return SimResult(Resp.OK)
@@ -168,8 +243,16 @@ class FakeCamera(
 
     /** Image de visée : en-tête factice de 384 octets puis JPEG 640×426 animé, luminosité liée à l'exposition. */
     private fun liveViewFrame(): ByteArray {
-        val w = 640
-        val h = 426
+        val img = render(640, 426)
+        lastAfArea?.let { (x, y) -> img.createGraphics().apply { color = Color.WHITE; drawRect(x - 20, y - 20, 40, 40); dispose() } }
+        frameNo++
+        return ByteArray(384) + jpeg(img)
+    }
+
+    private fun jpeg(img: BufferedImage): ByteArray = ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
+
+    /** Scène de synthèse : ciel, sol, balle animée, luminosité liée à l'exposition. */
+    private fun render(w: Int, h: Int): BufferedImage {
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -179,14 +262,12 @@ class FakeCamera(
         g.fillRect(0, 0, w, h)
         g.color = shade(60, 90, 60)
         g.fillRect(0, (h * 0.7).toInt(), w, h)
-        val t = frameNo++ / 15.0
+        val t = frameNo / 15.0
+        val r = w * 30 / 640
         g.color = shade(230, 90, 60)
-        g.fillOval((w / 2 + 200 * cos(t)).toInt() - 30, (h / 2 + 60 * sin(2 * t)).toInt() - 30, 60, 60)
-        lastAfArea?.let { (x, y) -> g.color = Color.WHITE; g.drawRect(x - 20, y - 20, 40, 40) }
+        g.fillOval((w / 2 + w * 0.31 * cos(t)).toInt() - r, (h / 2 + h * 0.14 * sin(2 * t)).toInt() - r, 2 * r, 2 * r)
         g.dispose()
-        val out = ByteArrayOutputStream()
-        ImageIO.write(img, "jpg", out)
-        return ByteArray(384) + out.toByteArray()
+        return img
     }
 
     private fun brightness(): Double {
@@ -199,6 +280,7 @@ class FakeCamera(
     }
 
     companion object {
+        const val STORAGE = 0x00010001
         private fun n(v: Long) = PtpValue.Num(v)
         private fun frac(num: Long, den: Long) = (num shl 16) or den
         private fun enumOf(vararg v: Long) = PropForm.Enumeration(v.map { n(it) })

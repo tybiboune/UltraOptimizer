@@ -92,6 +92,60 @@ data class DevicePropDesc(
     }
 }
 
+/** Dataset ObjectInfo (ISO 15740 §5.5.2). */
+data class ObjectInfo(
+    val storageId: Int,
+    val format: Int,
+    val protection: Int = 0,
+    val compressedSize: Long,
+    val thumbFormat: Int = 0,
+    val thumbSize: Long = 0,
+    val thumbWidth: Int = 0,
+    val thumbHeight: Int = 0,
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
+    val bitDepth: Int = 0,
+    val parent: Int = 0,
+    val associationType: Int = 0,
+    val associationDesc: Int = 0,
+    val sequenceNumber: Int = 0,
+    val filename: String,
+    val captureDate: String = "",
+    val modificationDate: String = "",
+    val keywords: String = "",
+) {
+    fun encode(): ByteArray = PtpWriter()
+        .u32(storageId).u16(format).u16(protection).u32(compressedSize).u16(thumbFormat).u32(thumbSize)
+        .u32(thumbWidth).u32(thumbHeight).u32(imageWidth).u32(imageHeight).u32(bitDepth).u32(parent)
+        .u16(associationType).u32(associationDesc).u32(sequenceNumber)
+        .string(filename).string(captureDate).string(modificationDate).string(keywords)
+        .toByteArray()
+
+    companion object {
+        fun decode(data: ByteArray): ObjectInfo = PtpReader(data).run {
+            ObjectInfo(
+                storageId = u32(), format = u16(), protection = u16(), compressedSize = u32Unsigned(),
+                thumbFormat = u16(), thumbSize = u32Unsigned(), thumbWidth = u32(), thumbHeight = u32(),
+                imageWidth = u32(), imageHeight = u32(), bitDepth = u32(), parent = u32(),
+                associationType = u16(), associationDesc = u32(), sequenceNumber = u32(),
+                filename = string(),
+                captureDate = if (remaining > 0) string() else "",
+                modificationDate = if (remaining > 0) string() else "",
+                keywords = if (remaining > 0) string() else "",
+            )
+        }
+    }
+}
+
+/** Tableau PTP de u32 (identifiants de stockage, handles d'objets). */
+fun decodeU32Array(data: ByteArray): List<Int> = PtpReader(data).run {
+    val n = u32Unsigned()
+    if (n * 4 > remaining) throw PtpFormatException("Tableau u32 de $n éléments hors limite")
+    List(n.toInt()) { u32() }
+}
+
+fun encodeU32Array(values: List<Int>): ByteArray = PtpWriter().u32(values.size).also { w -> values.forEach { w.u32(it) } }.toByteArray()
+
 /** Événement remonté par l'opération Nikon GetEvent (0x90C7) : u16 nombre, puis (u16 code, u32 param). */
 data class NikonEvent(val code: Int, val param: Int)
 

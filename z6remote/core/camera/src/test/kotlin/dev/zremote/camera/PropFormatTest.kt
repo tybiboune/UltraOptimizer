@@ -50,6 +50,7 @@ class PropFormatTest {
         assertEquals("±0", f(Prop.EXPOSURE_BIAS_COMPENSATION, 0))
         assertEquals("+0.3", f(Prop.EXPOSURE_BIAS_COMPENSATION, 333))
         assertEquals("-1.7", f(Prop.EXPOSURE_BIAS_COMPENSATION, -1667))
+        assertEquals("±0", f(Prop.EXPOSURE_BIAS_COMPENSATION, -3)) // pas de « -0.0 »
         assertEquals("A", f(Prop.EXPOSURE_PROGRAM_MODE, 3))
         assertEquals("0x8050", f(Prop.EXPOSURE_PROGRAM_MODE, 0x8050))
         assertEquals("Nuageux", f(Prop.WHITE_BALANCE, 0x8010))
@@ -74,9 +75,12 @@ class PropFormatTest {
     fun `plage depliee et correction lineaire`() {
         val bias = DevicePropDesc(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, n(0), n(0),
             PropForm.Range(n(-1000), n(1000), n(333)))
-        assertEquals(listOf(-1000L, -667, -334, -1, 332, 665, 998), bias.allowedValues()!!.map { (it as PtpValue.Num).value })
-        assertEquals(n(-1), bias.nearest(0.0))
-        assertEquals(n(332), bias.stepped(1).let { bias.copy(current = n(-1)).stepped(1) })
+        // Grille min + k × pas, plus la valeur courante (0) qui n'y tombe pas
+        assertEquals(listOf(-1000L, -667, -334, -1, 0, 332, 665, 998), bias.allowedValues()!!.map { (it as PtpValue.Num).value })
+        assertEquals(n(0), bias.nearest(0.0))
+        assertEquals(n(332), bias.copy(current = n(-1)).stepped(1))
+        // Valeur courante hors grille : insérée dans les valeurs proposées
+        assertEquals(n(0), bias.copy(current = n(0)).allowedValues()!![4])
     }
 
     @Test

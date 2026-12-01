@@ -5,6 +5,7 @@ import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.Evt
 import dev.zremote.ptp.NikonOp
 import dev.zremote.ptp.NikonProp
+import dev.zremote.ptp.ObjectInfo
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PtpNames
 import dev.zremote.ptp.PtpValue
@@ -32,7 +33,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -263,6 +267,68 @@ class CameraController(
             }
         }
         return SceneReport(scene, outcomes)
+    }
+
+    /**
+     * Pose longue en pose B (au-delà de 30 s). La vitesse d'origine est restaurée ensuite.
+     * Sur les boîtiers Nikon, Bulb n'est proposé qu'en mode M.
+     */
+    suspend fun longExposure(durationMs: Long) {
+        val cam = cam()
+        val code = shutterCode ?: error("Vitesse non disponible")
+        val d = _properties.value.getValue(code)
+        val bulb = PtpValue.Num(PropFormat.BULB)
+        require(bulb in d.allowedValues().orEmpty()) { "Pose B indisponible : passez le boîtier en mode M" }
+        val original = d.current
+        if (original != bulb) setProperty(code, bulb)
+        try {
+            val t0 = System.nanoTime()
+            cam.bulb(durationMs)
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            _notices.tryEmit(CameraNotice.CaptureDone(CaptureTiming(ms, ms)))
+        } finally {
+            if (original != bulb) withContext(NonCancellable) { runCatching { setProperty(code, original) } }
+        }
+    }
+
+    /** Applique la fraction [fraction] (0..1) d'une rampe, interpolée en IL entre ses bornes. */
+    suspend fun applyRamp(ramp: ExposureRamp, fraction: Double) {
+        val d = _properties.value[ramp.code] ?: return
+        val a = PropFormat.physical(ramp.code, ramp.from) ?: return
+        val b = PropFormat.physical(ramp.code, ramp.to) ?: return
+        val f = fraction.coerceIn(0.0, 1.0)
+        val target = if (PropFormat.isLogScale(ramp.code) && a > 0 && b > 0) Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * f) else a + (b - a) * f
+        val v = d.nearest(target) ?: return
+        if (v != d.current) setProperty(ramp.code, v)
+    }
+
+    /** Cible de l'intervalomètre : prête quand la liaison est établie. */
+    fun shotTarget(): ShotTarget = object : ShotTarget {
+        override val ready: StateFlow<Boolean> = readyFlow
+        override suspend fun shoot(exposureMs: Long?) { if (exposureMs != null) longExposure(exposureMs) else capture() }
+        override suspend fun applyRamp(ramp: ExposureRamp, fraction: Double) = this@CameraController.applyRamp(ramp, fraction)
+    }
+
+    private val readyFlow: StateFlow<Boolean> by lazy {
+        state.map { it is ControllerState.Connected }.stateIn(scope, SharingStarted.Eagerly, state.value is ControllerState.Connected)
+    }
+
+    private val infoCache = java.util.concurrent.ConcurrentHashMap<Int, ObjectInfo>()
+
+    /** Handles des images et vidéos de toutes les cartes, du plus récent au plus ancien (handles croissants chez Nikon). */
+    suspend fun objectHandles(): List<Int> {
+        val cam = cam()
+        return cam.storageIds().flatMap { runCatching { cam.objectHandles(it) }.getOrDefault(emptyList()) }.sortedDescending()
+    }
+
+    /** Informations d'un objet (mises en cache : elles ne changent pas). */
+    suspend fun objectInfo(handle: Int): ObjectInfo = infoCache[handle] ?: cam().objectInfo(handle).also { infoCache[handle] = it }
+
+    suspend fun thumbnail(handle: Int): ByteArray = cam().thumbnail(handle)
+
+    suspend fun download(handle: Int, out: java.io.OutputStream, progress: (Long) -> Unit = {}) {
+        val info = objectInfo(handle)
+        cam().download(handle, info.compressedSize, out, progress = progress)
     }
 
     /**

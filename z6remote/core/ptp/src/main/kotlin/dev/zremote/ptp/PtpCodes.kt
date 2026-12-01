@@ -23,6 +23,21 @@ object Op {
     const val INITIATE_OPEN_CAPTURE = 0x101C
 }
 
+/** Formats d'objet (ISO 15740 tableau 18). Les NEF Nikon sont déclarés « Undefined » (0x3000). */
+object ObjectFormat {
+    const val UNDEFINED = 0x3000
+    const val ASSOCIATION = 0x3001
+    const val MOV = 0x300D
+    const val JPEG = 0x3801
+    const val TIFF = 0x380D
+    const val MP4 = 0xB982
+
+    fun isFolder(f: Int) = f == ASSOCIATION
+    fun isVideo(f: Int) = f == MOV || f == MP4
+    fun extension(f: Int, filename: String): String =
+        filename.substringAfterLast('.', "").lowercase().ifEmpty { if (f == JPEG) "jpg" else if (f == TIFF) "tif" else "bin" }
+}
+
 /** Codes de réponse PTP standard (ISO 15740 tableau 27). */
 object Resp {
     const val OK = 0x2001

@@ -18,11 +18,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.ConnectScreen
+import dev.zremote.app.ui.GalleryScreen
 import dev.zremote.app.ui.ZRemoteTheme
 import dev.zremote.camera.ControllerState
 
@@ -45,17 +47,43 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val wifiPermissions =
-    if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
-    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+/** Permissions demandées à la connexion : Wi-Fi de l'appareil et notification du service (Android 13+). */
+private fun permissionsFor(ssid: String): Array<String> = buildList {
+    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    if (ssid.isNotBlank()) {
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        else { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION) }
+    }
+}.toTypedArray()
 
 @Composable
 private fun App(vm: AppViewModel) {
     val state by vm.controller.state.collectAsStateWithLifecycle()
+    val screen by vm.screen.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
-    if (state is ControllerState.Connected || state is ControllerState.Reconnecting) {
+    // Import / export des presets via le sélecteur de fichiers du système
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { u -> runCatching { context.contentResolver.openOutputStream(u)!!.use { it.write(vm.presetsJson().toByteArray()) } } }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { u -> runCatching { context.contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() } }.onSuccess(vm::importPresetsText) }
+    }
+    LaunchedEffect(Unit) {
+        vm.fileRequests.collect { r ->
+            when (r) {
+                FileRequest.EXPORT_PRESETS -> exporter.launch("zremote-presets.json")
+                FileRequest.IMPORT_PRESETS -> importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            }
+        }
+    }
+
+    if ((state is ControllerState.Connected || state is ControllerState.Reconnecting) && screen == Screen.GALLERY) {
+        val ui by vm.galleryUi.collectAsStateWithLifecycle()
+        GalleryScreen(ui, vm, snackbar)
+    } else if (state is ControllerState.Connected || state is ControllerState.Reconnecting) {
         val ui by vm.cameraUi.collectAsStateWithLifecycle()
         val view = LocalView.current
         DisposableEffect(Unit) {
@@ -77,8 +105,9 @@ private fun App(vm: AppViewModel) {
             pending.value = null
         }
         ConnectScreen(ui, onConnect = { ssid, host, pass ->
-            if (ssid.isBlank()) vm.connect(ssid, host, pass)
-            else { pending.value = Triple(ssid, host, pass); permissions.launch(wifiPermissions) }
+            val perms = permissionsFor(ssid)
+            if (perms.isEmpty()) vm.connect(ssid, host, pass)
+            else { pending.value = Triple(ssid, host, pass); permissions.launch(perms) }
         }, passphrase = passphrase)
     }
 }

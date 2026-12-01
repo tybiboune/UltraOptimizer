@@ -39,7 +39,7 @@ object PropFormat {
             Prop.EXPOSURE_TIME -> if (v == BULB) "Bulb" else shutter(v / 10_000.0)
             NikonProp.SHUTTER_SPEED -> nikonShutter(v)
             Prop.EXPOSURE_INDEX -> "ISO $v"
-            Prop.EXPOSURE_BIAS_COMPENSATION -> if (v == 0L) "±0" else String.format(Locale.ROOT, "%+.1f", v / 1000.0)
+            Prop.EXPOSURE_BIAS_COMPENSATION -> (v / 100.0).roundToLong().let { if (it == 0L) "±0" else String.format(Locale.ROOT, "%+.1f", it / 10.0) }
             Prop.EXPOSURE_PROGRAM_MODE -> programModes[v] ?: hex(v)
             Prop.WHITE_BALANCE -> whiteBalances[v] ?: hex(v)
             Prop.FOCUS_MODE -> focusModes[v] ?: hex(v)
