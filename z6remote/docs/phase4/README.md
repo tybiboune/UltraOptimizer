@@ -15,13 +15,13 @@
 | Tuile | Réglages rapides : déclencher sans ouvrir l'application | compilation, lint |
 | Bluetooth | Découverte BLE des boîtiers Nikon (identifiant constructeur 0x0399 ou nom), exploration GATT partageable : outil de recherche pour le réveil et le déclenchement à distance | `NikonBle` |
 | Tablette | Deux volets (phase 3) | capture `tablette.png` |
-| Bêta | Version 0.4.0-beta1, signature par variables d'environnement, workflow `z6remote-beta` (tests, AAB signé, vérification), fiches Play fr/en, politique de confidentialité, mode opératoire | AAB signé localement avec une clé de test, `jarsigner -verify` |
+| Bêta | Version 0.4.0-beta1, signature par variables d'environnement, politique de confidentialité. Le circuit Play Store (AAB, fiches) a été remplacé en phase 5 par la distribution directe en APK | voir `docs/phase5` |
 
 ## Critère de la phase
 
 | Critère | Résultat |
 |---|---|
-| ≥ 99,5 % de sessions sans plantage | ✅ sur simulateur perturbé : **500 sessions, 100 % sans plantage**, aucune exception non rattrapée, aucune opération bloquée ; 38 connexions refusées proprement sous perturbation. ⬜ en bêta réelle : Android vitals et Diagnostic des testeurs (voir `docs/beta`). |
+| ≥ 99,5 % de sessions sans plantage | ✅ sur simulateur perturbé : **500 sessions, 100 % sans plantage**, aucune exception non rattrapée, aucune opération bloquée ; 38 connexions refusées proprement sous perturbation. ⬜ en usage réel : Outils › Diagnostic (taux de sessions sans plantage). |
 
 ## Hypothèses ajoutées
 

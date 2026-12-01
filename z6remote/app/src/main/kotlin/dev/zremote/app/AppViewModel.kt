@@ -152,7 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private fun refreshDiagnostic() {
         val s = crash.stats
-        diagnostic.value = DiagnosticUi(BuildConfig.VERSION_NAME, s.sessions, s.crashes, s.crashFreeRate, crash.reports().size)
+        diagnostic.update { it.copy(version = BuildConfig.VERSION_NAME, sessions = s.sessions, crashes = s.crashes, crashFreeRate = s.crashFreeRate, reports = crash.reports().size) }
     }
 
     private val pro = combine(controller.recording, studioUi, camerasUi, session.lut) { r, st, c, l -> Pro(r, st, c, l?.title?.ifBlank { "LUT" }) }
@@ -226,6 +226,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     fun connect(ssid: String, host: String, pass: String) = session.connect(ssid, host, pass)
+
+    fun startDemo() = session.startDemo()
 
     fun setLiveViewVisible(visible: Boolean) { liveViewVisible.value = visible }
 
@@ -434,6 +436,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun scanBle() { fileRequests.tryEmit(FileRequest.BlePermissions) }
 
+    override fun checkUpdate() {
+        if (diagnostic.value.checkingUpdate) return
+        diagnostic.update { it.copy(checkingUpdate = true) }
+        viewModelScope.launch {
+            val (text, url) = runCatching { UpdateCheck.check(BuildConfig.VERSION_CODE) }.fold(
+                { u -> if (u == null) str(R.string.update_none) to null else str(R.string.update_available, u.versionName) to u.apkUrl },
+                { e -> str(R.string.update_failed, e.message ?: e.javaClass.simpleName) to null },
+            )
+            diagnostic.update { it.copy(checkingUpdate = false, update = text, updateUrl = url) }
+        }
+    }
+
+    override fun openUrl(url: String) { fileRequests.tryEmit(FileRequest.OpenUrl(url)) }
+
     /** Appelé par l'activité une fois les permissions Bluetooth accordées. */
     fun scanBleGranted() {
         if (ble.value.scanning) return
@@ -519,6 +535,8 @@ sealed interface FileRequest {
     data class Share(val subject: String, val text: String) : FileRequest
     /** Permissions Bluetooth à obtenir avant un balayage. */
     data object BlePermissions : FileRequest
+    /** Ouverture d'un lien dans le navigateur (téléchargement de l'APK). */
+    data class OpenUrl(val url: String) : FileRequest
     data class Import(val kind: ImportKind) : FileRequest
     data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
 }

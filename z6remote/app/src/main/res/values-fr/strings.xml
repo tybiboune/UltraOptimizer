@@ -218,9 +218,17 @@
     <string name="diag_stats" tools:ignore="PluralsCandidate">Sessions : %1$d · plantages : %2$d · sans plantage : %3$s %%</string>
     <string name="diag_share">Partager le rapport</string>
     <string name="diag_clear">Effacer</string>
-    <string name="diag_privacy">Rien n\'est envoyé automatiquement. Un rapport ne contient que la version de l\'application, le modèle du téléphone et la trace technique.</string>
+    <string name="diag_privacy">Rien n\'est envoyé automatiquement. Un rapport ne contient que la version de l\'application, le modèle du téléphone et la trace technique. La recherche de mise à jour ne contacte GitHub que sur demande.</string>
     <string name="feedback">Envoyer un avis</string>
     <string name="share_title">Partager</string>
+    <string name="demo_button">Essayer sans boîtier (démo)</string>
+    <string name="demo_hint">Un Z6 III simulé tourne dans l\'application : toutes les fonctions sont explorables, rien n\'est envoyé nulle part.</string>
+    <string name="update_check">Rechercher une mise à jour</string>
+    <string name="update_checking">Recherche…</string>
+    <string name="update_none">ZRemote est à jour</string>
+    <string name="update_available">La version %1$s est disponible</string>
+    <string name="update_failed">Vérification impossible : %1$s</string>
+    <string name="update_download">Télécharger</string>
     <plurals name="studio_status">
         <item quantity="one">Studio « %1$s » : %2$d fichier</item>
         <item quantity="many">Studio « %1$s » : %2$d fichiers</item>

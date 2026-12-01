@@ -22,6 +22,8 @@ import dev.zremote.studio.StudioConfig
 import dev.zremote.studio.StudioSession
 import dev.zremote.studio.UploadQueue
 import dev.zremote.studio.Uploader
+import dev.zremote.sim.FakeCamera
+import dev.zremote.sim.PtpIpSimulator
 import dev.zremote.ptpip.PTPIP_PORT
 import dev.zremote.ptpip.PtpIpClient
 import dev.zremote.ptpip.PtpIpConfig
@@ -184,7 +186,25 @@ class CameraSession(private val app: Application) {
         }
     }
 
+    // --- Mode démo : boîtier simulé dans l'application, sur l'interface locale ---
+
+    @Volatile private var demo: PtpIpSimulator? = null
+    val demoActive get() = demo != null
+
+    /** Démarre un Z6 III simulé (127.0.0.1, port libre) et s'y connecte : découverte sans boîtier. */
+    fun startDemo() {
+        if (controller.state.value is ControllerState.Connected) return
+        demo?.close()
+        demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
+        controller.connect()
+    }
+
     private suspend fun openClient(): PtpIpClient {
+        demo?.let { sim ->
+            val client = PtpIpClient(PtpIpConfig("127.0.0.1", sim.port, guid, "ZRemote Android", readTimeoutMs = 10_000))
+            try { client.connect() } catch (t: Throwable) { client.close(); throw t }
+            return client
+        }
         val s = settings.value
         val factory = if (s.ssid.isBlank()) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
         val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
@@ -197,6 +217,7 @@ class CameraSession(private val app: Application) {
     }
 
     fun connect(ssid: String, host: String, pass: String) {
+        demo?.close(); demo = null
         passphrase = pass
         updateSettings { it.copy(ssid = ssid.trim(), host = host.trim()) }
         controller.connect()
@@ -208,5 +229,7 @@ class CameraSession(private val app: Application) {
         extras.value = emptyList()
         controller.disconnect()
         wifi.release()
+        demo?.close()
+        demo = null
     }
 }

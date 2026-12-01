@@ -11,3 +11,6 @@
 # kotlinx.serialization : sérialiseurs générés des presets, scénarios et sauvegardes
 -keepclassmembers class dev.zremote.** { *** Companion; }
 -keepclasseswithmembers class dev.zremote.** { kotlinx.serialization.KSerializer serializer(...); }
+# Simulateur embarqué (mode démo) : le rendu AWT n'est utilisé que sur JVM, jamais sur Android
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**

@@ -50,7 +50,11 @@ data class StudioUi(
 )
 
 /** Diagnostic : version, sessions, plantages. */
-data class DiagnosticUi(val version: String = "", val sessions: Int = 0, val crashes: Int = 0, val crashFreeRate: Double = 100.0, val reports: Int = 0)
+data class DiagnosticUi(
+    val version: String = "", val sessions: Int = 0, val crashes: Int = 0, val crashFreeRate: Double = 100.0, val reports: Int = 0,
+    /** Résultat de la dernière vérification de mise à jour (texte) et lien de l'APK si une version plus récente existe. */
+    val update: String? = null, val updateUrl: String? = null, val checkingUpdate: Boolean = false,
+)
 
 /** Boîtier Nikon repéré en Bluetooth LE. */
 data class BleDeviceUi(val address: String, val name: String?, val rssi: Int, val payload: String?)
@@ -160,6 +164,8 @@ interface CameraActions {
     fun clearDiagnostic() {}
     fun sendFeedback() {}
     fun scanBle() {}
+    fun checkUpdate() {}
+    fun openUrl(url: String) {}
     fun exploreBle(address: String) {}
 }
 

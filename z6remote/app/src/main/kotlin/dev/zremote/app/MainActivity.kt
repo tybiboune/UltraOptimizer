@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,6 +100,7 @@ private fun App(vm: AppViewModel) {
                         .putExtra(android.content.Intent.EXTRA_SUBJECT, r.subject).putExtra(android.content.Intent.EXTRA_TEXT, r.text),
                     shareTitle))
                 FileRequest.BlePermissions -> blePermissions.launch(blePermissionList)
+                is FileRequest.OpenUrl -> context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, r.url.toUri()))
             }
         }
     }
@@ -131,6 +133,6 @@ private fun App(vm: AppViewModel) {
             val perms = permissionsFor(ssid)
             if (perms.isEmpty()) vm.connect(ssid, host, pass)
             else { pending.value = Triple(ssid, host, pass); permissions.launch(perms) }
-        }, passphrase = passphrase)
+        }, onDemo = vm::startDemo, passphrase = passphrase)
     }
 }

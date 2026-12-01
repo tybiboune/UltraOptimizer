@@ -223,9 +223,23 @@ S.update({
  "diag_stats": ("Sessions: %1$d · crashes: %2$d · crash-free: %3$s %%", "Sessions : %1$d · plantages : %2$d · sans plantage : %3$s %%"),
  "diag_share": ("Share report", "Partager le rapport"),
  "diag_clear": ("Clear", "Effacer"),
- "diag_privacy": ("Nothing is sent automatically. A report contains the app version, phone model and technical trace only.", "Rien n'est envoyé automatiquement. Un rapport ne contient que la version de l'application, le modèle du téléphone et la trace technique."),
+ "diag_privacy": ("Nothing is sent automatically. A report contains the app version, phone model and technical trace only. Update checks contact GitHub only when you tap the button.", "Rien n'est envoyé automatiquement. Un rapport ne contient que la version de l'application, le modèle du téléphone et la trace technique. La recherche de mise à jour ne contacte GitHub que sur demande."),
  "feedback": ("Send feedback", "Envoyer un avis"),
  "share_title": ("Share", "Partager"),
+})
+
+S.update({
+ "demo_button": ("Try without a camera (demo)", "Essayer sans boîtier (démo)"),
+ "demo_hint": ("A simulated Z6 III runs inside the app: every feature can be explored, nothing is sent anywhere.", "Un Z6 III simulé tourne dans l'application : toutes les fonctions sont explorables, rien n'est envoyé nulle part."),
+})
+
+S.update({
+ "update_check": ("Check for updates", "Rechercher une mise à jour"),
+ "update_checking": ("Checking…", "Recherche…"),
+ "update_none": ("ZRemote is up to date", "ZRemote est à jour"),
+ "update_available": ("Version %1$s is available", "La version %1$s est disponible"),
+ "update_failed": ("Check failed: %1$s", "Vérification impossible : %1$s"),
+ "update_download": ("Download", "Télécharger"),
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.

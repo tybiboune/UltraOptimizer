@@ -15,8 +15,11 @@ android {
         minSdk = 29 // WifiNetworkSpecifier
         targetSdk = 37
         // Code de version fourni par la CI (numéro d'exécution) pour des téléversements Play croissants
-        versionCode = (System.getenv("ZREMOTE_VERSION_CODE") ?: "4").toInt()
-        versionName = "0.4.0-beta1"
+        // Distribution directe (APK) : code croissant à chaque version, contrôlé ici
+        versionCode = 5
+        versionName = "0.5.0"
+        // Dépôt public dont les « Releases » portent les APK (vérification de mise à jour dans l'app)
+        buildConfigField("String", "UPDATE_REPO", "\"tybiboune/UltraOptimizer\"")
     }
 
     // Signature de publication : uniquement par variables d'environnement (secrets de CI), jamais dans le dépôt
@@ -27,6 +30,7 @@ android {
             storePassword = System.getenv("ZREMOTE_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("ZREMOTE_KEY_ALIAS")
             keyPassword = System.getenv("ZREMOTE_KEY_PASSWORD")
+            enableV3Signing = true // permet une rotation de clé ultérieure
         }
     }
 
@@ -44,6 +48,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Langues de l'application uniquement : pas d'interface mixte (bibliothèques traduites dans 80 langues)
+    androidResources {
+        localeFilters += listOf("en", "fr")
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -57,6 +66,7 @@ android {
 dependencies {
     implementation(project(":core:camera"))
     implementation(project(":core:studio"))
+    implementation(project(":tools:simulator")) // mode démo : boîtier simulé dans l'application
     implementation(libs.coroutines.android)
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)
@@ -73,7 +83,6 @@ dependencies {
 
     // Tests d'interface sur JVM (Robolectric) et captures d'écran de référence (Roborazzi)
     testImplementation(libs.junit4)
-    testImplementation(project(":tools:simulator"))
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

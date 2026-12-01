@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 fun ConnectScreen(
     ui: ConnectUi,
     onConnect: (ssid: String, host: String, passphrase: String) -> Unit,
+    onDemo: () -> Unit = {},
     passphrase: TextFieldState = rememberTextFieldState(),
 ) {
     var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
@@ -67,6 +69,10 @@ fun ConnectScreen(
                 if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                 Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button))
             }
+            OutlinedButton(onClick = onDemo, enabled = !ui.connecting, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.demo_button))
+            }
+            Text(stringResource(R.string.demo_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ui.error?.let { Text(stringResource(R.string.connect_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         }
     }

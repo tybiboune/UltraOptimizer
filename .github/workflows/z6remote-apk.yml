@@ -1,0 +1,63 @@
+name: z6remote-apk
+
+# APK signée, installable directement sur le téléphone (sans Play Store).
+# Étiquette z6remote-v<version> : publie une Release GitHub avec l'APK (vérification de mise à jour dans l'app).
+# Lancement manuel : APK disponible en artefact seulement.
+# Secrets : ZREMOTE_KEYSTORE_BASE64, ZREMOTE_KEYSTORE_PASSWORD, ZREMOTE_KEY_ALIAS, ZREMOTE_KEY_PASSWORD (voir z6remote/docs/install).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["z6remote-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: z6remote
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Plateforme Android 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
+      - name: Clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ZREMOTE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Secret ZREMOTE_KEYSTORE_BASE64 absent (voir z6remote/docs/install)"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zremote.jks"
+          echo "ZREMOTE_KEYSTORE=$RUNNER_TEMP/zremote.jks" >> "$GITHUB_ENV"
+      - name: Tests puis APK signée
+        env:
+          ZREMOTE_KEYSTORE_PASSWORD: ${{ secrets.ZREMOTE_KEYSTORE_PASSWORD }}
+          ZREMOTE_KEY_ALIAS: ${{ secrets.ZREMOTE_KEY_ALIAS }}
+          ZREMOTE_KEY_PASSWORD: ${{ secrets.ZREMOTE_KEY_PASSWORD }}
+        run: ./gradlew test :app:assembleRelease
+      - name: Vérification et nom de l'APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --print-certs "$APK"
+          NAME=$("$BT/aapt2" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          CODE=$("$BT/aapt2" dump badging "$APK" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
+          cp "$APK" "zremote-$NAME-$CODE.apk"
+          echo "APK_FILE=z6remote/zremote-$NAME-$CODE.apk" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zremote-apk
+          path: ${{ env.APK_FILE }}
+      - name: Release GitHub (étiquette uniquement)
+        if: startsWith(github.ref, 'refs/tags/z6remote-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/$APK_FILE" --title "ZRemote ${GITHUB_REF_NAME#z6remote-v}" --notes-file docs/install/CHANGELOG.md
+      - name: Effacement de la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/zremote.jks"

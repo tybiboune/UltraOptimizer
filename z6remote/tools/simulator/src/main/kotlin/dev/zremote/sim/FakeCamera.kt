@@ -18,15 +18,7 @@ import dev.zremote.ptp.PtpWriter
 import dev.zremote.ptp.Resp
 import dev.zremote.ptp.decodeValue
 import dev.zremote.ptp.encodeValue
-import java.awt.Color
-import java.awt.GradientPaint
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import javax.imageio.ImageIO
-import kotlin.math.cos
 import kotlin.math.ln
-import kotlin.math.sin
 
 /** Résultat d'une opération simulée. */
 class SimResult(val code: Int, val data: ByteArray? = null, val params: List<Int> = emptyList(), val events: List<Pair<Int, List<Int>>> = emptyList())
@@ -45,7 +37,11 @@ class FakeCamera(
     /** Chaque vue produit un NEF (format « Undefined ») en plus du JPEG. */
     val rawPlusJpeg: Boolean = false,
     initialImages: Int = 3,
+    renderer: FrameRenderer? = null,
 ) {
+    /** Rendu des images ; AWT par défaut (JVM). Déclaré en premier : le bloc init s'en sert. */
+    private val renderer: FrameRenderer = renderer ?: AwtRenderer()
+
     class SimObject(val info: ObjectInfo, val data: ByteArray, val thumb: ByteArray)
 
     private val objects = linkedMapOf<Int, SimObject>()
@@ -105,7 +101,6 @@ class FakeCamera(
     }
 
     init {
-        if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true")
         repeat(initialImages) { addShot() }
     }
 
@@ -118,12 +113,12 @@ class FakeCamera(
     private fun addShot(): List<Int> {
         val no = fileNo++
         val handles = mutableListOf<Int>()
-        val thumb = jpeg(render(160, 106))
+        val thumb = jpeg(160, 106)
         if (rawPlusJpeg) {
             val raw = ByteArray(2 * 1024 * 1024) { (it * 31 + no).toByte() }
             handles += add(ObjectFormat.UNDEFINED, "DSC_%04d.NEF".format(no), raw, thumb, 6048, 4032)
         }
-        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), jpeg(render(1200, 800)), thumb, 1200, 800)
+        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), jpeg(1200, 800), thumb, 1200, 800)
         return handles
     }
 
@@ -214,7 +209,7 @@ class FakeCamera(
             NikonOp.END_MOVIE_REC -> if (!recording) SimResult(NikonResp.INVALID_STATUS) else {
                 recording = false
                 val no = fileNo++
-                val h = add(ObjectFormat.MOV, "DSC_%04d.MOV".format(no), ByteArray(512 * 1024) { (it * 7).toByte() }, jpeg(render(160, 106)), 3840, 2160)
+                val h = add(ObjectFormat.MOV, "DSC_%04d.MOV".format(no), ByteArray(512 * 1024) { (it * 7).toByte() }, jpeg(160, 106), 3840, 2160)
                 SimResult(Resp.OK, events = shotEvents(listOf(h)))
             }
             Op.GET_STORAGE_IDS -> SimResult(Resp.OK, encodeU32Array(listOf(STORAGE)))
@@ -273,32 +268,13 @@ class FakeCamera(
 
     /** Image de visée : en-tête factice de 384 octets puis JPEG 640×426 animé, luminosité liée à l'exposition. */
     private fun liveViewFrame(): ByteArray {
-        val img = render(640, 426)
-        lastAfArea?.let { (x, y) -> img.createGraphics().apply { color = Color.WHITE; drawRect(x - 20, y - 20, 40, 40); dispose() } }
+        val data = renderer.jpeg(SceneFrame(640, 426, brightness(), frameNo / 15.0, lastAfArea))
         frameNo++
-        return ByteArray(384) + jpeg(img)
+        return ByteArray(384) + data
     }
 
-    private fun jpeg(img: BufferedImage): ByteArray = ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
-
-    /** Scène de synthèse : ciel, sol, balle animée, luminosité liée à l'exposition. */
-    private fun render(w: Int, h: Int): BufferedImage {
-        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-        val g = img.createGraphics()
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val b = brightness()
-        fun shade(r: Int, gr: Int, bl: Int) = Color((r * b).toInt().coerceIn(0, 255), (gr * b).toInt().coerceIn(0, 255), (bl * b).toInt().coerceIn(0, 255))
-        g.paint = GradientPaint(0f, 0f, shade(70, 110, 170), 0f, h.toFloat(), shade(200, 170, 120))
-        g.fillRect(0, 0, w, h)
-        g.color = shade(60, 90, 60)
-        g.fillRect(0, (h * 0.7).toInt(), w, h)
-        val t = frameNo / 15.0
-        val r = w * 30 / 640
-        g.color = shade(230, 90, 60)
-        g.fillOval((w / 2 + w * 0.31 * cos(t)).toInt() - r, (h / 2 + h * 0.14 * sin(2 * t)).toInt() - r, 2 * r, 2 * r)
-        g.dispose()
-        return img
-    }
+    /** Scène de synthèse (ciel, sol, balle animée) au format JPEG. */
+    private fun jpeg(w: Int, h: Int): ByteArray = renderer.jpeg(SceneFrame(w, h, brightness(), frameNo / 15.0))
 
     private fun brightness(): Double {
         fun num(code: Int) = (props[code]?.current as? PtpValue.Num)?.value?.toDouble()

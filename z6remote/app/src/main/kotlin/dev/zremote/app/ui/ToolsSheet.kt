@@ -217,5 +217,12 @@ fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions) = Section(stringR
         if (d.reports > 0) TextButton(onClick = actions::clearDiagnostic) { Text(stringResource(R.string.diag_clear)) }
         TextButton(onClick = actions::sendFeedback) { Text(stringResource(R.string.feedback)) }
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = actions::checkUpdate, enabled = !d.checkingUpdate) {
+            Text(stringResource(if (d.checkingUpdate) R.string.update_checking else R.string.update_check))
+        }
+        d.updateUrl?.let { url -> Button(onClick = { actions.openUrl(url) }) { Text(stringResource(R.string.update_download)) } }
+    }
+    d.update?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     Text(stringResource(R.string.diag_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
