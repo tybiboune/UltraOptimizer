@@ -4,6 +4,7 @@ import dev.zremote.ptp.DeviceInfo
 import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.NikonEvent
 import dev.zremote.ptp.NikonOp
+import dev.zremote.ptp.NikonResp
 import dev.zremote.ptp.Op
 import dev.zremote.ptp.PtpReader
 import dev.zremote.ptp.PtpValue
@@ -84,14 +85,35 @@ class NikonCamera(val client: PtpIpClient) {
      * Déclenchement. Préfère InitiateCaptureRecInMedia (enregistrement carte) puis repli sur
      * InitiateCapture standard. Paramètres de 0x9207 repris de libgphoto2 : à valider sur Z6 III.
      */
-    suspend fun capture(autofocus: Boolean = true) {
+    suspend fun capture(autofocus: Boolean = true): CaptureTiming {
+        val t0 = System.nanoTime()
         if (supports(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)) {
             client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, if (autofocus) -1 else 0xFFFFFFFE.toInt(), 0)
         } else {
             requireOp(Op.INITIATE_CAPTURE)
             client.call(Op.INITIATE_CAPTURE, 0, 0)
         }
+        val t1 = System.nanoTime()
         waitReady()
+        return CaptureTiming(commandMs = (t1 - t0) / 1_000_000, totalMs = (System.nanoTime() - t0) / 1_000_000)
+    }
+
+    /** Déplace le collimateur AF (coordonnées dans l'image de visée). Paramètres repris de libgphoto2. */
+    suspend fun changeAfArea(x: Int, y: Int) {
+        requireOp(NikonOp.CHANGE_AF_AREA)
+        client.call(NikonOp.CHANGE_AF_AREA, x, y)
+    }
+
+    /** Lance l'autofocus ; false si le boîtier signale l'échec de mise au point. */
+    suspend fun autofocus(): Boolean {
+        requireOp(NikonOp.AF_DRIVE)
+        client.call(NikonOp.AF_DRIVE)
+        return try {
+            waitReady()
+            true
+        } catch (e: PtpResponseException) {
+            if (e.code == NikonResp.OUT_OF_FOCUS) false else throw e
+        }
     }
 
     suspend fun startLiveView() {
@@ -111,7 +133,13 @@ class NikonCamera(val client: PtpIpClient) {
     }
 }
 
+/** Durées d'un déclenchement : réponse à la commande, puis boîtier de nouveau prêt. */
+data class CaptureTiming(val commandMs: Long, val totalMs: Long)
+
 class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
+    /** Largeur et hauteur du JPEG, ou null si illisibles. */
+    val size: Pair<Int, Int>? by lazy { JpegInfo.size(jpeg) }
+
     companion object {
         /** Repère le début JPEG (FF D8 FF) plutôt que de supposer une taille d'en-tête fixe. */
         fun parse(data: ByteArray): LiveViewFrame {

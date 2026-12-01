@@ -5,6 +5,8 @@ import dev.zremote.ptp.DeviceInfo
 import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.Evt
 import dev.zremote.ptp.NikonOp
+import dev.zremote.ptp.NikonProp
+import dev.zremote.ptp.NikonResp
 import dev.zremote.ptp.Op
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PropForm
@@ -13,66 +15,141 @@ import dev.zremote.ptp.PtpWriter
 import dev.zremote.ptp.Resp
 import dev.zremote.ptp.decodeValue
 import dev.zremote.ptp.encodeValue
+import java.awt.Color
+import java.awt.GradientPaint
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.sin
 
 /** Résultat d'une opération simulée. */
 class SimResult(val code: Int, val data: ByteArray? = null, val params: List<Int> = emptyList(), val events: List<Pair<Int, List<Int>>> = emptyList())
 
 /**
- * Modèle d'appareil simulé : réponses plausibles pour les opérations du MVP.
- * Les valeurs ne prétendent pas refléter un vrai Z6 III ; elles servent aux tests et à l'UI.
+ * Appareil simulé : réponses plausibles pour les opérations du MVP.
+ * Les codes Nikon suivent libgphoto2 ; les valeurs ne prétendent pas refléter un vrai Z6 III.
+ *
+ * @param programModeWritable false = mode fixé par la molette du boîtier (cas probable sur Z6 III)
+ * @param eventsViaGetEvent true = événements uniquement par interrogation GetEvent (comportement Nikon)
  */
-class FakeCamera(val model: String = "Z6III-SIM") {
+class FakeCamera(
+    val model: String = "Z6III-SIM",
+    programModeWritable: Boolean = true,
+    val eventsViaGetEvent: Boolean = false,
+) {
     private val props = linkedMapOf(
         Prop.BATTERY_LEVEL to desc(Prop.BATTERY_LEVEL, DataType.UINT8, false, 87, PropForm.Range(n(0), n(100), n(1))),
-        Prop.F_NUMBER to desc(Prop.F_NUMBER, DataType.UINT16, true, 400, enumOf(180, 280, 400, 560, 800, 1100, 1600)),
-        Prop.EXPOSURE_TIME to desc(Prop.EXPOSURE_TIME, DataType.UINT32, true, 80, enumOf(10, 40, 80, 125, 250, 10000)),
-        Prop.EXPOSURE_INDEX to desc(Prop.EXPOSURE_INDEX, DataType.UINT16, true, 100, enumOf(100, 200, 400, 800, 1600, 3200, 6400)),
-        Prop.EXPOSURE_BIAS_COMPENSATION to desc(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, 0, PropForm.Range(n(-5000), n(5000), n(333))),
+        Prop.EXPOSURE_PROGRAM_MODE to desc(Prop.EXPOSURE_PROGRAM_MODE, DataType.UINT16, programModeWritable, 2, enumOf(1, 2, 3, 4)),
+        Prop.F_NUMBER to desc(Prop.F_NUMBER, DataType.UINT16, true, 400, enumOf(180, 200, 280, 400, 560, 800, 1100, 1600, 2200)),
+        Prop.EXPOSURE_TIME to desc(Prop.EXPOSURE_TIME, DataType.UINT32, true, 80, enumOf(1, 10, 40, 80, 125, 250, 10000)),
+        NikonProp.SHUTTER_SPEED to desc(NikonProp.SHUTTER_SPEED, DataType.UINT32, true, frac(1, 125),
+            enumOf(frac(1, 8000), frac(1, 4000), frac(1, 2000), frac(1, 1000), frac(1, 500), frac(1, 250), frac(1, 125),
+                frac(1, 60), frac(1, 30), frac(1, 15), frac(1, 4), frac(1, 1), frac(30, 1), 0xFFFFFFFFL)),
+        Prop.EXPOSURE_INDEX to desc(Prop.EXPOSURE_INDEX, DataType.UINT16, true, 100, enumOf(100, 200, 400, 800, 1600, 3200, 6400, 12800)),
+        Prop.EXPOSURE_BIAS_COMPENSATION to desc(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, 0, PropForm.Range(n(-3000), n(3000), n(333))),
+        Prop.WHITE_BALANCE to desc(Prop.WHITE_BALANCE, DataType.UINT16, true, 2, enumOf(2, 4, 6, 7, 0x8010, 0x8011)),
+        Prop.FOCUS_MODE to desc(Prop.FOCUS_MODE, DataType.UINT16, true, 0x8010, enumOf(1, 0x8010, 0x8011)),
     )
-    private var sessionOpen = false
-    private var liveView = false
+    private val vendorProps = listOf(NikonProp.SHUTTER_SPEED)
+    var sessionOpen = false
+        private set
+    var liveView = false
+        private set
     private var nextHandle = 0x10000
+    private var frameNo = 0
+    private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
+    private var busyPolls = 0
+
     var captures = 0
         private set
+    /** Dernière zone AF demandée (coordonnées de l'image de visée). */
+    var lastAfArea: Pair<Int, Int>? = null
+        private set
+    /** Résultat des prochaines mises au point. */
+    @Volatile var focusSucceeds = true
+    private var afPending = false
 
-    val supportedOps = listOf(
-        Op.GET_DEVICE_INFO, Op.OPEN_SESSION, Op.CLOSE_SESSION, Op.GET_DEVICE_PROP_DESC, Op.GET_DEVICE_PROP_VALUE,
-        Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, NikonOp.DEVICE_READY, NikonOp.GET_VENDOR_PROP_CODES,
-        NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
-    )
+    val supportedOps = buildList {
+        addAll(listOf(Op.GET_DEVICE_INFO, Op.OPEN_SESSION, Op.CLOSE_SESSION, Op.GET_DEVICE_PROP_DESC, Op.GET_DEVICE_PROP_VALUE,
+            Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, NikonOp.DEVICE_READY, NikonOp.GET_VENDOR_PROP_CODES,
+            NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
+            NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE))
+        if (eventsViaGetEvent) add(NikonOp.GET_EVENT)
+    }
+
+    init {
+        if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true")
+    }
 
     fun deviceInfo() = DeviceInfo(
         standardVersion = 100, vendorExtensionId = 0x0000000A, vendorExtensionVersion = 100,
         vendorExtensionDesc = "microsoft.com: 1.0;", functionalMode = 0,
         operationsSupported = supportedOps,
         eventsSupported = listOf(Evt.OBJECT_ADDED, Evt.DEVICE_PROP_CHANGED, Evt.CAPTURE_COMPLETE),
-        devicePropertiesSupported = props.keys.toList(),
+        devicePropertiesSupported = props.keys.filter { it !in vendorProps },
         captureFormats = listOf(0x3801), imageFormats = listOf(0x3801, 0x3000),
-        manufacturer = "ZRemote Simulator", model = model, deviceVersion = "SIM 1.0", serialNumber = "0000001",
+        manufacturer = "ZRemote Simulator", model = model, deviceVersion = "SIM 1.1", serialNumber = "0000001",
     )
+
+    @Synchronized
+    fun current(code: Int): PtpValue? = props[code]?.current
+
+    /** Changement fait sur le boîtier (molette) : renvoie les événements à diffuser. */
+    @Synchronized
+    fun changeFromCamera(code: Int, value: PtpValue): List<Pair<Int, List<Int>>> {
+        val d = props.getValue(code)
+        props[code] = d.copy(current = value)
+        return events(Evt.DEVICE_PROP_CHANGED to listOf(code))
+    }
 
     @Synchronized
     fun handle(code: Int, params: List<Int>, dataIn: ByteArray?): SimResult {
         if (code != Op.OPEN_SESSION && code != Op.GET_DEVICE_INFO && !sessionOpen) return SimResult(Resp.SESSION_NOT_OPEN)
         return when (code) {
             Op.OPEN_SESSION -> if (sessionOpen) SimResult(Resp.SESSION_ALREADY_OPEN) else { sessionOpen = true; SimResult(Resp.OK) }
-            Op.CLOSE_SESSION -> { sessionOpen = false; SimResult(Resp.OK) }
+            Op.CLOSE_SESSION -> { sessionOpen = false; liveView = false; SimResult(Resp.OK) }
             Op.GET_DEVICE_INFO -> SimResult(Resp.OK, deviceInfo().encode())
             Op.GET_DEVICE_PROP_DESC -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, it.encode()) } ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
             Op.GET_DEVICE_PROP_VALUE -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, encodeValue(it.dataType, it.current)) } ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
             Op.SET_DEVICE_PROP_VALUE -> setProp(params.firstOrNull(), dataIn)
-            NikonOp.DEVICE_READY -> SimResult(Resp.OK)
-            NikonOp.GET_VENDOR_PROP_CODES -> SimResult(Resp.OK, PtpWriter().u16Array(listOf(0xD100, 0xD1A2)).toByteArray())
+            NikonOp.DEVICE_READY -> deviceReady()
+            NikonOp.GET_EVENT -> SimResult(Resp.OK, drainEvents())
+            NikonOp.GET_VENDOR_PROP_CODES -> SimResult(Resp.OK, PtpWriter().u16Array(vendorProps).toByteArray())
             NikonOp.START_LIVE_VIEW -> { liveView = true; SimResult(Resp.OK) }
             NikonOp.END_LIVE_VIEW -> { liveView = false; SimResult(Resp.OK) }
-            NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(0xA00B)
+            NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(NikonResp.NOT_LIVE_VIEW)
+            NikonOp.CHANGE_AF_AREA -> if (params.size < 2) SimResult(Resp.INVALID_PARAMETER) else { lastAfArea = params[0] to params[1]; SimResult(Resp.OK) }
+            NikonOp.AF_DRIVE -> { afPending = true; busyPolls = 1; SimResult(Resp.OK) }
             NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, Op.INITIATE_CAPTURE -> {
                 captures++
+                busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
                 val h = nextHandle++
-                SimResult(Resp.OK, events = listOf(Evt.OBJECT_ADDED to listOf(h), Evt.CAPTURE_COMPLETE to emptyList()))
+                SimResult(Resp.OK, events = events(Evt.OBJECT_ADDED to listOf(h), Evt.CAPTURE_COMPLETE to emptyList()))
             }
             else -> SimResult(Resp.OPERATION_NOT_SUPPORTED)
         }
+    }
+
+    private fun deviceReady(): SimResult {
+        if (busyPolls > 0) { busyPolls--; return SimResult(Resp.DEVICE_BUSY) }
+        if (afPending) { afPending = false; if (!focusSucceeds) return SimResult(NikonResp.OUT_OF_FOCUS) }
+        return SimResult(Resp.OK)
+    }
+
+    /** En mode GetEvent, les événements sont mis en file au lieu d'être diffusés sur le canal. */
+    private fun events(vararg e: Pair<Int, List<Int>>): List<Pair<Int, List<Int>>> {
+        if (!eventsViaGetEvent) return e.toList()
+        e.forEach { (code, p) -> pendingEvents.addLast(code to (p.firstOrNull() ?: 0)) }
+        return emptyList()
+    }
+
+    private fun drainEvents(): ByteArray {
+        val w = PtpWriter().u16(pendingEvents.size)
+        while (pendingEvents.isNotEmpty()) pendingEvents.removeFirst().let { (c, p) -> w.u16(c).u32(p) }
+        return w.toByteArray()
     }
 
     private fun setProp(code: Int?, dataIn: ByteArray?): SimResult {
@@ -86,17 +163,44 @@ class FakeCamera(val model: String = "Z6III-SIM") {
         }
         if (!valid) return SimResult(Resp.INVALID_DEVICE_PROP_VALUE)
         props[d.code] = d.copy(current = v)
-        return SimResult(Resp.OK, events = listOf(Evt.DEVICE_PROP_CHANGED to listOf(d.code)))
+        return SimResult(Resp.OK, events = events(Evt.DEVICE_PROP_CHANGED to listOf(d.code)))
     }
 
-    /** En-tête factice de 384 octets suivi d'un JPEG minimal (marqueurs SOI/EOI). */
+    /** Image de visée : en-tête factice de 384 octets puis JPEG 640×426 animé, luminosité liée à l'exposition. */
     private fun liveViewFrame(): ByteArray {
-        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 16) + ByteArray(14) + byteArrayOf(0xFF.toByte(), 0xD9.toByte())
-        return ByteArray(384) + jpeg
+        val w = 640
+        val h = 426
+        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        val b = brightness()
+        fun shade(r: Int, gr: Int, bl: Int) = Color((r * b).toInt().coerceIn(0, 255), (gr * b).toInt().coerceIn(0, 255), (bl * b).toInt().coerceIn(0, 255))
+        g.paint = GradientPaint(0f, 0f, shade(70, 110, 170), 0f, h.toFloat(), shade(200, 170, 120))
+        g.fillRect(0, 0, w, h)
+        g.color = shade(60, 90, 60)
+        g.fillRect(0, (h * 0.7).toInt(), w, h)
+        val t = frameNo++ / 15.0
+        g.color = shade(230, 90, 60)
+        g.fillOval((w / 2 + 200 * cos(t)).toInt() - 30, (h / 2 + 60 * sin(2 * t)).toInt() - 30, 60, 60)
+        lastAfArea?.let { (x, y) -> g.color = Color.WHITE; g.drawRect(x - 20, y - 20, 40, 40) }
+        g.dispose()
+        val out = ByteArrayOutputStream()
+        ImageIO.write(img, "jpg", out)
+        return ByteArray(384) + out.toByteArray()
+    }
+
+    private fun brightness(): Double {
+        fun num(code: Int) = (props[code]?.current as? PtpValue.Num)?.value?.toDouble()
+        val f = (num(Prop.F_NUMBER) ?: 400.0) / 100
+        val sv = num(NikonProp.SHUTTER_SPEED)?.let { v -> val nn = (v.toLong() ushr 16) and 0xFFFF; val dd = v.toLong() and 0xFFFF; if (dd == 0L) null else nn.toDouble() / dd } ?: (1 / 125.0)
+        val iso = num(Prop.EXPOSURE_INDEX) ?: 100.0
+        val ev = ln(sv * iso / 100 / (f * f) * 125 * 16) / ln(2.0) + (num(Prop.EXPOSURE_BIAS_COMPENSATION) ?: 0.0) / 1000
+        return (1.0 + 0.25 * ev).coerceIn(0.15, 1.6)
     }
 
     companion object {
         private fun n(v: Long) = PtpValue.Num(v)
+        private fun frac(num: Long, den: Long) = (num shl 16) or den
         private fun enumOf(vararg v: Long) = PropForm.Enumeration(v.map { n(it) })
         private fun desc(code: Int, type: Int, writable: Boolean, current: Long, form: PropForm) =
             DevicePropDesc(code, type, writable, n(current), n(current), form)

@@ -107,6 +107,14 @@ object NikonOp {
     const val TERMINATE_CAPTURE = 0x920C
 }
 
+/**
+ * Propriétés propres à Nikon (libgphoto2). SHUTTER_SPEED : valeur u32 = numérateur << 16 | dénominateur,
+ * 0xFFFFFFFF = pose B. À confirmer sur Z6 III (inventaire de la phase 0).
+ */
+object NikonProp {
+    const val SHUTTER_SPEED = 0xD100
+}
+
 /** Codes de réponse propres à Nikon (libgphoto2). */
 object NikonResp {
     const val HARDWARE_ERROR = 0xA001
@@ -136,7 +144,7 @@ object PtpNames {
     private val ops by lazy { table(Op, NikonOp) }
     private val resps by lazy { table(Resp, NikonResp) }
     private val evts by lazy { table(Evt, NikonEvt) }
-    private val props by lazy { table(Prop) }
+    private val props by lazy { table(Prop, NikonProp) }
 
     fun op(code: Int) = label(ops, code)
     fun resp(code: Int) = label(resps, code)

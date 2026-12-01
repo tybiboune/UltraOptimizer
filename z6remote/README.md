@@ -1,6 +1,6 @@
 # ZRemote — pilotage Wi-Fi des hybrides Nikon Z (cible : Z6 III)
 
-Application Android de contrôle à distance par PTP/IP. **État : phase 0 (recherche)**. Le protocole est implémenté et testé contre un simulateur ; il reste à le valider sur un vrai boîtier.
+Application Android de contrôle à distance par PTP/IP. **État : phase 1 (MVP) livrée sur simulateur** : visée, mise au point par toucher, déclenchement, réglages PASM, scènes, reconnexion automatique. La validation sur un vrai boîtier (phase 0) reste à faire.
 
 > Projet indépendant, non affilié à Nikon. « Nikon » et « Z6 III » ne servent qu'à indiquer la compatibilité.
 
@@ -10,10 +10,10 @@ Application Android de contrôle à distance par PTP/IP. **État : phase 0 (rech
 |---|---|---|
 | `core:ptp` | Codec PTP (ISO 15740) : types, datasets DeviceInfo/DevicePropDesc, codes standard et Nikon | JVM pur |
 | `core:ptpip` | Transport PTP/IP (CIPA DC-005) : paquets, client deux canaux, trace | JVM + coroutines |
-| `core:camera` | Façade `NikonCamera` : session, propriétés, déclenchement, visée, événements | JVM |
+| `core:camera` | `NikonCamera` (opérations) et `CameraController` (session, reconnexion, miroir des réglages, visée, scènes, formats d'affichage) | JVM |
 | `tools:simulator` | Appareil PTP/IP simulé (tests, développement sans boîtier, appairage simulé) | JVM |
 | `tools:bench` | `zbench`, banc d'exploration en ligne de commande (inventaire, trace hexadécimale) | JVM |
-| `app` | Application Android « sonde » : Wi-Fi de l'appareil, connexion, inventaire, déclenchement, visée | Android (minSdk 29) |
+| `app` | Application Android (Compose) : connexion, écran de prise de vue, modes Simple et Avancé | Android (minSdk 29) |
 
 Les modules `core:*` sont du Kotlin/JVM sans dépendance Android : ils sont réutilisés tels quels par l'app et testés sans émulateur.
 
@@ -25,6 +25,7 @@ Prérequis : JDK 17+ (testé avec 21). Pour `:app`, un SDK Android avec la plate
 ./gradlew build                      # compilation, tests, lint
 ./gradlew :core:camera:test          # tests d'intégration client ↔ simulateur
 ./gradlew :app:assembleDebug         # APK : app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest -Proborazzi.test.record=true   # captures d'écran : app/build/outputs/roborazzi/
 ```
 
 Si Maven Central limite le débit (HTTP 429) : `export ZREMOTE_MAVEN_MIRROR=https://maven-central.storage-download.googleapis.com/maven2/`.
@@ -44,4 +45,4 @@ $B --host 127.0.0.1 op 0x90C8                 # opération brute (exploration)
 
 Le GUID de l'initiateur est conservé dans `.zremote-guid` (l'appairage Nikon pourrait en dépendre) ; on peut l'imposer avec `--guid`.
 
-Protocole et procédure de la phase 0 : [`docs/phase0/`](docs/phase0/README.md).
+Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md).

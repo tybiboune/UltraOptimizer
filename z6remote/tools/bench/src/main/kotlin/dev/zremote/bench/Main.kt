@@ -1,6 +1,7 @@
 package dev.zremote.bench
 
 import dev.zremote.camera.NikonCamera
+import dev.zremote.camera.PropFormat
 import dev.zremote.ptp.DataType
 import dev.zremote.ptp.PropForm
 import dev.zremote.ptp.PtpNames
@@ -92,15 +93,15 @@ private suspend fun run(cam: NikonCamera, args: List<String>) {
         "get" -> {
             val c = parseInt(args[1])
             val d = cam.propDesc(c)
-            println("${PtpNames.prop(c)} ${DataType.name(d.dataType)} = ${d.current}  ${formText(d.form)}")
+            println("${PtpNames.prop(c)} ${DataType.name(d.dataType)} = ${PropFormat.format(c, d.current)} (${d.current})  ${formText(c, d.form)}")
         }
         "set" -> {
             val c = parseInt(args[1])
             val d = cam.propDesc(c)
             val v = if (d.dataType == DataType.STR) PtpValue.Str(args[2]) else PtpValue.Num(parseLong(args[2]))
-            println("Appliqué : ${cam.setProp(c, d.dataType, v)}")
+            println("Appliqué : ${cam.setProp(c, d.dataType, v).let { PropFormat.format(c, it) }}")
         }
-        "capture" -> println("Déclenchement en %s".format(measureTime { cam.capture(autofocus = "--no-af" !in args) }))
+        "capture" -> cam.capture(autofocus = "--no-af" !in args).let { println("Déclenchement : commande ${it.commandMs} ms, boîtier prêt après ${it.totalMs} ms") }
         "liveview" -> liveView(cam, args[1].toInt(), File(args[2]))
         "events" -> listenEvents(cam, args[1].toLong())
         "op" -> {
@@ -127,7 +128,7 @@ private suspend fun inventory(cam: NikonCamera, out: String?) {
     for (c in codes) {
         val line = runCatching {
             val d = cam.propDesc(c)
-            "0x%04X\t%s\t%s\t%s\t%s\t%s".format(c, PtpNames.prop(c), DataType.name(d.dataType), d.writable, d.current, formText(d.form))
+            "0x%04X\t%s\t%s\t%s\t%s\t%s".format(c, PtpNames.prop(c), DataType.name(d.dataType), d.writable, PropFormat.format(c, d.current), formText(c, d.form))
         }.getOrElse { "0x%04X\t%s\t?\t?\tERREUR\t%s".format(c, PtpNames.prop(c), it.message) }
         lines += line
         println(line)
@@ -162,10 +163,10 @@ private suspend fun listenEvents(cam: NikonCamera, seconds: Long) = coroutineSco
     job.cancel()
 }
 
-private fun formText(f: PropForm) = when (f) {
+private fun formText(code: Int, f: PropForm) = when (f) {
     PropForm.None -> ""
     is PropForm.Range -> "[${f.min}..${f.max} pas ${f.step}]"
-    is PropForm.Enumeration -> f.values.joinToString(",", "{", "}")
+    is PropForm.Enumeration -> f.values.joinToString(",", "{", "}") { PropFormat.format(code, it) }
 }
 
 /** Journal lisible des paquets, base de l'analyse comparative avec les captures Wireshark. */

@@ -132,7 +132,7 @@ class CameraSimulatorTest {
 
     @Test
     fun `codes Nikon proprietaires`() = withCamera { cam, _ ->
-        assertEquals(listOf(0xD100, 0xD1A2), cam.vendorPropCodes())
+        assertEquals(listOf(0xD100), cam.vendorPropCodes())
         cam.waitReady()
         assertEquals(Resp.OPERATION_NOT_SUPPORTED, cam.client.transaction(0x9999).code)
         assertFailsWith<UnsupportedOperationException> { cam.pollEvents() } // GetEvent non annoncé

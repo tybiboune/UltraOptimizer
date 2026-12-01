@@ -1,0 +1,100 @@
+package dev.zremote.camera
+
+import dev.zremote.ptp.NikonProp
+import dev.zremote.ptp.Prop
+import dev.zremote.ptp.PtpNames
+import dev.zremote.ptp.PtpValue
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/** Libellés et conversions des propriétés d'exposition pour l'affichage et les calculs. */
+object PropFormat {
+    const val BULB = 0xFFFF_FFFFL
+
+    fun label(code: Int): String = when (code) {
+        Prop.EXPOSURE_PROGRAM_MODE -> "Mode"
+        Prop.F_NUMBER -> "Ouverture"
+        Prop.EXPOSURE_TIME, NikonProp.SHUTTER_SPEED -> "Vitesse"
+        Prop.EXPOSURE_INDEX -> "ISO"
+        Prop.EXPOSURE_BIAS_COMPENSATION -> "Correction"
+        Prop.WHITE_BALANCE -> "Balance"
+        Prop.FOCUS_MODE -> "Mise au point"
+        Prop.BATTERY_LEVEL -> "Batterie"
+        else -> PtpNames.prop(code)
+    }
+
+    private val programModes = mapOf(1L to "M", 2L to "P", 3L to "A", 4L to "S")
+    private val whiteBalances = mapOf(
+        1L to "Manuelle", 2L to "Auto", 3L to "Mesure", 4L to "Soleil", 5L to "Fluorescent",
+        6L to "Incandescent", 7L to "Flash", 0x8010L to "Nuageux", 0x8011L to "Ombre",
+        0x8012L to "Kelvin", 0x8013L to "Pré-réglage",
+    )
+    private val focusModes = mapOf(1L to "MF", 2L to "AF", 3L to "Macro", 0x8010L to "AF-S", 0x8011L to "AF-C", 0x8012L to "AF-A")
+
+    fun format(code: Int, value: PtpValue): String {
+        val v = (value as? PtpValue.Num)?.value ?: return value.toString()
+        return when (code) {
+            Prop.F_NUMBER -> "f/" + decimal(v / 100.0)
+            Prop.EXPOSURE_TIME -> if (v == BULB) "Bulb" else shutter(v / 10_000.0)
+            NikonProp.SHUTTER_SPEED -> nikonShutter(v)
+            Prop.EXPOSURE_INDEX -> "ISO $v"
+            Prop.EXPOSURE_BIAS_COMPENSATION -> if (v == 0L) "±0" else String.format(Locale.ROOT, "%+.1f", v / 1000.0)
+            Prop.EXPOSURE_PROGRAM_MODE -> programModes[v] ?: hex(v)
+            Prop.WHITE_BALANCE -> whiteBalances[v] ?: hex(v)
+            Prop.FOCUS_MODE -> focusModes[v] ?: hex(v)
+            Prop.BATTERY_LEVEL -> "$v %"
+            else -> v.toString()
+        }
+    }
+
+    /** Variante compacte pour les puces et sélecteurs, où le libellé est déjà affiché (« 100 » au lieu de « ISO 100 »). */
+    fun compact(code: Int, value: PtpValue): String =
+        if (code == Prop.EXPOSURE_INDEX) (value as? PtpValue.Num)?.value?.toString() ?: value.toString() else format(code, value)
+
+    /**
+     * Grandeur physique (ouverture, secondes, ISO, IL) servant à choisir la valeur la plus proche
+     * d'une cible. null si la propriété n'a pas d'échelle physique (modes, balance…).
+     */
+    fun physical(code: Int, value: PtpValue): Double? {
+        val v = (value as? PtpValue.Num)?.value ?: return null
+        return when (code) {
+            Prop.F_NUMBER -> v / 100.0
+            Prop.EXPOSURE_TIME -> if (v == BULB) null else v / 10_000.0
+            NikonProp.SHUTTER_SPEED -> nikonSeconds(v)
+            Prop.EXPOSURE_INDEX -> v.toDouble()
+            Prop.EXPOSURE_BIAS_COMPENSATION -> v / 1000.0
+            else -> null
+        }
+    }
+
+    /** Échelle logarithmique (ouverture, vitesse, ISO) ou linéaire (correction d'exposition). */
+    fun isLogScale(code: Int) = code != Prop.EXPOSURE_BIAS_COMPENSATION
+
+    private fun nikonSeconds(v: Long): Double? {
+        if (v == BULB || v == 0xFFFF_FFFEL) return null
+        val num = (v ushr 16) and 0xFFFF
+        val den = v and 0xFFFF
+        return if (den == 0L) null else num.toDouble() / den
+    }
+
+    private fun nikonShutter(v: Long): String {
+        if (v == BULB) return "Bulb"
+        if (v == 0xFFFF_FFFEL) return "Time"
+        val num = (v ushr 16) and 0xFFFF
+        val den = v and 0xFFFF
+        if (den == 0L) return hex(v)
+        return if (num == 1L && den > 1) "1/$den" else shutter(num.toDouble() / den)
+    }
+
+    /** 1/x en dessous de 0,4 s, secondes au-delà (convention des boîtiers). */
+    fun shutter(seconds: Double): String =
+        if (seconds < 0.4) "1/" + decimal(1 / seconds) else decimal(seconds) + "\""
+
+    private fun decimal(d: Double): String {
+        val r = (d * 10).roundToLong() / 10.0
+        return if (abs(r - r.roundToLong()) < 1e-9) r.roundToLong().toString() else String.format(Locale.ROOT, "%.1f", r)
+    }
+
+    private fun hex(v: Long) = "0x%X".format(v)
+}

@@ -23,7 +23,7 @@ class PtpIpSimulator(
     private val dataChunkSize: Int = 32 * 1024,
     private val log: (String) -> Unit = {},
 ) : Closeable {
-    private val server = ServerSocket(port, 4, bind)
+    private val server = ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress(bind, port), 4) }
     val port: Int get() = server.localPort
     @Volatile private var eventOut: OutputStream? = null
     private val eventLock = Any()
@@ -36,7 +36,7 @@ class PtpIpSimulator(
     private fun acceptLoop() {
         try {
             while (!server.isClosed) {
-                val s = server.accept().also { synchronized(sockets) { sockets += it } }
+                val s = server.accept().also { it.tcpNoDelay = true; synchronized(sockets) { sockets += it } }
                 thread(name = "ptpip-sim-conn", isDaemon = true) { runCatching { handleConnection(s) }.onFailure { log("connexion terminée : $it") } }
             }
         } catch (_: SocketException) { /* fermeture */ }
@@ -103,6 +103,17 @@ class PtpIpSimulator(
     fun emitEvent(code: Int, params: List<Int> = emptyList()) {
         val o = eventOut ?: return
         synchronized(eventLock) { PtpIpCodec.write(o, PtpIpPacket.Event(code, 0, params)) }
+    }
+
+    /** Changement fait sur le boîtier (molette), avec événement éventuel. */
+    fun changeFromCamera(code: Int, value: dev.zremote.ptp.PtpValue) {
+        camera.changeFromCamera(code, value).forEach { (c, p) -> emitEvent(c, p) }
+    }
+
+    /** Coupe brutalement les connexions en cours (perte Wi-Fi) ; le serveur reste à l'écoute. */
+    fun dropConnections() {
+        eventOut = null
+        synchronized(sockets) { sockets.forEach { runCatching { it.close() } }; sockets.clear() }
     }
 
     override fun close() {

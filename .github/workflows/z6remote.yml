@@ -22,7 +22,7 @@ jobs:
       - name: Plateforme Android 37.2
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
       - name: Compilation, tests, lint
-        run: ./gradlew build
+        run: ./gradlew build -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -30,3 +30,4 @@ jobs:
           path: |
             z6remote/**/build/reports/
             z6remote/app/build/outputs/apk/debug/*.apk
+            z6remote/app/build/outputs/roborazzi/
