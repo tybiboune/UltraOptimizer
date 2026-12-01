@@ -19,6 +19,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Samba (test d'envoi SMB contre un vrai serveur)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq samba > /dev/null
       - name: Plateforme Android 37.2
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
       - name: Compilation, tests, lint

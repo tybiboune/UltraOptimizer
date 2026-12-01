@@ -108,7 +108,10 @@ class UploadTest {
         """.trimIndent())
         // Session à part (setsid) : à l'arrêt, smbd signale tout son groupe de processus, qui ne doit pas être celui des tests ;
         // --no-process-group car smbd est déjà chef de session
-        val proc = ProcessBuilder("setsid", "--wait", smbd!!.path, "--foreground", "--no-process-group", "-s", "$d/smb.conf").redirectErrorStream(true)
+        // Hors root (runner de CI), smbd est lancé via sudo non interactif
+        val root = ProcessBuilder("id", "-u").start().inputStream.bufferedReader().readText().trim() == "0"
+        val cmd = (if (root) emptyList() else listOf("sudo", "-n")) + listOf("setsid", "--wait", smbd!!.path, "--foreground", "--no-process-group", "-s", "$d/smb.conf")
+        val proc = ProcessBuilder(cmd).redirectErrorStream(true)
             .redirectOutput(File(d, "out.log")).start()
         try {
             val deadline = System.currentTimeMillis() + 10_000
@@ -122,12 +125,16 @@ class UploadTest {
             assertEquals(listOf("IMG_0002.nef"), f.parentFile.list()!!.toList())
         } finally {
             // Toute la session créée par setsid : smbd et ses auxiliaires (notifyd, cleanupd)
-            ProcessBuilder("pkill", "-TERM", "-s", proc.pid().toString()).start().waitFor()
-            if (!proc.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) ProcessBuilder("pkill", "-KILL", "-s", proc.pid().toString()).start().waitFor()
+            // Session de smbd : celle de setsid (lancé directement) ou de son enfant (via sudo)
+            val sid = if (root) proc.pid().toString() else ProcessBuilder("pgrep", "-f", "$d/smb.conf").start().inputStream.bufferedReader().readLines()
+                .firstNotNullOfOrNull { pid -> ProcessBuilder("ps", "-o", "sid=", "-p", pid.trim()).start().inputStream.bufferedReader().readText().trim().takeIf { it.isNotEmpty() } } ?: proc.pid().toString()
+            val sudo = if (root) emptyList() else listOf("sudo", "-n")
+            ProcessBuilder(sudo + listOf("pkill", "-TERM", "-s", sid)).start().waitFor()
+            if (!proc.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) ProcessBuilder(sudo + listOf("pkill", "-KILL", "-s", sid)).start().waitFor()
             // Les auxiliaires s'arrêtent peu après smbd : on attend que la session soit vide
             val end = System.currentTimeMillis() + 5_000
-            while (System.currentTimeMillis() < end && ProcessBuilder("pgrep", "-s", proc.pid().toString()).start().waitFor() == 0) Thread.sleep(100)
-            d.deleteRecursively()
+            while (System.currentTimeMillis() < end && ProcessBuilder("pgrep", "-s", sid).start().waitFor() == 0) Thread.sleep(100)
+            if (root) d.deleteRecursively() else ProcessBuilder("sudo", "-n", "rm", "-rf", d.path).start().waitFor() // fichiers créés par root
         }
     }
 }
