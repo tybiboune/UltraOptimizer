@@ -1,0 +1,13 @@
+# smbj : bus d'événements mbassador par réflexion sur les méthodes annotées ; conservé tel quel
+-keep class com.hierynomus.** { *; }
+-keep class net.engio.mbassy.** { *; }
+# Chemins optionnels non utilisés : filtres EL de mbassador, Kerberos (GSS) de smbj
+-dontwarn javax.el.**
+-dontwarn org.ietf.jgss.**
+# BouncyCastle : magasin de certificats LDAP inutilisé (seules les primitives MD4/HMAC servent, conservées par usage direct)
+-dontwarn javax.naming.**
+# commons-net : classes facultatives (Java EE)
+-dontwarn org.apache.commons.net.**
+# kotlinx.serialization : sérialiseurs générés des presets, scénarios et sauvegardes
+-keepclassmembers class dev.zremote.** { *** Companion; }
+-keepclasseswithmembers class dev.zremote.** { kotlinx.serialization.KSerializer serializer(...); }

@@ -43,7 +43,8 @@ fun interface TransferSink {
 class TransferManager(
     private val scope: CoroutineScope,
     private val controller: CameraController,
-    private val sink: TransferSink,
+    /** Destination des fichiers ; remplaçable à chaud (galerie du téléphone ou session studio). */
+    @Volatile var sink: TransferSink,
     private val maxAttempts: Int = 3,
 ) {
     @Volatile var auto: AutoTransfer = AutoTransfer.OFF

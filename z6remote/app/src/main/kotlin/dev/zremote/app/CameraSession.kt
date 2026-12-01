@@ -13,6 +13,15 @@ import dev.zremote.camera.SequenceRunner
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.TransferManager
 import dev.zremote.camera.TransferState
+import dev.zremote.camera.CameraGroup
+import dev.zremote.camera.CubeLut
+import dev.zremote.camera.PropFormat
+import dev.zremote.ptp.Prop
+import dev.zremote.studio.NamePattern
+import dev.zremote.studio.StudioConfig
+import dev.zremote.studio.StudioSession
+import dev.zremote.studio.UploadQueue
+import dev.zremote.studio.Uploader
 import dev.zremote.ptpip.PTPIP_PORT
 import dev.zremote.ptpip.PtpIpClient
 import dev.zremote.ptpip.PtpIpConfig
@@ -34,6 +43,8 @@ data class Settings(
     val histogram: Boolean,
     val peaking: PeakingLevel?,
     val zebra: Boolean,
+    val falseColor: Boolean = false,
+    val lutOn: Boolean = false,
 )
 
 /**
@@ -56,6 +67,7 @@ class CameraSession(private val app: Application) {
             histogram = prefs.getBoolean("histogram", false),
             peaking = prefs.getString("peaking", null)?.let { runCatching { PeakingLevel.valueOf(it) }.getOrNull() },
             zebra = prefs.getBoolean("zebra", false),
+            falseColor = prefs.getBoolean("falseColor", false),
         ),
     )
 
@@ -67,7 +79,7 @@ class CameraSession(private val app: Application) {
         prefs.edit {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
-            putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra)
+            putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
         }
         transfers.auto = s.autoTransfer
     }
@@ -84,6 +96,74 @@ class CameraSession(private val app: Application) {
     val runner = SequenceRunner(scope)
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
     val presets = PresetStore(app)
+    private val gallerySink = transfers.sink
+
+    // --- Studio ---
+
+    data class StudioState(val session: StudioSession, val uploads: UploadQueue?, val baseline: Set<Int>)
+
+    val studio = MutableStateFlow<StudioState?>(null)
+
+    /** Démarre une séance studio : les fichiers vont dans Téléchargements/ZRemote/<séance>, renommés et enrichis. */
+    suspend fun startStudio(config: StudioConfig, upload: Uploader?) {
+        val storage = MediaStoreStorage(app, "Download/ZRemote/${NamePattern.sanitize(config.session)}")
+        val uploads = upload?.let { UploadQueue(scope, it, storage) }
+        val session = StudioSession(storage, config, uploads, settingsSnapshot = ::settingsSummary)
+        val baseline = runCatching { controller.objectHandles().toSet() }.getOrDefault(emptySet())
+        studio.value = StudioState(session, uploads, baseline)
+        transfers.sink = session
+        transfers.auto = config.formats
+    }
+
+    /** Rapprochement avec la carte : rattrape les vues dont l'événement a été perdu. */
+    suspend fun reconcileStudio(): Int {
+        val st = studio.value ?: return 0
+        return st.session.reconcile(controller, transfers, st.baseline)
+    }
+
+    fun stopStudio() {
+        studio.value = null
+        transfers.sink = gallerySink
+        transfers.auto = settings.value.autoTransfer
+    }
+
+    private fun settingsSummary(): String {
+        val p = controller.properties.value
+        return listOfNotNull(Prop.F_NUMBER, controller.shutterCode, Prop.EXPOSURE_INDEX, Prop.EXPOSURE_BIAS_COMPENSATION)
+            .mapNotNull { code -> p[code]?.let { PropFormat.format(code, it.current) } }.joinToString(" · ")
+    }
+
+    // --- Plusieurs boîtiers (mode routeur) ---
+
+    data class ExtraCamera(val host: String, val controller: CameraController)
+
+    val extras = MutableStateFlow<List<ExtraCamera>>(emptyList())
+
+    fun addExtraCamera(host: String) {
+        val h = host.trim()
+        if (h.isEmpty() || extras.value.any { it.host == h }) return
+        val ctl = CameraController(scope, {
+            PtpIpClient(PtpIpConfig(h, PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000)).also { c ->
+                try { c.connect() } catch (t: Throwable) { c.close(); throw t }
+            }
+        })
+        ctl.connect()
+        extras.update { it + ExtraCamera(h, ctl) }
+    }
+
+    suspend fun removeExtraCamera(host: String) {
+        extras.value.firstOrNull { it.host == host }?.controller?.disconnect()
+        extras.update { l -> l.filterNot { it.host == host } }
+    }
+
+    fun group(): CameraGroup = CameraGroup(
+        listOf((controller.state.value as? ControllerState.Connected)?.info?.model.orEmpty().ifEmpty { "Principal" } to controller) +
+            extras.value.map { it.host to it.controller },
+    )
+
+    // --- Aperçu étalonné ---
+
+    val lut = MutableStateFlow<CubeLut?>(null)
 
     init {
         // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
@@ -118,6 +198,8 @@ class CameraSession(private val app: Application) {
 
     suspend fun disconnect() {
         runner.cancel()
+        extras.value.forEach { it.controller.disconnect() }
+        extras.value = emptyList()
         controller.disconnect()
         wifi.release()
     }

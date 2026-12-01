@@ -100,7 +100,11 @@ class PtpIpSimulator(
         PtpIpCodec.write(out, PtpIpPacket.EndData(tx, data.copyOfRange(off, data.size)))
     }
 
+    /** Nombre de prochains événements à perdre (liaison radio dégradée). */
+    @Volatile var loseNextEvents = 0
+
     fun emitEvent(code: Int, params: List<Int> = emptyList()) {
+        if (loseNextEvents > 0) { loseNextEvents--; return }
         val o = eventOut ?: return
         synchronized(eventLock) { PtpIpCodec.write(o, PtpIpPacket.Event(code, 0, params)) }
     }

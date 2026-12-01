@@ -7,7 +7,9 @@ import dev.zremote.camera.ControllerState
 import dev.zremote.camera.Histogram
 import dev.zremote.camera.IntervalPlan
 import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.Preset
+import dev.zremote.camera.Script
 import dev.zremote.camera.Scene
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.TransferItem
@@ -15,17 +17,58 @@ import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.ObjectInfo
 import dev.zremote.ptp.PtpValue
 
-/** Niveau d'interface : Simple (scènes) ou Avancé (réglages PASM et outils). */
-enum class UiLevel { SIMPLE, ADVANCED }
+/** Niveau d'interface : Simple (scènes), Avancé (PASM, aides, séquences), Pro (vidéo, studio, automatismes). */
+enum class UiLevel { SIMPLE, ADVANCED, PRO;
+    val advanced get() = this != SIMPLE
+    val label get() = when (this) { SIMPLE -> "Simple"; ADVANCED -> "Avancé"; PRO -> "Pro" }
+}
 
 enum class FocusState { PENDING, OK, FAILED }
 
 data class FocusMark(val nx: Float, val ny: Float, val state: FocusState, val id: Long)
 
 /** Aides visuelles superposées à la visée. */
-data class Assists(val histogram: Boolean = false, val peaking: PeakingLevel? = null, val zebra: Boolean = false) {
-    val any get() = histogram || peaking != null || zebra
+data class Assists(
+    val histogram: Boolean = false,
+    val peaking: PeakingLevel? = null,
+    val zebra: Boolean = false,
+    val falseColor: Boolean = false,
+    val lut: Boolean = false,
+) {
+    val any get() = histogram || peaking != null || zebra || falseColor || lut
 }
+
+/** Séance studio en cours. */
+data class StudioUi(
+    val session: String,
+    val files: Int,
+    val lastFile: String?,
+    val uploadTarget: String?,
+    val uploadsDone: Int = 0,
+    val uploadsPending: Int = 0,
+    val uploadsFailed: Int = 0,
+)
+
+/** Boîtier supplémentaire (mode routeur). */
+data class ExtraCameraUi(val host: String, val status: String, val connected: Boolean)
+
+enum class UploadKind { NONE, FTP, SMB }
+
+/** Formulaire de séance studio (les mots de passe ne sont jamais enregistrés). */
+data class StudioForm(
+    val session: String = "Seance",
+    val pattern: String = "{session}_{n:0000}",
+    val creator: String = "",
+    val copyright: String = "",
+    val keywords: String = "",
+    val formats: AutoTransfer = AutoTransfer.ALL,
+    val upload: UploadKind = UploadKind.NONE,
+    val host: String = "",
+    val port: String = "",
+    val user: String = "",
+    val password: String = "",
+    val path: String = "",
+)
 
 data class CameraUi(
     val status: ControllerState = ControllerState.Idle,
@@ -45,6 +88,10 @@ data class CameraUi(
     val presets: List<Preset> = emptyList(),
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
+    val recordingSince: Long? = null,
+    val studio: StudioUi? = null,
+    val extras: List<ExtraCameraUi> = emptyList(),
+    val lutName: String? = null,
 ) {
     val connected get() = status is ControllerState.Connected
     val sequenceRunning get() = sequence is SequenceStatus.Running
@@ -82,6 +129,22 @@ interface CameraActions {
     fun importPresets() {}
     fun exportPresets() {}
     fun setAutoTransfer(mode: AutoTransfer) {}
+    // Pro
+    fun toggleRecording() {}
+    fun importLut() {}
+    fun startFocusStack(plan: FocusStackPlan) {}
+    fun startScript(script: Script) {}
+    fun importScript() {}
+    fun exportScript(script: Script) {}
+    fun startStudio(form: StudioForm) {}
+    fun stopStudio() {}
+    fun reconcileStudio() {}
+    fun retryUploads() {}
+    fun backupConfig() {}
+    fun restoreConfig() {}
+    fun addCamera(host: String) {}
+    fun removeCamera(host: String) {}
+    fun captureAll() {}
 }
 
 interface GalleryActions {

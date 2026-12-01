@@ -47,6 +47,8 @@ Commandes :
   ls                      liste les fichiers des cartes (handle, nom, taille)
   fetch <handle> <fich.>  télécharge un fichier par blocs (GetPartialObject)
   bulb <secondes>         pose B (boîtier en mode M, vitesse Bulb)
+  movie <secondes>        enregistre une vidéo (visée activée)
+  mf <near|far> <pas>     mise au point motorisée (visée activée)
 """
 
 fun main(argv: Array<String>) {
@@ -122,6 +124,21 @@ private suspend fun run(cam: NikonCamera, args: List<String>) {
             val s = args[1].toLong()
             println("Pose B de $s s…")
             println("Terminée en %s".format(measureTime { cam.bulb(s * 1000) }))
+        }
+        "movie" -> {
+            cam.startLiveView()
+            cam.startMovie()
+            println("Enregistrement ${args[1]} s…")
+            kotlinx.coroutines.delay(args[1].toLong() * 1000)
+            cam.stopMovie()
+            cam.stopLiveView()
+            println("Vidéo terminée")
+        }
+        "mf" -> {
+            cam.startLiveView()
+            val ok = cam.mfDrive(if (args[1] == "near") 1 else 2, args[2].toInt())
+            println(if (ok) "Déplacement effectué" else "Butée atteinte")
+            cam.stopLiveView()
         }
         "op" -> {
             val r = cam.client.transaction(parseInt(args[1]), args.drop(2).map(::parseInt))

@@ -34,6 +34,32 @@ import dev.zremote.camera.applyPreset
 import dev.zremote.camera.bracket
 import dev.zremote.camera.capturePreset
 import dev.zremote.ptp.ObjectInfo
+import dev.zremote.app.ui.ExtraCameraUi
+import dev.zremote.app.ui.StudioForm
+import dev.zremote.app.ui.StudioUi
+import dev.zremote.app.ui.UploadKind
+import dev.zremote.camera.ConfigBackup
+import dev.zremote.camera.CubeLut
+import dev.zremote.camera.FalseColor
+import dev.zremote.camera.FocusStackPlan
+import dev.zremote.camera.Script
+import dev.zremote.camera.ScriptCodec
+import dev.zremote.camera.ScriptRunner
+import dev.zremote.camera.backupConfig
+import dev.zremote.camera.focusStack
+import dev.zremote.camera.restoreConfig
+import dev.zremote.studio.FtpUploader
+import dev.zremote.studio.NamePattern
+import dev.zremote.studio.SmbUploader
+import dev.zremote.studio.StudioConfig
+import dev.zremote.studio.StudioMeta
+import dev.zremote.studio.UploadState
+import dev.zremote.studio.Uploader
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import dev.zremote.ptp.PtpValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -74,7 +100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val liveViewVisible = MutableStateFlow(false)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
-    /** Demandes de sélection de fichier (import/export de presets), servies par l'activité. */
+    /** Demandes de sélection de fichier (import/export), servies par l'activité. */
     val fileRequests = MutableSharedFlow<FileRequest>(extraBufferCapacity = 2)
 
     val screen = MutableStateFlow(Screen.CAMERA)
@@ -88,13 +114,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private val extras = combine(session.runner.status, session.presets.presets, session.transfers.items) { a, b, c -> Triple(a, b, c) }
 
-    val cameraUi: StateFlow<CameraUi> = combine(controller.state, controller.properties, local, session.settings, extras) { st, props, l, s, (seq, presets, items) ->
+    private class Pro(val recording: Long?, val studio: StudioUi?, val cameras: List<ExtraCameraUi>, val lutName: String?)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val studioUi: Flow<StudioUi?> = session.studio.flatMapLatest { st ->
+        if (st == null) flowOf(null) else combine(st.session.files, st.uploads?.items ?: flowOf(emptyList())) { files, ups ->
+            StudioUi(
+                st.session.config.session, files.size, files.lastOrNull()?.name, st.uploads?.uploader?.label,
+                ups.count { it.state == UploadState.DONE }, ups.count { it.state == UploadState.QUEUED || it.state == UploadState.SENDING },
+                ups.count { it.state == UploadState.FAILED },
+            )
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val camerasUi: Flow<List<ExtraCameraUi>> = session.extras.flatMapLatest { list ->
+        if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { e ->
+            e.controller.state.map { st -> ExtraCameraUi(e.host, stateLabel(st), st is ControllerState.Connected) }
+        }) { it.toList() }
+    }
+
+    private val pro = combine(controller.recording, studioUi, camerasUi, session.lut) { r, st, c, l -> Pro(r, st, c, l?.title?.ifBlank { "LUT" }) }
+    private val extrasAndPro = combine(extras, pro) { a, b -> a to b }
+
+    val cameraUi: StateFlow<CameraUi> = combine(controller.state, controller.properties, local, session.settings, extrasAndPro) { st, props, l, s, (ex, p) ->
+        val (seq, presets, items) = ex
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
-            histogram = l.histogram, assists = Assists(s.histogram, s.peaking, s.zebra), fps = l.fps,
+            histogram = l.histogram, assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
+            recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -113,7 +164,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 if (!active) { local.update { it.copy(frame = null, overlay = null, histogram = null, fps = 0.0) }; return@collectLatest }
                 var last = 0L
                 controller.liveView().collect { f ->
-                    val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra) }
+                    val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra, it.falseColor, it.lutOn && session.lut.value != null) }
                     val analyzed = withContext(Dispatchers.Default) { decode(f.jpeg, assists) } ?: return@collect
                     val now = System.nanoTime()
                     val inst = if (last == 0L) 0.0 else 1e9 / (now - last)
@@ -137,10 +188,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val h = (bmp.height * w / bmp.width).coerceAtLeast(1)
         val small = bmp.scale(w, h)
         val px = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+        // Fausses couleurs ou LUT : remplacent l'image affichée ; histogramme et calques restent calculés sur l'image réelle
+        val lut = session.lut.value
+        val shown = when {
+            assists.falseColor -> FalseColor.apply(px)
+            assists.lut && lut != null -> lut.apply(px)
+            else -> null
+        }?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888) }
         val hist = if (assists.histogram) ImageAnalysis.histogram(px) else null
         val ov = ImageAnalysis.overlay(px, w, h, peaking = assists.peaking, zebraThreshold = if (assists.zebra) 245 else null)
             ?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() }
-        return Analyzed(bmp.asImageBitmap(), ov, hist)
+        return Analyzed((shown ?: bmp).asImageBitmap(), ov, hist)
     }
 
     fun connect(ssid: String, host: String, pass: String) = session.connect(ssid, host, pass)
@@ -178,7 +236,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun applyScene(scene: Scene) = launchAction(scene.name) { _messages.tryEmit(controller.applyScene(scene).summary()) }
     override fun setLevel(level: UiLevel) = session.updateSettings { it.copy(level = level) }
     override fun toggleLiveView() = local.update { it.copy(liveViewOn = !it.liveViewOn) }
-    override fun setAssists(assists: Assists) = session.updateSettings { it.copy(histogram = assists.histogram, peaking = assists.peaking, zebra = assists.zebra) }
+    override fun setAssists(assists: Assists) {
+        if (assists.lut && session.lut.value == null) { importLut(); return }
+        session.updateSettings { it.copy(histogram = assists.histogram, peaking = assists.peaking, zebra = assists.zebra, falseColor = assists.falseColor, lutOn = assists.lut) }
+    }
     override fun disconnect() { viewModelScope.launch { session.disconnect() } }
 
     // --- Séquences ---
@@ -241,15 +302,106 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun applyPreset(preset: Preset) = launchAction(preset.name) { _messages.tryEmit(controller.applyPreset(preset).summary()) }
     override fun deletePreset(name: String) = session.presets.delete(name)
-    override fun importPresets() { fileRequests.tryEmit(FileRequest.IMPORT_PRESETS) }
-    override fun exportPresets() { fileRequests.tryEmit(FileRequest.EXPORT_PRESETS) }
+    override fun importPresets() { fileRequests.tryEmit(FileRequest.Import(ImportKind.PRESETS)) }
+    override fun exportPresets() { fileRequests.tryEmit(FileRequest.Export("zremote-presets.json", "application/json", session.presets.export())) }
 
-    fun presetsJson(): String = session.presets.export()
+    /** Contenu choisi par l'utilisateur dans le sélecteur de fichiers. */
+    fun onImported(kind: ImportKind, text: String) {
+        when (kind) {
+            ImportKind.PRESETS -> runCatching { session.presets.import(text) }
+                .onSuccess { _messages.tryEmit("$it preset(s) importé(s)") }.onFailure { _messages.tryEmit(it.message ?: "Import impossible") }
+            ImportKind.LUT -> runCatching { CubeLut.parse(text) }
+                .onSuccess { session.lut.value = it; session.updateSettings { s -> s.copy(lutOn = true, falseColor = false) }; _messages.tryEmit("LUT « ${it.title.ifBlank { "sans titre" }} » chargée (${it.size}³)") }
+                .onFailure { _messages.tryEmit(it.message ?: "LUT illisible") }
+            ImportKind.SCRIPT -> runCatching { ScriptCodec.decode(text) }
+                .onSuccess { startScript(it) }.onFailure { _messages.tryEmit(it.message ?: "Scénario illisible") }
+            ImportKind.CONFIG -> launchAction("Restauration") {
+                _messages.tryEmit(controller.restoreConfig(ConfigBackup.decode(text)).summary())
+            }
+        }
+    }
 
-    fun importPresetsText(text: String) {
-        runCatching { session.presets.import(text) }
-            .onSuccess { _messages.tryEmit("$it preset(s) importé(s)") }
-            .onFailure { _messages.tryEmit(it.message ?: "Import impossible") }
+    // --- Pro ---
+
+    override fun toggleRecording() = launchAction("Vidéo") {
+        if (controller.recording.value != null) controller.stopRecording() else controller.startRecording()
+    }
+
+    override fun importLut() { fileRequests.tryEmit(FileRequest.Import(ImportKind.LUT)) }
+
+    override fun startFocusStack(plan: FocusStackPlan) {
+        plan.validate()?.let { _messages.tryEmit(it); return }
+        startSequence("Empilement") { update ->
+            controller.focusStack(plan) { i, n -> update(SequenceStatus.Running("Empilement", "Vue ${i + 1}/$n", i, n)) }.summary()
+        }
+    }
+
+    override fun startScript(script: Script) = startSequence(script.name) { update ->
+        val shots = ScriptRunner(ScriptEnvironment(controller)).run(script) { p ->
+            update(SequenceStatus.Running(script.name, "Étape ${p.path} · ${p.description}", p.shots, null))
+        }
+        "$shots vue(s) prise(s)"
+    }
+
+    override fun importScript() { fileRequests.tryEmit(FileRequest.Import(ImportKind.SCRIPT)) }
+
+    override fun exportScript(script: Script) {
+        fileRequests.tryEmit(FileRequest.Export("${script.name.replace(Regex("[^\\w-]"), "_")}.json", "application/json", ScriptCodec.encode(script)))
+    }
+
+    override fun startStudio(form: StudioForm) {
+        NamePattern.validate(form.pattern)?.let { _messages.tryEmit(it); return }
+        if (form.session.isBlank()) { _messages.tryEmit("Nommez la séance"); return }
+        val meta = StudioMeta(form.creator.trim(), form.copyright.trim(), keywords = form.keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() })
+        val uploader: Uploader? = when (form.upload) {
+            UploadKind.NONE -> null
+            UploadKind.FTP -> FtpUploader(form.host.trim(), form.port.toIntOrNull() ?: 21, form.user.ifBlank { "anonymous" }, form.password, form.path)
+            UploadKind.SMB -> form.path.trim('/').split('/', limit = 2).let { parts ->
+                SmbUploader(form.host.trim(), parts[0], parts.getOrElse(1) { "" }, form.user, form.password, port = form.port.toIntOrNull() ?: 445)
+            }
+        }
+        if (uploader != null && form.host.isBlank()) { _messages.tryEmit("Indiquez le serveur"); return }
+        launchAction("Studio") {
+            session.startStudio(StudioConfig(form.session.trim(), form.pattern.trim(), meta, formats = form.formats), uploader)
+            _messages.tryEmit("Séance « ${form.session.trim()} » ouverte : Téléchargements/ZRemote/${NamePattern.sanitize(form.session.trim())}")
+        }
+    }
+
+    override fun reconcileStudio() = launchAction("Rapprochement") {
+        val n = session.reconcileStudio()
+        _messages.tryEmit(if (n == 0) "Aucun fichier manquant" else "$n fichier(s) manquant(s) remis en transfert")
+    }
+
+    /** Clôture : rapprochement, attente des transferts (2 min au plus), puis retour à la galerie du téléphone. */
+    override fun stopStudio() = launchAction("Studio") {
+        val n = session.reconcileStudio()
+        kotlinx.coroutines.withTimeoutOrNull(120_000) {
+            session.transfers.items.first { l -> l.none { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING } }
+        }
+        val files = session.studio.value?.session?.files?.value?.size ?: 0
+        session.stopStudio()
+        _messages.tryEmit("Séance close : $files fichier(s)" + if (n > 0) ", dont $n rattrapé(s)" else "")
+    }
+
+    override fun retryUploads() { session.studio.value?.uploads?.retryFailed() }
+
+    override fun backupConfig() = launchAction("Sauvegarde") {
+        val b = controller.backupConfig()
+        fileRequests.tryEmit(FileRequest.Export("${b.model}-reglages.json", "application/json", b.encode()))
+    }
+
+    override fun restoreConfig() { fileRequests.tryEmit(FileRequest.Import(ImportKind.CONFIG)) }
+
+    override fun addCamera(host: String) = session.addExtraCamera(host)
+    override fun removeCamera(host: String) { viewModelScope.launch { session.removeExtraCamera(host) } }
+    override fun captureAll() = launchAction("Déclenchement groupé") { _messages.tryEmit(session.group().captureAll().summary()) }
+
+    private fun stateLabel(st: ControllerState) = when (st) {
+        is ControllerState.Connected -> st.info.model
+        is ControllerState.Connecting -> "connexion…"
+        is ControllerState.Reconnecting -> "reconnexion ${st.attempt}/${st.maxAttempts}"
+        is ControllerState.Failed -> "échec : ${st.cause.message}"
+        ControllerState.Idle -> "déconnecté"
     }
 
     // --- Galerie et transferts ---
@@ -305,4 +457,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 }
 
-enum class FileRequest { IMPORT_PRESETS, EXPORT_PRESETS }
+enum class ImportKind { PRESETS, LUT, SCRIPT, CONFIG }
+
+sealed interface FileRequest {
+    data class Import(val kind: ImportKind) : FileRequest
+    data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
+}

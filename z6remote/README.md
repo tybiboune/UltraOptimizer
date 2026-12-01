@@ -1,6 +1,6 @@
 # ZRemote — pilotage Wi-Fi des hybrides Nikon Z (cible : Z6 III)
 
-Application Android de contrôle à distance par PTP/IP. **État : phase 2 livrée sur simulateur.** MVP (visée, mise au point par toucher, déclenchement, réglages PASM, scènes, reconnexion automatique), plus histogramme, focus peaking, zébras, timelapse, bracketing, pose B, presets, galerie et transferts, séance écran éteint. La validation sur un vrai boîtier (phase 0) reste à faire.
+Application Android de contrôle à distance par PTP/IP. **État : phases 1 à 3 livrées sur simulateur.** MVP (visée, mise au point par toucher, déclenchement, PASM, scènes, reconnexion automatique) ; outils avancés (histogramme, focus peaking, zébras, timelapse, bracketing, pose B, presets, galerie, transferts, séance écran éteint) ; outils pro (vidéo, fausses couleurs, LUT, empilement de mises au point, séquenceur, studio avec XMP et envoi FTP/SMB, plusieurs boîtiers, sauvegarde des réglages, tablette). La validation sur un vrai boîtier (phase 0) reste à faire.
 
 > Projet indépendant, non affilié à Nikon. « Nikon » et « Z6 III » ne servent qu'à indiquer la compatibilité.
 
@@ -10,7 +10,8 @@ Application Android de contrôle à distance par PTP/IP. **État : phase 2 livr�
 |---|---|---|
 | `core:ptp` | Codec PTP (ISO 15740) : types, datasets DeviceInfo/DevicePropDesc, codes standard et Nikon | JVM pur |
 | `core:ptpip` | Transport PTP/IP (CIPA DC-005) : paquets, client deux canaux, trace | JVM + coroutines |
-| `core:camera` | `NikonCamera` (opérations) et `CameraController` (session, reconnexion, miroir des réglages, visée, scènes, formats d'affichage) | JVM |
+| `core:camera` | `NikonCamera` (opérations) et `CameraController` (session, reconnexion, réglages, visée, scènes), séquences, analyse d'image, séquenceur | JVM |
+| `core:studio` | Séance studio (renommage, XMP, journal, rapprochement), envoi FTP/SMB | JVM |
 | `tools:simulator` | Appareil PTP/IP simulé (tests, développement sans boîtier, appairage simulé) | JVM |
 | `tools:bench` | `zbench`, banc d'exploration en ligne de commande (inventaire, trace hexadécimale) | JVM |
 | `app` | Application Android (Compose) : connexion, écran de prise de vue, modes Simple et Avancé | Android (minSdk 29) |
@@ -44,8 +45,10 @@ $B --host 127.0.0.1 op 0x90C8                 # opération brute (exploration)
 $B --host 127.0.0.1 ls                        # fichiers des cartes
 $B --host 127.0.0.1 fetch 0x10001 photo.jpg   # téléchargement par blocs, débit
 $B --host 127.0.0.1 bulb 5                    # pose B de 5 s (vitesse sur Bulb, mode M)
+$B --host 127.0.0.1 movie 5                   # vidéo de 5 s
+$B --host 127.0.0.1 mf far 500                # mise au point motorisée
 ```
 
 Le GUID de l'initiateur est conservé dans `.zremote-guid` (l'appairage Nikon pourrait en dépendre) ; on peut l'imposer avec `--guid`.
 
-Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md) · [phase 2 — outils avancés](docs/phase2/README.md).
+Documentation : [phase 0 — recherche](docs/phase0/README.md) · [phase 1 — MVP](docs/phase1/README.md) · [phase 2 — outils avancés](docs/phase2/README.md) · [phase 3 — outils pro](docs/phase3/README.md).

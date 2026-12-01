@@ -19,7 +19,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "z6remote"
 
-include(":core:ptp", ":core:ptpip", ":core:camera")
+include(":core:ptp", ":core:ptpip", ":core:camera", ":core:studio")
 include(":tools:simulator", ":tools:bench")
 
 // Le module Android n'est inclus que si un SDK est disponible : les modules JVM

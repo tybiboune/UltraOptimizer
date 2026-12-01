@@ -16,6 +16,7 @@ import dev.zremote.ptpip.PtpIpException
 import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -135,14 +136,14 @@ class CameraController(
                 camera = cam
                 everConnected = true
                 attempt = 0
-                _state.value = ControllerState.Connected(info, ++sessions)
-                cause = supervise(cam)
+                cause = supervise(cam) { _state.value = ControllerState.Connected(info, ++sessions) }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 cause = t
             } finally {
                 camera = null
+                _recording.value = null
                 client?.close()
             }
             if (!everConnected) {
@@ -159,12 +160,16 @@ class CameraController(
         }
     }
 
-    /** Surveille la liaison ; rend la cause de la perte. */
-    private suspend fun supervise(cam: NikonCamera): Throwable = coroutineScope {
+    /**
+     * Surveille la liaison ; rend la cause de la perte. L'abonnement aux événements est pris
+     * avant d'annoncer la connexion ([onReady]) : aucun changement fait sur le boîtier ne se perd.
+     */
+    private suspend fun supervise(cam: NikonCamera, onReady: () -> Unit): Throwable = coroutineScope {
         val jobs = listOf(
-            launch { cam.client.events.collect { handleEvent(cam, it.code, it.params.firstOrNull()) } },
+            launch(start = CoroutineStart.UNDISPATCHED) { cam.client.events.collect { handleEvent(cam, it.code, it.params.firstOrNull()) } },
             launch { watch(cam) },
         )
+        onReady()
         val end = cam.client.state.first { it !is ConnectionState.Connected }
         jobs.forEach { it.cancel() }
         (end as? ConnectionState.Failed)?.cause ?: PtpIpException("Connexion fermée")
@@ -330,6 +335,37 @@ class CameraController(
         val info = objectInfo(handle)
         cam().download(handle, info.compressedSize, out, progress = progress)
     }
+
+    private val _recording = MutableStateFlow<Long?>(null)
+    /** Début de l'enregistrement vidéo en cours (horloge système, ms), null si aucun. */
+    val recording: StateFlow<Long?> = _recording.asStateFlow()
+
+    /** Démarre l'enregistrement vidéo ; active la visée si le boîtier l'exige. */
+    suspend fun startRecording() {
+        val cam = cam()
+        try {
+            cam.startMovie()
+        } catch (e: PtpResponseException) {
+            if (e.code != dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW) throw e
+            cam.startLiveView()
+            cam.startMovie()
+        }
+        _recording.value = System.currentTimeMillis()
+    }
+
+    suspend fun stopRecording() {
+        try {
+            cam().stopMovie()
+        } finally {
+            _recording.value = null
+        }
+    }
+
+    /** Recharge le miroir des propriétés (après une restauration de configuration). */
+    internal suspend fun setPropertyRefresh() = loadProperties(cam())
+
+    /** Accès direct aux opérations du boîtier pour les automatismes du module (empilement de mises au point…). */
+    internal fun cameraOrThrow(): NikonCamera = cam()
 
     /**
      * Flux de visée : démarre à la collecte, s'arrête à l'annulation, reprend après reconnexion.

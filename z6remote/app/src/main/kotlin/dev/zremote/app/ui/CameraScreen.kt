@@ -7,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +35,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,27 +74,44 @@ fun CameraScreen(
 ) {
     var showTools by rememberSaveable { mutableStateOf(toolsOpen) }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            StatusBar(ui, actions)
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                LiveViewPanel(ui, actions::focusAt)
-                if (ui.level == UiLevel.ADVANCED) AssistChips(ui.assists, actions::setAssists, Modifier.align(Alignment.TopStart))
+        BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+            val viewer: @Composable (Modifier) -> Unit = { m ->
+                Box(m, contentAlignment = Alignment.Center) {
+                    LiveViewPanel(ui, actions::focusAt)
+                    if (ui.level.advanced) AssistChips(ui.assists, ui.level == UiLevel.PRO, ui.lutName, actions::setAssists, Modifier.align(Alignment.TopStart))
+                }
             }
-            SequenceBanner(ui.sequence, actions)
-            when (ui.level) {
-                UiLevel.SIMPLE -> ScenePanel(ui, actions)
-                UiLevel.ADVANCED -> ExposurePanel(ui, actions)
+            val controls: @Composable () -> Unit = {
+                SequenceBanner(ui.sequence, actions)
+                if (ui.level == UiLevel.SIMPLE) ScenePanel(ui, actions) else ExposurePanel(ui, actions)
+                ShutterRow(ui, actions, onTools = { showTools = true })
             }
-            ShutterRow(ui, actions, onTools = { showTools = true })
+            // Tablette ou téléphone à l'horizontale : visée à gauche, commandes à droite
+            if (maxWidth >= 720.dp && maxWidth > maxHeight) {
+                Row(Modifier.fillMaxSize()) {
+                    viewer(Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.width(400.dp).fillMaxHeight()) {
+                        StatusBar(ui, actions)
+                        Spacer(Modifier.weight(1f))
+                        controls()
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    StatusBar(ui, actions)
+                    viewer(Modifier.weight(1f).fillMaxWidth())
+                    controls()
+                }
+            }
         }
     }
     if (showTools) ToolsSheet(ui, actions, onDismiss = { showTools = false })
 }
 
-/** Raccourcis des aides visuelles (mode Avancé). */
+/** Raccourcis des aides visuelles (Avancé ; fausses couleurs et LUT en Pro). */
 @Composable
-private fun AssistChips(a: Assists, onChange: (Assists) -> Unit, modifier: Modifier) {
-    Row(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun AssistChips(a: Assists, pro: Boolean, lutName: String?, onChange: (Assists) -> Unit, modifier: Modifier) {
+    FlowRow(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SmallToggle("Histo", a.histogram) { onChange(a.copy(histogram = !a.histogram)) }
         SmallToggle(
             when (a.peaking) { null -> "Peaking"; PeakingLevel.LOW -> "Peaking −"; PeakingLevel.MEDIUM -> "Peaking ="; PeakingLevel.HIGH -> "Peaking +" },
@@ -99,6 +121,10 @@ private fun AssistChips(a: Assists, onChange: (Assists) -> Unit, modifier: Modif
             onChange(a.copy(peaking = when (a.peaking) { null -> PeakingLevel.LOW; PeakingLevel.LOW -> PeakingLevel.MEDIUM; PeakingLevel.MEDIUM -> PeakingLevel.HIGH; PeakingLevel.HIGH -> null }))
         }
         SmallToggle("Zébras", a.zebra) { onChange(a.copy(zebra = !a.zebra)) }
+        if (pro) {
+            SmallToggle("Fausses coul.", a.falseColor) { onChange(a.copy(falseColor = !a.falseColor, lut = false)) }
+            SmallToggle(lutName?.let { "LUT $it" } ?: "LUT…", a.lut) { onChange(a.copy(lut = !a.lut, falseColor = false)) }
+        }
     }
 }
 
@@ -154,10 +180,21 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
             Text(text, Modifier.padding(start = 8.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleSmall)
+            ui.recordingSince?.let { since ->
+                val elapsed by produceState(0L, since) { while (true) { value = (System.currentTimeMillis() - since) / 1000; delay(500) } }
+                Text(String.format(Locale.ROOT, "● REC %02d:%02d ", elapsed / 60, elapsed % 60), color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+            }
             ui.properties[Prop.BATTERY_LEVEL]?.let {
                 Text("Batterie " + PropFormat.format(Prop.BATTERY_LEVEL, it.current), style = MaterialTheme.typography.labelMedium)
             }
             TextButton(onClick = actions::disconnect) { Text("Quitter") }
+        }
+        ui.studio?.let { st ->
+            Text(
+                "Studio « ${st.session} » : ${st.files} fichier(s)" + (st.uploadTarget?.let { " · envoi ${st.uploadsDone}/${st.uploadsDone + st.uploadsPending + st.uploadsFailed}" } ?: "") +
+                    (if (st.uploadsFailed > 0) " · ${st.uploadsFailed} en échec" else ""),
+                style = MaterialTheme.typography.labelSmall, color = Amber, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             UiLevel.entries.forEachIndexed { i, level ->
@@ -165,7 +202,7 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
                     selected = ui.level == level,
                     onClick = { actions.setLevel(level) },
                     shape = SegmentedButtonDefaults.itemShape(i, UiLevel.entries.size),
-                ) { Text(if (level == UiLevel.SIMPLE) "Simple" else "Avancé") }
+                ) { Text(level.label) }
             }
         }
     }
@@ -228,8 +265,14 @@ private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit
             OutlinedButton(onClick = actions::openGallery, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
                 Text(if (ui.pendingTransfers > 0) "Galerie ↓${ui.pendingTransfers}" else "Galerie", maxLines = 1)
             }
-            Text(ui.lastCaptureMs?.let { "Déclenché en $it ms" } ?: "", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ui.level == UiLevel.PRO) {
+                TextButton(onClick = actions::toggleRecording, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (ui.recordingSince != null) "■ Stop" else "● REC", color = ErrorRed)
+                }
+            } else {
+                Text(ui.lastCaptureMs?.let { "Déclenché en $it ms" } ?: "", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         val enabled = ui.connected && !ui.capturing && !ui.sequenceRunning
         Surface(

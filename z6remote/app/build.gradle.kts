@@ -22,7 +22,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -40,6 +40,7 @@ android {
 
 dependencies {
     implementation(project(":core:camera"))
+    implementation(project(":core:studio"))
     implementation(libs.coroutines.android)
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)

@@ -57,6 +57,13 @@ import dev.zremote.ptp.ObjectFormat
 import dev.zremote.ptp.ObjectInfo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.test.onAllNodesWithText
+import dev.zremote.app.ui.ExtraCameraUi
+import dev.zremote.app.ui.StudioForm
+import dev.zremote.app.ui.StudioUi
+import dev.zremote.camera.FalseColor
+import dev.zremote.camera.FocusStackPlan
+import dev.zremote.camera.Script
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -88,6 +95,13 @@ class ScreensTest {
         override fun startInterval(plan: IntervalPlan) { calls += "interval $plan" }
         override fun startBracket(plan: BracketPlan) { calls += "bracket $plan" }
         override fun cancelSequence() { calls += "cancel" }
+        override fun toggleRecording() { calls += "rec" }
+        override fun startFocusStack(plan: FocusStackPlan) { calls += "stack $plan" }
+        override fun startScript(script: Script) { calls += "script ${script.name}" }
+        override fun startStudio(form: StudioForm) { calls += "studio ${form.session} ${form.upload} ${form.host} ${form.password}" }
+        override fun stopStudio() { calls += "studio stop" }
+        override fun addCamera(host: String) { calls += "add $host" }
+        override fun captureAll() { calls += "all" }
     }
 
     private class FakeGallery(val thumb: ImageBitmap) : GalleryActions {
@@ -232,6 +246,65 @@ class ScreensTest {
         compose.onNodeWithText("Télécharger").performClick()
         compose.onNodeWithText("Tout").performClick()
         assertEquals(listOf("download 19", "auto ALL"), g.calls)
+    }
+
+    @Test
+    fun cameraPro() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(
+            recordingSince = System.currentTimeMillis() - 83_000,
+            assists = Assists(falseColor = true),
+            frame = Bitmap.createBitmap(FalseColor.apply(IntArray(640 * 426).also { frameBitmap().getPixels(it, 0, 640, 0, 0, 640, 426) }), 640, 426, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            studio = StudioUi("Catalogue", 137, "Catalogue_0137.jpg", "ftp://nas:21/clients", 130, 7, 0),
+        )
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("● REC 01:23 ").assertExists()
+        compose.onNodeWithText("Studio « Catalogue » : 137 fichier(s) · envoi 130/137").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_pro.png")
+        compose.onNodeWithText("■ Stop").performClick()
+        compose.onNodeWithText("Fausses coul.").performClick()
+        assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
+    }
+
+    @Test
+    fun outilsPro() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(extras = listOf(ExtraCameraUi("192.168.1.42", "Z8", true)))
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Lancer l'empilement").performScrollTo().performClick()
+        compose.onAllNodesWithText("Lancer")[1].performScrollTo().performClick() // modèle « Orage »
+        compose.onNodeWithText("Séance").performScrollTo().performTextReplacement("Catalogue")
+        compose.onNodeWithText("FTP").performScrollTo().performClick()
+        compose.onNodeWithText("Serveur").performScrollTo().performTextReplacement("nas.local")
+        compose.onNodeWithText("Mot de passe").performScrollTo().performTextReplacement("s3cret")
+        compose.onNodeWithText("Ouvrir la séance").performScrollTo().performClick()
+        compose.onNodeWithText("Déclencher les 2 boîtiers").performScrollTo().performClick()
+        assertEquals("stack ${FocusStackPlan(20, 150, settleMs = 300)}", rec.calls[0])
+        assertEquals("script Orage", rec.calls[1])
+        assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[2])
+        assertEquals("all", rec.calls[3])
+        compose.onNodeWithText("Empilement de mises au point").performScrollTo()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_pro.png")
+    }
+
+    @Test
+    fun studioOuvert() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(studio = StudioUi("Catalogue", 12, "Catalogue_0012.jpg", "smb://nas:445/Photos/", 10, 0, 2))
+        compose.setContent { ZRemoteTheme { Surface { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Envoi vers smb://nas:445/Photos/ : 10 fait(s), 0 en cours, 2 en échec").performScrollTo().assertExists()
+        compose.onNodeWithText("Renvoyer").assertExists()
+        compose.onNodeWithText("Clore").performScrollTo().performClick()
+        assertEquals(listOf("studio stop"), rec.calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun tablette() {
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), Recorder()) } }
+        compose.onNodeWithContentDescription("Déclencher").assertExists()
+        compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/tablette.png")
     }
 
     @Test

@@ -136,6 +136,35 @@ class NikonCamera(val client: PtpIpClient) {
         waitReady(timeoutMs = 60_000)
     }
 
+    /** Vidéo : enregistrement sur carte (0x920A) ; la visée doit être active sur les boîtiers Nikon. */
+    suspend fun startMovie() {
+        requireOp(NikonOp.START_MOVIE_REC_IN_CARD)
+        client.call(NikonOp.START_MOVIE_REC_IN_CARD)
+    }
+
+    suspend fun stopMovie() {
+        requireOp(NikonOp.END_MOVIE_REC)
+        client.call(NikonOp.END_MOVIE_REC)
+        waitReady(timeoutMs = 30_000)
+    }
+
+    /**
+     * Mise au point manuelle motorisée (0x9204) : [direction] 1 = vers le proche, 2 = vers l'infini,
+     * [steps] pas moteur (libgphoto2). Renvoie false si la butée est atteinte (0xA00C).
+     * La visée doit être active. Hypothèse H18, à valider sur Z6 III.
+     */
+    suspend fun mfDrive(direction: Int, steps: Int): Boolean {
+        requireOp(NikonOp.MF_DRIVE)
+        val r = client.transaction(NikonOp.MF_DRIVE, listOf(direction, steps))
+        if (r.code == NikonResp.MF_DRIVE_STEP_END) return false
+        if (!r.isOk) throw PtpResponseException(r.code, NikonOp.MF_DRIVE)
+        return try {
+            waitReady(); true
+        } catch (e: PtpResponseException) {
+            if (e.code == NikonResp.MF_DRIVE_STEP_END) false else throw e
+        }
+    }
+
     suspend fun storageIds(): List<Int> = decodeU32Array(client.call(Op.GET_STORAGE_IDS).data)
 
     /** Tous les objets d'un stockage (dossiers compris). */

@@ -55,6 +55,12 @@ class FakeCamera(
     @Volatile var onPartialObject: ((offset: Int) -> Unit)? = null
     var bulbExposures = 0
         private set
+    /** Position de mise au point (0 = proche, 10 000 = infini) et positions relevées à chaque vue. */
+    var focusPosition = 5_000
+        private set
+    val focusAtCapture = mutableListOf<Int>()
+    var recording = false
+        private set
 
     private val props = linkedMapOf(
         Prop.BATTERY_LEVEL to desc(Prop.BATTERY_LEVEL, DataType.UINT8, false, 87, PropForm.Range(n(0), n(100), n(1))),
@@ -93,7 +99,8 @@ class FakeCamera(
             Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, NikonOp.DEVICE_READY, NikonOp.GET_VENDOR_PROP_CODES,
             NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
             NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE, NikonOp.TERMINATE_CAPTURE,
-            Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT))
+            Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
+            NikonOp.MF_DRIVE, NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC))
         if (eventsViaGetEvent) add(NikonOp.GET_EVENT)
     }
 
@@ -174,8 +181,10 @@ class FakeCamera(
             NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, Op.INITIATE_CAPTURE -> when {
                 exposing -> SimResult(Resp.DEVICE_BUSY)
                 props[NikonProp.SHUTTER_SPEED]?.current == n(0xFFFFFFFFL) -> { exposing = true; SimResult(Resp.OK) }
+                recording -> SimResult(Resp.DEVICE_BUSY)
                 else -> {
                     captures++
+                    focusAtCapture += focusPosition
                     busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
                     SimResult(Resp.OK, events = shotEvents(addShot()))
                 }
@@ -186,6 +195,27 @@ class FakeCamera(
                 bulbExposures++
                 busyPolls = 1
                 SimResult(Resp.OK, events = shotEvents(addShot()))
+            }
+            NikonOp.MF_DRIVE -> when {
+                !liveView -> SimResult(NikonResp.NOT_LIVE_VIEW)
+                params.size < 2 || params[0] !in 1..2 || params[1] <= 0 -> SimResult(Resp.INVALID_PARAMETER)
+                params[0] == 2 && focusPosition >= 10_000 || params[0] == 1 && focusPosition <= 0 -> SimResult(NikonResp.MF_DRIVE_STEP_END)
+                else -> {
+                    focusPosition = (focusPosition + if (params[0] == 2) params[1] else -params[1]).coerceIn(0, 10_000)
+                    busyPolls = 1
+                    SimResult(Resp.OK)
+                }
+            }
+            NikonOp.START_MOVIE_REC_IN_CARD -> when {
+                !liveView -> SimResult(NikonResp.NOT_LIVE_VIEW)
+                recording -> SimResult(NikonResp.INVALID_STATUS)
+                else -> { recording = true; SimResult(Resp.OK) }
+            }
+            NikonOp.END_MOVIE_REC -> if (!recording) SimResult(NikonResp.INVALID_STATUS) else {
+                recording = false
+                val no = fileNo++
+                val h = add(ObjectFormat.MOV, "DSC_%04d.MOV".format(no), ByteArray(512 * 1024) { (it * 7).toByte() }, jpeg(render(160, 106)), 3840, 2160)
+                SimResult(Resp.OK, events = shotEvents(listOf(h)))
             }
             Op.GET_STORAGE_IDS -> SimResult(Resp.OK, encodeU32Array(listOf(STORAGE)))
             Op.GET_OBJECT_HANDLES -> if (params.firstOrNull() !in listOf(STORAGE, -1)) SimResult(0x2008) else SimResult(Resp.OK, encodeU32Array(objects.keys.toList()))

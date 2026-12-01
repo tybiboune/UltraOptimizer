@@ -64,18 +64,26 @@ private fun App(vm: AppViewModel) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
-    // Import / export des presets via le sélecteur de fichiers du système
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let { u -> runCatching { context.contentResolver.openOutputStream(u)!!.use { it.write(vm.presetsJson().toByteArray()) } } }
+    // Import / export (presets, scénarios, LUT, sauvegardes) via le sélecteur de fichiers du système
+    val pendingExport = remember { mutableStateOf<FileRequest.Export?>(null) }
+    val pendingImport = remember { mutableStateOf<ImportKind?>(null) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val e = pendingExport.value
+        if (uri != null && e != null) runCatching { context.contentResolver.openOutputStream(uri)!!.use { it.write(e.content.toByteArray()) } }
+        pendingExport.value = null
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { u -> runCatching { context.contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() } }.onSuccess(vm::importPresetsText) }
+        val kind = pendingImport.value
+        if (uri != null && kind != null) {
+            runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.onSuccess { vm.onImported(kind, it) }
+        }
+        pendingImport.value = null
     }
     LaunchedEffect(Unit) {
         vm.fileRequests.collect { r ->
             when (r) {
-                FileRequest.EXPORT_PRESETS -> exporter.launch("zremote-presets.json")
-                FileRequest.IMPORT_PRESETS -> importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                is FileRequest.Export -> { pendingExport.value = r; exporter.launch(r.fileName) }
+                is FileRequest.Import -> { pendingImport.value = r.kind; importer.launch(arrayOf("*/*")) }
             }
         }
     }

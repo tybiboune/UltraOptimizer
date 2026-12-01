@@ -52,7 +52,7 @@ fun ToolsSheet(ui: CameraUi, actions: CameraActions, onDismiss: () -> Unit) {
 
 @Composable
 fun ToolsContent(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
-    val advanced = ui.level == UiLevel.ADVANCED
+    val advanced = ui.level.advanced
     val canStart = ui.connected && !ui.sequenceRunning
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Section("Retardateur") {
@@ -72,6 +72,7 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
             HorizontalDivider()
             PresetSection(ui, actions)
         }
+        if (ui.level == UiLevel.PRO) ProTools(ui, actions, onStarted)
         HorizontalDivider()
         Section("Transfert automatique vers le téléphone") {
             AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
@@ -80,7 +81,7 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         content()
@@ -99,11 +100,11 @@ fun AutoTransferSelector(mode: AutoTransfer, onChange: (AutoTransfer) -> Unit) {
 }
 
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) =
+internal fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) =
     OutlinedTextField(value, { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' }.take(7)) }, modifier, label = { Text(label) },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 
-private fun String.seconds(): Double? = replace(',', '.').toDoubleOrNull()
+internal fun String.seconds(): Double? = replace(',', '.').toDoubleOrNull()
 
 /** Durée lisible : « 4 h 00 min », « 12 min 30 s », « 45 s ». */
 fun formatDuration(ms: Long): String {
