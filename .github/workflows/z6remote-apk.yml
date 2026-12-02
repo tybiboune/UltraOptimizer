@@ -15,6 +15,9 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    # Maven Central répond parfois 429 (trop de requêtes) aux exécuteurs GitHub : miroir Google de Central en premier
+    env:
+      ZREMOTE_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
     defaults:
       run:
         working-directory: z6remote
