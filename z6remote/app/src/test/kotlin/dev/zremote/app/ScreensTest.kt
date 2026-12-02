@@ -157,6 +157,8 @@ class ScreensTest {
     fun connexion() {
         compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, "appareil injoignable (connect timed out)"), { _, _, _ -> }) } }
         compose.onNodeWithText("Connecter").assertExists()
+        compose.onNodeWithText("Un Z6 III simulé", substring = true).assertExists() // présentation de la démo intacte
+        compose.onNodeWithText("la balle est un sujet de test", substring = true).assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion.png")
     }
 

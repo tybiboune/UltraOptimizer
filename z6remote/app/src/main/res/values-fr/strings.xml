@@ -222,7 +222,7 @@
     <string name="feedback">Envoyer un avis</string>
     <string name="share_title">Partager</string>
     <string name="demo_button">Essayer sans boîtier (démo)</string>
-    <string name="demo_hint">Démo : la balle est un sujet de test qui s\'approche et s\'éloigne. Choisissez un mode de mise au point avec le bouton ◎ sous l\'image, puis touchez la balle pour voir la netteté changer.</string>
+    <string name="demo_hint">Un Z6 III simulé tourne dans l\'application : toutes les fonctions sont explorables, rien n\'est envoyé nulle part.</string>
     <string name="update_check">Rechercher une mise à jour</string>
     <string name="update_checking">Recherche…</string>
     <string name="update_none">ZRemote est à jour</string>
@@ -269,6 +269,7 @@
     <string name="focus_tap_manual">Touchez la visée pour choisir où contrôler la netteté</string>
     <string name="focus_unavailable">Non proposé par ce boîtier</string>
     <string name="focus_on_camera">Réglé sur le boîtier</string>
+    <string name="demo_focus_hint">Démo : la balle est un sujet de test qui s\'approche et s\'éloigne. Choisissez un mode de mise au point avec le bouton ◎ sous l\'image, puis touchez la balle pour voir la netteté changer.</string>
     <string name="gallery_select_all">Tout</string>
     <string name="gallery_select_none">Aucun</string>
     <string name="gallery_delete">Supprimer</string>

@@ -222,7 +222,7 @@
     <string name="feedback">Send feedback</string>
     <string name="share_title">Share</string>
     <string name="demo_button">Try without a camera (demo)</string>
-    <string name="demo_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the ◎ button below the image, then tap the ball to watch sharpness change.</string>
+    <string name="demo_hint">A simulated Z6 III runs inside the app: every feature can be explored, nothing is sent anywhere.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_none">ZRemote is up to date</string>
@@ -269,6 +269,7 @@
     <string name="focus_tap_manual">Tap the view to choose where to check sharpness</string>
     <string name="focus_unavailable">Not offered by this camera</string>
     <string name="focus_on_camera">Set on the camera</string>
+    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the ◎ button below the image, then tap the ball to watch sharpness change.</string>
     <string name="gallery_select_all">All</string>
     <string name="gallery_select_none">None</string>
     <string name="gallery_delete">Delete</string>

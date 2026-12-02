@@ -26,6 +26,22 @@ def esc(v):
     return '"%s"' % v if v != v.strip() else v
 
 errors = []
+# Clé répétée : en Python la seconde écrase la première sans bruit (une chaîne disparaîtrait de l'interface)
+import ast
+seen = {}
+for node in ast.walk(ast.parse((here / "strings.py").read_text(encoding="utf-8"))):
+    target = None
+    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict) and isinstance(node.targets[0], ast.Name):
+        target, d = node.targets[0].id, node.value
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "update" \
+            and isinstance(node.func.value, ast.Name) and node.args and isinstance(node.args[0], ast.Dict):
+        target, d = node.func.value.id, node.args[0]
+    if target:
+        for k in d.keys:
+            if isinstance(k, ast.Constant):
+                if (target, k.value) in seen:
+                    errors.append(f"{k.value} : clé définie deux fois (lignes {seen[(target, k.value)]} et {k.lineno})")
+                seen[(target, k.value)] = k.lineno
 for k, (en, fr) in S.items():
     if k in JAVA_KEYWORDS:
         errors.append(f"{k} : mot réservé Java")

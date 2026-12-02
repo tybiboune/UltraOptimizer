@@ -286,7 +286,7 @@ S.update({
  "focus_tap_manual": ("Tap the view to choose where to check sharpness", "Touchez la visée pour choisir où contrôler la netteté"),
  "focus_unavailable": ("Not offered by this camera", "Non proposé par ce boîtier"),
  "focus_on_camera": ("Set on the camera", "Réglé sur le boîtier"),
- "demo_hint": ("Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the ◎ button below the image, then tap the ball to watch sharpness change.", "Démo : la balle est un sujet de test qui s'approche et s'éloigne. Choisissez un mode de mise au point avec le bouton ◎ sous l'image, puis touchez la balle pour voir la netteté changer."),
+ "demo_focus_hint": ("Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the ◎ button below the image, then tap the ball to watch sharpness change.", "Démo : la balle est un sujet de test qui s'approche et s'éloigne. Choisissez un mode de mise au point avec le bouton ◎ sous l'image, puis touchez la balle pour voir la netteté changer."),
  "gallery_select_all": ("All", "Tout"),
  "gallery_select_none": ("None", "Aucun"),
  "gallery_delete": ("Delete", "Supprimer"),
