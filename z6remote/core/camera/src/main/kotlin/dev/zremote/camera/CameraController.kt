@@ -44,8 +44,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
-/** Politique de reconnexion après une perte de liaison (délai doublé à chaque essai, plafonné). */
-data class ReconnectPolicy(val maxAttempts: Int = 8, val initialDelayMs: Long = 500, val maxDelayMs: Long = 8_000) {
+/**
+ * Politique de reconnexion après une perte de liaison (délai doublé à chaque essai, plafonné).
+ * [standbyDelayMs] : passé [maxAttempts] essais, au lieu d'abandonner, on considère le boîtier en veille
+ * et on réessaie à ce rythme sans limite (la liaison reprend dès qu'il se réveille). Nul : abandon.
+ */
+data class ReconnectPolicy(
+    val maxAttempts: Int = 8,
+    val initialDelayMs: Long = 500,
+    val maxDelayMs: Long = 8_000,
+    val standbyDelayMs: Long? = null,
+) {
     fun delayFor(attempt: Int): Long = (initialDelayMs shl (attempt - 1).coerceIn(0, 20)).coerceAtMost(maxDelayMs)
 }
 
@@ -54,7 +63,8 @@ sealed interface ControllerState {
     data object Connecting : ControllerState
     /** [session] distingue deux connexions successives au même boîtier. */
     data class Connected(val info: DeviceInfo, val session: Int) : ControllerState
-    data class Reconnecting(val attempt: Int, val maxAttempts: Int, val cause: Throwable?) : ControllerState
+    /** [standby] : essais rapides épuisés, boîtier probablement en veille ; attente sans limite. */
+    data class Reconnecting(val attempt: Int, val maxAttempts: Int, val cause: Throwable?, val standby: Boolean = false) : ControllerState
     data class Failed(val cause: Throwable) : ControllerState
 }
 
@@ -130,7 +140,8 @@ class CameraController(
         var attempt = 0
         var cause: Throwable? = null
         while (true) {
-            _state.value = if (everConnected) ControllerState.Reconnecting(attempt, policy.maxAttempts, cause) else ControllerState.Connecting
+            _state.value = if (everConnected) ControllerState.Reconnecting(attempt, policy.maxAttempts, cause, attempt > policy.maxAttempts)
+                else ControllerState.Connecting
             var client: PtpTransport? = null
             try {
                 client = openClient()
@@ -156,8 +167,14 @@ class CameraController(
             }
             attempt++
             if (attempt > policy.maxAttempts) {
-                _state.value = ControllerState.Failed(cause ?: PtpIpException(Tr.t("err.link_lost")))
-                return
+                val wait = policy.standbyDelayMs
+                if (wait == null) {
+                    _state.value = ControllerState.Failed(cause ?: PtpIpException(Tr.t("err.link_lost")))
+                    return
+                }
+                _state.value = ControllerState.Reconnecting(attempt, policy.maxAttempts, cause, standby = true)
+                delay(wait)
+                continue
             }
             _state.value = ControllerState.Reconnecting(attempt, policy.maxAttempts, cause)
             delay(policy.delayFor(attempt))

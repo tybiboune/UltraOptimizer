@@ -60,9 +60,18 @@ class WifiConnector(private val context: Context) {
      * Réseaux visibles : lance un balayage (limité par Android à quelques-uns par minute) et attend
      * ses résultats au plus [waitMs] ; à défaut, rend les derniers résultats connus. Vide sans permission.
      */
+    suspend fun nearbyNetworks(waitMs: Long = 6_000): List<String> = scan(waitMs).orEmpty()
+
+    /**
+     * Le réseau [ssid] est-il à portée ? Sert pendant la veille du boîtier : on ne redemande le réseau
+     * à Android que lorsqu'il réapparaît (pas de fenêtre système de recherche à répétition).
+     * Nul si on ne peut pas le savoir (permission absente).
+     */
+    suspend fun visible(ssid: String, waitMs: Long = 3_000): Boolean? = scan(waitMs)?.contains(ssid)
+
     @Suppress("DEPRECATION")
-    suspend fun nearbyNetworks(waitMs: Long = 6_000): List<String> {
-        val wm = context.applicationContext.getSystemService(WifiManager::class.java) ?: return emptyList()
+    private suspend fun scan(waitMs: Long): List<String>? {
+        val wm = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
         val done = CompletableDeferred<Unit>()
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) { done.complete(Unit) }
@@ -70,7 +79,7 @@ class WifiConnector(private val context: Context) {
         ContextCompat.registerReceiver(context, receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
         try {
             if (runCatching { wm.startScan() }.getOrDefault(false)) withTimeoutOrNull(waitMs) { done.await() }
-            return try { wm.scanResults.map(::ssidOf) } catch (_: SecurityException) { emptyList() }
+            return try { wm.scanResults.map(::ssidOf) } catch (_: SecurityException) { null }
         } finally {
             runCatching { context.unregisterReceiver(receiver) }
         }

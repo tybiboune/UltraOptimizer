@@ -16,6 +16,17 @@ dans « Options avancées »).
 Sources : manuel en ligne Nikon Z6III — [connexion sans fil à un ordinateur](https://onlinemanual.nikonimglib.com/z6III/en/computers_connecting_via_wireless_lan_93.html),
 [menu Connexion à l'ordinateur](https://onlinemanual.nikonimglib.com/z6III/en/nwm_connect_to_computer_364.html).
 
+## Veille du boîtier
+
+Quand le délai de mise en veille du boîtier expire, il coupe son Wi-Fi et la liaison tombe.
+ZRemote ne l'abandonne pas : après quelques essais rapides, il affiche « Boîtier en veille » et
+réessaie toutes les 5 s, sans limite. En Wi-Fi direct, il attend que le réseau du boîtier
+réapparaisse avant de le redemander à Android. Un appui à mi-course sur le déclencheur réveille le
+boîtier et la liaison reprend d'elle-même.
+
+Pour éviter la veille pendant une séance : réglage personnalisé **c3 Délai d'extinction**, allonger
+le **délai de mise en veille** (au prix de l'autonomie).
+
 ## Wi-Fi — mode routeur
 
 « Options avancées › Via le routeur du lieu » : le boîtier et le téléphone sont sur le même réseau ;
@@ -34,3 +45,5 @@ l'interface « Still Image » du boîtier. Au débranchement, la session s'arrê
 - Libellés français exacts des menus (traduits du manuel anglais).
 - Coexistence Wi-Fi + USB sur le boîtier (l'application n'utilise qu'une liaison à la fois).
 - Débit réel de la visée par USB.
+- Effet sur le délai de mise en veille des échanges PTP/IP périodiques de ZRemote (sondage d'événements, présence) ;
+  reprise du Wi-Fi par le boîtier à son réveil.

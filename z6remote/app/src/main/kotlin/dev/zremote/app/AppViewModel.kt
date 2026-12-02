@@ -546,7 +546,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private fun stateLabel(st: ControllerState) = when (st) {
         is ControllerState.Connected -> st.info.model
         is ControllerState.Connecting -> str(R.string.cam_connecting)
-        is ControllerState.Reconnecting -> str(R.string.cam_reconnecting, st.attempt, st.maxAttempts)
+        is ControllerState.Reconnecting -> if (st.standby) str(R.string.cam_standby) else str(R.string.cam_reconnecting, st.attempt, st.maxAttempts)
         is ControllerState.Failed -> str(R.string.cam_failed, st.cause.message ?: "")
         ControllerState.Idle -> str(R.string.cam_disconnected)
     }

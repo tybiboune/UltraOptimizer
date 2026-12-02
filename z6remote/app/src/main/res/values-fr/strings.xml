@@ -74,6 +74,9 @@
     <string name="lv_starting">Démarrage de la visée…</string>
     <string name="lv_paused">Visée en pause</string>
     <string name="lv_reconnecting">Liaison perdue, reconnexion en cours…</string>
+    <string name="lv_standby">Boîtier en veille ? Appuyez à mi-course sur son déclencheur : la liaison reprendra d\'elle-même.</string>
+    <string name="lv_standby_tip">Pour l\'éviter, allongez le délai de mise en veille (réglage personnalisé c3, Délai d\'extinction).</string>
+    <string name="status_standby">Boîtier en veille</string>
     <string name="fps">%1$d i/s</string>
     <string name="gallery">Galerie</string>
     <string name="rec_stop">Stop</string>
@@ -222,6 +225,7 @@
     <string name="act_group">Déclenchement groupé</string>
     <string name="cam_connecting">connexion…</string>
     <string name="cam_reconnecting">reconnexion %1$d/%2$d</string>
+    <string name="cam_standby">boîtier en veille, en attente</string>
     <string name="cam_failed">échec : %1$s</string>
     <string name="cam_disconnected">déconnecté</string>
     <string name="transfer_added">Ajouté aux transferts : %1$s</string>

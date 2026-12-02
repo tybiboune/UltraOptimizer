@@ -477,4 +477,13 @@ class ScreensTest {
         assertTrue(rec.calls.isEmpty()) // déclencheur inactif pendant la reconnexion
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/reconnexion.png")
     }
+
+    @Test
+    fun veille() {
+        val ui = connected(UiLevel.SIMPLE).copy(status = ControllerState.Reconnecting(9, 8, null, standby = true), frame = null)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, Recorder()) } }
+        compose.onNodeWithText("Boîtier en veille").assertExists()
+        compose.onNodeWithText("Boîtier en veille ? Appuyez à mi-course sur son déclencheur : la liaison reprendra d'elle-même.").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/veille.png")
+    }
 }

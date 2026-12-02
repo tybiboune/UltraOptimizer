@@ -47,6 +47,13 @@ class PtpIpSimulator(
     private val eventLock = Any()
     private val sockets = mutableListOf<Socket>()
 
+    /** Boîtier en veille : Wi-Fi coupé, toute connexion refusée jusqu'à [wake]. */
+    @Volatile var asleep = false
+        private set
+
+    fun sleep() { asleep = true; dropConnections() }
+    fun wake() { asleep = false }
+
     /** Nombre de prochains événements à perdre (liaison radio dégradée). */
     @Volatile var loseNextEvents = 0
 
@@ -57,7 +64,9 @@ class PtpIpSimulator(
     private fun acceptLoop() {
         try {
             while (!server.isClosed) {
-                val s = server.accept().also { it.tcpNoDelay = true; synchronized(sockets) { sockets += it } }
+                val s = server.accept()
+                if (asleep) { runCatching { s.close() }; continue }
+                s.tcpNoDelay = true; synchronized(sockets) { sockets += s }
                 thread(name = "ptpip-sim-conn", isDaemon = true) { runCatching { handleConnection(s) }.onFailure { log("connexion terminée : $it") } }
             }
         } catch (_: SocketException) { /* fermeture */ }

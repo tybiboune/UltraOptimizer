@@ -1,3 +1,10 @@
+# ZRemote 0.9.1
+
+- Veille du boîtier : la liaison n'est plus abandonnée. Passé les essais rapides, l'appli attend le réveil sans limite
+  (un essai toutes les 5 s, sans fenêtre système de recherche Wi-Fi tant que le boîtier n'émet pas) et reprend seule ;
+  la visée indique « Boîtier en veille » et rappelle comment l'éviter (réglage c3, délai de mise en veille).
+- Groupe d'exposition : libellé et valeur centrés dans la case active (marges régulières dans la pilule).
+
 # ZRemote 0.9.0
 
 - Nouveau design « instrument expressif » (Material 3 Expressive) :

@@ -43,7 +43,8 @@ class SessionService : Service() {
                 .collect { (st, rs, items) ->
                     val title = when (st) {
                         is ControllerState.Connected -> getString(R.string.notif_linked, st.info.model)
-                        is ControllerState.Reconnecting -> getString(R.string.status_reconnecting, st.attempt, st.maxAttempts)
+                        is ControllerState.Reconnecting ->
+                            if (st.standby) getString(R.string.status_standby) else getString(R.string.status_reconnecting, st.attempt, st.maxAttempts)
                         is ControllerState.Connecting -> getString(R.string.status_connecting)
                         else -> getString(R.string.notif_disconnected)
                     }

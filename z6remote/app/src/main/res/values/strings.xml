@@ -74,6 +74,9 @@
     <string name="lv_starting">Starting live view…</string>
     <string name="lv_paused">Live view paused</string>
     <string name="lv_reconnecting">Link lost, reconnecting…</string>
+    <string name="lv_standby">Camera asleep? Half-press its shutter button: the link resumes by itself.</string>
+    <string name="lv_standby_tip">To avoid it, lengthen the standby timer (Custom Settings c3, Power off delay).</string>
+    <string name="status_standby">Camera asleep</string>
     <string name="fps">%1$d fps</string>
     <string name="gallery">Gallery</string>
     <string name="rec_stop">Stop</string>
@@ -222,6 +225,7 @@
     <string name="act_group">Group shot</string>
     <string name="cam_connecting">connecting…</string>
     <string name="cam_reconnecting">reconnecting %1$d/%2$d</string>
+    <string name="cam_standby">camera asleep, waiting</string>
     <string name="cam_failed">failed: %1$s</string>
     <string name="cam_disconnected">disconnected</string>
     <string name="transfer_added">Added to transfers: %1$s</string>

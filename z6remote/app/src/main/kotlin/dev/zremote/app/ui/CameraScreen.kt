@@ -182,7 +182,8 @@ private fun TopBar(ui: CameraUi, actions: CameraActions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val (dot, text) = when (val s = ui.status) {
             is ControllerState.Connected -> OkGreen to s.info.model
-            is ControllerState.Reconnecting -> Amber to stringResource(R.string.status_reconnecting, s.attempt, s.maxAttempts)
+            is ControllerState.Reconnecting -> Amber to
+                if (s.standby) stringResource(R.string.status_standby) else stringResource(R.string.status_reconnecting, s.attempt, s.maxAttempts)
             is ControllerState.Connecting -> Amber to stringResource(R.string.status_connecting)
             is ControllerState.Failed -> ErrorRed to stringResource(R.string.status_lost)
             ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
@@ -401,11 +402,19 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit, glass: Gl
             }
         }
         ui.histogram?.takeIf { frame != null && ui.assists.histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(8.dp)) }
-        if (ui.status is ControllerState.Reconnecting) {
+        (ui.status as? ControllerState.Reconnecting)?.let { st ->
             Glass(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), shape = MaterialTheme.shapes.large) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Amber)
-                    Text(stringResource(R.string.lv_reconnecting), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                    if (st.standby) {
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(stringResource(R.string.lv_standby), style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.lv_standby_tip), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Text(stringResource(R.string.lv_reconnecting), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

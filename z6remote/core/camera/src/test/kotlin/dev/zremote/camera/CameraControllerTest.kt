@@ -105,6 +105,21 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `boitier en veille - attente sans limite puis reprise au reveil`() =
+        run(policy = ReconnectPolicy(2, 10, 20, standbyDelayMs = 30)) { ctl, sim ->
+            ctl.connect()
+            val first = ctl.awaitConnected()
+            sim.sleep()
+            withTimeout(5_000) { ctl.state.first { it is ControllerState.Reconnecting && it.standby } }
+            kotlinx.coroutines.delay(400) // une dizaine d'essais en veille : pas d'abandon
+            assertIs<ControllerState.Reconnecting>(ctl.state.value)
+            sim.wake()
+            val second = ctl.awaitConnected()
+            assertTrue(second.session > first.session)
+            assertEquals(PtpValue.Num(560), ctl.step(Prop.F_NUMBER, +1))
+        }
+
+    @Test
     fun `abandon apres le nombre maximal de tentatives`() = run(policy = ReconnectPolicy(2, 10, 20)) { ctl, sim ->
         ctl.connect(); ctl.awaitConnected()
         sim.close()

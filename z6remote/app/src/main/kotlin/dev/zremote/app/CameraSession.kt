@@ -8,6 +8,7 @@ import dev.zremote.app.ui.UiLevel
 import dev.zremote.camera.AutoTransfer
 import dev.zremote.camera.CameraController
 import dev.zremote.camera.ControllerState
+import dev.zremote.camera.ReconnectPolicy
 import dev.zremote.camera.PeakingLevel
 import dev.zremote.camera.SequenceRunner
 import dev.zremote.camera.SequenceStatus
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.net.SocketFactory
+import java.io.IOException
 
 /** Support de la liaison en cours. */
 enum class Link { WIFI, USB, DEMO }
@@ -106,7 +108,8 @@ class CameraSession(private val app: Application) {
             ?: PtpIpConfig.randomGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
     }
 
-    val controller = CameraController(scope, ::openClient)
+    /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
+    val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000))
     val runner = SequenceRunner(scope)
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
     val presets = PresetStore(app)
@@ -254,7 +257,10 @@ class CameraSession(private val app: Application) {
             return client
         }
         val s = settings.value
-        val factory = if (s.routerMode || s.ssid.isBlank()) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
+        val direct = !s.routerMode && s.ssid.isNotBlank()
+        val standby = (controller.state.value as? ControllerState.Reconnecting)?.standby == true
+        if (direct && standby && wifi.visible(s.ssid) == false) throw IOException("${s.ssid} hors de portée (boîtier en veille)")
+        val factory = if (!direct) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
         val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
         try {
             client.connect()
