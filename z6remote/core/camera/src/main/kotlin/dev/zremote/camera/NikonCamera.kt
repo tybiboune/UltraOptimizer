@@ -14,7 +14,7 @@ import dev.zremote.ptp.Resp
 import dev.zremote.ptp.decodeNikonEvents
 import dev.zremote.ptp.decodeValue
 import dev.zremote.ptp.encodeValue
-import dev.zremote.ptpip.PtpIpClient
+import dev.zremote.ptpip.PtpTransport
 import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -25,7 +25,7 @@ import kotlinx.coroutines.withTimeout
  * Façade haut niveau sur une session PTP avec un boîtier Nikon.
  * Les opérations Nikon sont vérifiées contre DeviceInfo avant envoi.
  */
-class NikonCamera(val client: PtpIpClient) {
+class NikonCamera(val client: PtpTransport) {
     lateinit var deviceInfo: DeviceInfo
         private set
 

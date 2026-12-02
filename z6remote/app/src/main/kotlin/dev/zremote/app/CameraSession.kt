@@ -27,6 +27,8 @@ import dev.zremote.sim.PtpIpSimulator
 import dev.zremote.ptpip.PTPIP_PORT
 import dev.zremote.ptpip.PtpIpClient
 import dev.zremote.ptpip.PtpIpConfig
+import dev.zremote.ptpip.PtpTransport
+import dev.zremote.ptpip.PtpUsbClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +40,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.net.SocketFactory
 
+/** Support de la liaison en cours. */
+enum class Link { WIFI, USB, DEMO }
+
 data class Settings(
     val ssid: String,
     val host: String,
@@ -48,6 +53,8 @@ data class Settings(
     val zebra: Boolean,
     val falseColor: Boolean = false,
     val lutOn: Boolean = false,
+    /** Boîtier joint via le routeur du lieu (mode infrastructure) plutôt qu'en connexion directe. */
+    val routerMode: Boolean = false,
 )
 
 /**
@@ -71,6 +78,9 @@ class CameraSession(private val app: Application) {
             peaking = prefs.getString("peaking", null)?.let { runCatching { PeakingLevel.valueOf(it) }.getOrNull() },
             zebra = prefs.getBoolean("zebra", false),
             falseColor = prefs.getBoolean("falseColor", false),
+            // Avant 0.8.0 : SSID vide et adresse modifiée = mode routeur
+            routerMode = prefs.getBoolean("routerMode",
+                prefs.getString("ssid", "").isNullOrBlank() && (prefs.getString("host", "192.168.1.1") ?: "192.168.1.1") != "192.168.1.1"),
         ),
     )
 
@@ -83,6 +93,7 @@ class CameraSession(private val app: Application) {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
+            putBoolean("routerMode", s.routerMode)
         }
         transfers.auto = s.autoTransfer
     }
@@ -185,6 +196,7 @@ class CameraSession(private val app: Application) {
             try {
                 demo?.close()
                 demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
+                usbDevice = null; link.value = Link.DEMO
                 controller.connect()
             } finally {
                 demoStarting.set(false)
@@ -199,14 +211,50 @@ class CameraSession(private val app: Application) {
                 rs is SequenceStatus.Running || items.any { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
         }
 
-    private suspend fun openClient(): PtpIpClient {
+    // --- Liaison par câble USB ---
+
+    /** Boîtiers branchés en USB (mode MTP/PTP). */
+    val usb = UsbCameraLink(app)
+    /** Boîtier USB utilisé pour la session en cours, ou null (Wi-Fi ou démo). */
+    @Volatile private var usbDevice: android.hardware.usb.UsbDevice? = null
+    val link = MutableStateFlow(Link.WIFI)
+
+    /**
+     * Bascule sur le câble : la liaison en cours (Wi-Fi ou démo) est fermée, puis la session reprend
+     * par USB — mêmes commandes, latence et débit bien meilleurs. Renvoie false si l'accès est refusé.
+     */
+    suspend fun connectUsb(device: android.hardware.usb.UsbDevice): Boolean {
+        if (!usb.requestPermission(device)) return false
+        controller.disconnect()
+        wifi.release()
+        demo?.close(); demo = null
+        usbDevice = device
+        link.value = Link.USB
+        controller.connect()
+        return true
+    }
+
+    /** Câble débranché pendant la session : on s'arrête proprement plutôt que de retenter en boucle. */
+    private suspend fun onUsbDetached() {
+        if (usbDevice == null) return
+        usbDevice = null
+        controller.disconnect()
+        link.value = Link.WIFI
+    }
+
+    private suspend fun openClient(): PtpTransport {
+        usbDevice?.let { d ->
+            val client = PtpUsbClient(usb.open(d), readTimeoutMs = 10_000)
+            client.connect()
+            return client
+        }
         demo?.let { sim ->
             val client = PtpIpClient(PtpIpConfig("127.0.0.1", sim.port, guid, "ZRemote Android", readTimeoutMs = 10_000))
             try { client.connect() } catch (t: Throwable) { client.close(); throw t }
             return client
         }
         val s = settings.value
-        val factory = if (s.ssid.isBlank()) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
+        val factory = if (s.routerMode || s.ssid.isBlank()) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
         val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
         try {
             client.connect()
@@ -216,10 +264,14 @@ class CameraSession(private val app: Application) {
         return client
     }
 
-    fun connect(ssid: String, host: String, pass: String) {
+    /** Réseaux Wi-Fi visibles par le téléphone (pour retrouver celui du boîtier). */
+    suspend fun nearbyNetworks(): List<String> = wifi.nearbyNetworks()
+
+    fun connect(ssid: String, host: String, pass: String, routerMode: Boolean = false) {
         demo?.close(); demo = null
+        usbDevice = null; link.value = Link.WIFI
         passphrase = pass
-        updateSettings { it.copy(ssid = ssid.trim(), host = host.trim()) }
+        updateSettings { it.copy(ssid = ssid.trim(), host = host.trim(), routerMode = routerMode) }
         controller.connect()
     }
 
@@ -231,6 +283,8 @@ class CameraSession(private val app: Application) {
         wifi.release()
         demo?.close()
         demo = null
+        usbDevice = null
+        link.value = Link.WIFI
     }
 
     // En dernier : les tâches lancées ici tournent sur d'autres fils et lisent des propriétés
@@ -244,6 +298,10 @@ class CameraSession(private val app: Application) {
         // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
         // La session ne fait que le démarrer : c'est le service qui s'arrête lui-même, après s'être
         // déclaré au premier plan (un arrêt avant startForeground() ferme l'application).
+        // Débranchement du boîtier utilisé : fin de session propre
+        scope.launch {
+            usb.attached.collect { d -> if (d == null) onUsbDetached() }
+        }
         scope.launch {
             serviceNeeded.distinctUntilChanged().collect { needed ->
                 if (needed) runCatching { ContextCompat.startForegroundService(app, Intent(app, SessionService::class.java)) }

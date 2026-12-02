@@ -102,6 +102,8 @@ data class CameraUi(
     val af: AfFrame? = null,
     /** Mode démo (simulateur intégré). */
     val demo: Boolean = false,
+    /** Liaison par câble USB (sinon Wi-Fi ou démo). */
+    val usb: Boolean = false,
     val lastCaptureMs: Long? = null,
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
@@ -119,7 +121,29 @@ data class CameraUi(
     val sequenceRunning get() = sequence is SequenceStatus.Running
 }
 
-data class ConnectUi(val ssid: String, val host: String, val connecting: Boolean, val error: String?)
+data class ConnectUi(
+    val ssid: String,
+    val host: String,
+    val connecting: Boolean,
+    val error: String?,
+    /** Boîtier branché en USB, pilotable par le câble (nom), ou null. */
+    val usbCamera: String? = null,
+    val routerMode: Boolean = false,
+    /** Réseaux Wi-Fi à proximité (null : pas encore cherchés). */
+    val nearby: List<NearbyNetwork>? = null,
+    val scanning: Boolean = false,
+)
+
+/** Réseau Wi-Fi vu par le téléphone ; [likelyCamera] si son nom ressemble à celui d'un boîtier Nikon. */
+data class NearbyNetwork(val ssid: String, val likelyCamera: Boolean) {
+    companion object {
+        private val CAMERA = Regex("(?i)nikon|\\bz[ _]?[0-9]|^z[_0-9]")
+        fun of(ssid: String) = NearbyNetwork(ssid, CAMERA.containsMatchIn(ssid))
+        /** Boîtiers probables en tête, puis ordre alphabétique ; sans doublon ni nom vide. */
+        fun sorted(ssids: List<String>) = ssids.filter { it.isNotBlank() }.distinct().map(::of)
+            .sortedWith(compareByDescending<NearbyNetwork> { it.likelyCamera }.thenBy { it.ssid.lowercase() })
+    }
+}
 
 data class GalleryUi(
     val handles: List<Int>? = null,

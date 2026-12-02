@@ -1,3 +1,14 @@
+# ZRemote 0.8.0
+
+- Connexion Wi-Fi guidée selon le manuel du Z6III : marche à suivre en 4 étapes sur le boîtier
+  (profil « Connexion directe à l'ordinateur »), dépliée à la première utilisation.
+- Recherche du réseau du boîtier : un appui liste les réseaux proches (boîtiers probables en tête), un autre le choisit.
+- Mode routeur (boîtier sur le réseau du lieu) rangé dans « Options avancées » ; réglage mémorisé.
+- Pilotage par câble USB : boîtier Nikon branché détecté automatiquement (y compris à l'ouverture de
+  l'application), proposition de bascule ; une fois acceptée, toutes les commandes passent par le câble
+  (PTP sur USB : visée plus fluide, transferts plus rapides). Débranchement : retour à l'écran de connexion.
+- Indicateur « Liaison USB » dans la barre d'état.
+
 # ZRemote 0.7.0
 
 - Nouveau design : fonds graphite étagés, ambre réservé à l'action principale et à l'état actif,

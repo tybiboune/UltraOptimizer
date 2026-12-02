@@ -125,8 +125,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val galleryError = MutableStateFlow<String?>(null)
     private val thumbs = LruCache<Int, ImageBitmap>(200)
 
-    val connectUi: StateFlow<ConnectUi> = combine(session.settings, controller.state) { s, st ->
-        ConnectUi(s.ssid, s.host, st is ControllerState.Connecting, (st as? ControllerState.Failed)?.cause?.let(::describe))
+    // --- Câble USB : proposition de bascule quand un boîtier est branché ---
+
+    /** Branchement refusé (« Plus tard ») : pas de nouvelle proposition avant débranchement. */
+    private val declinedUsb = MutableStateFlow<String?>(null)
+    private val usbCamera: Flow<String?> = combine(session.usb.attached, session.link) { d, l ->
+        d?.takeIf { l != Link.USB }?.let { it.productName ?: "Nikon" }
+    }
+
+    /** Nom du boîtier à proposer en USB (fenêtre de confirmation), ou null. */
+    val usbOffer: StateFlow<String?> = combine(session.usb.attached, usbCamera, declinedUsb) { d, name, no ->
+        name?.takeIf { d?.deviceName != no }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init {
+        viewModelScope.launch { session.usb.attached.collect { if (it == null) declinedUsb.value = null } }
+    }
+
+    /** L'utilisateur accepte : tout passe par le câble. */
+    fun acceptUsb() {
+        val d = session.usb.attached.value ?: return
+        viewModelScope.launch { if (!session.connectUsb(d)) _messages.tryEmit(str(R.string.usb_denied)) }
+    }
+
+    fun declineUsb() { declinedUsb.value = session.usb.attached.value?.deviceName }
+
+    /** Application ouverte par le branchement du boîtier (filtre USB du manifeste). */
+    fun onUsbAttached(device: android.hardware.usb.UsbDevice) {
+        declinedUsb.value = null
+        session.usb.onAttached(device)
+    }
+
+    private val nearby = MutableStateFlow<List<dev.zremote.app.ui.NearbyNetwork>?>(null)
+    private val scanning = MutableStateFlow(false)
+
+    val connectUi: StateFlow<ConnectUi> = combine(session.settings, controller.state, usbCamera, nearby, scanning) { s, st, usb, near, scan ->
+        ConnectUi(s.ssid, s.host, st is ControllerState.Connecting, (st as? ControllerState.Failed)?.cause?.let(::describe), usb,
+            routerMode = s.routerMode, nearby = near, scanning = scan)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ConnectUi(session.settings.value.ssid, session.settings.value.host, false, null))
 
     private val extras = combine(session.runner.status, session.presets.presets, session.transfers.items) { a, b, c -> Triple(a, b, c) }
@@ -170,7 +205,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram, assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
-            liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, af = l.af, demo = session.demoActive, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
+            liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -237,7 +272,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         return Analyzed((shown ?: bmp).asImageBitmap(), ov, hist)
     }
 
-    fun connect(ssid: String, host: String, pass: String) = session.connect(ssid, host, pass)
+    fun connect(r: dev.zremote.app.ui.WifiRequest) = session.connect(r.ssid, r.host, r.passphrase, r.routerMode)
+
+    /** Recherche des réseaux Wi-Fi alentour (permission déjà accordée ou refusée : liste vide). */
+    fun scanWifi() {
+        if (scanning.value) return
+        scanning.value = true
+        viewModelScope.launch {
+            try { nearby.value = dev.zremote.app.ui.NearbyNetwork.sorted(session.nearbyNetworks()) } finally { scanning.value = false }
+        }
+    }
 
     fun startDemo() = session.startDemo()
 

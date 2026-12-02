@@ -11,7 +11,7 @@ import dev.zremote.ptp.PtpNames
 import dev.zremote.ptp.PtpValue
 import dev.zremote.ptp.Resp
 import dev.zremote.ptpip.ConnectionState
-import dev.zremote.ptpip.PtpIpClient
+import dev.zremote.ptpip.PtpTransport
 import dev.zremote.ptpip.PtpIpException
 import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.CancellationException
@@ -79,7 +79,7 @@ class NotConnectedException : IllegalStateException(Tr.t("err.not_connected"))
  */
 class CameraController(
     private val scope: CoroutineScope,
-    private val openClient: suspend () -> PtpIpClient,
+    private val openClient: suspend () -> PtpTransport,
     private val policy: ReconnectPolicy = ReconnectPolicy(),
     /** Intervalle de surveillance de la liaison quand le boîtier n'offre pas GetEvent. */
     private val heartbeatMs: Long = 2_000,
@@ -131,7 +131,7 @@ class CameraController(
         var cause: Throwable? = null
         while (true) {
             _state.value = if (everConnected) ControllerState.Reconnecting(attempt, policy.maxAttempts, cause) else ControllerState.Connecting
-            var client: PtpIpClient? = null
+            var client: PtpTransport? = null
             try {
                 client = openClient()
                 val cam = NikonCamera(client)

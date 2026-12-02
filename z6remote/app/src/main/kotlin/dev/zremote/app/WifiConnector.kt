@@ -5,9 +5,17 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Rejoint le point d'accès Wi-Fi de l'appareil photo sans en faire le réseau par défaut :
@@ -47,6 +55,30 @@ class WifiConnector(private val context: Context) {
             release(); throw t
         }
     }
+
+    /**
+     * Réseaux visibles : lance un balayage (limité par Android à quelques-uns par minute) et attend
+     * ses résultats au plus [waitMs] ; à défaut, rend les derniers résultats connus. Vide sans permission.
+     */
+    @Suppress("DEPRECATION")
+    suspend fun nearbyNetworks(waitMs: Long = 6_000): List<String> {
+        val wm = context.applicationContext.getSystemService(WifiManager::class.java) ?: return emptyList()
+        val done = CompletableDeferred<Unit>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { done.complete(Unit) }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            if (runCatching { wm.startScan() }.getOrDefault(false)) withTimeoutOrNull(waitMs) { done.await() }
+            return try { wm.scanResults.map(::ssidOf) } catch (_: SecurityException) { emptyList() }
+        } finally {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun ssidOf(r: ScanResult): String =
+        if (Build.VERSION.SDK_INT >= 33) r.wifiSsid?.toString()?.removeSurrounding("\"").orEmpty() else r.SSID.orEmpty()
 
     fun release() {
         callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }

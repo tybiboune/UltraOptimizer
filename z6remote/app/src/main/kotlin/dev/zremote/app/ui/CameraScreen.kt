@@ -230,6 +230,10 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
                     }
                 }
             }
+            if (ui.usb) {
+                val usbLabel = stringResource(R.string.link_usb)
+                Icon(ZIcons.Usb, usbLabel, Modifier.padding(end = 10.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             ui.properties[Prop.BATTERY_LEVEL]?.let { d ->
                 val text = PropFormat.format(Prop.BATTERY_LEVEL, d.current)
                 val label = stringResource(R.string.battery, text)

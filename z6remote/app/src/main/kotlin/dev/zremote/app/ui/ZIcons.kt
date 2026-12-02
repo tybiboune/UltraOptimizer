@@ -101,6 +101,17 @@ object ZIcons {
         circle(12f, 16.2f, 0.4f)
     }
 
+    /** Liaison USB : trident. */
+    val Usb = icon("usb") {
+        moveTo(12f, 18f); lineTo(12f, 4f)
+        moveTo(9.8f, 6.4f); lineTo(12f, 4f); lineTo(14.2f, 6.4f)
+        moveTo(12f, 14.5f); lineTo(7.5f, 11.8f); lineTo(7.5f, 9.6f)
+        moveTo(12f, 12.5f); lineTo(16.5f, 10f); lineTo(16.5f, 8.4f)
+        circle(7.5f, 8.4f, 1.2f)
+        moveTo(15.4f, 6.2f); lineTo(17.6f, 6.2f); lineTo(17.6f, 8.4f); lineTo(15.4f, 8.4f); close()
+        circle(12f, 19.6f, 1.6f)
+    }
+
     /** Mise au point : coins de collimateur et point central. */
     val Focus = icon("focus") {
         moveTo(4f, 9f); lineTo(4f, 4f); lineTo(9f, 4f)

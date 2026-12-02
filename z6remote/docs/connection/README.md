@@ -1,0 +1,36 @@
+# Connexion au Nikon Z6III
+
+## Wi-Fi — connexion directe (recommandée)
+
+Procédure du manuel Nikon (« Connexion à l'ordinateur » en point d'accès), reprise dans l'application :
+
+1. Menu Réseau › Connexion à l'ordinateur › Paramètres réseau › Créer un profil, puis nommer le profil.
+2. Choisir « Connexion directe à l'ordinateur » : le boîtier affiche son SSID et sa clé de chiffrement.
+3. Revenir dans « Connexion à l'ordinateur » et activer la connexion avec ce profil (commande de l'appareil).
+4. Dans ZRemote : « Rechercher le réseau du boîtier », choisir le réseau, saisir la clé, Connecter.
+
+Le téléphone rejoint ce réseau sans en faire son réseau par défaut (`WifiNetworkSpecifier`) :
+les données mobiles restent actives. Adresse du boîtier : 192.168.1.1 par défaut (modifiable
+dans « Options avancées »).
+
+Sources : manuel en ligne Nikon Z6III — [connexion sans fil à un ordinateur](https://onlinemanual.nikonimglib.com/z6III/en/computers_connecting_via_wireless_lan_93.html),
+[menu Connexion à l'ordinateur](https://onlinemanual.nikonimglib.com/z6III/en/nwm_connect_to_computer_364.html).
+
+## Wi-Fi — mode routeur
+
+« Options avancées › Via le routeur du lieu » : le boîtier et le téléphone sont sur le même réseau ;
+seule l'adresse IP du boîtier est demandée (affichée par le boîtier une fois connecté).
+
+## USB
+
+Le Z6III expose PTP sur USB lorsque le menu Réseau › USB est sur **MTP/PTP** (réglage par défaut,
+celui prévu pour ordinateurs et appareils Android) — voir [Connexion USB](https://onlinemanual.nikonimglib.com/z6III/en/nwm_usb_data_connection_377.html).
+Câble USB-C vers USB-C (ou adaptateur OTG). À la détection, ZRemote propose de piloter par le câble ;
+toutes les opérations (réglages, déclenchement, visée, transferts, événements) passent alors par
+l'interface « Still Image » du boîtier. Au débranchement, la session s'arrête proprement.
+
+## Points non vérifiés sur boîtier réel
+
+- Libellés français exacts des menus (traduits du manuel anglais).
+- Coexistence Wi-Fi + USB sur le boîtier (l'application n'utilise qu'une liaison à la fois).
+- Débit réel de la visée par USB.

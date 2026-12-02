@@ -20,6 +20,10 @@ import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.CameraUi
 import dev.zremote.app.ui.ConnectScreen
 import dev.zremote.app.ui.ConnectUi
+import dev.zremote.app.ui.NearbyNetwork
+import dev.zremote.app.ui.UsbOfferDialog
+import dev.zremote.app.ui.WifiRequest
+import androidx.compose.ui.test.assertIsNotEnabled
 import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.UiLevel
@@ -155,11 +159,66 @@ class ScreensTest {
 
     @Test
     fun connexion() {
-        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, "appareil injoignable (connect timed out)"), { _, _, _ -> }) } }
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, "appareil injoignable (connect timed out)"), { }) } }
         compose.onNodeWithText("Connecter").assertExists()
         compose.onNodeWithText("Un Z6 III simulé", substring = true).assertExists() // présentation de la démo intacte
         compose.onNodeWithText("la balle est un sujet de test", substring = true).assertDoesNotExist()
+        // Boîtier déjà configuré : étapes repliées
+        compose.onNodeWithText("Marche à suivre sur le boîtier").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion.png")
+    }
+
+    /** Première connexion : étapes du manuel dépliées, réseau choisi d'un appui, clé saisie, connexion directe. */
+    @Test
+    fun connexionGuidee() {
+        val sent = mutableListOf<WifiRequest>()
+        var scans = 0
+        val nearby = NearbyNetwork.sorted(listOf("Livebox-12", "Z6III_4021337", "", "Livebox-12"))
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.1.1", false, null, nearby = nearby), { sent += it }, onScan = { scans++ }) } }
+        compose.onNodeWithText("Créer un profil", substring = true).assertExists()
+        compose.onNodeWithText("Connexion directe à l'ordinateur", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_guidee.png")
+        compose.onNodeWithText("Connecter").assertIsNotEnabled()
+        compose.onNodeWithText("Rechercher", substring = true).performClick()
+        compose.onNodeWithText("Z6III_4021337").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Clé de chiffrement")).performTextReplacement("cle12345")
+        compose.onNodeWithText("Connecter").performScrollTo().performClick()
+        assertEquals(1, scans)
+        assertEquals(listOf(WifiRequest("Z6III_4021337", "192.168.1.1", "cle12345", false)), sent)
+        // Le boîtier probable passe en tête, doublons et noms vides écartés
+        assertEquals(listOf("Z6III_4021337", "Livebox-12"), nearby.map { it.ssid })
+        assertEquals(listOf(true, false), nearby.map { it.likelyCamera })
+    }
+
+    /** Mode routeur : ni SSID ni clé, seulement l'adresse du boîtier. */
+    @Test
+    fun connexionRouteur() {
+        val sent = mutableListOf<WifiRequest>()
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.0.42", false, null, routerMode = true), { sent += it }) } }
+        compose.onNodeWithText("Clé de chiffrement").assertDoesNotExist()
+        compose.onNodeWithText("Connecter").performScrollTo().performClick()
+        assertEquals(listOf(WifiRequest("", "192.168.0.42", "", true)), sent)
+    }
+
+    /** Câble branché : la carte USB passe en tête de l'écran de connexion. */
+    @Test
+    fun connexionUsb() {
+        var usb = 0
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.1.1", false, null, usbCamera = "Z6III"), { }, onUsb = { usb++ }) } }
+        compose.onNodeWithText("Z6III détecté sur le câble USB").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_usb.png")
+        compose.onNodeWithText("Piloter par câble").performClick()
+        assertEquals(1, usb)
+    }
+
+    @Test
+    fun propositionUsb() {
+        val calls = mutableListOf<String>()
+        compose.setContent { ZRemoteTheme { UsbOfferDialog("Z6III", { calls += "ok" }, { calls += "later" }) } }
+        compose.onNodeWithText("Z6III", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/proposition_usb.png")
+        compose.onNodeWithText("Piloter par câble").performClick()
+        assertEquals(listOf("ok"), calls)
     }
 
     @Test

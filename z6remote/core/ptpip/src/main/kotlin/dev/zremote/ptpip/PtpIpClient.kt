@@ -80,7 +80,7 @@ class PtpIpClient(
     private val config: PtpIpConfig,
     private val socketFactory: SocketFactory = SocketFactory.getDefault(),
     private val trace: PacketTrace? = null,
-) : Closeable {
+) : PtpTransport {
     private var cmd: Socket? = null
     private var evt: Socket? = null
     private var eventJob: Job? = null
@@ -91,13 +91,13 @@ class PtpIpClient(
     private var nextTransactionId = 1
 
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
-    val state: StateFlow<ConnectionState> = _state.asStateFlow()
+    override val state: StateFlow<ConnectionState> = _state.asStateFlow()
 
     private val _events = MutableSharedFlow<PtpEvent>(extraBufferCapacity = 256)
-    val events: SharedFlow<PtpEvent> = _events.asSharedFlow()
+    override val events: SharedFlow<PtpEvent> = _events.asSharedFlow()
 
     /** Établit les deux canaux PTP/IP puis lance la lecture des événements. */
-    suspend fun connect() = withContext(Dispatchers.IO) {
+    override suspend fun connect(): Unit = withContext(Dispatchers.IO) {
         _state.value = ConnectionState.Connecting
         try {
             val c = open()
@@ -130,7 +130,7 @@ class PtpIpClient(
      * Exécute une transaction PTP. [dataOut] non nul = phase de données sortante.
      * L'ID de transaction 0 est réservé à OpenSession (ISO 15740 §9.3.1).
      */
-    suspend fun transaction(code: Int, params: List<Int> = emptyList(), dataOut: ByteArray? = null): PtpResponse =
+    override suspend fun transaction(code: Int, params: List<Int>, dataOut: ByteArray?): PtpResponse =
         txLock.withLock {
             withContext(Dispatchers.IO) {
                 val c = cmd ?: throw PtpIpException("Non connecté")
@@ -147,10 +147,6 @@ class PtpIpClient(
                 }
             }
         }
-
-    /** Comme [transaction], mais lève [PtpResponseException] si la réponse n'est pas OK. */
-    suspend fun call(code: Int, vararg params: Int, dataOut: ByteArray? = null): PtpResponse =
-        transaction(code, params.toList(), dataOut).also { if (!it.isOk) throw PtpResponseException(it.code, code) }
 
     private fun sendData(c: Socket, tx: Int, data: ByteArray) {
         send(Channel.COMMAND, c, PtpIpPacket.StartData(tx, data.size.toLong()))

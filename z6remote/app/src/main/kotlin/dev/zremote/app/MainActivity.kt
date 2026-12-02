@@ -1,5 +1,7 @@
 package dev.zremote.app
 
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -28,6 +30,7 @@ import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.ConnectScreen
 import dev.zremote.app.ui.GalleryScreen
 import dev.zremote.app.ui.ZRemoteTheme
+import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.camera.ControllerState
 
 class MainActivity : ComponentActivity() {
@@ -42,7 +45,20 @@ class MainActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
+        handleUsbIntent(intent)
         setContent { ZRemoteTheme { App(vm) } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleUsbIntent(intent)
+    }
+
+    /** Ouverture par le branchement d'un boîtier : la proposition de pilotage par câble s'affiche. */
+    private fun handleUsbIntent(intent: android.content.Intent?) {
+        if (intent?.action != android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) return
+        androidx.core.content.IntentCompat.getParcelableExtra(intent, android.hardware.usb.UsbManager.EXTRA_DEVICE, android.hardware.usb.UsbDevice::class.java)
+            ?.let(vm::onUsbAttached)
     }
 
     /** Boutons de volume = déclencheur, quand un appareil est connecté. */
@@ -60,13 +76,15 @@ private val blePermissionList: Array<String> =
     if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
     else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
-/** Permissions demandées à la connexion : Wi-Fi de l'appareil et notification du service (Android 13+). */
-private fun permissionsFor(ssid: String): Array<String> = buildList {
+/** Accès au Wi-Fi alentour : appareils à proximité (Android 13+), localisation avant. */
+private val wifiPermissionList: List<String> =
+    if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+    else listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** Permissions demandées à la connexion : Wi-Fi du boîtier (connexion directe) et notification du service (Android 13+). */
+private fun permissionsFor(direct: Boolean): Array<String> = buildList {
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-    if (ssid.isNotBlank()) {
-        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        else { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION) }
-    }
+    if (direct) addAll(wifiPermissionList)
 }.toTypedArray()
 
 @Composable
@@ -76,6 +94,10 @@ private fun App(vm: AppViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+
+    // Boîtier branché en USB : proposition de bascule, quel que soit l'écran
+    val usbOffer by vm.usbOffer.collectAsStateWithLifecycle()
+    usbOffer?.let { name -> UsbOfferDialog(name, onAccept = vm::acceptUsb, onDismiss = vm::declineUsb) }
 
     // Import / export (presets, scénarios, LUT, sauvegardes) via le sélecteur de fichiers du système
     val pendingExport = remember { mutableStateOf<FileRequest.Export?>(null) }
@@ -129,16 +151,21 @@ private fun App(vm: AppViewModel) {
     } else {
         val ui by vm.connectUi.collectAsStateWithLifecycle()
         val passphrase = rememberTextFieldState()
-        // Paramètres saisis, conservés le temps que l'utilisateur réponde à la demande de permission.
-        val pending = remember { mutableStateOf<Triple<String, String, String>?>(null) }
+        // Action en attente (connexion ou recherche), exécutée une fois la demande de permission répondue.
+        val pending = remember { mutableStateOf<(() -> Unit)?>(null) }
         val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            pending.value?.let { (s, h, p) -> vm.connect(s, h, p) }
+            pending.value?.invoke()
             pending.value = null
         }
-        ConnectScreen(ui, onConnect = { ssid, host, pass ->
-            val perms = permissionsFor(ssid)
-            if (perms.isEmpty()) vm.connect(ssid, host, pass)
-            else { pending.value = Triple(ssid, host, pass); permissions.launch(perms) }
-        }, onDemo = vm::startDemo, passphrase = passphrase)
+        fun withPermissions(perms: Array<String>, action: () -> Unit) {
+            val missing = perms.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) action() else { pending.value = action; permissions.launch(missing.toTypedArray()) }
+        }
+        ConnectScreen(ui,
+            onConnect = { r -> withPermissions(permissionsFor(!r.routerMode)) { vm.connect(r) } },
+            onDemo = vm::startDemo,
+            onUsb = vm::acceptUsb,
+            onScan = { withPermissions(wifiPermissionList.toTypedArray(), vm::scanWifi) },
+            passphrase = passphrase)
     }
 }
