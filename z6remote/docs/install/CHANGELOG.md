@@ -7,6 +7,8 @@
 - Les scènes du mode Simple règlent aussi la mise au point ; nouvelle scène Animaux.
 - Galerie : suppression de fichiers (appui long pour en sélectionner plusieurs, confirmation).
 - Mode démo : la balle est un sujet de test (plus lente) ; la netteté de l'image suit la mise au point.
+- Le panneau de mise au point s'ouvre à mi-hauteur : la visée reste visible pendant le réglage.
+- Vérifié sur émulateur Android 14 avec l'APK signée : démo, panneau de mise au point, suivi AF-C de la balle.
 - Codes Nikon de mise au point à confirmer sur le boîtier (hypothèses H23-H24, docs/focus).
 
 # ZRemote 0.5.1

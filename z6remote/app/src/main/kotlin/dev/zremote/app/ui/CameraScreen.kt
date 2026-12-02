@@ -89,7 +89,7 @@ fun CameraScreen(
                     if (ui.level.advanced) AssistChips(ui.assists, ui.level == UiLevel.PRO, ui.lutName, actions::setAssists, Modifier.align(Alignment.TopStart))
                     if (ui.connected) FocusChip(ui, { showFocus = true }, Modifier.align(Alignment.BottomEnd))
                     if (ui.demo && demoHint && ui.connected) {
-                        Surface(Modifier.align(Alignment.TopCenter).padding(top = 36.dp, start = 12.dp, end = 12.dp), color = Color.Black.copy(alpha = 0.75f),
+                        Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp, start = 12.dp, end = 12.dp), color = Color.Black.copy(alpha = 0.75f),
                             contentColor = Color.White, shape = RoundedCornerShape(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall)

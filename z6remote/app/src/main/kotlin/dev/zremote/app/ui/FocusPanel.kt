@@ -77,7 +77,9 @@ private val ESSENTIAL_AREAS = listOf(AfArea.AUTO, AfArea.SINGLE, AfArea.WIDE_L, 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FocusSheet(ui: CameraUi, actions: CameraActions, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    // Mi-hauteur par défaut et voile léger : la visée reste visible pendant le réglage
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+        scrimColor = Color.Black.copy(alpha = 0.15f)) {
         FocusPanel(ui, actions)
     }
 }
