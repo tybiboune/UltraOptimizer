@@ -1,3 +1,13 @@
+# ZRemote 0.10.0
+
+- Connexion Wi-Fi refaite sur le modèle de l'appli Nikon (SnapBridge) :
+  - assistant en trois écrans avec progression : préparer le boîtier (chemins de menus en pastilles, aperçu de
+    l'écran du boîtier à laisser affiché), choisir son réseau (recherche lancée d'office, boîtier choisi
+    automatiquement s'il est seul), saisir sa clé ;
+  - boîtier retenu : carte « Votre boîtier » et reconnexion d'un appui, clé mémorisée chiffrée (Keystore Android) ;
+    « Autre boîtier », « Oublier » ;
+  - en cas d'échec : cause et vérifications courantes (veille, clé, autorisation Android, distance).
+
 # ZRemote 0.9.1
 
 - Veille du boîtier : la liaison n'est plus abandonnée. Passé les essais rapides, l'appli attend le réveil sans limite

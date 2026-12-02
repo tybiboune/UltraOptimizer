@@ -1,6 +1,25 @@
 package dev.zremote.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +72,8 @@ data class WifiRequest(val ssid: String, val host: String, val passphrase: Strin
 
 /**
  * Connexion : le câble USB s'il est branché (le plus simple), sinon le Wi-Fi du boîtier en connexion
- * directe, guidé pas à pas selon le manuel du Z6III ; la démo en dernier recours.
+ * directe, guidé une étape par écran à la manière de l'appli Nikon (boîtier, réseau, clé), puis
+ * reconnexion d'un appui ; la démo en dernier recours.
  */
 @Composable
 fun ConnectScreen(
@@ -62,14 +82,9 @@ fun ConnectScreen(
     onDemo: () -> Unit = {},
     onUsb: () -> Unit = {},
     onScan: () -> Unit = {},
+    onForget: () -> Unit = {},
     passphrase: TextFieldState = rememberTextFieldState(),
 ) {
-    var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
-    var host by rememberSaveable(ui.host) { mutableStateOf(ui.host) }
-    var router by rememberSaveable(ui.routerMode) { mutableStateOf(ui.routerMode) }
-    // Étapes dépliées tant qu'aucun boîtier n'a été configuré
-    var steps by rememberSaveable { mutableStateOf(ui.ssid.isBlank() && !ui.routerMode) }
-    var advanced by rememberSaveable { mutableStateOf(ui.routerMode) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
@@ -118,76 +133,7 @@ fun ConnectScreen(
             }
             Spacer(Modifier.height(20.dp))
 
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = Graphite.mid) {
-            Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.connect_wifi_title), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(12.dp))
-            Surface(color = Graphite.high, shape = MaterialTheme.shapes.large) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ZIcons.Wifi, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.connect_steps_title), Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = { steps = !steps }) {
-                            Text(stringResource(if (steps) R.string.connect_steps_hide else R.string.connect_steps_show))
-                        }
-                    }
-                    AnimatedVisibility(steps) {
-                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf(R.string.connect_step1, R.string.connect_step2, R.string.connect_step3, R.string.connect_step4)
-                                .forEachIndexed { i, res -> Step(i + 1, stringResource(res)) }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!router) {
-                    OutlinedTextField(ssid, { ssid = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(R.string.connect_ssid)) },
-                        supportingText = { Text(stringResource(R.string.connect_ssid_hint)) })
-                    NearbyNetworks(ui, ssid, onPick = { ssid = it }, onScan = onScan)
-                    OutlinedSecureTextField(passphrase, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.connect_password)) })
-                }
-                TextButton(onClick = { advanced = !advanced }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-                    Text(stringResource(R.string.connect_advanced), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                AnimatedVisibility(advanced) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.connect_router), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            Switch(router, { router = it })
-                        }
-                        if (router) Text(stringResource(R.string.connect_router_hint), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text(stringResource(R.string.connect_host)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                    }
-                }
-            }
-            ui.error?.let {
-                Surface(Modifier.padding(top = 14.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ZIcons.Alert, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
-                        Text(stringResource(R.string.connect_failed, it), Modifier.padding(start = 10.dp),
-                            color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            val ready = if (router) host.isNotBlank() else ssid.isNotBlank() && host.isNotBlank()
-            Button(
-                onClick = { onConnect(WifiRequest(ssid.trim(), host.trim(), passphrase.text.toString(), router)) },
-                enabled = !ui.connecting && ready,
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) {
-                if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), style = MaterialTheme.typography.titleSmall)
-            }
-            }
-            }
+            WifiPanel(ui, onConnect, onScan, onForget, passphrase)
             Text(stringResource(R.string.demo_hint), Modifier.padding(top = 16.dp, start = 8.dp, end = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -213,48 +159,310 @@ private fun androidx.compose.foundation.layout.RowScope.BentoTile(icon: androidx
     else Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.extraLarge, color = color, border = border) { content() }
 }
 
-/** Étape numérotée : l'ordre compte (menus du boîtier à parcourir dans cet ordre). */
+/**
+ * Wi-Fi : boîtier déjà connu → carte de reconnexion d'un appui ; sinon assistant en trois écrans
+ * (préparer le boîtier, choisir son réseau, saisir sa clé). Mode routeur dans les options avancées.
+ */
 @Composable
-private fun Step(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(22.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("$n", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: () -> Unit, onForget: () -> Unit, passphrase: TextFieldState) {
+    var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
+    var host by rememberSaveable(ui.host) { mutableStateOf(ui.host) }
+    var router by rememberSaveable(ui.routerMode) { mutableStateOf(ui.routerMode) }
+    var advanced by rememberSaveable { mutableStateOf(ui.routerMode) }
+    // Assistant tant qu'aucun boîtier n'est connu, ou à la demande (« Autre boîtier »)
+    var wizard by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid.isBlank()) }
+    var step by rememberSaveable(ui.ssid) { mutableIntStateOf(0) }
+    val connect = { key: String -> onConnect(WifiRequest(ssid.trim(), host.trim(), key, router)) }
+
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = Graphite.mid) {
+        Column(Modifier.padding(16.dp).animateContentSize()) {
+            when {
+                router -> RouterForm(ui, host, { host = it }) { connect("") }
+                !wizard -> SavedCamera(ui, passphrase, onReconnect = { connect(passphrase.text.toString()) },
+                    onOther = { wizard = true; step = 0; ssid = ""; passphrase.clearText() }, onForget = onForget)
+                else -> {
+                    Text(stringResource(R.string.connect_wifi_title), style = MaterialTheme.typography.titleLarge)
+                    StepProgress(step, 3, Modifier.padding(top = 10.dp, bottom = 14.dp))
+                    AnimatedContent(step, label = "wifi-step", transitionSpec = {
+                        val dir = if (targetState > initialState) 1 else -1
+                        (slideInHorizontally { it * dir / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir / 4 } + fadeOut())
+                    }) { s ->
+                        when (s) {
+                            0 -> PrepareStep { step = 1 }
+                            1 -> NetworkStep(ui, ssid, { ssid = it }, onScan, onBack = { step = 0 }, onNext = { step = 2 })
+                            else -> KeyStep(ui, ssid, passphrase, onBack = { step = 1 }) { connect(passphrase.text.toString()) }
+                        }
+                    }
+                }
+            }
+            if (ui.error != null && (router || !wizard || step == 2)) ErrorHelp(ui.error)
+            TextButton(onClick = { advanced = !advanced }, Modifier.padding(top = 6.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                Text(stringResource(R.string.connect_advanced), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            AnimatedVisibility(advanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.connect_router), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(router, { router = it })
+                    }
+                    if (!router) OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(R.string.connect_host)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 }
             }
         }
-        Text(text, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-/** Réseaux Wi-Fi à proximité : un appui remplit le SSID (ceux qui ressemblent à un boîtier en tête). */
+/** « Étape n sur N » et barre segmentée. */
 @Composable
-private fun NearbyNetworks(ui: ConnectUi, ssid: String, onPick: (String) -> Unit, onScan: () -> Unit) {
-    Column {
-        TextButton(onClick = onScan, enabled = !ui.scanning, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-            if (ui.scanning) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
-            else Icon(ZIcons.Refresh, null, Modifier.padding(end = 6.dp).size(16.dp))
-            Text(stringResource(if (ui.scanning) R.string.connect_scanning else R.string.connect_scan))
+private fun StepProgress(step: Int, count: Int, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(stringResource(R.string.wifi_step_of, step + 1, count), style = CapsLabel, color = Amber)
+        Row(Modifier.padding(top = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(count) { i ->
+                val c by animateColorAsState(if (i <= step) Amber else Graphite.highest, label = "seg")
+                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(c))
+            }
         }
-        val nets = ui.nearby ?: return@Column
-        if (nets.isEmpty() && !ui.scanning) {
-            Text(stringResource(R.string.connect_scan_none), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
+    }
+}
+
+/** Titre d'étape et explication courte. */
+@Composable
+private fun StepHeader(title: String, sub: String?) {
+    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+    if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Écran 1 : les menus du boîtier à parcourir, puis ce qu'il affichera. */
+@Composable
+private fun PrepareStep(onDone: () -> Unit) {
+    Column {
+        StepHeader(stringResource(R.string.wifi_prepare_title), stringResource(R.string.wifi_prepare_sub))
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            CameraStep(1, stringResource(R.string.wifi_prepare_1), listOf("MENU") + listOf(R.string.menu_network, R.string.menu_connect_pc,
+                R.string.menu_network_settings, R.string.menu_create_profile).map { stringResource(it) }, null)
+            CameraStep(2, stringResource(R.string.wifi_prepare_2), emptyList(), stringResource(R.string.wifi_prepare_2_sub))
+            CameraStep(3, stringResource(R.string.wifi_prepare_3), listOf(R.string.menu_connect_pc, R.string.menu_enable).map { stringResource(it) },
+                stringResource(R.string.wifi_prepare_3_sub))
+        }
+        CameraLcd(Modifier.padding(top = 16.dp))
+        Button(onClick = onDone, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), shape = CircleShape) {
+            Text(stringResource(R.string.wifi_prepare_done), style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** Une étape sur le boîtier : numéro, consigne, chemin de menus en pastilles. */
+@Composable
+private fun CameraStep(n: Int, text: String, path: List<String>, sub: String?) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(Amber.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Text("$n", style = MaterialTheme.typography.labelLarge, color = Amber)
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(text, style = MaterialTheme.typography.bodyLarge)
+            if (path.isNotEmpty()) MenuPath(path, Modifier.padding(top = 6.dp))
+            if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            nets.forEach { n ->
-                val chosen = n.ssid == ssid
-                Surface(
-                    onClick = { onPick(n.ssid) }, shape = CircleShape,
-                    color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = if (n.likelyCamera) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)) else null,
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (chosen) Icon(ZIcons.Check, null, Modifier.padding(end = 6.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(n.ssid, style = MaterialTheme.typography.labelLarge)
-                        if (n.likelyCamera) Text(stringResource(R.string.connect_likely), Modifier.padding(start = 6.dp),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** Chemin de menus du boîtier : MENU › Réseau › … (dernier élément en ambre). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MenuPath(items: List<String>, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        items.forEachIndexed { i, label ->
+            val last = i == items.lastIndex
+            Text(label, Modifier.clip(RoundedCornerShape(8.dp)).background(if (last) Amber.copy(alpha = 0.16f) else Graphite.highest)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = if (last) Amber else MaterialTheme.colorScheme.onSurface)
+            if (!last) Icon(ZIcons.ChevronRight, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Écran du boîtier tel qu'il apparaîtra : nom du réseau et clé, à laisser affiché. */
+@Composable
+private fun CameraLcd(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.Black)
+        .border(1.dp, Graphite.highest, RoundedCornerShape(18.dp)).padding(16.dp)) {
+        Text(stringResource(R.string.wifi_lcd_caption).uppercase(), style = CapsLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ZIcons.Wifi, null, Modifier.size(18.dp), tint = Amber)
+            Text("SSID", Modifier.padding(start = 8.dp).width(48.dp), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Z6III_••••••", fontFamily = ValueFont, style = MaterialTheme.typography.titleMedium)
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(18.dp))
+            Text(stringResource(R.string.wifi_lcd_key), Modifier.padding(start = 8.dp).width(48.dp), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("••••••••", fontFamily = ValueFont, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** Écran 2 : réseaux trouvés autour (boîtier probable en tête, choisi d'office s'il est seul), ou saisie du nom. */
+@Composable
+private fun NetworkStep(ui: ConnectUi, ssid: String, onSsid: (String) -> Unit, onScan: () -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+    LaunchedEffect(Unit) { onScan() }
+    LaunchedEffect(ui.nearby) {
+        if (ssid.isBlank()) ui.nearby?.filter { it.likelyCamera }?.singleOrNull()?.let { onSsid(it.ssid) }
+    }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    Column {
+        StepHeader(stringResource(R.string.wifi_network_title), stringResource(R.string.wifi_network_sub))
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val nets = ui.nearby.orEmpty().take(6)
+            nets.forEach { n -> NetworkRow(n, n.ssid == ssid) { onSsid(n.ssid); manual = false } }
+            if (ui.scanning) {
+                Row(Modifier.padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Amber)
+                    Text(stringResource(R.string.connect_scanning), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+            } else {
+                if (ui.nearby != null && nets.isEmpty()) Text(stringResource(R.string.connect_scan_none), Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onScan, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                    Icon(ZIcons.Refresh, null, Modifier.padding(end = 6.dp).size(16.dp))
+                    Text(stringResource(R.string.connect_scan))
+                }
+            }
+            if (manual) OutlinedTextField(ssid, onSsid, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(stringResource(R.string.connect_ssid)) })
+            else TextButton(onClick = { manual = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                Text(stringResource(R.string.wifi_manual), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        StepButtons(onBack, stringResource(R.string.wifi_continue), enabled = ssid.isNotBlank(), onNext = onNext)
+    }
+}
+
+/** Réseau trouvé : icône, nom, badge « boîtier » s'il en a l'air ; coche quand il est choisi. */
+@Composable
+private fun NetworkRow(n: NearbyNetwork, chosen: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.large,
+        color = if (chosen) Color(0xFF2B2410) else Graphite.high,
+        border = if (chosen) BorderStroke(2.dp, Amber) else null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ZIcons.Wifi, null, Modifier.size(20.dp), tint = if (n.likelyCamera) Amber else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(n.ssid, Modifier.padding(start = 12.dp).weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (n.likelyCamera) Text(stringResource(R.string.connect_likely), Modifier.padding(start = 8.dp).clip(CircleShape)
+                .background(Amber.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall, color = Amber)
+            if (chosen) Icon(ZIcons.Check, null, Modifier.padding(start = 8.dp).size(20.dp), tint = Amber)
+        }
+    }
+}
+
+/** Écran 3 : la clé affichée par le boîtier ; elle sera retenue. */
+@Composable
+private fun KeyStep(ui: ConnectUi, ssid: String, passphrase: TextFieldState, onBack: () -> Unit, onConnect: () -> Unit) {
+    Column {
+        StepHeader(stringResource(R.string.wifi_key_title), null)
+        Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(Graphite.high).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(ZIcons.Wifi, null, Modifier.size(16.dp), tint = Amber)
+            Text(ssid, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+        }
+        OutlinedSecureTextField(passphrase, Modifier.padding(top = 12.dp).fillMaxWidth(), label = { Text(stringResource(R.string.connect_password)) },
+            supportingText = { Text(stringResource(R.string.wifi_key_hint)) })
+        StepButtons(onBack, stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button),
+            enabled = !ui.connecting, busy = ui.connecting, onNext = onConnect)
+    }
+}
+
+/** Retour à gauche, action principale à droite. */
+@Composable
+private fun StepButtons(onBack: () -> Unit, next: String, enabled: Boolean, busy: Boolean = false, onNext: () -> Unit) {
+    Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(onClick = onBack, Modifier.height(56.dp), shape = CircleShape) { Text(stringResource(R.string.wifi_back)) }
+        Button(onClick = onNext, Modifier.weight(1f).height(56.dp), enabled = enabled, shape = CircleShape) {
+            if (busy) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Text(next, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** Boîtier déjà configuré : reconnexion d'un appui (clé retenue), autre boîtier, oubli. */
+@Composable
+private fun SavedCamera(ui: ConnectUi, passphrase: TextFieldState, onReconnect: () -> Unit, onOther: () -> Unit, onForget: () -> Unit) {
+    Column {
+        Text(stringResource(R.string.saved_title), style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(ScallopShape(lobes = 8, depth = 0.06f)).background(Amber), contentAlignment = Alignment.Center) {
+                Icon(ZIcons.Wifi, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            }
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Text(ui.ssid, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(stringResource(if (ui.savedKey) R.string.saved_key else R.string.saved_nokey), style = MaterialTheme.typography.bodySmall,
+                    color = if (ui.savedKey) OkGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        // Clé à saisir si aucune n'est retenue, ou à corriger après un échec (vide : la clé retenue)
+        if (!ui.savedKey || ui.error != null) OutlinedSecureTextField(passphrase, Modifier.padding(top = 12.dp).fillMaxWidth(),
+            label = { Text(stringResource(R.string.connect_password)) }, supportingText = { Text(stringResource(R.string.wifi_key_hint)) })
+        Button(onClick = onReconnect, Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting, shape = CircleShape) {
+            if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.saved_reconnect), style = MaterialTheme.typography.titleSmall)
+        }
+        Row(Modifier.padding(top = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = onOther, enabled = !ui.connecting) { Text(stringResource(R.string.saved_other)) }
+            TextButton(onClick = onForget, enabled = !ui.connecting) {
+                Text(stringResource(R.string.saved_forget), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Mode routeur : seule l'adresse du boîtier. */
+@Composable
+private fun RouterForm(ui: ConnectUi, host: String, onHost: (String) -> Unit, onConnect: () -> Unit) {
+    Column {
+        Text(stringResource(R.string.connect_wifi_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.connect_router_hint), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(host, onHost, Modifier.padding(top = 12.dp).fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.connect_host)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        Button(onClick = onConnect, Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting && host.isNotBlank(),
+            shape = CircleShape) {
+            if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** Échec : la cause, puis les vérifications les plus fréquentes (dépliables). */
+@Composable
+private fun ErrorHelp(error: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Surface(Modifier.padding(top = 14.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(ZIcons.Alert, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.connect_failed, error), Modifier.padding(start = 10.dp).weight(1f),
+                    color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+            }
+            TextButton(onClick = { open = !open }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                Text(stringResource(R.string.wifi_help), color = MaterialTheme.colorScheme.onErrorContainer)
+                Icon(ZIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp).rotate(if (open) 180f else 0f),
+                    tint = MaterialTheme.colorScheme.onErrorContainer)
+            }
+            AnimatedVisibility(open) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4).forEach {
+                        Row {
+                            Text("•", Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
                     }
                 }
             }

@@ -67,8 +67,9 @@ class CameraSession(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val prefs = app.getSharedPreferences("zremote", 0)
     private val wifi = WifiConnector(app)
-    /** Mot de passe Wi-Fi : en mémoire uniquement, jamais persisté. */
+    /** Clé Wi-Fi de la session ; retenue chiffrée par [keys] pour la reconnexion d'un appui. */
     @Volatile private var passphrase = ""
+    private val keys = WifiKeys(app)
 
     val settings = MutableStateFlow(
         Settings(
@@ -276,9 +277,21 @@ class CameraSession(private val app: Application) {
     fun connect(ssid: String, host: String, pass: String, routerMode: Boolean = false) {
         demo?.close(); demo = null
         usbDevice = null; link.value = Link.WIFI
-        passphrase = pass
-        updateSettings { it.copy(ssid = ssid.trim(), host = host.trim(), routerMode = routerMode) }
+        val net = ssid.trim()
+        // Clé vide : celle retenue pour ce boîtier (reconnexion d'un appui)
+        passphrase = if (routerMode) "" else pass.ifEmpty { keys.get(net).orEmpty() }
+        if (!routerMode && pass.isNotEmpty()) keys.put(net, pass)
+        updateSettings { it.copy(ssid = net, host = host.trim(), routerMode = routerMode) }
         controller.connect()
+    }
+
+    /** Une clé est-elle retenue pour ce réseau ? */
+    fun hasKey(ssid: String) = keys.has(ssid)
+
+    /** Oublie le boîtier en Wi-Fi direct : réseau et clé ; l'assistant repart du début. */
+    fun forgetCamera() {
+        keys.remove(settings.value.ssid)
+        updateSettings { it.copy(ssid = "") }
     }
 
     suspend fun disconnect() {

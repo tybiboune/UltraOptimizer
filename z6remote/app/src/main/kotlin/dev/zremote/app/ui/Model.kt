@@ -134,6 +134,8 @@ data class ConnectUi(
     /** Réseaux Wi-Fi à proximité (null : pas encore cherchés). */
     val nearby: List<NearbyNetwork>? = null,
     val scanning: Boolean = false,
+    /** Clé Wi-Fi retenue pour [ssid] : reconnexion d'un appui. */
+    val savedKey: Boolean = false,
 )
 
 /** Réseau Wi-Fi vu par le téléphone ; [likelyCamera] si son nom ressemble à celui d'un boîtier Nikon. */

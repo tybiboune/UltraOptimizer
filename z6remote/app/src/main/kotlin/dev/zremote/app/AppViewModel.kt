@@ -162,7 +162,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     val connectUi: StateFlow<ConnectUi> = combine(session.settings, controller.state, usbCamera, nearby, scanning) { s, st, usb, near, scan ->
         ConnectUi(s.ssid, s.host, st is ControllerState.Connecting, (st as? ControllerState.Failed)?.cause?.let(::describe), usb,
-            routerMode = s.routerMode, nearby = near, scanning = scan)
+            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ConnectUi(session.settings.value.ssid, session.settings.value.host, false, null))
 
     private val extras = combine(session.runner.status, session.presets.presets, session.transfers.items) { a, b, c -> Triple(a, b, c) }
@@ -274,6 +274,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     fun connect(r: dev.zremote.app.ui.WifiRequest) = session.connect(r.ssid, r.host, r.passphrase, r.routerMode)
+
+    fun forgetCamera() { nearby.value = null; session.forgetCamera() }
 
     /** Recherche des réseaux Wi-Fi alentour (permission déjà accordée ou refusée : liste vide). */
     fun scanWifi() {

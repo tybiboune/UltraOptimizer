@@ -23,6 +23,7 @@ import dev.zremote.app.ui.ConnectUi
 import dev.zremote.app.ui.NearbyNetwork
 import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.app.ui.WifiRequest
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
@@ -157,35 +158,57 @@ class ScreensTest {
         frame = frame(), fps = 24.0, level = level, focus = focus, lastCaptureMs = 84,
     )
 
+    /** Boîtier connu, échec : carte de reconnexion, cause, aide dépliable, clé à corriger. */
     @Test
     fun connexion() {
-        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, "appareil injoignable (connect timed out)"), { }) } }
-        compose.onNodeWithText("Connecter").assertExists()
+        val sent = mutableListOf<WifiRequest>()
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, "appareil injoignable (connect timed out)",
+            savedKey = true), { sent += it }) } }
+        compose.onNodeWithText("Votre boîtier").assertExists()
+        compose.onNodeWithText("Clé retenue").assertExists()
         compose.onNodeWithText("Un Z6 III simulé", substring = true).assertExists() // présentation de la démo intacte
-        compose.onNodeWithText("la balle est un sujet de test", substring = true).assertDoesNotExist()
-        // Boîtier déjà configuré : étapes repliées
-        compose.onNodeWithText("Marche à suivre sur le boîtier").assertExists()
+        compose.onNodeWithText("Ça ne se connecte pas ?").performScrollTo().performClick()
+        compose.onNodeWithText("La clé est saisie à l'identique", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion.png")
+        compose.onNodeWithText("Se reconnecter").performScrollTo().performClick()
+        assertEquals(listOf(WifiRequest("Z6III_1234567", "192.168.1.1", "", false)), sent) // clé vide : la clé retenue
     }
 
-    /** Première connexion : étapes du manuel dépliées, réseau choisi d'un appui, clé saisie, connexion directe. */
+    /** Boîtier connu, clé retenue : reconnexion d'un appui ; « Autre boîtier » relance l'assistant. */
+    @Test
+    fun connexionConnue() {
+        var forgot = 0
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, null, savedKey = true), { },
+            onForget = { forgot++ }) } }
+        compose.onNodeWithText("Clé de chiffrement").assertDoesNotExist()            // rien à saisir
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_connue.png")
+        compose.onNodeWithText("Oublier").performScrollTo().performClick()
+        assertEquals(1, forgot)
+        compose.onNodeWithText("Autre boîtier").performScrollTo().performClick()
+        compose.onNodeWithText("Étape 1 sur 3", ignoreCase = true).assertExists()
+    }
+
+    /** Première connexion : une étape par écran — boîtier, réseau (trouvé et choisi d'office), clé. */
     @Test
     fun connexionGuidee() {
         val sent = mutableListOf<WifiRequest>()
         var scans = 0
         val nearby = NearbyNetwork.sorted(listOf("Livebox-12", "Z6III_4021337", "", "Livebox-12"))
         compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.1.1", false, null, nearby = nearby), { sent += it }, onScan = { scans++ }) } }
-        compose.onNodeWithText("Créer un profil", substring = true).assertExists()
-        compose.onNodeWithText("Connexion directe à l'ordinateur", substring = true).assertExists()
+        compose.onNodeWithText("Créer un profil").assertExists()
+        compose.onNodeWithText("Choisissez « Connexion directe à l'ordinateur »").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_guidee.png")
-        compose.onNodeWithText("Connecter").assertIsNotEnabled()
-        compose.onNodeWithText("Rechercher", substring = true).performScrollTo().performClick()
+        assertEquals(0, scans)
+        compose.onNodeWithText("Le boîtier affiche son réseau").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, scans)                                         // recherche lancée d'office
+        compose.onNodeWithText("Étape 2 sur 3", ignoreCase = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_reseau.png")
+        compose.onNodeWithText("Continuer").performScrollTo().assertIsEnabled().performClick() // seul boîtier : choisi d'office
         val key = compose.onNode(hasSetTextAction() and hasText("Clé de chiffrement"))
-        key.performScrollTo()                                       // la liste des réseaux, juste au-dessus, devient visible
-        compose.onNodeWithText("Z6III_4021337").performClick()
         key.performTextReplacement("cle12345")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_cle.png")
         compose.onNodeWithText("Connecter").performScrollTo().performClick()
-        assertEquals(1, scans)
         assertEquals(listOf(WifiRequest("Z6III_4021337", "192.168.1.1", "cle12345", false)), sent)
         // Le boîtier probable passe en tête, doublons et noms vides écartés
         assertEquals(listOf("Z6III_4021337", "Livebox-12"), nearby.map { it.ssid })

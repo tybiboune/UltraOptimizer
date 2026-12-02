@@ -7,7 +7,12 @@ Procédure du manuel Nikon (« Connexion à l'ordinateur » en point d'accès), 
 1. Menu Réseau › Connexion à l'ordinateur › Paramètres réseau › Créer un profil, puis nommer le profil.
 2. Choisir « Connexion directe à l'ordinateur » : le boîtier affiche son SSID et sa clé de chiffrement.
 3. Revenir dans « Connexion à l'ordinateur » et activer la connexion avec ce profil (commande de l'appareil).
-4. Dans ZRemote : « Rechercher le réseau du boîtier », choisir le réseau, saisir la clé, Connecter.
+4. Dans ZRemote : l'assistant (une étape par écran, comme l'appli Nikon SnapBridge) cherche les réseaux
+   d'office et choisit le boîtier s'il est seul à proximité ; saisir la clé, Connecter.
+
+Ensuite, la carte « Votre boîtier » reconnecte d'un appui : la clé est retenue, chiffrée par une clé du
+Keystore Android (jamais en clair, illisible sur un autre appareil, exclue des sauvegardes). « Oublier »
+efface réseau et clé ; « Autre boîtier » relance l'assistant.
 
 Le téléphone rejoint ce réseau sans en faire son réseau par défaut (`WifiNetworkSpecifier`) :
 les données mobiles restent actives. Adresse du boîtier : 192.168.1.1 par défaut (modifiable
