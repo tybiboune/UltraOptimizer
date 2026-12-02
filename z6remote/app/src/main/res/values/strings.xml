@@ -102,6 +102,14 @@
     <string name="lv_reconnecting">Link lost, reconnecting…</string>
     <string name="lv_standby">Camera asleep? Half-press its shutter button: the link resumes by itself.</string>
     <string name="lv_standby_tip">To avoid it, lengthen the standby timer (Custom Settings c3, Power off delay).</string>
+    <string name="view_fullscreen">Full screen</string>
+    <string name="view_exit_fullscreen">Exit full screen</string>
+    <string name="rotate_hint">Turn the phone for a bigger image</string>
+    <string name="sheet_handle">Settings, swipe up</string>
+    <string name="sheet_basic">Essentials</string>
+    <string name="sheet_more">More</string>
+    <string name="sheet_expert">Expert</string>
+    <string name="sheet_assists">Viewing aids</string>
     <string name="status_standby">Camera asleep</string>
     <string name="fps">%1$d fps</string>
     <string name="gallery">Gallery</string>

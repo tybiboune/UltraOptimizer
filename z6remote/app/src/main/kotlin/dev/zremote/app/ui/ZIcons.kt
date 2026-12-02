@@ -86,6 +86,27 @@ object ZIcons {
 
     val ChevronDown = icon("chevron_down") { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }
 
+    val ChevronUp = icon("chevron_up") { moveTo(7f, 14f); lineTo(12f, 9f); lineTo(17f, 14f) }
+
+    /** Plein écran : quatre coins vers l'extérieur. */
+    val Expand = icon("expand") {
+        moveTo(4f, 9f); lineTo(4f, 4f); lineTo(9f, 4f); moveTo(15f, 4f); lineTo(20f, 4f); lineTo(20f, 9f)
+        moveTo(20f, 15f); lineTo(20f, 20f); lineTo(15f, 20f); moveTo(9f, 20f); lineTo(4f, 20f); lineTo(4f, 15f)
+    }
+
+    /** Sortie du plein écran : quatre coins vers l'intérieur. */
+    val Collapse = icon("collapse") {
+        moveTo(9f, 4f); lineTo(9f, 9f); lineTo(4f, 9f); moveTo(15f, 4f); lineTo(15f, 9f); lineTo(20f, 9f)
+        moveTo(20f, 15f); lineTo(15f, 15f); lineTo(15f, 20f); moveTo(4f, 15f); lineTo(9f, 15f); lineTo(9f, 20f)
+    }
+
+    /** Rotation du téléphone. */
+    val Rotate = icon("rotate") {
+        moveTo(8f, 3.5f); lineTo(16f, 3.5f); quadTo(18f, 3.5f, 18f, 5.5f); lineTo(18f, 18.5f); quadTo(18f, 20.5f, 16f, 20.5f)
+        lineTo(8f, 20.5f); quadTo(6f, 20.5f, 6f, 18.5f); lineTo(6f, 5.5f); quadTo(6f, 3.5f, 8f, 3.5f); close()
+        moveTo(21f, 9f); quadTo(23f, 12f, 21f, 15f); moveTo(3f, 9f); quadTo(1f, 12f, 3f, 15f)
+    }
+
     val ChevronLeft = icon("chevron_left") { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
 
     val ChevronRight = icon("chevron_right") { moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f) }

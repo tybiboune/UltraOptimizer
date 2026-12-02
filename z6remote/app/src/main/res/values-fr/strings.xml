@@ -102,6 +102,14 @@
     <string name="lv_reconnecting">Liaison perdue, reconnexion en cours…</string>
     <string name="lv_standby">Boîtier en veille ? Appuyez à mi-course sur son déclencheur : la liaison reprendra d\'elle-même.</string>
     <string name="lv_standby_tip">Pour l\'éviter, allongez le délai de mise en veille (réglage personnalisé c3, Délai d\'extinction).</string>
+    <string name="view_fullscreen">Plein écran</string>
+    <string name="view_exit_fullscreen">Quitter le plein écran</string>
+    <string name="rotate_hint">Tournez le téléphone : image plus grande</string>
+    <string name="sheet_handle">Réglages, glisser vers le haut</string>
+    <string name="sheet_basic">Essentiel</string>
+    <string name="sheet_more">Plus</string>
+    <string name="sheet_expert">Expert</string>
+    <string name="sheet_assists">Aides visuelles</string>
     <string name="status_standby">Boîtier en veille</string>
     <string name="fps">%1$d i/s</string>
     <string name="gallery">Galerie</string>

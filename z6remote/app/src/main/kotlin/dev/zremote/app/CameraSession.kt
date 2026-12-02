@@ -57,6 +57,8 @@ data class Settings(
     val lutOn: Boolean = false,
     /** Boîtier joint via le routeur du lieu (mode infrastructure) plutôt qu'en connexion directe. */
     val routerMode: Boolean = false,
+    /** Visée plein écran (préférence retenue). */
+    val immersive: Boolean = false,
 )
 
 /**
@@ -84,6 +86,7 @@ class CameraSession(private val app: Application) {
             // Avant 0.8.0 : SSID vide et adresse modifiée = mode routeur
             routerMode = prefs.getBoolean("routerMode",
                 prefs.getString("ssid", "").isNullOrBlank() && (prefs.getString("host", "192.168.1.1") ?: "192.168.1.1") != "192.168.1.1"),
+            immersive = prefs.getBoolean("immersive", false),
         ),
     )
 
@@ -96,7 +99,7 @@ class CameraSession(private val app: Application) {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode)
+            putBoolean("routerMode", s.routerMode); putBoolean("immersive", s.immersive)
         }
         transfers.auto = s.autoTransfer
     }

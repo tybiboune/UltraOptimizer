@@ -91,14 +91,14 @@ fun FocusSheet(ui: CameraUi, actions: CameraActions, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FocusPanel(ui: CameraUi, actions: CameraActions) {
+fun FocusPanel(ui: CameraUi, actions: CameraActions, scroll: Boolean = true) {
     val props = ui.properties
     val snap = Focus.snapshot(props)
     val servoCode = Focus.servoCode(props)
     val servoDesc = servoCode?.let { props[it] }
     val areaDesc = props[NikonProp.AF_AREA_MODE]
     val subjectDesc = props[NikonProp.AF_SUBJECT_DETECTION]
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+    Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.focus_title), style = MaterialTheme.typography.titleLarge)
         if (servoDesc == null && areaDesc == null && subjectDesc == null) {

@@ -206,7 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
-            liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
+            liveViewOn = l.liveViewOn, level = s.level, immersive = s.immersive, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -339,6 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun set(code: Int, value: PtpValue) = launchAction(str(R.string.act_setting)) { controller.setProperty(code, value) }
     override fun applyScene(scene: Scene) = launchAction(scene.name) { _messages.tryEmit(controller.applyScene(scene).summary()) }
     override fun setLevel(level: UiLevel) = session.updateSettings { it.copy(level = level) }
+    override fun setImmersive(on: Boolean) = session.updateSettings { it.copy(immersive = on) }
     override fun toggleLiveView() = local.update { it.copy(liveViewOn = !it.liveViewOn) }
     override fun setAssists(assists: Assists) {
         if (assists.lut && session.lut.value == null) { importLut(); return }

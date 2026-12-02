@@ -24,6 +24,8 @@ import dev.zremote.app.ui.NearbyNetwork
 import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.app.ui.WifiRequest
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
@@ -100,6 +102,7 @@ class ScreensTest {
         override fun set(code: Int, value: PtpValue) { calls += "set 0x%04X $value".format(code) }
         override fun applyScene(scene: Scene) { calls += "scene ${scene.id}" }
         override fun setLevel(level: UiLevel) { calls += "level $level" }
+        override fun setImmersive(on: Boolean) { calls += "immersive $on" }
         override fun toggleLiveView() { calls += "liveview" }
         override fun disconnect() { calls += "disconnect" }
         override fun setAssists(assists: Assists) { calls += "assists $assists" }
@@ -499,6 +502,55 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Déclencher").performClick()
         assertTrue(rec.calls.isEmpty()) // déclencheur inactif pendant la reconnexion
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/reconnexion.png")
+    }
+
+    /** Visée normale : le bouton d'agrandissement passe en plein écran. */
+    @Test
+    fun pleinEcranEntree() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Plein écran").performClick()
+        assertEquals(listOf("immersive true"), rec.calls)
+    }
+
+    /**
+     * Plein écran : image et lecture de l'exposition seules ; le panneau monte par paliers
+     * (Essentiel : molette ; Expert : outils et session), le déclencheur reste au pouce.
+     */
+    @Test
+    fun pleinEcran() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        compose.onNodeWithContentDescription("Cran suivant").assertIsNotDisplayed()      // réglages repliés
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran.png")
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cran suivant").assertIsDisplayed().performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_essentiel.png")
+        compose.onNodeWithText("Plus").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Aides visuelles").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_plus.png")
+        compose.onNodeWithText("Expert").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Retardateur").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_expert.png")
+        compose.onNodeWithContentDescription("Déclencher").assertDoesNotExist()           // effacé au-delà de l'essentiel
+        compose.onNodeWithContentDescription("Quitter le plein écran").performClick()
+        assertEquals(listOf("step 0x5007 1", "immersive false"), rec.calls)
+    }
+
+    @Test
+    @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
+    fun pleinEcranPaysage() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_essentiel.png")
+        assertEquals(listOf("capture"), rec.calls)
     }
 
     @Test

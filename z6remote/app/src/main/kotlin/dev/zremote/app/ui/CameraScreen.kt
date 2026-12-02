@@ -112,6 +112,8 @@ fun CameraScreen(
     val glass = remember { GlassBackdrop() }
     SideEffect { glass.image = ui.frame }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
+        // Plein écran : l'image bord à bord, les réglages dans un panneau à tirer vers le haut
+        if (ui.immersive) { ImmersiveCamera(ui, actions, glass, selected) { selected = it }; return@Scaffold }
         BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
             val wide = maxWidth >= 720.dp && maxWidth > maxHeight
             val viewer: @Composable (Modifier) -> Unit = { m ->
@@ -158,7 +160,7 @@ private fun Viewer(
                 ui.studio?.let { StudioLine(it) }
                 ChipsRow(ui, actions, onFocus)
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    LiveViewPanel(ui, actions::focusAt, glass)
+                    LiveViewPanel(ui, actions::focusAt, glass, onExpand = { actions.setImmersive(true) })
                     if (ui.demo && demoHint && ui.connected) {
                         Glass(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = MaterialTheme.shapes.large) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +180,7 @@ private fun Viewer(
 
 /** État de la liaison, batterie, pause de la visée et sortie, en pastilles de verre. */
 @Composable
-private fun TopBar(ui: CameraUi, actions: CameraActions) {
+internal fun TopBar(ui: CameraUi, actions: CameraActions, immersive: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val (dot, text) = when (val s = ui.status) {
             is ControllerState.Connected -> OkGreen to s.info.model
@@ -188,7 +190,7 @@ private fun TopBar(ui: CameraUi, actions: CameraActions) {
             is ControllerState.Failed -> ErrorRed to stringResource(R.string.status_lost)
             ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
         }
-        Glass(Modifier.weight(1f, fill = false).heightIn(min = 40.dp), shape = CircleShape, contentAlignment = Alignment.CenterStart) {
+        Glass((if (immersive) Modifier else Modifier.weight(1f, fill = false)).heightIn(min = 40.dp), shape = CircleShape, contentAlignment = Alignment.CenterStart) {
             Row(Modifier.padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Point d'état : halo discret autour d'un cœur plein
                 Box(Modifier.size(14.dp).clip(CircleShape).background(dot.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
@@ -205,7 +207,7 @@ private fun TopBar(ui: CameraUi, actions: CameraActions) {
                 }
             }
         }
-        Spacer(Modifier.weight(0.01f))
+        Spacer(Modifier.weight(if (immersive) 1f else 0.01f))
         ui.properties[Prop.BATTERY_LEVEL]?.let { d ->
             val value = PropFormat.format(Prop.BATTERY_LEVEL, d.current)
             val label = stringResource(R.string.battery, value)
@@ -216,20 +218,24 @@ private fun TopBar(ui: CameraUi, actions: CameraActions) {
                 }
             }
         }
-        GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
-        GlassIcon(ZIcons.Power, stringResource(R.string.quit), actions::disconnect)
+        if (immersive) {
+            GlassIcon(ZIcons.Collapse, stringResource(R.string.view_exit_fullscreen)) { actions.setImmersive(false) }
+        } else {
+            GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
+            GlassIcon(ZIcons.Power, stringResource(R.string.quit), actions::disconnect)
+        }
     }
 }
 
 @Composable
-private fun GlassIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun GlassIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Glass(Modifier.size(44.dp), shape = CircleShape, onClick = onClick, contentAlignment = Alignment.Center) {
         Icon(icon, label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 @Composable
-private fun StudioLine(st: StudioUi) {
+internal fun StudioLine(st: StudioUi) {
     Glass(shape = CircleShape) {
         Text(
             pluralStringResource(R.plurals.studio_status, st.files, st.session, st.files) +
@@ -243,12 +249,12 @@ private fun StudioLine(st: StudioUi) {
 
 /** Mise au point, enregistrement vidéo (Pro) et aides visuelles (Avancé ; fausses couleurs et LUT en Pro). */
 @Composable
-private fun ChipsRow(ui: CameraUi, actions: CameraActions, onFocus: () -> Unit) {
+internal fun ChipsRow(ui: CameraUi, actions: CameraActions, onFocus: (() -> Unit)?) {
     if (!ui.connected) return
     val a = ui.assists
     val onChange = actions::setAssists
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FocusChip(ui, onFocus)
+        if (onFocus != null) FocusChip(ui, onFocus)
         if (ui.level == UiLevel.PRO) {
             val rec = ui.recordingSince != null
             GlassToggle(stringResource(if (rec) R.string.rec_stop else R.string.rec_start), rec, on = ErrorRed, dot = true, onClick = actions::toggleRecording)
@@ -284,7 +290,7 @@ private fun GlassToggle(label: String, active: Boolean, on: Color = Amber, dot: 
 
 /** Suggestion d'exposition tirée de l'histogramme : une seule à la fois, appliquée d'un geste. */
 @Composable
-private fun ExposureHint(ui: CameraUi, actions: CameraActions) {
+internal fun ExposureHint(ui: CameraUi, actions: CameraActions) {
     val hint = ui.exposureHint
     var dismissed by rememberSaveable { mutableStateOf<Int?>(null) }
     val ev = ui.properties[Prop.EXPOSURE_BIAS_COMPENSATION]
@@ -339,7 +345,10 @@ private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
 }
 
 @Composable
-private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit, glass: GlassBackdrop) {
+internal fun LiveViewPanel(
+    ui: CameraUi, onTap: (Float, Float) -> Unit, glass: GlassBackdrop,
+    onExpand: (() -> Unit)? = null, histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
+) {
     val frame = ui.frame
     val lvDescription = stringResource(R.string.lv_description)
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
@@ -401,7 +410,12 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit, glass: Gl
                 Text(stringResource(R.string.last_capture, it.toInt()), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
             }
         }
-        ui.histogram?.takeIf { frame != null && ui.assists.histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(8.dp)) }
+        ui.histogram?.takeIf { frame != null && ui.assists.histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(top = histogramTop, end = 8.dp)) }
+        if (onExpand != null) {
+            Glass(Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp), shape = CircleShape, onClick = onExpand, contentAlignment = Alignment.Center) {
+                Icon(ZIcons.Expand, stringResource(R.string.view_fullscreen), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+            }
+        }
         (ui.status as? ControllerState.Reconnecting)?.let { st ->
             Glass(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), shape = MaterialTheme.shapes.large) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -454,7 +468,7 @@ private fun BottomToolbar(ui: CameraUi, actions: CameraActions, onTools: () -> U
 
 /** Bouton partagé du niveau d'interface (Simple, Avancé, Pro) : libellé et menu. */
 @Composable
-private fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
+internal fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Surface(onClick = { open = true }, shape = CircleShape, color = Graphite.highest, modifier = Modifier.height(48.dp)) {
@@ -477,7 +491,7 @@ private fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
 
 /** Déclencheur festonné (forme Material 3 Expressive) qui s'arrondit à l'appui ; ambre au repos, blanc pendant la prise. */
 @Composable
-private fun Shutter(ui: CameraUi, actions: CameraActions) {
+internal fun Shutter(ui: CameraUi, actions: CameraActions, size: androidx.compose.ui.unit.Dp = 92.dp) {
     val haptic = LocalHapticFeedback.current
     val shutterDescription = stringResource(R.string.shutter)
     val enabled = ui.connected && !ui.capturing && !ui.sequenceRunning
@@ -494,7 +508,7 @@ private fun Shutter(ui: CameraUi, actions: CameraActions) {
         shape = ScallopShape(depth = depth),
         color = color,
         interactionSource = interaction,
-        modifier = Modifier.size(92.dp).scale(scale).semantics { contentDescription = shutterDescription },
+        modifier = Modifier.size(size).scale(scale).semantics { contentDescription = shutterDescription },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Box(Modifier.size(34.dp).border(2.5.dp, if (enabled || ui.capturing) Color(0xFF1A1406) else Graphite.line, CircleShape))

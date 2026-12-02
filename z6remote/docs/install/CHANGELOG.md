@@ -1,3 +1,16 @@
+# ZRemote 0.11.0
+
+- Visée plein écran (bouton aux quatre coins sur l'image ; choix retenu) : l'image bord à bord, barres système
+  masquées, et seulement l'état, la batterie, la lecture de l'exposition et le déclencheur au pouce.
+- Réglages tirés du bas (glisser vers le haut sur l'image ou la lecture d'exposition, ou appui), en trois paliers :
+  - **Essentiel** : groupe d'exposition et molette (scènes en mode Simple) ; l'image remonte au-dessus du panneau
+    et reste entière ;
+  - **Plus** : aides visuelles, mise au point détaillée ;
+  - **Expert** : galerie, niveau d'interface, pause, sortie, puis tous les outils (retardateur, timelapse,
+    bracketing, pose longue, presets, outils Pro).
+  Onglets pour sauter d'un palier à l'autre, retour arrière pour refermer. En paysage, panneau sur le côté droit,
+  l'image se range à gauche ; en portrait, rappel bref « Tournez le téléphone ».
+
 # ZRemote 0.10.0
 
 - Connexion Wi-Fi refaite sur le modèle de l'appli Nikon (SnapBridge) :

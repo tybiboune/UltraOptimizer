@@ -54,10 +54,10 @@ fun ToolsSheet(ui: CameraUi, actions: CameraActions, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun ToolsContent(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
+fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, onStarted: () -> Unit) {
     val advanced = ui.level.advanced
     val canStart = ui.connected && !ui.sequenceRunning
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Section(stringResource(R.string.self_timer)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(2, 5, 10).forEach { s ->

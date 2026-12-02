@@ -99,6 +99,8 @@ data class CameraUi(
     val fps: Double = 0.0,
     val liveViewOn: Boolean = true,
     val level: UiLevel = UiLevel.SIMPLE,
+    /** Visée plein écran, réglages dans un panneau à tirer vers le haut. */
+    val immersive: Boolean = false,
     val focus: FocusMark? = null,
     /** Zone AF rapportée par le boîtier avec la dernière image de visée. */
     val af: AfFrame? = null,
@@ -163,6 +165,7 @@ interface CameraActions {
     fun set(code: Int, value: PtpValue)
     fun applyScene(scene: Scene)
     fun setLevel(level: UiLevel)
+    fun setImmersive(on: Boolean) {}
     fun toggleLiveView()
     fun disconnect()
     fun setAssists(assists: Assists) {}
