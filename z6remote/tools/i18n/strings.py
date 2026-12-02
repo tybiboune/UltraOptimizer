@@ -2,6 +2,21 @@
 S = {
  "app_name": ("ZRemote", "ZRemote"),
  "app_tagline": ("Wi-Fi and USB remote control for Nikon Z mirrorless cameras", "Pilotage Wi-Fi et USB des hybrides Nikon Z"),
+ "hint_dismiss": ("Ignore the suggestion", "Ignorer la suggestion"),
+ "hint_apply": ("Set %1$s", "Régler %1$s"),
+ "hint_under": ("Shadows blocked: raise the exposure", "Ombres bouchées : augmentez l’exposition"),
+ "hint_over": ("Highlights blown: lower the exposure", "Hautes lumières brûlées : baissez l’exposition"),
+ "chip_wb": ("WB", "BdB"),
+ "chip_ev": ("EV", "IL"),
+ "dial_next": ("Next step", "Cran suivant"),
+ "dial_prev": ("Previous step", "Cran précédent"),
+ "connect_demo_sub": ("Simulated Z6 III", "Z6 III simulé"),
+ "connect_demo": ("Demo", "Démo"),
+ "connect_wifi_sub": ("Wireless, guided below", "Sans fil, guidé ci-dessous"),
+ "connect_wifi_tile": ("Direct Wi-Fi", "Wi-Fi direct"),
+ "connect_usb_hint": ("Plug it in: switching will be offered", "Branchez-le : la bascule vous sera proposée"),
+ "connect_usb_title": ("USB-C cable", "Câble USB-C"),
+ "connect_title": ("Connect your camera", "Relier votre boîtier"),
  "connect_ssid": ("Camera network (SSID)", "Réseau du boîtier (SSID)"),
  "connect_ssid_hint": ("As shown by the camera, or pick it below", "Tel qu'affiché par le boîtier, ou choisissez-le ci-dessous"),
  "connect_password": ("Encryption key", "Clé de chiffrement"),
@@ -33,7 +48,6 @@ S = {
  "connect_advanced": ("Advanced options", "Options avancées"),
  "connect_router": ("Camera already on my Wi-Fi network (router mode)", "Boîtier déjà sur mon réseau Wi-Fi (mode routeur)"),
  "connect_router_hint": ("Uses the phone's current network: enter the IP address shown by the camera.", "Utilise le réseau actuel du téléphone : saisissez l'adresse IP affichée par le boîtier."),
- "connect_or": ("or", "ou"),
  "connect_failed": ("Failed: %1$s", "Échec : %1$s"),
  "assist_histogram": ("Histo", "Histo"),
  "assist_peaking": ("Peaking", "Peaking"),
@@ -253,7 +267,6 @@ S.update({
 })
 
 S.update({
- "demo_button": ("Try without a camera (demo)", "Essayer sans boîtier (démo)"),
  "demo_hint": ("A simulated Z6 III runs inside the app: every feature can be explored, nothing is sent anywhere.", "Un Z6 III simulé tourne dans l'application : toutes les fonctions sont explorables, rien n'est envoyé nulle part."),
 })
 
@@ -310,7 +323,7 @@ S.update({
  "focus_tap_manual": ("Tap the view to choose where to check sharpness", "Touchez la visée pour choisir où contrôler la netteté"),
  "focus_unavailable": ("Not offered by this camera", "Non proposé par ce boîtier"),
  "focus_on_camera": ("Set on the camera", "Réglé sur le boîtier"),
- "demo_focus_hint": ("Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF button at the bottom right of the image, then tap the ball to watch sharpness change.", "Démo : la balle est un sujet de test qui s'approche et s'éloigne. Choisissez un mode de mise au point avec le bouton AF en bas à droite de l'image, puis touchez la balle pour voir la netteté changer."),
+ "demo_focus_hint": ("Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF chip at the top of the view, then tap the ball to watch sharpness change.", "Démo : la balle est un sujet de test qui s’approche et s’éloigne. Choisissez un mode de mise au point avec la pastille AF en haut de la visée, puis touchez la balle pour voir la netteté changer."),
  "gallery_select_all": ("All", "Tout"),
  "gallery_select_none": ("None", "Aucun"),
  "gallery_delete": ("Delete", "Supprimer"),

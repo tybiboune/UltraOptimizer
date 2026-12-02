@@ -2,6 +2,11 @@ package dev.zremote.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +27,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
@@ -72,35 +75,54 @@ fun ConnectScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
+            Text(stringResource(R.string.app_name).uppercase(), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge.copy(
+                fontFamily = DisplayFont, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.14.em), color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Titre expressif et diaphragme dans une forme festonnée
             Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                ApertureMark(44.dp, MaterialTheme.colorScheme.primary)
-                Column(Modifier.padding(start = 14.dp)) {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                    Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.connect_title), Modifier.weight(1f), style = MaterialTheme.typography.displaySmall)
+                Box(Modifier.size(84.dp).clip(ScallopShape()).background(Amber), contentAlignment = Alignment.Center) {
+                    ApertureMark(40.dp, MaterialTheme.colorScheme.onPrimary)
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Câble branché : la voie la plus simple, mise en tête
-            ui.usbCamera?.let { name ->
-                Surface(Modifier.fillMaxWidth().padding(bottom = 20.dp), color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(ZIcons.Usb, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(stringResource(R.string.usb_detected, name), Modifier.padding(start = 10.dp),
-                                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            // Bento : les trois façons de commencer ; le câble branché passe en tête
+            val usbName = ui.usbCamera
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+                color = if (usbName != null) MaterialTheme.colorScheme.primaryContainer else Graphite.mid) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(if (usbName != null) Amber.copy(alpha = 0.18f) else Graphite.highest),
+                            contentAlignment = Alignment.Center) {
+                            Icon(ZIcons.Usb, null, Modifier.size(24.dp), tint = if (usbName != null) Amber else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Button(onClick = onUsb, enabled = !ui.connecting, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(48.dp)) {
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Text(stringResource(R.string.connect_usb_title), style = MaterialTheme.typography.titleMedium)
+                            Text(if (usbName != null) stringResource(R.string.usb_detected, usbName) else stringResource(R.string.connect_usb_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (usbName != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (usbName != null) {
+                        Button(onClick = onUsb, enabled = !ui.connecting, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp)) {
                             Text(stringResource(R.string.usb_offer_accept), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BentoTile(ZIcons.Wifi, stringResource(R.string.connect_wifi_tile), stringResource(R.string.connect_wifi_sub), active = true, onClick = null)
+                BentoTile(ZIcons.Play, stringResource(R.string.connect_demo), stringResource(R.string.connect_demo_sub), active = false,
+                    onClick = onDemo.takeIf { !ui.connecting })
+            }
+            Spacer(Modifier.height(20.dp))
 
-            Text(stringResource(R.string.connect_wifi_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(10.dp))
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = Graphite.mid) {
+            Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.connect_wifi_title), style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            Surface(color = Graphite.high, shape = MaterialTheme.shapes.large) {
                 Column(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(ZIcons.Wifi, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -153,29 +175,42 @@ fun ConnectScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
             val ready = if (router) host.isNotBlank() else ssid.isNotBlank() && host.isNotBlank()
             Button(
                 onClick = { onConnect(WifiRequest(ssid.trim(), host.trim(), passphrase.text.toString(), router)) },
                 enabled = !ui.connecting && ready,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
                 if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), style = MaterialTheme.typography.titleSmall)
             }
-            Row(Modifier.padding(vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                Text(stringResource(R.string.connect_or), Modifier.padding(horizontal = 12.dp),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
             }
-            FilledTonalButton(onClick = onDemo, enabled = !ui.connecting, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(stringResource(R.string.demo_button), style = MaterialTheme.typography.labelLarge)
             }
-            Text(stringResource(R.string.demo_hint), Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp),
+            Text(stringResource(R.string.demo_hint), Modifier.padding(top = 16.dp, start = 8.dp, end = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Tuile du bento : icône en haut, titre et sous-titre en bas ; contour ambre quand elle est la voie active. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BentoTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, active: Boolean, onClick: (() -> Unit)?) {
+    val content: @Composable () -> Unit = {
+        Column(Modifier.padding(16.dp).height(80.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, Modifier.size(24.dp), tint = if (active) Amber else MaterialTheme.colorScheme.onSurfaceVariant)
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    val color = if (active) Color(0xFF2B2410) else Graphite.mid
+    val border = if (active) BorderStroke(2.dp, Amber) else null
+    if (onClick != null) Surface(onClick = onClick, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.extraLarge, color = color, border = border) { content() }
+    else Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.extraLarge, color = color, border = border) { content() }
 }
 
 /** Étape numérotée : l'ordre compte (menus du boîtier à parcourir dans cet ordre). */

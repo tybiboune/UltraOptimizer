@@ -93,6 +93,8 @@ data class CameraUi(
     val frame: ImageBitmap? = null,
     val overlay: ImageBitmap? = null,
     val histogram: Histogram? = null,
+    /** Suggestion d'exposition tirée de l'image (−1 baisser, +1 monter), ou null. */
+    val exposureHint: Int? = null,
     val assists: Assists = Assists(),
     val fps: Double = 0.0,
     val liveViewOn: Boolean = true,

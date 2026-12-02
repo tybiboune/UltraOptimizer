@@ -3,6 +3,21 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">ZRemote</string>
     <string name="app_tagline">Wi-Fi and USB remote control for Nikon Z mirrorless cameras</string>
+    <string name="hint_dismiss">Ignore the suggestion</string>
+    <string name="hint_apply">Set %1$s</string>
+    <string name="hint_under">Shadows blocked: raise the exposure</string>
+    <string name="hint_over">Highlights blown: lower the exposure</string>
+    <string name="chip_wb">WB</string>
+    <string name="chip_ev">EV</string>
+    <string name="dial_next">Next step</string>
+    <string name="dial_prev">Previous step</string>
+    <string name="connect_demo_sub">Simulated Z6 III</string>
+    <string name="connect_demo">Demo</string>
+    <string name="connect_wifi_sub">Wireless, guided below</string>
+    <string name="connect_wifi_tile">Direct Wi-Fi</string>
+    <string name="connect_usb_hint">Plug it in: switching will be offered</string>
+    <string name="connect_usb_title">USB-C cable</string>
+    <string name="connect_title">Connect your camera</string>
     <string name="connect_ssid">Camera network (SSID)</string>
     <string name="connect_ssid_hint">As shown by the camera, or pick it below</string>
     <string name="connect_password">Encryption key</string>
@@ -34,7 +49,6 @@
     <string name="connect_advanced">Advanced options</string>
     <string name="connect_router">Camera already on my Wi-Fi network (router mode)</string>
     <string name="connect_router_hint">Uses the phone\'s current network: enter the IP address shown by the camera.</string>
-    <string name="connect_or">or</string>
     <string name="connect_failed">Failed: %1$s</string>
     <string name="assist_histogram">Histo</string>
     <string name="assist_peaking">Peaking</string>
@@ -245,7 +259,6 @@
     <string name="diag_privacy">Nothing is sent automatically. A report contains the app version, phone model and technical trace only. Update checks contact GitHub only when you tap the button.</string>
     <string name="feedback">Send feedback</string>
     <string name="share_title">Share</string>
-    <string name="demo_button">Try without a camera (demo)</string>
     <string name="demo_hint">A simulated Z6 III runs inside the app: every feature can be explored, nothing is sent anywhere.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
@@ -293,7 +306,7 @@
     <string name="focus_tap_manual">Tap the view to choose where to check sharpness</string>
     <string name="focus_unavailable">Not offered by this camera</string>
     <string name="focus_on_camera">Set on the camera</string>
-    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF button at the bottom right of the image, then tap the ball to watch sharpness change.</string>
+    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF chip at the top of the view, then tap the ball to watch sharpness change.</string>
     <string name="gallery_select_all">All</string>
     <string name="gallery_select_none">None</string>
     <string name="gallery_delete">Delete</string>

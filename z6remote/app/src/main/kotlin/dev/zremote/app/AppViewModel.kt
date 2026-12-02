@@ -13,6 +13,7 @@ import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.CameraActions
 import dev.zremote.app.ui.CameraUi
 import dev.zremote.app.ui.ConnectUi
+import dev.zremote.app.ui.exposureHint
 import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
@@ -204,7 +205,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val (seq, presets, items) = ex
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
-            histogram = l.histogram, assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
+            histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
@@ -254,7 +255,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Décode l'image de visée et calcule les aides sur une version réduite (320 px de large). */
     private fun decode(jpeg: ByteArray, assists: Assists): Analyzed? {
         val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return null
-        if (!assists.any) return Analyzed(bmp.asImageBitmap(), null, null)
         val w = 320
         val h = (bmp.height * w / bmp.width).coerceAtLeast(1)
         val small = bmp.scale(w, h)
@@ -266,8 +266,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             assists.lut && lut != null -> lut.apply(px)
             else -> null
         }?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888) }
-        val hist = if (assists.histogram) ImageAnalysis.histogram(px) else null
-        val ov = ImageAnalysis.overlay(px, w, h, peaking = assists.peaking, zebraThreshold = if (assists.zebra) 245 else null)
+        // Histogramme toujours calculé : il nourrit la suggestion d'exposition, même sans l'aide affichée
+        val hist = ImageAnalysis.histogram(px)
+        val ov = if (assists.peaking == null && !assists.zebra) null else ImageAnalysis.overlay(px, w, h, peaking = assists.peaking, zebraThreshold = if (assists.zebra) 245 else null)
             ?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() }
         return Analyzed((shown ?: bmp).asImageBitmap(), ov, hist)
     }

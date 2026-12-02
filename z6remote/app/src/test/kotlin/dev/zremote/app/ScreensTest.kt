@@ -179,9 +179,11 @@ class ScreensTest {
         compose.onNodeWithText("Connexion directe à l'ordinateur", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_guidee.png")
         compose.onNodeWithText("Connecter").assertIsNotEnabled()
-        compose.onNodeWithText("Rechercher", substring = true).performClick()
+        compose.onNodeWithText("Rechercher", substring = true).performScrollTo().performClick()
+        val key = compose.onNode(hasSetTextAction() and hasText("Clé de chiffrement"))
+        key.performScrollTo()                                       // la liste des réseaux, juste au-dessus, devient visible
         compose.onNodeWithText("Z6III_4021337").performClick()
-        compose.onNode(hasSetTextAction() and hasText("Clé de chiffrement")).performTextReplacement("cle12345")
+        key.performTextReplacement("cle12345")
         compose.onNodeWithText("Connecter").performScrollTo().performClick()
         assertEquals(1, scans)
         assertEquals(listOf(WifiRequest("Z6III_4021337", "192.168.1.1", "cle12345", false)), sent)
@@ -229,6 +231,7 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_simple.png")
         compose.onNodeWithText("Portrait").performClick()
         compose.onNodeWithContentDescription("Déclencher").performClick()
+        compose.onNodeWithText("Simple").performClick()            // bouton de niveau : ouvre le menu
         compose.onNodeWithText("Avancé").performClick()
         assertEquals(listOf("scene portrait", "capture", "level ADVANCED"), rec.calls)
     }
@@ -239,9 +242,9 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED, FocusMark(0.66f, 0.47f, FocusState.OK, 1)), rec) } }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_avance.png")
         compose.onNodeWithText("ISO ISO 100").assertDoesNotExist()
-        compose.onNodeWithText("f/5.6").performClick()             // valeur d'ouverture
-        compose.onNodeWithText("+").performClick()                 // cran suivant
-        compose.onNodeWithText("Vitesse").performClick()           // changement de réglage actif
+        compose.onNodeWithText("f/5.6").performClick()             // valeur voisine sur la molette
+        compose.onNodeWithContentDescription("Cran suivant").performClick()
+        compose.onNodeWithText("VITESSE").performClick()           // case du groupe : réglage confié à la molette
         compose.onNodeWithText("1/250").performClick()
         compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").performTouchInput {
             click(Offset(width * 0.25f, height * 0.5f))
@@ -455,8 +458,8 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
         compose.onNodeWithText("Landscape").assertExists()          // scène traduite par le cœur
         compose.onNodeWithText("Maximum sharpness").assertExists()
-        compose.onNodeWithText("Tools").assertExists()
-        compose.onNodeWithText("Advanced").assertExists()
+        compose.onNodeWithContentDescription("Tools").assertExists()
+        compose.onNodeWithText("Simple").assertExists()
         compose.onNodeWithContentDescription("Shutter").performClick()
         assertEquals(listOf("capture"), rec.calls)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_en.png")

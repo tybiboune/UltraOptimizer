@@ -1,3 +1,17 @@
+# ZRemote 0.9.0
+
+- Nouveau design « instrument expressif » (Material 3 Expressive) :
+  - visée en tête sur un fond d'ambiance tiré de l'image, commandes posées dessus en **verre dépoli**
+    (flou réel sous Android 12 et plus, voile sombre avant) ;
+  - exposition en groupe de boutons connectés : la case active devient une pilule ambre et pilote la molette ;
+  - molette de réglage : valeur en grand, voisines de part et d'autre, défilement au glisser avec vibration à
+    chaque cran, réglage au lâcher ; flèches pour un cran ;
+  - suggestion d'exposition tirée de l'histogramme (hautes lumières brûlées, ombres bouchées), appliquée d'un toucher ;
+  - barre d'outils flottante (galerie, niveau Simple/Avancé/Pro en menu, outils) et déclencheur festonné
+    qui s'arrondit à l'appui (rouge pendant l'enregistrement vidéo) ;
+  - une seule police variable embarquée, Roboto Flex (OFL) : étroite pour les valeurs, large pour les titres.
+- Écran de connexion : grand titre, choix en tuiles (câble USB-C, Wi-Fi direct, démo), Wi-Fi guidé dans une feuille arrondie.
+
 # ZRemote 0.8.0
 
 - Connexion Wi-Fi guidée selon le manuel du Z6III : marche à suivre en 4 étapes sur le boîtier

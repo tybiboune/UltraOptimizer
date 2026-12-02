@@ -84,6 +84,17 @@ object ZIcons {
 
     val Check = icon("check") { moveTo(5f, 12.5f); lineTo(9.8f, 17.2f); lineTo(19f, 7.5f) }
 
+    val ChevronDown = icon("chevron_down") { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }
+
+    val ChevronLeft = icon("chevron_left") { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
+
+    val ChevronRight = icon("chevron_right") { moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f) }
+
+    /** Étincelle : suggestion de l'assistant. */
+    val Spark = icon("spark") {
+        moveTo(12f, 3f); quadTo(13f, 10f, 20f, 12f); quadTo(13f, 14f, 12f, 21f); quadTo(11f, 14f, 4f, 12f); quadTo(11f, 10f, 12f, 3f); close()
+    }
+
     val Pause = icon("pause") { moveTo(9f, 6f); lineTo(9f, 18f); moveTo(15f, 6f); lineTo(15f, 18f) }
 
     val Play = icon("play") { moveTo(8f, 5.5f); lineTo(18.5f, 12f); lineTo(8f, 18.5f); close() }

@@ -8,13 +8,17 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import dev.zremote.app.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /*
- * Monde visuel « instrument » : graphite chaud, une seule couleur d'accent (ambre) réservée à l'état actif
+ * Monde visuel « instrument expressif » (Material 3 Expressive) : graphite chaud, une seule couleur d'accent (ambre) réservée à l'état actif
  * et à l'action principale, chiffres à chasse fixe pour les valeurs d'exposition. Thème sombre fixe :
  * lisible en extérieur comme de nuit, sans éblouir le photographe ni fausser la lecture de l'image.
  */
@@ -72,31 +76,53 @@ private val scheme = darkColorScheme(
 /** Chiffres à chasse fixe : une valeur qui change ne fait pas sauter ses voisines. */
 private const val TNUM = "tnum"
 
+/** Roboto Flex, police variable embarquée (axes graisse et largeur), sous licence OFL. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun flex(width: Float) = FontFamily(
+    listOf(300, 400, 500, 600, 700, 800).map { w ->
+        Font(R.font.roboto_flex, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.width(width)))
+    },
+)
+
+/** Interface : largeur normale. */
+val UiFont = flex(100f)
+/** Titres expressifs : légèrement resserrés. */
+val DisplayFont = flex(88f)
+/** Valeurs d'exposition : étroites, comme l'écran de contrôle du boîtier. */
+val ValueFont = flex(56f)
+
 private val base = Typography()
+private fun TextStyle.ui(weight: FontWeight? = null, tnum: Boolean = false) =
+    copy(fontFamily = UiFont, fontWeight = weight ?: fontWeight, fontFeatureSettings = if (tnum) TNUM else fontFeatureSettings)
 private val typography = Typography(
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.015).em),
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
-    bodyLarge = base.bodyLarge,
-    bodyMedium = base.bodyMedium,
-    bodySmall = base.bodySmall.copy(lineHeight = 17.sp),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
-    labelMedium = base.labelMedium.copy(fontFeatureSettings = TNUM),
-    labelSmall = base.labelSmall.copy(fontFeatureSettings = TNUM, letterSpacing = 0.3.sp),
+    displayLarge = base.displayLarge.copy(fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold),
+    displayMedium = base.displayMedium.copy(fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold),
+    displaySmall = base.displaySmall.copy(fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.01).em),
+    headlineLarge = base.headlineLarge.copy(fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.01).em),
+    headlineMedium = base.headlineMedium.copy(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
+    headlineSmall = base.headlineSmall.copy(fontFamily = DisplayFont, fontWeight = FontWeight.Bold),
+    titleLarge = base.titleLarge.ui(FontWeight.Bold),
+    titleMedium = base.titleMedium.ui(FontWeight.SemiBold, tnum = true),
+    titleSmall = base.titleSmall.ui(FontWeight.SemiBold, tnum = true),
+    bodyLarge = base.bodyLarge.ui(),
+    bodyMedium = base.bodyMedium.ui(),
+    bodySmall = base.bodySmall.ui().copy(lineHeight = 17.sp),
+    labelLarge = base.labelLarge.ui(FontWeight.SemiBold, tnum = true),
+    labelMedium = base.labelMedium.ui(FontWeight.Medium, tnum = true),
+    labelSmall = base.labelSmall.ui(FontWeight.Medium, tnum = true).copy(letterSpacing = 0.3.sp),
 )
 
 /** Valeur d'exposition affichée en grand (lecture d'un coup d'œil, comme l'écran de contrôle du boîtier). */
-val ReadoutStyle = TextStyle(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, letterSpacing = (-0.01).em)
+val ReadoutStyle = TextStyle(fontFamily = ValueFont, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM)
+/** Petite étiquette en capitales au-dessus d'une valeur (OUVERTURE, VITESSE…). */
+val CapsLabel = TextStyle(fontFamily = UiFont, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em)
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable

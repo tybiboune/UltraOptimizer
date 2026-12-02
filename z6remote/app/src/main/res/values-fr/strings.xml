@@ -3,6 +3,21 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">ZRemote</string>
     <string name="app_tagline">Pilotage Wi-Fi et USB des hybrides Nikon Z</string>
+    <string name="hint_dismiss">Ignorer la suggestion</string>
+    <string name="hint_apply">Régler %1$s</string>
+    <string name="hint_under">Ombres bouchées : augmentez l’exposition</string>
+    <string name="hint_over">Hautes lumières brûlées : baissez l’exposition</string>
+    <string name="chip_wb">BdB</string>
+    <string name="chip_ev">IL</string>
+    <string name="dial_next">Cran suivant</string>
+    <string name="dial_prev">Cran précédent</string>
+    <string name="connect_demo_sub">Z6 III simulé</string>
+    <string name="connect_demo">Démo</string>
+    <string name="connect_wifi_sub">Sans fil, guidé ci-dessous</string>
+    <string name="connect_wifi_tile">Wi-Fi direct</string>
+    <string name="connect_usb_hint">Branchez-le : la bascule vous sera proposée</string>
+    <string name="connect_usb_title">Câble USB-C</string>
+    <string name="connect_title">Relier votre boîtier</string>
     <string name="connect_ssid">Réseau du boîtier (SSID)</string>
     <string name="connect_ssid_hint">Tel qu\'affiché par le boîtier, ou choisissez-le ci-dessous</string>
     <string name="connect_password">Clé de chiffrement</string>
@@ -34,7 +49,6 @@
     <string name="connect_advanced">Options avancées</string>
     <string name="connect_router">Boîtier déjà sur mon réseau Wi-Fi (mode routeur)</string>
     <string name="connect_router_hint">Utilise le réseau actuel du téléphone : saisissez l\'adresse IP affichée par le boîtier.</string>
-    <string name="connect_or">ou</string>
     <string name="connect_failed">Échec : %1$s</string>
     <string name="assist_histogram">Histo</string>
     <string name="assist_peaking">Peaking</string>
@@ -245,7 +259,6 @@
     <string name="diag_privacy">Rien n\'est envoyé automatiquement. Un rapport ne contient que la version de l\'application, le modèle du téléphone et la trace technique. La recherche de mise à jour ne contacte GitHub que sur demande.</string>
     <string name="feedback">Envoyer un avis</string>
     <string name="share_title">Partager</string>
-    <string name="demo_button">Essayer sans boîtier (démo)</string>
     <string name="demo_hint">Un Z6 III simulé tourne dans l\'application : toutes les fonctions sont explorables, rien n\'est envoyé nulle part.</string>
     <string name="update_check">Rechercher une mise à jour</string>
     <string name="update_checking">Recherche…</string>
@@ -293,7 +306,7 @@
     <string name="focus_tap_manual">Touchez la visée pour choisir où contrôler la netteté</string>
     <string name="focus_unavailable">Non proposé par ce boîtier</string>
     <string name="focus_on_camera">Réglé sur le boîtier</string>
-    <string name="demo_focus_hint">Démo : la balle est un sujet de test qui s\'approche et s\'éloigne. Choisissez un mode de mise au point avec le bouton AF en bas à droite de l\'image, puis touchez la balle pour voir la netteté changer.</string>
+    <string name="demo_focus_hint">Démo : la balle est un sujet de test qui s’approche et s’éloigne. Choisissez un mode de mise au point avec la pastille AF en haut de la visée, puis touchez la balle pour voir la netteté changer.</string>
     <string name="gallery_select_all">Tout</string>
     <string name="gallery_select_none">Aucun</string>
     <string name="gallery_delete">Supprimer</string>

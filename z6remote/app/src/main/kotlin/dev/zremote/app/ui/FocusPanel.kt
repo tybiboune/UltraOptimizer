@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,12 +63,9 @@ fun FocusChip(ui: CameraUi, onClick: () -> Unit, modifier: Modifier = Modifier) 
         snap.area?.takeIf { snap.servo != AfServo.MANUAL }?.let(Focus::areaLabel),
         snap.subject?.takeIf { it != AfSubject.OFF && snap.servo != AfServo.MANUAL }?.let(Focus::subjectLabel),
     ).joinToString(" · ")
-    Surface(
-        onClick = onClick, enabled = ui.connected, modifier = modifier.padding(6.dp).semantics { contentDescription = desc },
-        shape = CircleShape, color = Graphite.low.copy(alpha = 0.85f), contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Amber.copy(alpha = 0.7f)),
-    ) {
-        Row(Modifier.padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Glass(modifier.heightIn(min = 36.dp).semantics { contentDescription = desc }, shape = CircleShape, onClick = onClick, enabled = ui.connected,
+        contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(ZIcons.Focus, null, Modifier.size(16.dp), tint = Amber)
             Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
         }
