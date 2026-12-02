@@ -50,6 +50,8 @@ object Resp {
     const val INVALID_OBJECT_HANDLE = 0x2009
     const val DEVICE_PROP_NOT_SUPPORTED = 0x200A
     const val STORE_FULL = 0x200C
+    const val OBJECT_WRITE_PROTECTED = 0x200D
+    const val STORE_READ_ONLY = 0x200E
     const val ACCESS_DENIED = 0x200F
     const val DEVICE_BUSY = 0x2019
     const val INVALID_DEVICE_PROP_FORMAT = 0x201B
@@ -128,6 +130,12 @@ object NikonOp {
  */
 object NikonProp {
     const val SHUTTER_SPEED = 0xD100
+    /** Asservissement AF des photos (Z : StillFocusMode, u8). Hypothèse H23. */
+    const val STILL_FOCUS_MODE = 0xD061
+    /** Mode de zone AF des photos (Z : StillFocusMeteringMode, u8). Hypothèse H23. */
+    const val AF_AREA_MODE = 0xD05D
+    /** Détection du sujet (code 32 bits, annoncé par GetVendorCodes 0x9439). Hypothèse H23. */
+    const val AF_SUBJECT_DETECTION = 0x1D005
 }
 
 /** Codes de réponse propres à Nikon (libgphoto2). */

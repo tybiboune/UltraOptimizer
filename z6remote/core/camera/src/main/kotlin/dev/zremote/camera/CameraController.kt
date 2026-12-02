@@ -62,7 +62,11 @@ sealed interface CameraNotice {
     data class CaptureDone(val timing: CaptureTiming) : CameraNotice
     data class ObjectAdded(val handle: Int) : CameraNotice
     data class Warning(val message: String) : CameraNotice
+    data class ObjectRemoved(val handle: Int) : CameraNotice
 }
+
+/** Résultat d'une suppression : fichiers supprimés et refus motivés. */
+data class DeleteReport(val deleted: List<Int>, val failed: Map<Int, String>)
 
 class NotConnectedException : IllegalStateException(Tr.t("err.not_connected"))
 
@@ -197,13 +201,15 @@ class CameraController(
         when (code) {
             Evt.DEVICE_PROP_CHANGED -> if (param != null && param in propertyCodes) runCatching { refresh(cam, param) }
             Evt.OBJECT_ADDED -> if (param != null) _notices.tryEmit(CameraNotice.ObjectAdded(param))
+            Evt.OBJECT_REMOVED -> if (param != null) { infoCache.remove(param); _notices.tryEmit(CameraNotice.ObjectRemoved(param)) }
         }
     }
 
     private suspend fun loadProperties(cam: NikonCamera) {
         val available = cam.deviceInfo.devicePropertiesSupported.toSet() +
             (if (cam.supports(NikonOp.GET_VENDOR_PROP_CODES)) runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) else emptyList())
-        val loaded = propertyCodes.filter { it in available }
+        // Les réglages AF Nikon ne sont pas tous annoncés (codes 32 bits) : ils sont essayés directement.
+        val loaded = propertyCodes.filter { it in available || it in Focus.CODES }
             .mapNotNull { code -> runCatching { cam.propDesc(code) }.getOrNull()?.let { code to it } }
             .toMap()
         _properties.value = loaded
@@ -250,7 +256,73 @@ class CameraController(
         if (cam.supports(NikonOp.CHANGE_AF_AREA)) {
             cam.changeAfArea((nx * w).toInt().coerceIn(0, w - 1), (ny * h).toInt().coerceIn(0, h - 1))
         }
+        // En MF, le toucher ne fait que placer le collimateur (loupe, peaking) : pas d'autofocus
+        if (Focus.snapshot(_properties.value).servo == AfServo.MANUAL) return true
         return if (cam.supports(NikonOp.AF_DRIVE)) cam.autofocus() else false
+    }
+
+    /** Réglages de mise au point : valeur refusée si le boîtier ne la propose pas. */
+    suspend fun setServo(servo: AfServo) {
+        val code = Focus.servoCode(_properties.value) ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_servo")))
+        val d = _properties.value.getValue(code)
+        setProperty(code, Focus.servoValue(code, servo, d) ?: error(Tr.t("err.af_value", Focus.servoLabel(servo))))
+    }
+
+    suspend fun setAfArea(area: AfArea) {
+        val d = _properties.value[NikonProp.AF_AREA_MODE] ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_area")))
+        setProperty(NikonProp.AF_AREA_MODE, Focus.areaValue(area, d) ?: error(Tr.t("err.af_value", Focus.areaLabel(area))))
+    }
+
+    suspend fun setSubject(subject: AfSubject) {
+        val d = _properties.value[NikonProp.AF_SUBJECT_DETECTION] ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_subject")))
+        setProperty(NikonProp.AF_SUBJECT_DETECTION, Focus.subjectValue(subject, d) ?: error(Tr.t("err.af_value", Focus.subjectLabel(subject))))
+    }
+
+    /** Mise au point immédiate sur le collimateur actuel (AF-ON) ; false si le boîtier n'a pas trouvé le point. */
+    suspend fun autofocus(): Boolean {
+        val cam = cam()
+        return if (cam.supports(NikonOp.AF_DRIVE)) cam.autofocus() else false
+    }
+
+    /**
+     * Mise au point manuelle motorisée : [steps] pas vers l'infini (positif) ou le proche (négatif).
+     * Démarre la visée si le boîtier l'exige. false en butée.
+     */
+    suspend fun manualFocus(steps: Int): Boolean {
+        if (steps == 0) return true
+        val cam = cam()
+        val dir = if (steps > 0) 2 else 1
+        return try {
+            cam.mfDrive(dir, kotlin.math.abs(steps))
+        } catch (e: PtpResponseException) {
+            if (e.code != dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW) throw e
+            cam.startLiveView()
+            cam.mfDrive(dir, kotlin.math.abs(steps))
+        }
+    }
+
+    /** Supprime des fichiers de la carte ; chaque refus est motivé (fichier protégé, carte verrouillée…). */
+    suspend fun deleteObjects(handles: List<Int>): DeleteReport {
+        val cam = cam()
+        if (!cam.supports(dev.zremote.ptp.Op.DELETE_OBJECT)) throw UnsupportedOperationException(Tr.t("err.delete_unsupported"))
+        val deleted = mutableListOf<Int>()
+        val failed = linkedMapOf<Int, String>()
+        for (h in handles) {
+            try {
+                cam.deleteObject(h)
+                deleted += h
+                infoCache.remove(h)
+            } catch (e: PtpResponseException) {
+                failed[h] = when (e.code) {
+                    Resp.OBJECT_WRITE_PROTECTED -> Tr.t("delete.protected")
+                    Resp.STORE_READ_ONLY -> Tr.t("delete.read_only")
+                    Resp.ACCESS_DENIED -> Tr.t("delete.denied")
+                    Resp.INVALID_OBJECT_HANDLE -> Tr.t("delete.gone")
+                    else -> PtpNames.resp(e.code)
+                }
+            }
+        }
+        return DeleteReport(deleted, failed)
     }
 
     /** Applique une scène du mode Simple ; chaque étape impossible est expliquée dans le rapport. */
@@ -407,6 +479,7 @@ class CameraController(
         val DEFAULT_PROPERTIES = listOf(
             Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME, Prop.EXPOSURE_INDEX,
             Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, Prop.BATTERY_LEVEL,
+            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION,
         )
     }
 }

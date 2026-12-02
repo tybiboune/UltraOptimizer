@@ -21,12 +21,18 @@ class AwtRenderer : FrameRenderer {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.paint = GradientPaint(0f, 0f, Color(frame.skyTop), 0f, h.toFloat(), Color(frame.skyBottom))
         g.fillRect(0, 0, w, h)
-        g.color = Color(frame.ground)
-        g.fillRect(0, frame.groundTop, w, h)
+        fun passes(depth: Double, draw: (dx: Int, dy: Int, alpha: Int) -> Unit) {
+            val offs = frame.blurOffsets(frame.blur(depth))
+            offs.forEach { (dx, dy) -> draw(dx.toInt(), dy.toInt(), frame.passAlpha(offs.size)) }
+        }
+        fun col(argb: Int, alpha: Int) = Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, alpha)
+        passes(1.0) { _, dy, a -> g.color = col(frame.ground, a); g.fillRect(0, frame.groundTop + dy, w, h) }
+        frame.posts.forEach { (x, y, pw, ph) -> passes(1.0) { dx, dy, a -> g.color = col(frame.post, a); g.fillRect(x + dx, y + dy, pw, ph) } }
         val r = frame.ballRadius
-        g.color = Color(frame.ball)
-        g.fillOval(frame.ballX - r, frame.ballY - r, 2 * r, 2 * r)
-        frame.afArea?.let { (x, y) -> g.color = Color.WHITE; g.drawRect(x - 20, y - 20, 40, 40) }
+        passes(frame.ballDepth) { dx, dy, a ->
+            g.color = col(frame.ball, a); g.fillOval(frame.ballX - r + dx, frame.ballY - r + dy, 2 * r, 2 * r)
+            g.color = col(frame.highlight, a); g.fillOval(frame.ballX - r / 2 + dx, frame.ballY - r / 2 + dy, r / 3 + 1, r / 3 + 1)
+        }
         g.dispose()
         return ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
     }

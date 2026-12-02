@@ -18,7 +18,12 @@ import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryUi
 import dev.zremote.app.ui.UiLevel
+import dev.zremote.camera.AfArea
+import dev.zremote.camera.AfFrame
+import dev.zremote.camera.AfServo
+import dev.zremote.camera.AfSubject
 import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.DeleteReport
 import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.CameraNotice
 import dev.zremote.camera.ControllerState
@@ -100,6 +105,7 @@ private data class LocalUi(
     val fps: Double = 0.0,
     val liveViewOn: Boolean = true,
     val focus: FocusMark? = null,
+    val af: AfFrame? = null,
     val lastCaptureMs: Long? = null,
     val capturing: Boolean = false,
 )
@@ -164,7 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram, assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
-            liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
+            liveViewOn = l.liveViewOn, level = s.level, focus = l.focus, af = l.af, demo = session.demoActive, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -179,13 +185,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     init {
         refreshDiagnostic()
         viewModelScope.launch {
-            controller.notices.collect { n -> if (n is CameraNotice.Warning) _messages.tryEmit(n.message) }
+            controller.notices.collect { n ->
+                when (n) {
+                    is CameraNotice.Warning -> _messages.tryEmit(n.message)
+                    is CameraNotice.ObjectRemoved -> { galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle) }
+                    else -> Unit
+                }
+            }
         }
         viewModelScope.launch {
             combine(liveViewVisible, local, controller.state, screen) { visible, l, st, sc ->
                 visible && sc == Screen.CAMERA && l.liveViewOn && (st is ControllerState.Connected || st is ControllerState.Reconnecting)
             }.distinctUntilChanged().collectLatest { active ->
-                if (!active) { local.update { it.copy(frame = null, overlay = null, histogram = null, fps = 0.0) }; return@collectLatest }
+                if (!active) { local.update { it.copy(frame = null, overlay = null, histogram = null, fps = 0.0, af = null) }; return@collectLatest }
                 var last = 0L
                 controller.liveView().collect { f ->
                     val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra, it.falseColor, it.lutOn && session.lut.value != null) }
@@ -194,7 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     val inst = if (last == 0L) 0.0 else 1e9 / (now - last)
                     last = now
                     local.update {
-                        it.copy(frame = analyzed.frame, overlay = analyzed.overlay, histogram = analyzed.histogram,
+                        it.copy(frame = analyzed.frame, overlay = analyzed.overlay, histogram = analyzed.histogram, af = f.af,
                             fps = if (it.fps == 0.0) inst else it.fps * 0.85 + inst * 0.15)
                     }
                 }
@@ -255,6 +267,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             delay(1_500)
             local.update { if (it.focus?.id == mark.id) it.copy(focus = null) else it }
         }
+    }
+
+    override fun setServo(servo: AfServo) = launchAction(str(R.string.act_focus_settings)) { controller.setServo(servo) }
+    override fun setAfArea(area: AfArea) = launchAction(str(R.string.act_focus_settings)) { controller.setAfArea(area) }
+    override fun setSubject(subject: AfSubject) = launchAction(str(R.string.act_focus_settings)) { controller.setSubject(subject) }
+
+    override fun autofocusNow() {
+        val mark = FocusMark(local.value.af?.cx ?: 0.5f, local.value.af?.cy ?: 0.5f, FocusState.PENDING, System.nanoTime())
+        local.update { it.copy(focus = mark) }
+        launchAction(str(R.string.act_focus)) {
+            val ok = try { controller.autofocus() } catch (t: Throwable) { local.update { it.copy(focus = null) }; throw t }
+            local.update { if (it.focus?.id == mark.id) it.copy(focus = mark.copy(state = if (ok) FocusState.OK else FocusState.FAILED)) else it }
+            delay(1_500)
+            local.update { if (it.focus?.id == mark.id) it.copy(focus = null) else it }
+        }
+    }
+
+    override fun manualFocus(steps: Int) = launchAction(str(R.string.act_focus)) {
+        if (!controller.manualFocus(steps)) _messages.tryEmit(str(if (steps > 0) R.string.mf_limit_far else R.string.mf_limit_near))
     }
 
     override fun step(code: Int, delta: Int) = launchAction(str(R.string.act_setting)) { controller.step(code, delta) }
@@ -501,6 +532,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun clearFinished() = session.transfers.clearFinished()
+
+    /** Supprime de la carte ; les fichiers en cours de transfert sont épargnés. */
+    override fun delete(handles: List<Int>) {
+        val busy = session.transfers.items.value.filter { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }.map { it.handle }.toSet()
+        val targets = handles.filter { it !in busy }
+        val spared = handles.size - targets.size
+        launchAction(str(R.string.act_delete)) {
+            val r = if (targets.isEmpty()) DeleteReport(emptyList(), emptyMap()) else controller.deleteObjects(targets)
+            galleryHandles.update { it?.minus(r.deleted.toSet()) }
+            r.deleted.forEach { thumbs.remove(it) }
+            val parts = buildList {
+                if (r.deleted.isNotEmpty()) add(plural(R.plurals.deleted_files, r.deleted.size, r.deleted.size))
+                if (r.failed.isNotEmpty()) add(plural(R.plurals.delete_failed, r.failed.size, r.failed.size, r.failed.values.distinct().joinToString(", ")))
+                if (spared > 0) add(plural(R.plurals.delete_spared, spared, spared))
+            }
+            _messages.tryEmit(parts.joinToString(" · "))
+        }
+    }
 
     override suspend fun thumbnail(handle: Int): ImageBitmap? = thumbs[handle] ?: runCatching {
         val bytes = controller.thumbnail(handle)

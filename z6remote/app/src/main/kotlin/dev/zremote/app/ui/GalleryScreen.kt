@@ -2,8 +2,11 @@ package dev.zremote.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,14 +57,31 @@ import java.util.Locale
 /** Galerie des cartes du boîtier : vignettes chargées à la demande, transferts et leur progression. */
 @Composable
 fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
-    BackHandler(onBack = actions::back)
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Sélection multiple (appui long) ; les fichiers disparus de la carte en sortent d'eux-mêmes
+    var selection by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    val present = ui.handles.orEmpty().toSet()
+    val chosen = selection.filter { it in present }
+    var confirm by rememberSaveable { mutableStateOf<List<Int>?>(null) }
+    BackHandler { if (chosen.isNotEmpty()) selection = emptyList() else actions.back() }
+    fun toggle(h: Int) { selection = if (h in chosen) chosen - h else chosen + h }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = actions::back) { Text(stringResource(R.string.gallery_back)) }
-                Text(stringResource(R.string.gallery_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = actions::refresh) { Text(stringResource(R.string.refresh)) }
+            if (chosen.isEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = actions::back) { Text(stringResource(R.string.gallery_back)) }
+                    Text(stringResource(R.string.gallery_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = actions::refresh) { Text(stringResource(R.string.refresh)) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selection = emptyList() }) { Text("✕") }
+                    Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() }) {
+                        Text(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all))
+                    }
+                    TextButton(onClick = { confirm = chosen }) { Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error) }
+                }
             }
             Column(Modifier.padding(horizontal = 12.dp)) {
                 Text(stringResource(R.string.auto_transfer), style = MaterialTheme.typography.labelMedium)
@@ -74,23 +95,50 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                 else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(4.dp), style = MaterialTheme.typography.labelMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(4.dp), style = MaterialTheme.typography.labelMedium)
+                            if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    items(ui.handles, key = { it }) { h -> Thumb(h, actions) { selected = h } }
+                    items(ui.handles, key = { it }) { h ->
+                        Thumb(h, actions, h in chosen, onLongClick = { toggle(h) }) { if (chosen.isEmpty()) selected = h else toggle(h) }
+                    }
                 }
             }
         }
     }
-    selected?.let { h -> DetailDialog(h, actions, onDismiss = { selected = null }) }
+    selected?.let { h -> DetailDialog(h, actions, onDelete = { confirm = listOf(h) }, onDismiss = { selected = null }) }
+    confirm?.let { targets ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size)) },
+            text = { Text(stringResource(R.string.delete_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = { actions.delete(targets); selection = emptyList(); confirm = null }) {
+                    Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel_action)) } },
+        )
+    }
 }
 
 @Composable
-private fun Thumb(handle: Int, actions: GalleryActions, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
     val photoDescription = stringResource(R.string.photo_description, handle)
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
-    Box(Modifier.aspectRatio(1.5f).background(Color(0xFF1C1F24)).clickable(onClick = onClick).semantics { contentDescription = photoDescription }) {
-        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    Box(
+        Modifier.aspectRatio(1.5f).background(Color(0xFF1C1F24))
+            .then(if (checked) Modifier.border(3.dp, Amber) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { contentDescription = photoDescription; selected = checked },
+    ) {
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (checked) 0.7f else 1f) }
+        if (checked) Text("✓", Modifier.align(Alignment.TopStart).padding(4.dp).background(Amber, CircleShape).padding(horizontal = 6.dp),
+            color = Color.Black, style = MaterialTheme.typography.labelMedium)
         info?.let { i ->
             val tag = i.filename.substringAfterLast('.', "").uppercase()
             Text(tag, Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
@@ -100,7 +148,7 @@ private fun Thumb(handle: Int, actions: GalleryActions, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DetailDialog(handle: Int, actions: GalleryActions, onDismiss: () -> Unit) {
+private fun DetailDialog(handle: Int, actions: GalleryActions, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
@@ -117,7 +165,12 @@ private fun DetailDialog(handle: Int, actions: GalleryActions, onDismiss: () -> 
             }
         },
         confirmButton = { TextButton(onClick = { actions.download(handle); onDismiss() }) { Text(stringResource(R.string.download)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onDismiss(); onDelete() }) { Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
+        },
     )
 }
 

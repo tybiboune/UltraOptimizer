@@ -58,9 +58,16 @@ import dev.zremote.ptp.ObjectInfo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.longClick
 import dev.zremote.app.ui.ExtraCameraUi
+import dev.zremote.app.ui.FocusPanel
 import dev.zremote.app.ui.StudioForm
 import dev.zremote.app.ui.StudioUi
+import dev.zremote.camera.AfArea
+import dev.zremote.camera.AfFrame
+import dev.zremote.camera.AfServo
+import dev.zremote.camera.AfSubject
 import dev.zremote.camera.FalseColor
 import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.Script
@@ -102,6 +109,11 @@ class ScreensTest {
         override fun stopStudio() { calls += "studio stop" }
         override fun addCamera(host: String) { calls += "add $host" }
         override fun captureAll() { calls += "all" }
+        override fun setServo(servo: AfServo) { calls += "servo $servo" }
+        override fun setAfArea(area: AfArea) { calls += "area $area" }
+        override fun setSubject(subject: AfSubject) { calls += "subject $subject" }
+        override fun autofocusNow() { calls += "af-on" }
+        override fun manualFocus(steps: Int) { calls += "mf $steps" }
     }
 
     private class FakeGallery(val thumb: ImageBitmap) : GalleryActions {
@@ -111,6 +123,7 @@ class ScreensTest {
         override fun download(handle: Int) { calls += "download $handle" }
         override fun setAutoTransfer(mode: AutoTransfer) { calls += "auto $mode" }
         override fun clearFinished() { calls += "clear" }
+        override fun delete(handles: List<Int>) { calls += "delete $handles" }
         override suspend fun thumbnail(handle: Int) = thumb
         override suspend fun info(handle: Int) = ObjectInfo(0x00010001, if (handle % 2 == 0) ObjectFormat.JPEG else ObjectFormat.UNDEFINED,
             compressedSize = 9_876_543, imageWidth = 6048, imageHeight = 4032,
@@ -120,7 +133,8 @@ class ScreensTest {
     /** Propriétés telles que les expose le simulateur (même source que les tests du cœur). */
     private val props: Map<Int, DevicePropDesc> = FakeCamera().let { cam ->
         listOf(Prop.BATTERY_LEVEL, Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_INDEX,
-            Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE)
+            Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE,
+            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION)
             .associateWith { code -> DevicePropDesc.decode(cam.handle(0x1002, listOf(1), null).let { cam.handle(0x1014, listOf(code), null) }.data!!) }
     }
 
@@ -246,6 +260,72 @@ class ScreensTest {
         compose.onNodeWithText("Télécharger").performClick()
         compose.onNodeWithText("Tout").performClick()
         assertEquals(listOf("download 19", "auto ALL"), g.calls)
+    }
+
+    @Test
+    fun miseAuPoint() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { Surface { FocusPanel(connected(UiLevel.SIMPLE), rec) } } }
+        compose.onNodeWithText("Votre sujet est…").assertExists()
+        compose.onNodeWithText("Un point que vous placez en touchant l'image").assertExists() // zone actuelle : point unique
+        compose.onNodeWithText("Point sélectif").assertDoesNotExist() // mode expert replié en Simple
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mise_au_point.png")
+        compose.onNodeWithText("En mouvement").performClick()
+        compose.onNodeWithText("Suivi 3D").performClick()
+        compose.onNodeWithText("Animaux").performScrollTo().performClick()
+        compose.onNodeWithText("Tous les modes (12)").performScrollTo().performClick()
+        compose.onNodeWithText("Point sélectif").performScrollTo().performClick()
+        compose.onNodeWithText("Faire le point maintenant").performScrollTo().performClick()
+        assertEquals(listOf("servo CONTINUOUS", "area TRACKING_3D", "subject ANIMALS", "area PINPOINT", "af-on"), rec.calls)
+    }
+
+    @Test
+    fun miseAuPointManuelle() {
+        val rec = Recorder()
+        val mf = props + (NikonProp.STILL_FOCUS_MODE to props.getValue(NikonProp.STILL_FOCUS_MODE).copy(current = PtpValue.Num(3)))
+        compose.setContent { ZRemoteTheme { Surface { FocusPanel(connected(UiLevel.ADVANCED).copy(properties = mf), rec) } } }
+        compose.onNodeWithText("Faire le point maintenant").assertDoesNotExist()
+        compose.onNodeWithText("Où faire le point").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mise_au_point_manuelle.png")
+        compose.onNodeWithText("›››").performClick()
+        compose.onNodeWithText("‹").performClick()
+        compose.onNodeWithText("Le peaking souligne ce qui est net").assertExists()
+        assertEquals(listOf("mf 1000", "mf -40"), rec.calls)
+    }
+
+    @Test
+    fun viseeAvecZoneAfDuBoitier() {
+        val rec = Recorder()
+        val c = props.getValue(NikonProp.STILL_FOCUS_MODE).copy(current = PtpValue.Num(1))
+        val ui = connected(UiLevel.SIMPLE).copy(properties = props + (NikonProp.STILL_FOCUS_MODE to c), af = AfFrame(0.66f, 0.47f, 0.1f, 0.15f, false), demo = true)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("◎ AF-C · Point unique · Auto").assertExists()
+        compose.onNodeWithText("Démo", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_af.png")
+        compose.onNodeWithContentDescription("Réglages de mise au point").performClick()
+        compose.onNodeWithText("Votre sujet est…").assertExists()
+    }
+
+    @Test
+    fun galerieSelectionEtSuppression() {
+        val g = FakeGallery(frame())
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList()), g) } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Photo 19").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Photo 18").performClick() // en mode sélection, un simple toucher ajoute
+        compose.onNodeWithText("2 sélectionnés").assertExists()
+        compose.onNodeWithText("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer 2 fichiers ?").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_suppression.png")
+        compose.onAllNodesWithText("Supprimer").onLast().performClick()
+        assertEquals(listOf("delete [19, 18]"), g.calls)
+        compose.onNodeWithText("Galerie du boîtier").assertExists() // sélection vidée
+        // Suppression depuis la fiche d'une photo
+        compose.onNodeWithContentDescription("Photo 12").performClick()
+        compose.onNodeWithText("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer 1 fichier ?").assertExists()
+        compose.onNodeWithText("Annuler").performClick()
+        assertEquals(1, g.calls.size)
     }
 
     @Test

@@ -222,7 +222,7 @@
     <string name="feedback">Envoyer un avis</string>
     <string name="share_title">Partager</string>
     <string name="demo_button">Essayer sans boîtier (démo)</string>
-    <string name="demo_hint">Un Z6 III simulé tourne dans l\'application : toutes les fonctions sont explorables, rien n\'est envoyé nulle part.</string>
+    <string name="demo_hint">Démo : la balle est un sujet de test qui s\'approche et s\'éloigne. Choisissez un mode de mise au point avec le bouton ◎ sous l\'image, puis touchez la balle pour voir la netteté changer.</string>
     <string name="update_check">Rechercher une mise à jour</string>
     <string name="update_checking">Recherche…</string>
     <string name="update_none">ZRemote est à jour</string>
@@ -231,6 +231,50 @@
     <string name="update_download">Télécharger</string>
     <string name="crash_intro">ZRemote s\'est arrêté de façon inattendue la dernière fois. Partagez ce rapport pour que le problème soit corrigé.</string>
     <string name="crash_restart">Relancer ZRemote</string>
+    <string name="act_focus_settings">Réglage de mise au point</string>
+    <string name="act_delete">Suppression</string>
+    <string name="mf_limit_far">Butée atteinte (infini)</string>
+    <string name="mf_limit_near">Butée atteinte (au plus proche)</string>
+    <string name="focus_chip_desc">Réglages de mise au point</string>
+    <string name="focus_title">Mise au point</string>
+    <string name="focus_subject_q">Votre sujet est…</string>
+    <string name="servo_single_title">Immobile</string>
+    <string name="servo_single_desc">AF-S : le point est fait puis verrouillé</string>
+    <string name="servo_continuous_title">En mouvement</string>
+    <string name="servo_continuous_desc">AF-C : le point suit le sujet en continu</string>
+    <string name="servo_manual_title">Manuel</string>
+    <string name="servo_manual_desc">MF : vous réglez la netteté vous-même</string>
+    <string name="servo_full_time">AF-F (vidéo)</string>
+    <string name="servo_auto">AF-A (automatique)</string>
+    <string name="focus_where">Où faire le point</string>
+    <string name="area_hint_pinpoint">Précision maximale sur un tout petit détail (sujet immobile)</string>
+    <string name="area_hint_single">Un point que vous placez en touchant l\'image</string>
+    <string name="area_hint_dynamic">Un point placé par vous, aidé par les points voisins si le sujet s\'échappe</string>
+    <string name="area_hint_wide">Une zone plus large que vous placez : plus facile à viser</string>
+    <string name="area_hint_custom">Zone aux dimensions définies dans le menu du boîtier</string>
+    <string name="area_hint_tracking_3d">Touchez le sujet : le boîtier le suit partout dans l\'image (en AF-C)</string>
+    <string name="area_hint_subject_tracking">Touchez le sujet : il est suivi tant qu\'il reste visible</string>
+    <string name="area_hint_auto">Le boîtier trouve le sujet tout seul (visages, yeux, animaux…)</string>
+    <string name="focus_more_areas">Tous les modes (%1$d)</string>
+    <string name="focus_fewer_areas">Moins de modes</string>
+    <string name="focus_detect">Reconnaître en priorité</string>
+    <string name="focus_manual">Mise au point manuelle</string>
+    <string name="mf_near">Proche</string>
+    <string name="mf_far">Lointain</string>
+    <string name="mf_peaking_tip">Le peaking souligne ce qui est net</string>
+    <string name="focus_now">Faire le point maintenant</string>
+    <string name="focus_tap_track">Touchez le sujet dans la visée pour l\'accrocher</string>
+    <string name="focus_tap_place">Touchez la visée pour placer le point</string>
+    <string name="focus_tap_auto">Touchez la visée pour choisir vous-même le sujet</string>
+    <string name="focus_tap_manual">Touchez la visée pour choisir où contrôler la netteté</string>
+    <string name="focus_unavailable">Non proposé par ce boîtier</string>
+    <string name="focus_on_camera">Réglé sur le boîtier</string>
+    <string name="gallery_select_all">Tout</string>
+    <string name="gallery_select_none">Aucun</string>
+    <string name="gallery_delete">Supprimer</string>
+    <string name="gallery_select_hint">Appui long sur une photo pour en sélectionner plusieurs</string>
+    <string name="delete_confirm_text">Les fichiers seront effacés de la carte du boîtier. Cette action est définitive.</string>
+    <string name="cancel_action">Annuler</string>
     <plurals name="studio_status">
         <item quantity="one">Studio « %1$s » : %2$d fichier</item>
         <item quantity="many">Studio « %1$s » : %2$d fichiers</item>
@@ -295,5 +339,30 @@
         <item quantity="one">%1$d rapport de plantage enregistré sur ce téléphone</item>
         <item quantity="many">%1$d rapports de plantage enregistrés sur ce téléphone</item>
         <item quantity="other">%1$d rapports de plantage enregistrés sur ce téléphone</item>
+    </plurals>
+    <plurals name="deleted_files">
+        <item quantity="one">%1$d fichier supprimé</item>
+        <item quantity="many">%1$d fichiers supprimés</item>
+        <item quantity="other">%1$d fichiers supprimés</item>
+    </plurals>
+    <plurals name="delete_failed">
+        <item quantity="one">%1$d non supprimé (%2$s)</item>
+        <item quantity="many">%1$d non supprimés (%2$s)</item>
+        <item quantity="other">%1$d non supprimés (%2$s)</item>
+    </plurals>
+    <plurals name="delete_spared">
+        <item quantity="one">%1$d en cours de transfert, conservé</item>
+        <item quantity="many">%1$d en cours de transfert, conservés</item>
+        <item quantity="other">%1$d en cours de transfert, conservés</item>
+    </plurals>
+    <plurals name="gallery_selected">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="many">%1$d sélectionnés</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <plurals name="delete_confirm_title">
+        <item quantity="one">Supprimer %1$d fichier ?</item>
+        <item quantity="many">Supprimer %1$d fichiers ?</item>
+        <item quantity="other">Supprimer %1$d fichiers ?</item>
     </plurals>
 </resources>

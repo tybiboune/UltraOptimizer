@@ -18,8 +18,13 @@ class CrashReportActivity : Activity() {
         val reporter = (application as ZRemoteApp).crashReporter
         val report = reporter.shareText()
         val pad = (16 * resources.displayMetrics.density).toInt()
+        val intro = TextView(this).apply {
+            setText(R.string.crash_intro)
+            setPadding(pad, pad, pad, 0)
+        }
+        // Rapport technique brut (non traduit), sélectionnable pour copie
         val text = TextView(this).apply {
-            setText(getString(R.string.crash_intro) + "\n\n" + report)
+            setText(report, TextView.BufferType.NORMAL)
             setTextIsSelectable(true)
             setPadding(pad, pad, pad, pad)
         }
@@ -41,7 +46,7 @@ class CrashReportActivity : Activity() {
         setContentView(ScrollView(this).apply {
             addView(LinearLayout(this@CrashReportActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(share); addView(restart); addView(text)
+                addView(share); addView(restart); addView(intro); addView(text)
             })
         })
     }

@@ -1,3 +1,14 @@
+# ZRemote 0.6.0
+
+- Mise au point : bouton ◎ sous la visée et panneau illustré — sujet immobile (AF-S), en mouvement (AF-C) ou manuel (MF),
+  zone AF (point unique, zone large, suivi 3D, suivi du sujet, zone automatique…), détection du sujet (personnes, animaux,
+  oiseaux, véhicules, avions), « Faire le point maintenant », mise au point manuelle motorisée avec peaking.
+- La zone AF du boîtier est dessinée sur la visée et suit le sujet en AF-C.
+- Les scènes du mode Simple règlent aussi la mise au point ; nouvelle scène Animaux.
+- Galerie : suppression de fichiers (appui long pour en sélectionner plusieurs, confirmation).
+- Mode démo : la balle est un sujet de test (plus lente) ; la netteté de l'image suit la mise au point.
+- Codes Nikon de mise au point à confirmer sur le boîtier (hypothèses H23-H24, docs/focus).
+
 # ZRemote 0.5.1
 
 - Correction : fermeture immédiate au lancement (version release). R8 en mode strict retirait le constructeur

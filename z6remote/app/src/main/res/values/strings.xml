@@ -222,7 +222,7 @@
     <string name="feedback">Send feedback</string>
     <string name="share_title">Share</string>
     <string name="demo_button">Try without a camera (demo)</string>
-    <string name="demo_hint">A simulated Z6 III runs inside the app: every feature can be explored, nothing is sent anywhere.</string>
+    <string name="demo_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the ◎ button below the image, then tap the ball to watch sharpness change.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_none">ZRemote is up to date</string>
@@ -231,6 +231,50 @@
     <string name="update_download">Download</string>
     <string name="crash_intro">ZRemote stopped unexpectedly last time. Please share this report so the problem can be fixed.</string>
     <string name="crash_restart">Restart ZRemote</string>
+    <string name="act_focus_settings">Focus settings</string>
+    <string name="act_delete">Delete</string>
+    <string name="mf_limit_far">Focus limit reached (infinity)</string>
+    <string name="mf_limit_near">Focus limit reached (closest)</string>
+    <string name="focus_chip_desc">Focus settings</string>
+    <string name="focus_title">Focus</string>
+    <string name="focus_subject_q">Your subject is…</string>
+    <string name="servo_single_title">Still</string>
+    <string name="servo_single_desc">AF-S: focuses once, then locks</string>
+    <string name="servo_continuous_title">Moving</string>
+    <string name="servo_continuous_desc">AF-C: keeps following the subject</string>
+    <string name="servo_manual_title">Manual</string>
+    <string name="servo_manual_desc">MF: you set the sharpness yourself</string>
+    <string name="servo_full_time">AF-F (video)</string>
+    <string name="servo_auto">AF-A (automatic)</string>
+    <string name="focus_where">Where to focus</string>
+    <string name="area_hint_pinpoint">Maximum precision on a tiny detail (still subject)</string>
+    <string name="area_hint_single">One point that you place by tapping the image</string>
+    <string name="area_hint_dynamic">A point you place, helped by its neighbours if the subject slips away</string>
+    <string name="area_hint_wide">A larger area you place: easier to aim</string>
+    <string name="area_hint_custom">Area with the dimensions set in the camera menu</string>
+    <string name="area_hint_tracking_3d">Tap the subject: the camera follows it anywhere in the frame (AF-C)</string>
+    <string name="area_hint_subject_tracking">Tap the subject: it is followed while it stays visible</string>
+    <string name="area_hint_auto">The camera finds the subject on its own (faces, eyes, animals…)</string>
+    <string name="focus_more_areas">All modes (%1$d)</string>
+    <string name="focus_fewer_areas">Fewer modes</string>
+    <string name="focus_detect">Recognise first</string>
+    <string name="focus_manual">Manual focus</string>
+    <string name="mf_near">Closer</string>
+    <string name="mf_far">Farther</string>
+    <string name="mf_peaking_tip">Peaking outlines what is sharp</string>
+    <string name="focus_now">Focus now</string>
+    <string name="focus_tap_track">Tap the subject in the view to lock on to it</string>
+    <string name="focus_tap_place">Tap the view to place the focus point</string>
+    <string name="focus_tap_auto">Tap the view to choose the subject yourself</string>
+    <string name="focus_tap_manual">Tap the view to choose where to check sharpness</string>
+    <string name="focus_unavailable">Not offered by this camera</string>
+    <string name="focus_on_camera">Set on the camera</string>
+    <string name="gallery_select_all">All</string>
+    <string name="gallery_select_none">None</string>
+    <string name="gallery_delete">Delete</string>
+    <string name="gallery_select_hint">Long-press a photo to select several</string>
+    <string name="delete_confirm_text">The files will be erased from the camera card. This cannot be undone.</string>
+    <string name="cancel_action">Cancel</string>
     <plurals name="studio_status">
         <item quantity="one">Studio “%1$s”: %2$d file</item>
         <item quantity="other">Studio “%1$s”: %2$d files</item>
@@ -282,5 +326,25 @@
     <plurals name="diag_reports">
         <item quantity="one">%1$d crash report stored on this phone</item>
         <item quantity="other">%1$d crash reports stored on this phone</item>
+    </plurals>
+    <plurals name="deleted_files">
+        <item quantity="one">%1$d file deleted</item>
+        <item quantity="other">%1$d files deleted</item>
+    </plurals>
+    <plurals name="delete_failed">
+        <item quantity="one">%1$d not deleted (%2$s)</item>
+        <item quantity="other">%1$d not deleted (%2$s)</item>
+    </plurals>
+    <plurals name="delete_spared">
+        <item quantity="one">%1$d being transferred, kept</item>
+        <item quantity="other">%1$d being transferred, kept</item>
+    </plurals>
+    <plurals name="gallery_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="delete_confirm_title">
+        <item quantity="one">Delete %1$d file?</item>
+        <item quantity="other">Delete %1$d files?</item>
     </plurals>
 </resources>

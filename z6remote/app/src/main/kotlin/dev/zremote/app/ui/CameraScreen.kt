@@ -42,6 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.graphics.Path
+import dev.zremote.camera.AfServo
+import dev.zremote.camera.Focus
 import dev.zremote.camera.Histogram
 import dev.zremote.camera.PeakingLevel
 import dev.zremote.camera.SequenceStatus
@@ -77,12 +79,24 @@ fun CameraScreen(
     toolsOpen: Boolean = false,
 ) {
     var showTools by rememberSaveable { mutableStateOf(toolsOpen) }
+    var showFocus by rememberSaveable { mutableStateOf(false) }
+    var demoHint by rememberSaveable { mutableStateOf(true) }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
         BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
             val viewer: @Composable (Modifier) -> Unit = { m ->
                 Box(m, contentAlignment = Alignment.Center) {
                     LiveViewPanel(ui, actions::focusAt)
                     if (ui.level.advanced) AssistChips(ui.assists, ui.level == UiLevel.PRO, ui.lutName, actions::setAssists, Modifier.align(Alignment.TopStart))
+                    if (ui.connected) FocusChip(ui, { showFocus = true }, Modifier.align(Alignment.BottomEnd))
+                    if (ui.demo && demoHint && ui.connected) {
+                        Surface(Modifier.align(Alignment.TopCenter).padding(top = 36.dp, start = 12.dp, end = 12.dp), color = Color.Black.copy(alpha = 0.75f),
+                            contentColor = Color.White, shape = RoundedCornerShape(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.demo_hint), Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { demoHint = false }) { Text(stringResource(R.string.ok), color = Amber) }
+                            }
+                        }
+                    }
                 }
             }
             val controls: @Composable () -> Unit = {
@@ -110,6 +124,7 @@ fun CameraScreen(
         }
     }
     if (showTools) ToolsSheet(ui, actions, onDismiss = { showTools = false })
+    if (showFocus) FocusSheet(ui, actions, onDismiss = { showFocus = false })
 }
 
 /** Raccourcis des aides visuelles (Avancé ; fausses couleurs et LUT en Pro). */
@@ -234,16 +249,32 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
                 Modifier.align(Alignment.Center), color = Color.Gray)
         }
         val focus = ui.focus
+        val servo = Focus.snapshot(ui.properties).servo
         Canvas(Modifier.fillMaxSize()) {
             val grid = Color.White.copy(alpha = 0.25f)
             for (k in 1..2) {
                 drawLine(grid, Offset(size.width * k / 3, 0f), Offset(size.width * k / 3, size.height), 1f)
                 drawLine(grid, Offset(0f, size.height * k / 3), Offset(size.width, size.height * k / 3), 1f)
             }
-            if (focus != null) {
+            val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK -> OkGreen; FocusState.FAILED -> ErrorRed } }
+            val af = ui.af
+            if (af != null && servo != AfServo.MANUAL) {
+                // Zone AF du boîtier : orange pendant la recherche, verte quand le suivi tient (AF-C), sinon blanche
+                val color = when {
+                    af.driving -> Amber
+                    markColor != null -> markColor
+                    servo == AfServo.CONTINUOUS || servo == AfServo.FULL_TIME -> OkGreen
+                    else -> Color.White
+                }
+                val w = maxOf(af.w * size.width, 28.dp.toPx()); val h = maxOf(af.h * size.height, 28.dp.toPx())
+                val x = af.cx * size.width - w / 2; val y = af.cy * size.height - h / 2
+                val l = minOf(w, h) / 4; val sw = 2.5.dp.toPx()
+                listOf(Offset(x, y) to (1f to 1f), Offset(x + w, y) to (-1f to 1f), Offset(x, y + h) to (1f to -1f), Offset(x + w, y + h) to (-1f to -1f)).forEach { (o, d) ->
+                    drawLine(color, o, Offset(o.x + d.first * l, o.y), sw); drawLine(color, o, Offset(o.x, o.y + d.second * l), sw)
+                }
+            } else if (focus != null && markColor != null) {
                 val side = 64.dp.toPx()
-                val color = when (focus.state) { FocusState.PENDING -> Color.White; FocusState.OK -> OkGreen; FocusState.FAILED -> ErrorRed }
-                drawRect(color, Offset(focus.nx * size.width - side / 2, focus.ny * size.height - side / 2), Size(side, side), style = Stroke(2.dp.toPx()))
+                drawRect(markColor, Offset(focus.nx * size.width - side / 2, focus.ny * size.height - side / 2), Size(side, side), style = Stroke(2.dp.toPx()))
             }
         }
         if (frame != null && ui.liveViewOn && ui.fps > 0) {

@@ -1,6 +1,7 @@
 package dev.zremote.bench
 
 import dev.zremote.camera.NikonCamera
+import dev.zremote.camera.Focus
 import dev.zremote.camera.PropFormat
 import dev.zremote.ptp.DataType
 import dev.zremote.ptp.PropForm
@@ -159,7 +160,8 @@ private fun printInfo(cam: NikonCamera) {
 }
 
 private suspend fun inventory(cam: NikonCamera, out: String?) {
-    val codes = (cam.deviceInfo.devicePropertiesSupported + runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList())).distinct().sorted()
+    // Réglages AF (H23) essayés même s'ils ne sont pas annoncés : le code 32 bits de détection ne l'est jamais par GetVendorPropCodes
+    val codes = (cam.deviceInfo.devicePropertiesSupported + runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) + Focus.CODES).distinct().sorted()
     val lines = mutableListOf("code\tnom\ttype\tinscriptible\tvaleur\tforme")
     for (c in codes) {
         val line = runCatching {
@@ -180,7 +182,7 @@ private suspend fun liveView(cam: NikonCamera, n: Int, dir: File) {
             repeat(n) { i ->
                 val f = cam.liveViewFrame()
                 File(dir, "lv_%04d.jpg".format(i)).writeBytes(f.jpeg)
-                if (i == 0) File(dir, "lv_header.bin").writeBytes(f.header)
+                if (i == 0) { File(dir, "lv_header.bin").writeBytes(f.header); println("Zone AF lue dans l'en-tête (H24) : ${f.af ?: "aucune (format différent)"}") }
             }
         }
         println("$n images en $total → %.1f images/s (en-tête ${File(dir, "lv_header.bin").length()} o)".format(n / (total.inWholeMilliseconds / 1000.0)))
@@ -202,7 +204,8 @@ private suspend fun listenEvents(cam: NikonCamera, seconds: Long) = coroutineSco
 private fun formText(code: Int, f: PropForm) = when (f) {
     PropForm.None -> ""
     is PropForm.Range -> "[${f.min}..${f.max} pas ${f.step}]"
-    is PropForm.Enumeration -> f.values.joinToString(",", "{", "}") { PropFormat.format(code, it) }
+    // Valeur brute = libellé supposé : c'est la correspondance à confirmer (hypothèse H23)
+    is PropForm.Enumeration -> f.values.joinToString(",", "{", "}") { v -> if (code in Focus.CODES) "$v=${PropFormat.format(code, v)}" else PropFormat.format(code, v) }
 }
 
 /** Journal lisible des paquets, base de l'analyse comparative avec les captures Wireshark. */

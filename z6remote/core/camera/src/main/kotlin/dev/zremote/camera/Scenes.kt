@@ -42,11 +42,20 @@ object Scenes {
     private fun lowestIso() = SceneStep(listOf(Prop.EXPOSURE_INDEX)) { it.minPhysical() }
     private fun noBias() = near(listOf(Prop.EXPOSURE_BIAS_COMPENSATION), 0.0)
 
-    val AUTO = Scene("auto", "@scene.auto", "@scene.auto.hint", listOf(mode(2), noBias()))
-    val PORTRAIT = Scene("portrait", "@scene.portrait", "@scene.portrait.hint", listOf(mode(3), widest(), noBias()))
-    val LANDSCAPE = Scene("landscape", "@scene.landscape", "@scene.landscape.hint", listOf(mode(3), near(listOf(Prop.F_NUMBER), 8.0), lowestIso(), noBias()))
-    val SPORT = Scene("sport", "@scene.sport", "@scene.sport.hint", listOf(mode(4), near(SHUTTER, 1 / 1000.0), noBias()))
-    val LOW_LIGHT = Scene("lowlight", "@scene.lowlight", "@scene.lowlight.hint", listOf(mode(3), widest(), near(listOf(Prop.EXPOSURE_INDEX), 3200.0)))
+    // Mise au point de chaque scène : asservissement, zone AF et détection du sujet (préférences dans l'ordre)
+    private val AUTO_FOCUS = listOf(Focus.servoStep(AfServo.AUTO, AfServo.SINGLE), Focus.areaStep(AfArea.AUTO, AfArea.WIDE_L), Focus.subjectStep(AfSubject.AUTO))
+    private val PORTRAIT_FOCUS = listOf(Focus.servoStep(AfServo.CONTINUOUS, AfServo.SINGLE), Focus.areaStep(AfArea.AUTO, AfArea.WIDE_L), Focus.subjectStep(AfSubject.PEOPLE, AfSubject.AUTO))
+    private val LANDSCAPE_FOCUS = listOf(Focus.servoStep(AfServo.SINGLE), Focus.areaStep(AfArea.SINGLE, AfArea.WIDE_S), Focus.subjectStep(AfSubject.OFF))
+    private val SPORT_FOCUS = listOf(Focus.servoStep(AfServo.CONTINUOUS), Focus.areaStep(AfArea.TRACKING_3D, AfArea.SUBJECT_TRACKING, AfArea.AUTO), Focus.subjectStep(AfSubject.AUTO))
+    private val ANIMAL_FOCUS = listOf(Focus.servoStep(AfServo.CONTINUOUS), Focus.areaStep(AfArea.AUTO, AfArea.TRACKING_3D), Focus.subjectStep(AfSubject.ANIMALS, AfSubject.AUTO))
+    private val LOW_LIGHT_FOCUS = listOf(Focus.servoStep(AfServo.SINGLE), Focus.areaStep(AfArea.WIDE_L, AfArea.AUTO), Focus.subjectStep(AfSubject.AUTO))
 
-    val all = listOf(AUTO, PORTRAIT, LANDSCAPE, SPORT, LOW_LIGHT)
+    val AUTO = Scene("auto", "@scene.auto", "@scene.auto.hint", listOf(mode(2), noBias()) + AUTO_FOCUS)
+    val PORTRAIT = Scene("portrait", "@scene.portrait", "@scene.portrait.hint", listOf(mode(3), widest(), noBias()) + PORTRAIT_FOCUS)
+    val LANDSCAPE = Scene("landscape", "@scene.landscape", "@scene.landscape.hint", listOf(mode(3), near(listOf(Prop.F_NUMBER), 8.0), lowestIso(), noBias()) + LANDSCAPE_FOCUS)
+    val SPORT = Scene("sport", "@scene.sport", "@scene.sport.hint", listOf(mode(4), near(SHUTTER, 1 / 1000.0), noBias()) + SPORT_FOCUS)
+    val ANIMALS = Scene("animals", "@scene.animals", "@scene.animals.hint", listOf(mode(4), near(SHUTTER, 1 / 1000.0), noBias()) + ANIMAL_FOCUS)
+    val LOW_LIGHT = Scene("lowlight", "@scene.lowlight", "@scene.lowlight.hint", listOf(mode(3), widest(), near(listOf(Prop.EXPOSURE_INDEX), 3200.0)) + LOW_LIGHT_FOCUS)
+
+    val all = listOf(AUTO, PORTRAIT, LANDSCAPE, SPORT, ANIMALS, LOW_LIGHT)
 }

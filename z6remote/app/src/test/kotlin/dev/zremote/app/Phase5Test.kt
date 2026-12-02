@@ -35,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 class Phase5Test {
     @Test
     fun renduAndroidDeLaScene() {
-        val jpeg = BitmapRenderer().jpeg(SceneFrame(640, 426, 1.0, 0.5, afArea = 100 to 100))
+        val jpeg = BitmapRenderer().jpeg(SceneFrame(640, 426, 1.0, 0.5, focusDepth = 1.0))
         assertEquals(640 to 426, JpegInfo.size(jpeg))
         val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
         assertEquals(640, bmp.width)

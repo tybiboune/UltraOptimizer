@@ -174,6 +174,12 @@ class NikonCamera(val client: PtpIpClient) {
 
     suspend fun thumbnail(handle: Int): ByteArray = client.call(Op.GET_THUMB, handle).data
 
+    /** Supprime un fichier de la carte (DeleteObject standard, format 0 = tout format). */
+    suspend fun deleteObject(handle: Int) {
+        requireOp(Op.DELETE_OBJECT)
+        client.call(Op.DELETE_OBJECT, handle, 0)
+    }
+
     /**
      * Télécharge un objet par blocs (GetPartialObject) pour suivre la progression et reprendre
      * après une coupure ; repli sur GetObject en un seul transfert.
@@ -216,6 +222,9 @@ data class CaptureTiming(val commandMs: Long, val totalMs: Long)
 class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
     /** Largeur et hauteur du JPEG, ou null si illisibles. */
     val size: Pair<Int, Int>? by lazy { JpegInfo.size(jpeg) }
+
+    /** Zone AF du boîtier lue dans l'en-tête (hypothèse H24), null si absente ou incohérente. */
+    val af: AfFrame? by lazy { AfFrame.parse(header) }
 
     companion object {
         /** Repère le début JPEG (FF D8 FF) plutôt que de supposer une taille d'en-tête fixe. */

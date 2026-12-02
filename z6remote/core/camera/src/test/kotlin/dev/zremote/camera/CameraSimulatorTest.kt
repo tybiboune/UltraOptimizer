@@ -2,6 +2,7 @@ package dev.zremote.camera
 
 import dev.zremote.ptp.DataType
 import dev.zremote.ptp.Evt
+import dev.zremote.ptp.NikonProp
 import dev.zremote.ptp.Op
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PropForm
@@ -132,7 +133,7 @@ class CameraSimulatorTest {
 
     @Test
     fun `codes Nikon proprietaires`() = withCamera { cam, _ ->
-        assertEquals(listOf(0xD100), cam.vendorPropCodes())
+        assertEquals(listOf(NikonProp.SHUTTER_SPEED, NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE), cam.vendorPropCodes())
         cam.waitReady()
         assertEquals(Resp.OPERATION_NOT_SUPPORTED, cam.client.transaction(0x9999).code)
         assertFailsWith<UnsupportedOperationException> { cam.pollEvents() } // GetEvent non annoncé

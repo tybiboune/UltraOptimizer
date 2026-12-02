@@ -7,6 +7,10 @@ import dev.zremote.camera.ControllerState
 import dev.zremote.camera.Histogram
 import dev.zremote.camera.IntervalPlan
 import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.AfArea
+import dev.zremote.camera.AfFrame
+import dev.zremote.camera.AfServo
+import dev.zremote.camera.AfSubject
 import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.Preset
 import dev.zremote.camera.Script
@@ -94,6 +98,10 @@ data class CameraUi(
     val liveViewOn: Boolean = true,
     val level: UiLevel = UiLevel.SIMPLE,
     val focus: FocusMark? = null,
+    /** Zone AF rapportée par le boîtier avec la dernière image de visée. */
+    val af: AfFrame? = null,
+    /** Mode démo (simulateur intégré). */
+    val demo: Boolean = false,
     val lastCaptureMs: Long? = null,
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
@@ -167,6 +175,12 @@ interface CameraActions {
     fun checkUpdate() {}
     fun openUrl(url: String) {}
     fun exploreBle(address: String) {}
+    // Mise au point
+    fun setServo(servo: AfServo) {}
+    fun setAfArea(area: AfArea) {}
+    fun setSubject(subject: AfSubject) {}
+    fun autofocusNow() {}
+    fun manualFocus(steps: Int) {}
 }
 
 interface GalleryActions {
@@ -177,4 +191,6 @@ interface GalleryActions {
     fun clearFinished()
     suspend fun thumbnail(handle: Int): ImageBitmap?
     suspend fun info(handle: Int): ObjectInfo?
+    /** Supprime des fichiers de la carte (après confirmation). */
+    fun delete(handles: List<Int>) {}
 }
