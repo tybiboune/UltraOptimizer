@@ -242,6 +242,11 @@ S.update({
  "update_download": ("Download", "Télécharger"),
 })
 
+S.update({
+ "crash_intro": ("ZRemote stopped unexpectedly last time. Please share this report so the problem can be fixed.", "ZRemote s'est arrêté de façon inattendue la dernière fois. Partagez ce rapport pour que le problème soit corrigé."),
+ "crash_restart": ("Restart ZRemote", "Relancer ZRemote"),
+})
+
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
 LABELLED = {"studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n"}
 

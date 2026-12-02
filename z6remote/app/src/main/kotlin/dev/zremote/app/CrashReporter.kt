@@ -66,6 +66,17 @@ class CrashReporter(private val dir: File, private val version: String, private 
 
     fun clear() = reports().forEach { it.delete() }
 
+    private val ackFile = File(dir, "acknowledged")
+
+    /** Un plantage survenu depuis le dernier affichage de l'écran de secours ? */
+    fun hasUnacknowledgedCrash(): Boolean {
+        val last = reports().firstOrNull() ?: return false
+        return last.name > (if (ackFile.exists()) ackFile.readText() else "")
+    }
+
+    /** Le dernier rapport a été montré à l'utilisateur. */
+    fun acknowledge() { reports().firstOrNull()?.let { ackFile.writeText(it.name) } }
+
     /** Texte à partager : statistiques et dernier rapport. */
     fun shareText(): String = buildString {
         val s = stats

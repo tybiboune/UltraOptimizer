@@ -229,6 +229,8 @@
     <string name="update_available">La version %1$s est disponible</string>
     <string name="update_failed">Vérification impossible : %1$s</string>
     <string name="update_download">Télécharger</string>
+    <string name="crash_intro">ZRemote s\'est arrêté de façon inattendue la dernière fois. Partagez ce rapport pour que le problème soit corrigé.</string>
+    <string name="crash_restart">Relancer ZRemote</string>
     <plurals name="studio_status">
         <item quantity="one">Studio « %1$s » : %2$d fichier</item>
         <item quantity="many">Studio « %1$s » : %2$d fichiers</item>

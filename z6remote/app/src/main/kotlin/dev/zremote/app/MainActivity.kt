@@ -35,6 +35,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Après un plantage : écran de secours minimal (rapport partageable) avant toute initialisation lourde
+        if ((application as ZRemoteApp).crashReporter.hasUnacknowledgedCrash()) {
+            startActivity(android.content.Intent(this, CrashReportActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         setContent { ZRemoteTheme { App(vm) } }
     }
