@@ -1,3 +1,8 @@
+# ZRemote 0.11.1
+
+- Correctif : plantage à la fermeture vive du panneau de réglages en plein écran (le ressort de l'animation
+  rendait la hauteur du panneau négative).
+
 # ZRemote 0.11.0
 
 - Visée plein écran (bouton aux quatre coins sur l'image ; choix retenu) : l'image bord à bord, barres système

@@ -24,6 +24,7 @@ import dev.zremote.app.ui.NearbyNetwork
 import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.app.ui.WifiRequest
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -538,6 +539,19 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Déclencher").assertDoesNotExist()           // effacé au-delà de l'essentiel
         compose.onNodeWithContentDescription("Quitter le plein écran").performClick()
         assertEquals(listOf("step 0x5007 1", "immersive false"), rec.calls)
+    }
+
+    /** Fermeture d'un geste vif : le ressort ne doit jamais rendre la hauteur du panneau négative (plantage 0.11.0). */
+    @Test
+    fun pleinEcranFermetureVive() {
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), Recorder()) } }
+        repeat(3) {
+            compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Essentiel").performTouchInput { swipeDown(startY = top, endY = top + 900f, durationMillis = 40) }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithContentDescription("Réglages", substring = true).assertExists()
     }
 
     @Test

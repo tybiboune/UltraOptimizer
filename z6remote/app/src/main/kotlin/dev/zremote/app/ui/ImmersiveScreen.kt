@@ -116,7 +116,9 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
             job?.cancel()
             job = scope.launch {
                 launch { scroll.animateScrollTo(if (target >= top - 1f) (essentialsH + moreH).roundToInt() else 0) }
-                animate(sheet, target, -velocity, spring(dampingRatio = 0.85f, stiffness = 500f)) { v, _ -> sheet = v }
+                animate(sheet, target, -velocity, spring(dampingRatio = 0.85f, stiffness = 500f)) { v, _ ->
+                    sheet = v.coerceIn(0f, top)                          // le ressort dépasse : jamais de hauteur négative
+                }
             }
         }
         fun target(velocity: Float): Float {
@@ -131,12 +133,12 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val drag = Modifier.draggable(dragState, Orientation.Vertical, onDragStarted = { job?.cancel() }, onDragStopped = { v -> settle(target(v), v) })
         BackHandler(enabled = sheet > 0f) { settle(0f) }
         BackHandler(enabled = sheet == 0f) { actions.setImmersive(false) }
-        val sheetDp = with(density) { sheet.toDp() }
+        val sheetDp = with(density) { sheet.coerceAtLeast(0f).toDp() }
         // Ouverture jusqu'à l'essentiel (0 → 1) : l'image se range à côté du panneau au lieu d'être recouverte
         val open = (sheet / a1).coerceIn(0f, 1f)
         val sideW = 380.dp                                               // panneau latéral en paysage
         val imageInset = if (landscape) Modifier.padding(end = (sideW + 96.dp) * open)
-            else Modifier.padding(bottom = with(density) { minOf(sheet, a1).toDp() })
+            else Modifier.padding(bottom = with(density) { sheet.coerceIn(0f, a1).toDp() })
 
         CompositionLocalProvider(LocalGlass provides glass) {
             Box(Modifier.fillMaxSize().onGloballyPositioned { glass.origin = it }) {
