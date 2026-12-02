@@ -77,8 +77,8 @@ class PtpIpSimulator(
                 commandLoop(s)
             }
             is PtpIpPacket.InitEventRequest -> {
-                PtpIpCodec.write(out, PtpIpPacket.InitEventAck)
-                eventOut = out
+                // Canal déclaré avant l'accusé : un événement émis dès la connexion établie ne se perd pas.
+                synchronized(eventLock) { eventOut = out; PtpIpCodec.write(out, PtpIpPacket.InitEventAck) }
                 // Le canal reste ouvert ; on répond seulement aux sondes.
                 while (true) {
                     if (PtpIpCodec.read(input).first == PtpIpPacket.ProbeRequest) synchronized(eventLock) { PtpIpCodec.write(out, PtpIpPacket.ProbeResponse) }
