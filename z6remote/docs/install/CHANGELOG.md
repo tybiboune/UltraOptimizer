@@ -1,3 +1,8 @@
+# ZRemote 0.6.1
+
+- Correction : fermeture possible au lancement (une fois sur quelques-unes, selon le téléphone). Une tâche de fond
+  de la session démarrait avant que l'état qu'elle surveille soit créé.
+
 # ZRemote 0.6.0
 
 - Mise au point : bouton ◎ sous la visée et panneau illustré — sujet immobile (AF-S), en mouvement (AF-C) ou manuel (MF),

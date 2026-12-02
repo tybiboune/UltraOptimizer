@@ -168,22 +168,6 @@ class CameraSession(private val app: Application) {
 
     val lut = MutableStateFlow<CubeLut?>(null)
 
-    init {
-        // Widget d'écran d'accueil tenu à jour (modèle, batterie)
-        scope.launch {
-            combine(controller.state, controller.properties) { st, p -> (st as? ControllerState.Connected)?.info?.model to p[Prop.BATTERY_LEVEL]?.current }
-                .distinctUntilChanged().collect { runCatching { ShutterWidget().updateAll(app) } }
-        }
-        // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
-        // La session ne fait que le démarrer : c'est le service qui s'arrête lui-même, après s'être
-        // déclaré au premier plan (un arrêt avant startForeground() ferme l'application).
-        scope.launch {
-            serviceNeeded.distinctUntilChanged().collect { needed ->
-                if (needed) runCatching { ContextCompat.startForegroundService(app, Intent(app, SessionService::class.java)) }
-            }
-        }
-    }
-
     // --- Mode démo : boîtier simulé dans l'application, sur l'interface locale ---
 
     @Volatile private var demo: PtpIpSimulator? = null
@@ -209,12 +193,11 @@ class CameraSession(private val app: Application) {
     }
 
     /** Un appareil est relié (ou en cours de connexion) ou une tâche longue tourne. */
-    val serviceNeeded by lazy {
+    val serviceNeeded =
         combine(controller.state, runner.status, transfers.items) { st, rs, items ->
             st is ControllerState.Connected || st is ControllerState.Reconnecting || st is ControllerState.Connecting ||
                 rs is SequenceStatus.Running || items.any { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
         }
-    }
 
     private suspend fun openClient(): PtpIpClient {
         demo?.let { sim ->
@@ -248,5 +231,23 @@ class CameraSession(private val app: Application) {
         wifi.release()
         demo?.close()
         demo = null
+    }
+
+    // En dernier : les tâches lancées ici tournent sur d'autres fils et lisent des propriétés
+    // déclarées plus haut, qui doivent déjà être initialisées (sinon NullPointerException au démarrage).
+    init {
+        // Widget d'écran d'accueil tenu à jour (modèle, batterie)
+        scope.launch {
+            combine(controller.state, controller.properties) { st, p -> (st as? ControllerState.Connected)?.info?.model to p[Prop.BATTERY_LEVEL]?.current }
+                .distinctUntilChanged().collect { runCatching { ShutterWidget().updateAll(app) } }
+        }
+        // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
+        // La session ne fait que le démarrer : c'est le service qui s'arrête lui-même, après s'être
+        // déclaré au premier plan (un arrêt avant startForeground() ferme l'application).
+        scope.launch {
+            serviceNeeded.distinctUntilChanged().collect { needed ->
+                if (needed) runCatching { ContextCompat.startForegroundService(app, Intent(app, SessionService::class.java)) }
+            }
+        }
     }
 }
