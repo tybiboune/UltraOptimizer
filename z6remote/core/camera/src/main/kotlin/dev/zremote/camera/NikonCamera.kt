@@ -174,6 +174,12 @@ class NikonCamera(val client: PtpTransport) {
 
     suspend fun thumbnail(handle: Int): ByteArray = client.call(Op.GET_THUMB, handle).data
 
+    /** Aperçu JPEG grand format (GetLargeThumb Nikon, RAW compris) ; à défaut, la vignette standard. */
+    suspend fun largeThumbnail(handle: Int): ByteArray =
+        if (!supports(NikonOp.GET_LARGE_THUMB)) thumbnail(handle)
+        else try { client.call(NikonOp.GET_LARGE_THUMB, handle).data.takeIf { it.isNotEmpty() } ?: thumbnail(handle) }
+        catch (_: dev.zremote.ptpip.PtpResponseException) { thumbnail(handle) }
+
     /** Supprime un fichier de la carte (DeleteObject standard, format 0 = tout format). */
     suspend fun deleteObject(handle: Int) {
         requireOp(Op.DELETE_OBJECT)

@@ -110,6 +110,20 @@
     <string name="sheet_more">More</string>
     <string name="sheet_expert">Expert</string>
     <string name="sheet_assists">Viewing aids</string>
+    <string name="seq_burst">Burst</string>
+    <string name="seq_burst_n" tools:ignore="PluralsCandidate">Shots: %1$d</string>
+    <string name="shutter_hint_release">Release to shoot</string>
+    <string name="shutter_hint_timer">10 s timer</string>
+    <string name="shutter_af">Focus (half-press)</string>
+    <string name="shutter_stop">Stop the sequence</string>
+    <string name="mode_photo">Photo</string>
+    <string name="mode_video">Video</string>
+    <string name="last_shot">Last shot</string>
+    <string name="review_loading">Loading preview…</string>
+    <string name="review_failed">Preview unavailable</string>
+    <string name="ghost_next">%1$s: next step</string>
+    <string name="ghost_prev">%1$s: previous step</string>
+    <string name="ui_level">Interface level</string>
     <string name="status_standby">Camera asleep</string>
     <string name="fps">%1$d fps</string>
     <string name="gallery">Gallery</string>

@@ -68,6 +68,9 @@ import dev.zremote.ptp.Prop
 private fun mainCodes(ui: CameraUi) = listOfNotNull(Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, ui.shutterCode, Prop.EXPOSURE_INDEX)
     .filter { it in ui.properties }
 
+/** Lecture de la pastille du plein écran : mode, exposition et correction. */
+internal fun barCodes(ui: CameraUi) = (mainCodes(ui) + Prop.EXPOSURE_BIAS_COMPENSATION).distinct().filter { it in ui.properties }
+
 /** Réglages secondaires, en pastilles au-dessus de la molette. */
 private fun extraCodes(ui: CameraUi) = listOf(Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE).filter { it in ui.properties }
 
@@ -163,7 +166,7 @@ fun ExposurePanel(ui: CameraUi, selected: Int, onSelect: (Int) -> Unit, actions:
  * Glisser fait défiler cran par cran (vibration à chaque cran) et règle au lâcher ; toucher une voisine la choisit.
  */
 @Composable
-private fun ValueDial(d: DevicePropDesc, connected: Boolean, actions: CameraActions, modifier: Modifier = Modifier) {
+internal fun ValueDial(d: DevicePropDesc, connected: Boolean, actions: CameraActions, modifier: Modifier = Modifier, compact: Boolean = false) {
     val values = d.allowedValues()?.takeIf { it.size <= 400 }
     val editable = d.writable && connected
     val haptic = LocalHapticFeedback.current
@@ -174,7 +177,7 @@ private fun ValueDial(d: DevicePropDesc, connected: Boolean, actions: CameraActi
     val label = PropFormat.label(d.code)
     val valueText = PropFormat.format(d.code, values?.getOrNull(shown) ?: d.current)
     Column(modifier) {
-        Surface(Modifier.fillMaxWidth().height(92.dp), shape = RoundedCornerShape(26.dp), color = Graphite.mid) {
+        Surface(Modifier.fillMaxWidth().height(if (compact) 72.dp else 92.dp), shape = RoundedCornerShape(if (compact) 24.dp else 26.dp), color = Graphite.mid) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { actions.step(d.code, -1) }, enabled = editable && d.stepped(-1) != null) {
                     Icon(ZIcons.ChevronLeft, stringResource(R.string.dial_prev), Modifier.size(22.dp))
@@ -204,14 +207,14 @@ private fun ValueDial(d: DevicePropDesc, connected: Boolean, actions: CameraActi
                         },
                 ) {
                     if (values != null && shown >= 0) {
-                        Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(46.dp), verticalAlignment = Alignment.Bottom) {
+                        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 10.dp).height(if (compact) 36.dp else 46.dp), verticalAlignment = Alignment.Bottom) {
                             for (k in -2..2) {
                                 val i = shown + k
                                 val w = if (k == 0) 1.7f else 1f
                                 if (i !in values.indices) { Spacer(Modifier.weight(w)); continue }
                                 val text = PropFormat.compact(d.code, values[i])
                                 val style = when (kotlin.math.abs(k)) {
-                                    0 -> ReadoutStyle.copy(fontSize = 38.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold)
+                                    0 -> ReadoutStyle.copy(fontSize = if (compact) 30.sp else 38.sp, lineHeight = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.ExtraBold)
                                     1 -> ReadoutStyle.copy(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
                                     else -> ReadoutStyle.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                                 }
@@ -224,7 +227,7 @@ private fun ValueDial(d: DevicePropDesc, connected: Boolean, actions: CameraActi
                         Text(PropFormat.format(d.code, d.current), Modifier.align(Alignment.Center).clearAndSetSemantics {},
                             style = ReadoutStyle.copy(fontSize = 30.sp), maxLines = 1)
                     }
-                    DialTrack(editable, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).fillMaxWidth().height(18.dp))
+                    DialTrack(editable, Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 8.dp else 10.dp).fillMaxWidth().height(if (compact) 14.dp else 18.dp))
                 }
                 IconButton(onClick = { actions.step(d.code, +1) }, enabled = editable && d.stepped(+1) != null) {
                     Icon(ZIcons.ChevronRight, stringResource(R.string.dial_next), Modifier.size(22.dp))

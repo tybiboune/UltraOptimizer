@@ -25,6 +25,11 @@ import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.app.ui.WifiRequest
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -98,6 +103,11 @@ class ScreensTest {
     private class Recorder : CameraActions {
         val calls = mutableListOf<String>()
         override fun capture() { calls += "capture" }
+        override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
+        override fun startBurst() { calls += "burst" }
+        override fun startSelfTimer(seconds: Int) { calls += "timer $seconds" }
+        var preview: ImageBitmap? = null
+        override suspend fun lastShotPreview(): ImageBitmap? = preview
         override fun focusAt(nx: Float, ny: Float) { calls += "focus %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
         override fun step(code: Int, delta: Int) { calls += "step 0x%04X $delta".format(code) }
         override fun set(code: Int, value: PtpValue) { calls += "set 0x%04X $value".format(code) }
@@ -536,9 +546,85 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithText("Retardateur").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_expert.png")
-        compose.onNodeWithContentDescription("Déclencher").assertDoesNotExist()           // effacé au-delà de l'essentiel
+        compose.onNodeWithContentDescription("Déclencher").assertIsDisplayed()           // toujours au même endroit
         compose.onNodeWithContentDescription("Quitter le plein écran").performClick()
         assertEquals(listOf("step 0x5007 1", "immersive false"), rec.calls)
+    }
+
+    /** Molette fantôme : glisser l'image de côté règle le paramètre choisi, sans panneau ; valeur au lâcher. */
+    @Test
+    fun pleinEcranMoletteFantome() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        compose.onAllNodesWithText("OUVERTURE").assertCountEquals(1)                     // le panneau replié seul
+        val image = compose.onNodeWithContentDescription("Visée", substring = true)
+        image.performTouchInput { down(centerRight - Offset(10f, 0f)); repeat(10) { moveBy(Offset(-40f, 0f)) } }
+        compose.onAllNodesWithText("OUVERTURE").assertCountEquals(2)                     // + lecture centrale du geste
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_molette.png")
+        assertTrue(rec.calls.isEmpty())                                                   // rien d'envoyé avant le lâcher
+        image.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(1, rec.calls.size)
+        assertTrue(rec.calls.single(), rec.calls.single().startsWith("set 0x5007 "))    // ouverture, plusieurs crans d'un coup
+        compose.onNodeWithContentDescription("Cran suivant").assertIsNotDisplayed()      // aucun panneau ouvert
+    }
+
+    /** Pastille : toucher une case ouvre la réglette compacte du réglage ; elle se referme seule après 3 s. */
+    @Test
+    fun pleinEcranReglette() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        compose.onNodeWithContentDescription("Vitesse :", substring = true).performClick()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(500)
+        compose.onAllNodesWithContentDescription("Cran suivant").onFirst().assertIsDisplayed().performClick()  // réglette (le panneau, replié, suit)
+        compose.mainClock.advanceTimeBy(500)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_reglette.png")
+        compose.mainClock.advanceTimeBy(3_500)
+        compose.onAllNodesWithContentDescription("Cran suivant").assertCountEquals(1)
+        compose.mainClock.autoAdvance = true
+        assertEquals(listOf("step 0x%04X 1".format(NikonProp.SHUTTER_SPEED)), rec.calls)
+    }
+
+    /** Déclencheur : appui bref, mi-course puis relâcher, glisser vers le haut (rafale), vers la gauche (retardateur). */
+    @Test
+    fun pleinEcranDeclencheur() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        val shutter = compose.onNodeWithContentDescription("Déclencher")
+        shutter.performClick()
+        shutter.performTouchInput { longClick(durationMillis = 900) }
+        shutter.performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f, durationMillis = 150) }
+        shutter.performTouchInput { swipeLeft(startX = centerX, endX = centerX - 300f, durationMillis = 150) }
+        compose.waitForIdle()
+        assertEquals(listOf("capture", "af-on", "capture sans af", "burst", "timer 10"), rec.calls)
+    }
+
+    /** Rafale en cours : le déclencheur devient « Arrêter », la pastille de séquence s'affiche. */
+    @Test
+    fun pleinEcranRafale() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(immersive = true, sequence = SequenceStatus.Running("Rafale", "Vues : 12", 12))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Rafale · Vues : 12").assertIsDisplayed()
+        compose.onNodeWithText("Vidéo").assertIsDisplayed()                               // bascule Photo · Vidéo (Pro)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_rafale.png")
+        compose.onNodeWithContentDescription("Arrêter la séquence").performClick()
+        assertEquals(listOf("cancel"), rec.calls)
+    }
+
+    /** Dernière photo : vignette au pouce, relecture plein écran de l'aperçu grand format. */
+    @Test
+    fun pleinEcranRelecture() {
+        val rec = Recorder().apply { preview = frame() }
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true, lastShot = frame()), rec) } }
+        compose.onNodeWithContentDescription("Dernière photo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Fermer").assertIsDisplayed()
+        compose.onNodeWithText("Chargement de l'aperçu…").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_relecture.png")
+        compose.onAllNodesWithContentDescription("Galerie").onLast().performClick()     // celle de la relecture
+        assertEquals(listOf("gallery"), rec.calls)
     }
 
     /** Fermeture d'un geste vif : le ressort ne doit jamais rendre la hauteur du panneau négative (plantage 0.11.0). */

@@ -108,6 +108,8 @@ private data class LocalUi(
     val focus: FocusMark? = null,
     val af: AfFrame? = null,
     val lastCaptureMs: Long? = null,
+    val lastShot: ImageBitmap? = null,
+    val lastHandle: Int? = null,
     val capturing: Boolean = false,
 )
 
@@ -206,7 +208,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
-            liveViewOn = l.liveViewOn, level = s.level, immersive = s.immersive, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, capturing = l.capturing,
+            liveViewOn = l.liveViewOn, level = s.level, immersive = s.immersive, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -224,7 +226,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             controller.notices.collect { n ->
                 when (n) {
                     is CameraNotice.Warning -> _messages.tryEmit(n.message)
-                    is CameraNotice.ObjectRemoved -> { galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle) }
+                    is CameraNotice.ObjectRemoved -> {
+                        galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle)
+                        local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
+                    }
+                    is CameraNotice.ObjectAdded -> {
+                        local.update { it.copy(lastHandle = n.handle) }
+                        // Vignette de la dernière prise, à côté du déclencheur
+                        launch { thumbnail(n.handle)?.let { b -> local.update { if (it.lastHandle == n.handle) it.copy(lastShot = b) else it } } }
+                    }
                     else -> Unit
                 }
             }
@@ -292,12 +302,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     val isConnected get() = controller.state.value is ControllerState.Connected
 
-    override fun capture() {
+    override fun capture() = capture(autofocus = true)
+
+    override fun capture(autofocus: Boolean) {
         if (local.value.capturing || session.runner.isRunning) return
         launchAction(str(R.string.act_capture)) {
             local.update { it.copy(capturing = true) }
             try {
-                val t = controller.capture()
+                val t = controller.capture(autofocus)
                 local.update { it.copy(lastCaptureMs = t.commandMs) }
             } finally {
                 local.update { it.copy(capturing = false) }
@@ -393,7 +405,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    override fun cancelSequence() = session.runner.cancel()
+    /** Arrêt demandé de la rafale : elle finit sa vue en cours et se clôt normalement (pas d'échec affiché). */
+    private val burstStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun startBurst() {
+        burstStop.set(false)
+        val title = str(R.string.seq_burst)
+        startSequence(title) { update ->
+            var n = 0
+            // Mise au point à la première vue, puis cadence maximale ; plafond de sécurité (carte, batterie)
+            while (!burstStop.get() && n < BURST_MAX) {
+                controller.capture(autofocus = n == 0)
+                n++
+                update(SequenceStatus.Running(title, str(R.string.seq_burst_n, n), n))
+            }
+            plural(R.plurals.seq_script_done, n, n)
+        }
+    }
+
+    override fun cancelSequence() {
+        if ((session.runner.status.value as? SequenceStatus.Running)?.title == str(R.string.seq_burst)) burstStop.set(true) else session.runner.cancel()
+    }
     override fun dismissSequence() = session.runner.dismiss()
 
     // --- Presets ---
@@ -599,6 +631,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
+    override suspend fun lastShotPreview(): ImageBitmap? {
+        val handle = local.value.lastHandle ?: return null
+        return runCatching {
+            val bytes = controller.preview(handle)
+            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        }.getOrNull()
+    }
+
     override suspend fun thumbnail(handle: Int): ImageBitmap? = thumbs[handle] ?: runCatching {
         val bytes = controller.thumbnail(handle)
         withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
@@ -624,6 +664,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         else -> t.message ?: t.javaClass.simpleName
     }
 }
+
+/** Plafond de la rafale (vues), garde-fou carte et batterie. */
+private const val BURST_MAX = 200
 
 enum class ImportKind { PRESETS, LUT, SCRIPT, CONFIG }
 

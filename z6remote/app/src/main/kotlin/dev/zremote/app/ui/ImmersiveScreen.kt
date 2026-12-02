@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.zremote.app.R
+import dev.zremote.ptp.Prop
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,31 +84,41 @@ import kotlin.math.roundToInt
 
 /** Hauteur de l'en-tête du panneau (poignée et onglets de niveau). */
 private val SheetHeader = 76.dp
+/** Portrait : bande basse fixe (dernière photo, mode, déclencheur). */
+private val PortraitBar = 108.dp
+/** Paysage : rail droit fixe (mode, déclencheur, dernière photo). */
+private val LandscapeRail = 112.dp
 
 /**
- * Visée plein écran : l'image d'abord, bord à bord ; un minimum posé dessus (état, sortie, lecture de
- * l'exposition, déclencheur). Les réglages se tirent du bas, par paliers de finesse croissante :
- *  1. Essentiel — exposition (groupe et molette, ou scènes en Simple) ; l'image reste visible ;
- *  2. Plus — mise au point, aides visuelles ;
- *  3. Expert — outils (retardateur, timelapse, bracketing, presets, outils Pro), session.
- * Un glissement vers le haut n'importe où sur l'image ouvre le panneau ; un appui y fait la mise au point.
+ * Visée plein écran : l'image d'abord ; un minimum posé dessus. Commandes fixes au pouce (déclencheur, dernière
+ * photo, Photo · Vidéo), toujours au même endroit, panneau ouvert ou non.
+ *  - Réglage direct : glisser l'image latéralement règle le paramètre choisi (molette fantôme) ; toucher une case
+ *    de la pastille d'exposition le choisit et ouvre une réglette compacte ;
+ *  - Panneau tiré du bas, par paliers : Essentiel (exposition), Plus (aides, mise au point), Expert (outils, session).
+ * En portrait l'image reste en haut, immobile ; en paysage elle se range à gauche du panneau latéral.
  */
 @Composable
 internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassBackdrop, selected: Int, onSelect: (Int) -> Unit) {
     HideSystemBars()
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    var review by rememberSaveable { mutableStateOf(false) }
+    var stripCode by rememberSaveable { mutableStateOf<Int?>(null) }
+    var videoMode by rememberVideoMode()
+    val video = ui.level == UiLevel.PRO && (videoMode || ui.recordingSince != null)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        val fullH = constraints.maxHeight.toFloat()
         val landscape = maxWidth > maxHeight
+        val barPx = with(density) { (if (landscape) 0.dp else PortraitBar).toPx() }
+        val avail = constraints.maxHeight.toFloat() - barPx                 // hauteur offerte au panneau
         var sheet by remember { mutableFloatStateOf(0f) }                // hauteur du panneau, en px
         var essentialsH by remember { mutableFloatStateOf(0f) }
         var moreH by remember { mutableFloatStateOf(0f) }
+        var hudH by remember { mutableFloatStateOf(0f) }
         val headerH = with(density) { SheetHeader.toPx() }
         // Paliers tirés du contenu : chaque niveau découvre exactement sa section
-        val top = fullH * 0.94f
-        val a1 = (headerH + essentialsH).coerceIn(headerH, fullH * (if (landscape) 0.94f else 0.6f))
-        val a2 = (headerH + essentialsH + moreH).coerceIn(a1, fullH * (if (landscape) 0.94f else 0.82f))
+        val top = avail * 0.94f
+        val a1 = (headerH + essentialsH).coerceIn(headerH, avail * (if (landscape) 0.94f else 0.62f))
+        val a2 = (headerH + essentialsH + moreH).coerceIn(a1, avail * (if (landscape) 0.94f else 0.84f))
         val anchors = listOf(0f, a1, a2, top)
         val level = if (sheet < 1f) 0 else anchors.indices.drop(1).minBy { abs(anchors[it] - sheet) }
         var job by remember { mutableStateOf<Job?>(null) }
@@ -114,6 +126,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         // Expert : ses outils en tête du panneau ; en dessous, retour au début
         fun settle(target: Float, velocity: Float = 0f) {
             job?.cancel()
+            if (target > 0f) stripCode = null
             job = scope.launch {
                 launch { scroll.animateScrollTo(if (target >= top - 1f) (essentialsH + moreH).roundToInt() else 0) }
                 animate(sheet, target, -velocity, spring(dampingRatio = 0.85f, stiffness = 500f)) { v, _ ->
@@ -130,56 +143,79 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
             }
         }
         val dragState = rememberDraggableState { d -> sheet = (sheet - d).coerceIn(0f, top) }
-        val drag = Modifier.draggable(dragState, Orientation.Vertical, onDragStarted = { job?.cancel() }, onDragStopped = { v -> settle(target(v), v) })
+        val drag = Modifier.draggable(dragState, Orientation.Vertical, onDragStarted = { job?.cancel(); stripCode = null }, onDragStopped = { v -> settle(target(v), v) })
+        BackHandler(enabled = sheet == 0f && stripCode != null) { stripCode = null }
         BackHandler(enabled = sheet > 0f) { settle(0f) }
-        BackHandler(enabled = sheet == 0f) { actions.setImmersive(false) }
+        BackHandler(enabled = sheet == 0f && stripCode == null && !review) { actions.setImmersive(false) }
         val sheetDp = with(density) { sheet.coerceAtLeast(0f).toDp() }
-        // Ouverture jusqu'à l'essentiel (0 → 1) : l'image se range à côté du panneau au lieu d'être recouverte
+        // Paysage : ouverture jusqu'à l'essentiel (0 → 1), l'image se range à gauche du panneau
         val open = (sheet / a1).coerceIn(0f, 1f)
-        val sideW = 380.dp                                               // panneau latéral en paysage
-        val imageInset = if (landscape) Modifier.padding(end = (sideW + 96.dp) * open)
-            else Modifier.padding(bottom = with(density) { sheet.coerceIn(0f, a1).toDp() })
+        val sideW = 380.dp
+        // Molette fantôme : le réglage choisi (Avancé, Pro) ; en Simple, la correction d'exposition
+        val ghostCode = if (ui.level.advanced) selected else Prop.EXPOSURE_BIAS_COMPENSATION
+        val ghost = rememberGhostDial(ui, ghostCode.takeIf { sheet < 1f }, actions)
+        val imageArea = if (landscape) Modifier.padding(end = (sideW + LandscapeRail) * open)
+            else Modifier.padding(top = with(density) { hudH.toDp() } + 4.dp, bottom = PortraitBar)
 
         CompositionLocalProvider(LocalGlass provides glass) {
             Box(Modifier.fillMaxSize().onGloballyPositioned { glass.origin = it }) {
                 AmbientBackdrop(ui.frame, Modifier.fillMaxSize())
-                // Image : la plus grande possible ; glisser vers le haut ouvre les réglages
-                Box(Modifier.fillMaxSize().then(imageInset).then(drag), contentAlignment = Alignment.Center) {
-                    LiveViewPanel(ui, actions::focusAt, glass, histogramTop = if (landscape) 68.dp else 8.dp)
+                // Image : la plus grande possible ; glisser vers le haut ouvre les réglages, de côté règle (molette fantôme)
+                Box(Modifier.fillMaxSize().then(drag).then(ghost.modifier).then(imageArea),
+                    contentAlignment = if (landscape) Alignment.Center else Alignment.TopCenter) {
+                    Box {
+                        LiveViewPanel(ui, actions::focusAt, glass, histogramTop = if (landscape) 68.dp else 8.dp)
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 64.dp else 8.dp, start = 8.dp, end = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SequencePill(ui.sequence, actions)
+                            if (!landscape) RotateHint()
+                        }
+                        GhostReadout(ghost, Modifier.align(Alignment.Center))
+                    }
                 }
-                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout).padding(12.dp),
+                Column(Modifier.fillMaxWidth().onSizeChanged { hudH = it.height.toFloat() }   // marges comprises
+                    .windowInsetsPadding(WindowInsets.displayCutout).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopBar(ui, actions, immersive = true)
                     ui.studio?.let { StudioLine(it) }
-                    if (!landscape) RotateHint()
                 }
-                // Bas : suggestion, lecture de l'exposition et poignée (masquées quand le panneau monte)
+                // Bas : suggestion, réglette et pastille d'exposition (masquées quand le panneau monte)
                 Column(
                     Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth()
-                        .padding(start = 12.dp, end = if (landscape) 12.dp else 104.dp, bottom = 14.dp)
+                        .padding(start = 12.dp, end = if (landscape) LandscapeRail else 12.dp, bottom = if (landscape) 14.dp else PortraitBar)
                         .alpha((1f - sheet / (headerH * 1.5f)).coerceIn(0f, 1f)),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ExposureHint(ui, actions)
-                    if (sheet < headerH) SettingsHandle(ui, drag) { settle(a1) }
+                    if (sheet < headerH) {
+                        stripCode?.let { c -> QuickStrip(ui, c, actions, onIdle = { stripCode = null }, Modifier.fillMaxWidth()) }
+                        ExposureBar(ui, if (ui.level.advanced) selected else null, stripCode != null, drag,
+                            onSegment = { c -> stripCode = if (stripCode == c) null else c; onSelect(c) },
+                            onOpen = { settle(a1) }, modifier = Modifier.fillMaxWidth())
+                    }
                 }
-                // Déclencheur au pouce : monte avec le panneau (téléphone en portrait), s'efface au-delà de l'essentiel
-                val shutterAlpha = if (landscape) 1f else (1f - (sheet - a1) / (headerH)).coerceIn(0f, 1f)
-                if (shutterAlpha > 0f) {
-                    Box(
-                        Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.BottomEnd)
-                            .windowInsetsPadding(WindowInsets.displayCutout)
-                            .padding(end = 16.dp, bottom = if (landscape) 0.dp else 12.dp)
-                            .offset { if (landscape) IntOffset(-(sideW.toPx() * open).roundToInt(), 0) else IntOffset(0, -sheet.roundToInt()) }
-                            .alpha(shutterAlpha),
-                    ) { Shutter(ui, actions, size = 80.dp) }
+                // Commandes fixes au pouce : jamais déplacées par le panneau
+                if (landscape) {
+                    // Déclencheur au centre exact du bord droit ; mode au-dessus, dernière photo en bas
+                    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(LandscapeRail).windowInsetsPadding(WindowInsets.displayCutout)) {
+                        if (ui.level == UiLevel.PRO) Box(Modifier.align(Alignment.Center).offset(y = (-116).dp)) { CaptureModeSwitch(video, vertical = true) { videoMode = it } }
+                        ProShutter(ui, actions, video, modifier = Modifier.align(Alignment.Center))
+                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) { LastShotButton(ui, onReview = { review = true }, onGallery = actions::openGallery) }
+                    }
+                } else {
+                    Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().height(PortraitBar).padding(horizontal = 20.dp)) {
+                        Box(Modifier.align(Alignment.CenterStart)) { LastShotButton(ui, onReview = { review = true }, onGallery = actions::openGallery) }
+                        if (ui.level == UiLevel.PRO) Box(Modifier.align(Alignment.Center)) { CaptureModeSwitch(video) { videoMode = it } }
+                        ProShutter(ui, actions, video, modifier = Modifier.align(Alignment.CenterEnd))
+                    }
                 }
                 // Panneau de réglages en verre dépoli
-                // Portrait : en bas, pleine largeur ; paysage : sur le côté, au pouce droit
-                Box((if (landscape) Modifier.align(Alignment.BottomEnd).width(sideW) else Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth())
+                // Portrait : au-dessus de la bande basse, pleine largeur ; paysage : à gauche du rail, au pouce droit
+                Box((if (landscape) Modifier.align(Alignment.BottomEnd).padding(end = LandscapeRail).width(sideW)
+                    else Modifier.align(Alignment.BottomCenter).padding(bottom = PortraitBar).widthIn(max = 560.dp).fillMaxWidth())
                     .height(sheetDp)) {
-                    if (sheet > 0.5f) Glass(Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {}
-                    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))) {
+                    if (sheet > 0.5f) Glass(Modifier.fillMaxSize(), shape = RoundedCornerShape(32.dp)) {}
+                    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp))) {
                         SheetHeader(level, drag, onLevel = { settle(anchors[it]) }, onClose = { settle(0f) })
                         Column(Modifier.weight(1f).verticalScroll(scroll, enabled = level >= 2)) {
                             Box(Modifier.onSizeChanged { essentialsH = it.height.toFloat() }) { Essentials(ui, actions, selected, onSelect) }
@@ -189,6 +225,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                         }
                     }
                 }
+                if (review) ShotReview(ui, actions, onClose = { review = false })
             }
         }
     }
@@ -207,38 +244,20 @@ private fun HideSystemBars() {
     }
 }
 
-/** En portrait, rappel bref : tourner le téléphone agrandit l'image. */
+/** Rappel déjà montré pendant ce lancement de l'application. */
+private var rotateHintShown = false
+
+/** En portrait, rappel bref (une fois par lancement, 3 s) : tourner le téléphone agrandit l'image. */
 @Composable
 private fun RotateHint() {
-    var show by rememberSaveable { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(5_000); show = false }
+    var show by remember { mutableStateOf(!rotateHintShown) }
+    LaunchedEffect(Unit) { rotateHintShown = true; delay(3_000); show = false }
     AnimatedVisibility(show, enter = fadeIn(), exit = fadeOut()) {
         Glass(shape = CircleShape) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ZIcons.Rotate, null, Modifier.size(16.dp), tint = Amber)
                 Text(stringResource(R.string.rotate_hint), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium)
             }
-        }
-    }
-}
-
-/**
- * Poignée au repos : lecture de l'exposition sous une barre de prise ; un appui ou un glissement vers le haut
- * ouvre l'essentiel. Lecteur d'écran : bouton « Réglages », actions pour chaque niveau.
- */
-@Composable
-private fun SettingsHandle(ui: CameraUi, drag: Modifier, onOpen: () -> Unit) {
-    val label = stringResource(R.string.sheet_handle)
-    val summary = exposureSummary(ui)
-    Glass(
-        Modifier.heightIn(min = 52.dp).then(drag)
-            .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "$label · $summary" },
-        shape = RoundedCornerShape(26.dp), onClick = onOpen, contentAlignment = Alignment.Center,
-    ) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(ZIcons.ChevronUp, null, Modifier.size(18.dp), tint = Amber)
-            Text(summary.ifEmpty { label }, style = ReadoutStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -292,18 +311,23 @@ private fun More(ui: CameraUi, actions: CameraActions) {
     }
 }
 
-/** Niveau 3 : session (galerie, niveau d'interface, pause, sortie) puis tous les outils. */
+/** Niveau 3 : session (galerie, pause, sortie), tous les outils, puis le niveau d'interface. */
 @Composable
 private fun Expert(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.08f))
         Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassIcon(ZIcons.Gallery, stringResource(R.string.gallery), actions::openGallery)
-            LevelButton(ui.level, actions::setLevel)
             Spacer(Modifier.weight(1f))
             GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
             GlassIcon(ZIcons.Power, stringResource(R.string.quit), actions::disconnect)
         }
         ToolsContent(ui, actions, scroll = false, onStarted = onStarted)
+        // Le niveau d'interface filtre le contenu ; la profondeur, ce sont les onglets du panneau
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.08f))
+        Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.ui_level), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            LevelButton(ui.level, actions::setLevel)
+        }
     }
 }

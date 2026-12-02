@@ -109,6 +109,20 @@ S = {
  "sheet_more": ("More", "Plus"),
  "sheet_expert": ("Expert", "Expert"),
  "sheet_assists": ("Viewing aids", "Aides visuelles"),
+ "seq_burst": ("Burst", "Rafale"),
+ "seq_burst_n": ("Shots: %1$d", "Vues : %1$d"),
+ "shutter_hint_release": ("Release to shoot", "Relâcher pour déclencher"),
+ "shutter_hint_timer": ("10 s timer", "Retardateur 10 s"),
+ "shutter_af": ("Focus (half-press)", "Mise au point (mi-course)"),
+ "shutter_stop": ("Stop the sequence", "Arrêter la séquence"),
+ "mode_photo": ("Photo", "Photo"),
+ "mode_video": ("Video", "Vidéo"),
+ "last_shot": ("Last shot", "Dernière photo"),
+ "review_loading": ("Loading preview…", "Chargement de l'aperçu…"),
+ "review_failed": ("Preview unavailable", "Aperçu indisponible"),
+ "ghost_next": ("%1$s: next step", "%1$s : cran suivant"),
+ "ghost_prev": ("%1$s: previous step", "%1$s : cran précédent"),
+ "ui_level": ("Interface level", "Niveau d'interface"),
  "status_standby": ("Camera asleep", "Boîtier en veille"),
  "fps": ("%1$d fps", "%1$d i/s"),
  "gallery": ("Gallery", "Galerie"),
@@ -371,7 +385,7 @@ S.update({
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
-LABELLED = {"studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n"}
+LABELLED = {"studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {

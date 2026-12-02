@@ -420,6 +420,9 @@ class CameraController(
 
     suspend fun thumbnail(handle: Int): ByteArray = cam().thumbnail(handle)
 
+    /** Aperçu grand format d'une prise, pour la relecture. */
+    suspend fun preview(handle: Int): ByteArray = cam().largeThumbnail(handle)
+
     suspend fun download(handle: Int, out: java.io.OutputStream, progress: (Long) -> Unit = {}) {
         val info = objectInfo(handle)
         cam().download(handle, info.compressedSize, out, progress = progress)

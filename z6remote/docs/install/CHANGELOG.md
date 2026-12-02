@@ -1,3 +1,21 @@
+# ZRemote 0.12.0
+
+Plein écran repensé pour agir vite sans quitter l'image :
+- **Molette fantôme** : glisser l'image de côté règle le paramètre choisi, cran par cran (vibration), valeur en
+  grand au centre pendant le geste, envoyée au lâcher ; en Simple, la correction d'exposition.
+- **Pastille d'exposition à cases** (mode, ouverture, vitesse, ISO, correction) : toucher une case la confie à la
+  molette fantôme et ouvre une réglette compacte juste au-dessus, refermée seule après 3 s.
+- **Déclencheur expert** : appui maintenu = mi-course (mise au point), déclenchement au relâcher ; glisser vers le
+  haut = rafale jusqu'à l'arrêt (200 vues au plus) ; vers la gauche = retardateur 10 s ; gestes affichés pendant
+  l'appui. Pendant une séquence, il l'arrête ; pastille de séquence sur l'image.
+- **Dernière photo** à côté du déclencheur : relecture plein écran de l'aperçu grand format du boîtier, pincer pour
+  agrandir (×4), double appui, glisser vers le bas pour revenir.
+- **Photo · Vidéo** (Pro) : en vidéo, le déclencheur lance et arrête l'enregistrement.
+- Commandes fixes : déclencheur, dernière photo et mode ne bougent plus quand le panneau s'ouvre (bande basse en
+  portrait, rail droit en paysage) ; en portrait l'image reste en haut, immobile.
+- Le niveau d'interface passe en fin de palier Expert : les onglets du panneau indiquent la profondeur, le niveau
+  filtre le contenu. Rappel « Tournez le téléphone » une fois par lancement, 3 s.
+
 # ZRemote 0.11.1
 
 - Correctif : plantage à la fermeture vive du panneau de réglages en plein écran (le ressort de l'animation

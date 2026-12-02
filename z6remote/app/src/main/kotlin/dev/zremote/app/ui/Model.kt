@@ -109,6 +109,8 @@ data class CameraUi(
     /** Liaison par câble USB (sinon Wi-Fi ou démo). */
     val usb: Boolean = false,
     val lastCaptureMs: Long? = null,
+    /** Vignette de la dernière prise (relecture d'un appui). */
+    val lastShot: ImageBitmap? = null,
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
     val presets: List<Preset> = emptyList(),
@@ -160,6 +162,12 @@ data class GalleryUi(
 
 interface CameraActions {
     fun capture()
+    /** Déclenchement sans nouvelle mise au point (après une mi-course). */
+    fun capture(autofocus: Boolean) { capture() }
+    /** Rafale : prises enchaînées jusqu'à l'arrêt ([cancelSequence]). */
+    fun startBurst() {}
+    /** Aperçu grand format de la dernière prise, ou null. */
+    suspend fun lastShotPreview(): ImageBitmap? = null
     fun focusAt(nx: Float, ny: Float)
     fun step(code: Int, delta: Int)
     fun set(code: Int, value: PtpValue)

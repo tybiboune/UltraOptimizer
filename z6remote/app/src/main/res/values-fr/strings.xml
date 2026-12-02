@@ -110,6 +110,20 @@
     <string name="sheet_more">Plus</string>
     <string name="sheet_expert">Expert</string>
     <string name="sheet_assists">Aides visuelles</string>
+    <string name="seq_burst">Rafale</string>
+    <string name="seq_burst_n" tools:ignore="PluralsCandidate">Vues : %1$d</string>
+    <string name="shutter_hint_release">Relâcher pour déclencher</string>
+    <string name="shutter_hint_timer">Retardateur 10 s</string>
+    <string name="shutter_af">Mise au point (mi-course)</string>
+    <string name="shutter_stop">Arrêter la séquence</string>
+    <string name="mode_photo">Photo</string>
+    <string name="mode_video">Vidéo</string>
+    <string name="last_shot">Dernière photo</string>
+    <string name="review_loading">Chargement de l\'aperçu…</string>
+    <string name="review_failed">Aperçu indisponible</string>
+    <string name="ghost_next">%1$s : cran suivant</string>
+    <string name="ghost_prev">%1$s : cran précédent</string>
+    <string name="ui_level">Niveau d\'interface</string>
     <string name="status_standby">Boîtier en veille</string>
     <string name="fps">%1$d i/s</string>
     <string name="gallery">Galerie</string>
