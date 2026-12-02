@@ -1,5 +1,7 @@
 package dev.zremote.app.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -62,9 +64,14 @@ fun FocusChip(ui: CameraUi, onClick: () -> Unit, modifier: Modifier = Modifier) 
     ).joinToString(" · ")
     Surface(
         onClick = onClick, enabled = ui.connected, modifier = modifier.padding(6.dp).semantics { contentDescription = desc },
-        shape = RoundedCornerShape(16.dp), color = Color.Black.copy(alpha = 0.6f), contentColor = Color.White,
-        border = BorderStroke(1.dp, Amber.copy(alpha = 0.8f)),
-    ) { Text("◎ $text", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium) }
+        shape = CircleShape, color = Graphite.low.copy(alpha = 0.85f), contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, Amber.copy(alpha = 0.7f)),
+    ) {
+        Row(Modifier.padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ZIcons.Focus, null, Modifier.size(16.dp), tint = Amber)
+            Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }
 
 /** Zones proposées d'emblée ; les autres derrière « Tous les modes ». */

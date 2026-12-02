@@ -166,7 +166,7 @@ class ScreensTest {
     fun cameraSimple() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
-        compose.onNodeWithText("P · f/4 · 1/125 · ISO 100 · ±0").assertExists()
+        compose.onNodeWithContentDescription("P · f/4 · 1/125 · ISO 100 · ±0").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_simple.png")
         compose.onNodeWithText("Portrait").performClick()
         compose.onNodeWithContentDescription("Déclencher").performClick()
@@ -301,7 +301,7 @@ class ScreensTest {
         val c = props.getValue(NikonProp.STILL_FOCUS_MODE).copy(current = PtpValue.Num(1))
         val ui = connected(UiLevel.SIMPLE).copy(properties = props + (NikonProp.STILL_FOCUS_MODE to c), af = AfFrame(0.66f, 0.47f, 0.1f, 0.15f, false), demo = true)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
-        compose.onNodeWithText("◎ AF-C · Point unique · Auto").assertExists()
+        compose.onNodeWithText("AF-C · Point unique · Auto").assertExists()
         compose.onNodeWithText("Démo", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_af.png")
         compose.onNodeWithContentDescription("Réglages de mise au point").performClick()
@@ -340,10 +340,10 @@ class ScreensTest {
             studio = StudioUi("Catalogue", 137, "Catalogue_0137.jpg", "ftp://nas:21/clients", 130, 7, 0),
         )
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
-        compose.onNodeWithText("● REC 01:23 ").assertExists()
+        compose.onNodeWithText("REC 01:23").assertExists()
         compose.onNodeWithText("Studio « Catalogue » : 137 fichiers · envoi 130/137").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_pro.png")
-        compose.onNodeWithText("■ Stop").performClick()
+        compose.onNodeWithText("Stop").performClick()
         compose.onNodeWithText("Fausses coul.").performClick()
         assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
     }

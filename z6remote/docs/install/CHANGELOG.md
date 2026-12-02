@@ -1,3 +1,15 @@
+# ZRemote 0.7.0
+
+- Nouveau design : fonds graphite étagés, ambre réservé à l'action principale et à l'état actif,
+  chiffres à chasse fixe pour les valeurs d'exposition, jeu d'icônes dessiné propre à l'application.
+- Écran de connexion : marque (diaphragme), marche à suivre illustrée, erreur dans un encadré, démo en alternative.
+- Visée : barre d'état avec jauge de batterie et bouton Quitter en icône, déclencheur animé à l'appui,
+  Galerie et Outils en pastilles avec badge des transferts, pastille AF attachée sous l'image.
+- Mode Simple : lecture de l'exposition façon écran de contrôle (une colonne par réglage), scènes illustrées.
+- Galerie : en-tête à icônes, vignettes arrondies, sélection cochée.
+- Correction : le message « Liaison perdue, reconnexion en cours… » n'est plus tronqué.
+- Icône de l'application assortie à la nouvelle marque.
+
 # ZRemote 0.6.1
 
 - Correction : fermeture possible au lancement (une fois sur quelques-unes, selon le téléphone). Une tâche de fond

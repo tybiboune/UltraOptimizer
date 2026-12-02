@@ -1,5 +1,11 @@
 package dev.zremote.app.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -68,23 +74,27 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (chosen.isEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = actions::back) { Text(stringResource(R.string.gallery_back)) }
-                    Text(stringResource(R.string.gallery_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = actions::refresh) { Text(stringResource(R.string.refresh)) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = actions::back) { Icon(ZIcons.Back, stringResource(R.string.gallery_back)) }
+                    Text(stringResource(R.string.gallery_title), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { selection = emptyList() }) { Text("✕") }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() }) {
                         Text(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all))
                     }
-                    TextButton(onClick = { confirm = chosen }) { Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirm = chosen }) {
+                        Icon(ZIcons.Delete, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.gallery_delete), Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                Text(stringResource(R.string.auto_transfer), style = MaterialTheme.typography.labelMedium)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(stringResource(R.string.auto_transfer), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
             }
             if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
@@ -92,12 +102,12 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                 ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 ui.handles == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 ui.handles.isEmpty() -> Text(stringResource(R.string.gallery_empty), Modifier.padding(16.dp))
-                else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(4.dp), style = MaterialTheme.typography.labelMedium)
-                            if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
+                            Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(top = 12.dp, bottom = 4.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall)
+                            if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -131,17 +141,18 @@ private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, onLong
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
     Box(
-        Modifier.aspectRatio(1.5f).background(Color(0xFF1C1F24))
-            .then(if (checked) Modifier.border(3.dp, Amber) else Modifier)
+        Modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(if (checked) Modifier.border(2.5.dp, Amber, MaterialTheme.shapes.small) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = photoDescription; selected = checked },
     ) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (checked) 0.7f else 1f) }
-        if (checked) Text("✓", Modifier.align(Alignment.TopStart).padding(4.dp).background(Amber, CircleShape).padding(horizontal = 6.dp),
-            color = Color.Black, style = MaterialTheme.typography.labelMedium)
+        if (checked) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).background(Amber, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(ZIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
         info?.let { i ->
             val tag = i.filename.substringAfterLast('.', "").uppercase()
-            Text(tag, Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
+            Text(tag, Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                 color = if (i.format == ObjectFormat.JPEG) Color.White else Amber, style = MaterialTheme.typography.labelSmall)
         }
     }

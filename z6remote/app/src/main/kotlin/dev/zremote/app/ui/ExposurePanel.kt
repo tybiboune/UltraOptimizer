@@ -1,5 +1,6 @@
 package dev.zremote.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -47,19 +46,22 @@ fun ExposurePanel(ui: CameraUi, actions: CameraActions) {
     if (selected !in codes && codes.isNotEmpty()) selected = codes.first()
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             codes.forEach { code ->
                 val d = ui.properties.getValue(code)
                 val active = code == selected
                 Surface(
                     onClick = { selected = code },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.small,
+                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
                     modifier = Modifier.alpha(if (d.writable) 1f else 0.6f),
                 ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(PropFormat.label(code), style = MaterialTheme.typography.labelSmall)
-                        Text(PropFormat.compact(code, d.current), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(PropFormat.label(code), style = MaterialTheme.typography.labelSmall,
+                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(PropFormat.compact(code, d.current), style = ReadoutStyle,
+                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -85,10 +87,10 @@ private fun ValuePicker(d: DevicePropDesc, connected: Boolean, actions: CameraAc
                     Surface(
                         onClick = { if (!current) actions.set(d.code, v) },
                         enabled = editable,
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        shape = MaterialTheme.shapes.small,
+                        color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = if (current) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    ) { Text(PropFormat.compact(d.code, v), Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) }
+                    ) { Text(PropFormat.compact(d.code, v), Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.titleSmall) }
                 }
             }
         } else {

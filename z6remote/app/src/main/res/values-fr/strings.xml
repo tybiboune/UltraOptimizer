@@ -10,6 +10,7 @@
     <string name="connect_host">Adresse IP de l\'appareil</string>
     <string name="connect_connecting">Connexion…</string>
     <string name="connect_button">Connecter</string>
+    <string name="connect_or">ou</string>
     <string name="connect_failed">Échec : %1$s</string>
     <string name="assist_histogram">Histo</string>
     <string name="assist_peaking">Peaking</string>
@@ -37,9 +38,8 @@
     <string name="lv_reconnecting">Liaison perdue, reconnexion en cours…</string>
     <string name="fps">%1$d i/s</string>
     <string name="gallery">Galerie</string>
-    <string name="gallery_pending">Galerie ↓%1$d</string>
-    <string name="rec_stop">■ Stop</string>
-    <string name="rec_start">● REC</string>
+    <string name="rec_stop">Stop</string>
+    <string name="rec_start">REC</string>
     <string name="last_capture" tools:ignore="PluralsCandidate">Déclenché en %1$d ms</string>
     <string name="shutter">Déclencher</string>
     <string name="tools">Outils</string>
@@ -51,7 +51,7 @@
     <string name="level_simple">Simple</string>
     <string name="level_advanced">Avancé</string>
     <string name="level_pro">Pro</string>
-    <string name="gallery_back">‹ Visée</string>
+    <string name="gallery_back">Retour à la visée</string>
     <string name="gallery_title">Galerie du boîtier</string>
     <string name="refresh">Actualiser</string>
     <string name="auto_transfer">Transfert automatique</string>
@@ -269,7 +269,7 @@
     <string name="focus_tap_manual">Touchez la visée pour choisir où contrôler la netteté</string>
     <string name="focus_unavailable">Non proposé par ce boîtier</string>
     <string name="focus_on_camera">Réglé sur le boîtier</string>
-    <string name="demo_focus_hint">Démo : la balle est un sujet de test qui s\'approche et s\'éloigne. Choisissez un mode de mise au point avec le bouton ◎ sous l\'image, puis touchez la balle pour voir la netteté changer.</string>
+    <string name="demo_focus_hint">Démo : la balle est un sujet de test qui s\'approche et s\'éloigne. Choisissez un mode de mise au point avec le bouton AF en bas à droite de l\'image, puis touchez la balle pour voir la netteté changer.</string>
     <string name="gallery_select_all">Tout</string>
     <string name="gallery_select_none">Aucun</string>
     <string name="gallery_delete">Supprimer</string>

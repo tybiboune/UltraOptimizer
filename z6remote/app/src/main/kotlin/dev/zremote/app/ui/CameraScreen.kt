@@ -1,6 +1,19 @@
 package dev.zremote.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -81,22 +93,27 @@ fun CameraScreen(
     var showTools by rememberSaveable { mutableStateOf(toolsOpen) }
     var showFocus by rememberSaveable { mutableStateOf(false) }
     var demoHint by rememberSaveable { mutableStateOf(true) }
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
         BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
             val viewer: @Composable (Modifier) -> Unit = { m ->
                 Box(m, contentAlignment = Alignment.Center) {
-                    LiveViewPanel(ui, actions::focusAt)
-                    if (ui.level.advanced) AssistChips(ui.assists, ui.level == UiLevel.PRO, ui.lutName, actions::setAssists, Modifier.align(Alignment.TopStart))
-                    if (ui.connected) FocusChip(ui, { showFocus = true }, Modifier.align(Alignment.BottomEnd))
-                    if (ui.demo && demoHint && ui.connected) {
-                        Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp, start = 12.dp, end = 12.dp), color = Color.Black.copy(alpha = 0.75f),
-                            contentColor = Color.White, shape = RoundedCornerShape(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { demoHint = false }) { Text(stringResource(R.string.ok), color = Amber) }
+                    // Image et pastille AF solidaires : la pastille reste sous l'image quelle que soit la hauteur libre
+                    Column(horizontalAlignment = Alignment.End) {
+                        Box {
+                            LiveViewPanel(ui, actions::focusAt)
+                            if (ui.demo && demoHint && ui.connected) {
+                                Surface(Modifier.align(Alignment.BottomCenter).padding(10.dp), color = Graphite.low.copy(alpha = 0.9f),
+                                    contentColor = MaterialTheme.colorScheme.onSurface, shape = MaterialTheme.shapes.medium) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, bottom = 10.dp), style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = { demoHint = false }) { Text(stringResource(R.string.ok), color = Amber) }
+                                    }
+                                }
                             }
                         }
+                        if (ui.connected) FocusChip(ui, { showFocus = true }, Modifier.padding(top = 2.dp, end = 4.dp))
                     }
+                    if (ui.level.advanced) AssistChips(ui.assists, ui.level == UiLevel.PRO, ui.lutName, actions::setAssists, Modifier.align(Alignment.TopStart))
                 }
             }
             val controls: @Composable () -> Unit = {
@@ -130,7 +147,7 @@ fun CameraScreen(
 /** Raccourcis des aides visuelles (Avancé ; fausses couleurs et LUT en Pro). */
 @Composable
 private fun AssistChips(a: Assists, pro: Boolean, lutName: String?, onChange: (Assists) -> Unit, modifier: Modifier) {
-    FlowRow(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SmallToggle(stringResource(R.string.assist_histogram), a.histogram) { onChange(a.copy(histogram = !a.histogram)) }
         SmallToggle(
             stringResource(when (a.peaking) { null -> R.string.assist_peaking; PeakingLevel.LOW -> R.string.assist_peaking_low; PeakingLevel.MEDIUM -> R.string.assist_peaking_mid; PeakingLevel.HIGH -> R.string.assist_peaking_high }),
@@ -151,10 +168,11 @@ private fun AssistChips(a: Assists, pro: Boolean, lutName: String?, onChange: (A
 private fun SmallToggle(label: String, on: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(6.dp),
-        color = if (on) Amber.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.55f),
-        contentColor = if (on) Color.Black else Color.White,
-    ) { Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall) }
+        shape = CircleShape,
+        color = if (on) Amber else Graphite.low.copy(alpha = 0.75f),
+        contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        border = if (on) null else BorderStroke(1.dp, Graphite.line),
+    ) { Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium) }
 }
 
 /** Séquence en cours (progression, arrêt) ou terminée (résumé à fermer). */
@@ -162,7 +180,7 @@ private fun SmallToggle(label: String, on: Boolean, onClick: () -> Unit) {
 private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
     when (seq) {
         SequenceStatus.Idle -> Unit
-        is SequenceStatus.Running -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) {
+        is SequenceStatus.Running -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
             Column(Modifier.padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -175,7 +193,7 @@ private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
                 if (f != null) LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-        is SequenceStatus.Finished -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
+        is SequenceStatus.Finished -> Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
             Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed)
@@ -187,8 +205,8 @@ private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
 
 @Composable
 private fun StatusBar(ui: CameraUi, actions: CameraActions) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 8.dp)) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             val (dot, text) = when (val s = ui.status) {
                 is ControllerState.Connected -> OkGreen to s.info.model
                 is ControllerState.Reconnecting -> Amber to stringResource(R.string.status_reconnecting, s.attempt, s.maxAttempts)
@@ -196,32 +214,56 @@ private fun StatusBar(ui: CameraUi, actions: CameraActions) {
                 is ControllerState.Failed -> ErrorRed to stringResource(R.string.status_lost)
                 ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
             }
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-            Text(text, Modifier.padding(start = 8.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall)
+            // Point d'état : halo discret autour d'un cœur plein
+            Box(Modifier.size(14.dp).clip(CircleShape).background(dot.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+            }
+            Text(text, Modifier.padding(start = 10.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium)
             ui.recordingSince?.let { since ->
                 val elapsed by produceState(0L, since) { while (true) { value = (System.currentTimeMillis() - since) / 1000; delay(500) } }
-                Text(String.format(Locale.ROOT, "● REC %02d:%02d ", elapsed / 60, elapsed % 60), color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = CircleShape, modifier = Modifier.padding(end = 10.dp)) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(ErrorRed))
+                        Text(String.format(Locale.ROOT, "REC %02d:%02d", elapsed / 60, elapsed % 60), Modifier.padding(start = 5.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
-            ui.properties[Prop.BATTERY_LEVEL]?.let {
-                Text(stringResource(R.string.battery, PropFormat.format(Prop.BATTERY_LEVEL, it.current)), style = MaterialTheme.typography.labelMedium)
+            ui.properties[Prop.BATTERY_LEVEL]?.let { d ->
+                val text = PropFormat.format(Prop.BATTERY_LEVEL, d.current)
+                val label = stringResource(R.string.battery, text)
+                Row(Modifier.semantics(mergeDescendants = true) { contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
+                    BatteryGauge((d.current as? dev.zremote.ptp.PtpValue.Num)?.value?.toInt(), MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            TextButton(onClick = actions::disconnect) { Text(stringResource(R.string.quit)) }
+            IconButton(onClick = actions::disconnect) {
+                Icon(ZIcons.Power, stringResource(R.string.quit), Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         ui.studio?.let { st ->
             Text(
                 pluralStringResource(R.plurals.studio_status, st.files, st.session, st.files) +
                     (st.uploadTarget?.let { stringResource(R.string.studio_status_upload, st.uploadsDone, st.uploadsDone + st.uploadsPending + st.uploadsFailed) } ?: "") +
                     (if (st.uploadsFailed > 0) stringResource(R.string.studio_status_failed, st.uploadsFailed) else ""),
+                Modifier.padding(bottom = 6.dp),
                 style = MaterialTheme.typography.labelSmall, color = Amber, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(end = 12.dp)) {
             UiLevel.entries.forEachIndexed { i, level ->
                 SegmentedButton(
                     selected = ui.level == level,
                     onClick = { actions.setLevel(level) },
                     shape = SegmentedButtonDefaults.itemShape(i, UiLevel.entries.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        activeBorderColor = MaterialTheme.colorScheme.outline,
+                        inactiveContainerColor = Color.Transparent,
+                        inactiveBorderColor = MaterialTheme.colorScheme.outline,
+                    ),
                 ) { Text(stringResource(level.label)) }
             }
         }
@@ -235,7 +277,7 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
     Box(
         Modifier.fillMaxWidth().aspectRatio(aspect)
-            .background(Color(0xFF15171A))
+            .background(Graphite.low)
             .semantics { contentDescription = lvDescription }
             .pointerInput(ui.connected) {
                 if (ui.connected) detectTapGestures { o -> onTap(o.x / size.width, o.y / size.height) }
@@ -283,8 +325,12 @@ private fun LiveViewPanel(ui: CameraUi, onTap: (Float, Float) -> Unit) {
         }
         ui.histogram?.takeIf { frame != null }?.let { HistogramView(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
         if (ui.status is ControllerState.Reconnecting) {
-            Surface(Modifier.align(Alignment.Center), color = Color.Black.copy(alpha = 0.7f), shape = RoundedCornerShape(8.dp)) {
-                Text(stringResource(R.string.lv_reconnecting), Modifier.padding(12.dp), color = Amber)
+            Surface(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), color = Graphite.low.copy(alpha = 0.88f), shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Amber)
+                    Text(stringResource(R.string.lv_reconnecting), Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                }
             }
         }
     }
@@ -295,42 +341,80 @@ private fun ShutterRow(ui: CameraUi, actions: CameraActions, onTools: () -> Unit
     val haptic = LocalHapticFeedback.current
     val shutterDescription = stringResource(R.string.shutter)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.width(96.dp)) {
-            OutlinedButton(onClick = actions::openGallery, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ui.pendingTransfers > 0) stringResource(R.string.gallery_pending, ui.pendingTransfers) else stringResource(R.string.gallery), maxLines = 1)
-            }
+        // Colonnes alignées en haut : la pastille d'icône (centre à 42 dp) est à hauteur du centre du déclencheur
+        Column(Modifier.width(108.dp).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SideAction(ZIcons.Gallery, stringResource(R.string.gallery), ui.connected, badge = ui.pendingTransfers.takeIf { it > 0 }, onClick = actions::openGallery)
             if (ui.level == UiLevel.PRO) {
-                TextButton(onClick = actions::toggleRecording, enabled = ui.connected, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(if (ui.recordingSince != null) R.string.rec_stop else R.string.rec_start), color = ErrorRed)
+                val rec = ui.recordingSince != null
+                Surface(onClick = actions::toggleRecording, enabled = ui.connected, shape = CircleShape,
+                    color = if (rec) MaterialTheme.colorScheme.errorContainer else Color.Transparent,
+                    border = BorderStroke(1.dp, if (rec) ErrorRed else MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 32.dp)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(if (rec) RoundedCornerShape(2.dp) else CircleShape).background(ErrorRed))
+                        Text(stringResource(if (rec) R.string.rec_stop else R.string.rec_start), Modifier.padding(start = 6.dp),
+                            style = MaterialTheme.typography.labelMedium, color = if (rec) MaterialTheme.colorScheme.onErrorContainer else ErrorRed)
+                    }
                 }
             } else {
-                Text(ui.lastCaptureMs?.let { stringResource(R.string.last_capture, it.toInt()) } ?: "", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ui.lastCaptureMs?.let { stringResource(R.string.last_capture, it.toInt()) } ?: "", Modifier.padding(top = 14.dp), maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
         val enabled = ui.connected && !ui.capturing && !ui.sequenceRunning
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) 0.88f else 1f, tween(120), label = "shutter")
+        val core by animateColorAsState(
+            when { ui.capturing -> Amber; enabled -> Color.White; else -> Graphite.highest }, tween(160), label = "shutterCore",
+        )
         Surface(
             onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); actions.capture() },
             enabled = enabled,
             shape = CircleShape,
             color = Color.Transparent,
-            border = BorderStroke(4.dp, if (enabled) Color.White else Color.Gray),
-            modifier = Modifier.size(78.dp).semantics { contentDescription = shutterDescription },
+            border = BorderStroke(3.5.dp, if (enabled || ui.capturing) Color.White else Graphite.line),
+            interactionSource = interaction,
+            modifier = Modifier.size(84.dp).semantics { contentDescription = shutterDescription },
         ) {
-            Box(Modifier.padding(8.dp).fillMaxSize().clip(CircleShape).background(if (ui.capturing) Amber else if (enabled) Color.White else Color.DarkGray))
+            Box(Modifier.padding(7.dp).fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(core))
         }
-        Column(Modifier.width(96.dp)) {
-            OutlinedButton(onClick = onTools, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tools)) }
-            TextButton(onClick = actions::toggleLiveView, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), style = MaterialTheme.typography.labelSmall)
+        Column(Modifier.width(108.dp).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SideAction(ZIcons.Tools, stringResource(R.string.tools), true, onClick = onTools)
+            Surface(onClick = actions::toggleLiveView, shape = CircleShape, color = Color.Transparent, modifier = Modifier.padding(top = 8.dp).heightIn(min = 32.dp)) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), Modifier.padding(start = 5.dp),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
             }
         }
     }
-    Spacer(Modifier.size(4.dp))
+}
+
+/** Action secondaire de part et d'autre du déclencheur : pastille d'icône, libellé dessous, badge éventuel. */
+@Composable
+private fun SideAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, badge: Int? = null, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.medium, color = Color.Transparent) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp).alpha(if (enabled) 1f else 0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.size(52.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface) }
+                }
+                if (badge != null) {
+                    Surface(color = Amber, contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)) {
+                        Text("$badge", Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            Text(label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
 }
 
 /** Histogramme de luminance (blanc) et des trois couches, part écrêtée en rouge. */

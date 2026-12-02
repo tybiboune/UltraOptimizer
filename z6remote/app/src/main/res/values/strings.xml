@@ -10,6 +10,7 @@
     <string name="connect_host">Camera IP address</string>
     <string name="connect_connecting">Connecting…</string>
     <string name="connect_button">Connect</string>
+    <string name="connect_or">or</string>
     <string name="connect_failed">Failed: %1$s</string>
     <string name="assist_histogram">Histo</string>
     <string name="assist_peaking">Peaking</string>
@@ -37,9 +38,8 @@
     <string name="lv_reconnecting">Link lost, reconnecting…</string>
     <string name="fps">%1$d fps</string>
     <string name="gallery">Gallery</string>
-    <string name="gallery_pending">Gallery ↓%1$d</string>
-    <string name="rec_stop">■ Stop</string>
-    <string name="rec_start">● REC</string>
+    <string name="rec_stop">Stop</string>
+    <string name="rec_start">REC</string>
     <string name="last_capture" tools:ignore="PluralsCandidate">Shot in %1$d ms</string>
     <string name="shutter">Shutter</string>
     <string name="tools">Tools</string>
@@ -51,7 +51,7 @@
     <string name="level_simple">Simple</string>
     <string name="level_advanced">Advanced</string>
     <string name="level_pro">Pro</string>
-    <string name="gallery_back">‹ Live view</string>
+    <string name="gallery_back">Back to live view</string>
     <string name="gallery_title">Camera gallery</string>
     <string name="refresh">Refresh</string>
     <string name="auto_transfer">Automatic transfer</string>
@@ -269,7 +269,7 @@
     <string name="focus_tap_manual">Tap the view to choose where to check sharpness</string>
     <string name="focus_unavailable">Not offered by this camera</string>
     <string name="focus_on_camera">Set on the camera</string>
-    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the ◎ button below the image, then tap the ball to watch sharpness change.</string>
+    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF button at the bottom right of the image, then tap the ball to watch sharpness change.</string>
     <string name="gallery_select_all">All</string>
     <string name="gallery_select_none">None</string>
     <string name="gallery_delete">Delete</string>
