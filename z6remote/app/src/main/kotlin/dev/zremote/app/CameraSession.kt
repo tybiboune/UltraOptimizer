@@ -175,13 +175,11 @@ class CameraSession(private val app: Application) {
                 .distinctUntilChanged().collect { runCatching { ShutterWidget().updateAll(app) } }
         }
         // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
+        // La session ne fait que le démarrer : c'est le service qui s'arrête lui-même, après s'être
+        // déclaré au premier plan (un arrêt avant startForeground() ferme l'application).
         scope.launch {
-            combine(controller.state, runner.status, transfers.items) { st, rs, items ->
-                st is ControllerState.Connected || st is ControllerState.Reconnecting || st is ControllerState.Connecting ||
-                    rs is SequenceStatus.Running || items.any { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
-            }.distinctUntilChanged().collect { needed ->
-                val intent = Intent(app, SessionService::class.java)
-                if (needed) runCatching { ContextCompat.startForegroundService(app, intent) } else app.stopService(intent)
+            serviceNeeded.distinctUntilChanged().collect { needed ->
+                if (needed) runCatching { ContextCompat.startForegroundService(app, Intent(app, SessionService::class.java)) }
             }
         }
     }
@@ -191,12 +189,31 @@ class CameraSession(private val app: Application) {
     @Volatile private var demo: PtpIpSimulator? = null
     val demoActive get() = demo != null
 
-    /** Démarre un Z6 III simulé (127.0.0.1, port libre) et s'y connecte : découverte sans boîtier. */
+    private val demoStarting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Démarre un Z6 III simulé (127.0.0.1, port libre) et s'y connecte : découverte sans boîtier.
+     * Hors du fil principal : le simulateur génère ses photos de démonstration à la création.
+     */
     fun startDemo() {
-        if (controller.state.value is ControllerState.Connected) return
-        demo?.close()
-        demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
-        controller.connect()
+        if (controller.state.value is ControllerState.Connected || !demoStarting.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                demo?.close()
+                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
+                controller.connect()
+            } finally {
+                demoStarting.set(false)
+            }
+        }
+    }
+
+    /** Un appareil est relié (ou en cours de connexion) ou une tâche longue tourne. */
+    val serviceNeeded by lazy {
+        combine(controller.state, runner.status, transfers.items) { st, rs, items ->
+            st is ControllerState.Connected || st is ControllerState.Reconnecting || st is ControllerState.Connecting ||
+                rs is SequenceStatus.Running || items.any { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
+        }
     }
 
     private suspend fun openClient(): PtpIpClient {

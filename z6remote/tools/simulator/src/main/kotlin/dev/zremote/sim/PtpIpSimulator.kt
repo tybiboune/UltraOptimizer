@@ -24,7 +24,8 @@ data class Chaos(val seed: Long, val drop: Double = 0.01, val garbage: Double = 
 class PtpIpSimulator(
     val camera: FakeCamera = FakeCamera(),
     port: Int = 0,
-    bind: InetAddress = InetAddress.getLoopbackAddress(),
+    // IPv4 explicite : sur Android, getLoopbackAddress() renvoie ::1 et un client vers 127.0.0.1 serait refusé
+    bind: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)),
     private val allowedGuids: Set<String> = emptySet(),
     private val dataChunkSize: Int = 32 * 1024,
     private val log: (String) -> Unit = {},

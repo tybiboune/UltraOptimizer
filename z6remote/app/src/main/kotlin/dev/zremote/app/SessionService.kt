@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
 class SessionService : Service() {
     private val session get() = (application as ZRemoteApp).session
     private var job: Job? = null
+    private var stopper: Job? = null
+    /** Dernière notification affichée, réutilisée à chaque startForeground(). */
+    private var current: android.app.Notification? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -34,10 +37,7 @@ class SessionService : Service() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, build(getString(R.string.status_connecting), null, null, false),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-        )
+        goForeground()
         job = session.scope.launch {
             combine(session.controller.state, session.runner.status, session.transfers.items) { st, rs, items -> Triple(st, rs, items) }
                 .collect { (st, rs, items) ->
@@ -51,15 +51,32 @@ class SessionService : Service() {
                     val running = rs as? SequenceStatus.Running
                     val text = running?.let { "${it.title} · ${it.detail}" }
                         ?: active.takeIf { it.isNotEmpty() }?.let { resources.getQuantityString(R.plurals.notif_transfers, it.size, it.size) }
-                    nm.notify(NOTIFICATION_ID, build(title, text, running, running != null))
+                    current = build(title, text, running, running != null)
+                    nm.notify(NOTIFICATION_ID, current)
                     holdLocks(running != null || active.isNotEmpty())
                 }
+        }
+        // Arrêt par le service lui-même, une fois déclaré au premier plan (voir CameraSession)
+        stopper = session.scope.launch {
+            session.serviceNeeded.collect { needed ->
+                if (!needed) {
+                    ServiceCompat.stopForeground(this@SessionService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Chaque startForegroundService() doit être suivi de startForeground() : on le répète à chaque démarrage
+        goForeground()
         if (intent?.action == ACTION_STOP_SEQUENCE) session.runner.cancel()
         return START_NOT_STICKY
+    }
+
+    private fun goForeground() {
+        val n = current ?: build(getString(R.string.status_connecting), null, null, false).also { current = it }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
     }
 
     private fun build(title: String, text: String?, seq: SequenceStatus.Running?, stoppable: Boolean) =
@@ -90,6 +107,7 @@ class SessionService : Service() {
 
     override fun onDestroy() {
         job?.cancel()
+        stopper?.cancel()
         holdLocks(false)
         super.onDestroy()
     }
