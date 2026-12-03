@@ -118,6 +118,7 @@ internal fun LooksPanel(
             items(st.all, key = { it.id }) { l ->
                 LookCard(l.name.toString(), thumbs[l.id], l.id == st.current) { actions.setLook(l.id) }
             }
+            item(key = "ambiance") { AddCard("◐", stringResource(R.string.look_ambiance), actions::pickAmbiance) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.look_intensity).uppercase(), style = CapsLabel, color = Color.White.copy(alpha = 0.7f))
@@ -145,6 +146,21 @@ private fun LookCard(name: String, thumb: ImageBitmap?, selected: Boolean, onCli
             thumb?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1.5f), contentScale = ContentScale.Crop) }
         }
         Text(name, Modifier.padding(top = 3.dp), color = if (selected) Amber else Color.White.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Fin du carrousel : création d'un look (ambiance copiée d'une photo du téléphone). */
+@Composable
+private fun AddCard(symbol: String, label: String, onClick: () -> Unit) {
+    Column(Modifier.width(76.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick).testTag("look_ambiance")
+        .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(4.dp)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center) {
+            Text(symbol, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleLarge)
+        }
+        Text(label, Modifier.padding(top = 3.dp), color = Color.White.copy(alpha = 0.8f),
             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -186,7 +202,11 @@ internal fun LookRecipe(ui: CameraUi, actions: CameraActions, docked: Boolean, o
             Text(stringResource(R.string.look_recipe_title, lookLabel(st)), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val desc = if (look.custom) stringResource(R.string.look_custom_desc) else look.description.toString()
+        val desc = when {
+            look.params.ref != null -> stringResource(R.string.look_ambiance_desc)
+            look.custom -> stringResource(R.string.look_custom_desc)
+            else -> look.description.toString()
+        }
         Text(desc, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
 
         Section(R.string.rec_color)

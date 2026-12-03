@@ -403,6 +403,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         _messages.tryEmit(str(R.string.look_created, name))
     }
 
+    override fun pickAmbiance() { fileRequests.tryEmit(FileRequest.PickImage) }
+
+    /** Photo de référence choisie : sa mesure d'ambiance devient un look personnel « Ambiance n », choisi aussitôt. */
+    fun onAmbianceImage(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val resolver = getApplication<Application>().contentResolver
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    while (bounds.outWidth / (sample * 2) >= 256) sample *= 2
+                    val bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+                        ?: error(str(R.string.look_ambiance_unreadable))
+                    LookImaging.stats(bmp).also { bmp.recycle() }
+                }
+            }
+            stats.onSuccess { addAmbiance(it) }.onFailure { _messages.tryEmit(str(R.string.look_failed, it.message ?: it.javaClass.simpleName)) }
+        }
+    }
+
+    internal fun addAmbiance(ref: dev.zremote.camera.LookStats) {
+        val st = session.settings.value.looks
+        val n = generateSequence(1) { it + 1 }.first { k -> st.custom.none { it.id == "a$k" } }
+        val name = str(R.string.look_ambiance_name, n)
+        val look = Look("a$n", Txt(name, name), Txt("", ""), LookParams(grain = .02f, ref = ref), custom = true)
+        updateLooks { it.copy(custom = it.custom + look, current = look.id, edit = null, intensity = it.intensity + (look.id to 100)) }
+        _messages.tryEmit(str(R.string.look_created, name))
+    }
+
     override fun deleteLook(id: String) = updateLooks { s ->
         s.copy(custom = s.custom.filterNot { it.id == id }, intensity = s.intensity - id,
             current = if (s.current == id) dev.zremote.camera.Looks.NATURAL else s.current, edit = if (s.current == id) null else s.edit)
@@ -801,5 +831,7 @@ sealed interface FileRequest {
     /** Ouverture d'un lien dans le navigateur (téléchargement de l'APK). */
     data class OpenUrl(val url: String) : FileRequest
     data class Import(val kind: ImportKind) : FileRequest
+    /** Choix d'une image du téléphone (photo de référence d'une ambiance). */
+    data object PickImage : FileRequest
     data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
 }

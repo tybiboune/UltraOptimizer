@@ -6,6 +6,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.math.min
 
 class LooksTest {
     private fun argb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
@@ -38,9 +39,10 @@ class LooksTest {
     @Test
     fun `toutes les lignes traitees une fois`() {
         val w = 40; val h = 300
+        val p = Looks.builtIn("nbd")!!.params.copy(grain = 0f)   // sans grain : même couleur partout
         val px = IntArray(w * h) { argb(200, 100, 50) }
-        LookRenderer(Looks.builtIn("nbd")!!.params).apply(px, w, h)
-        val ref = IntArray(1) { argb(200, 100, 50) }.also { LookRenderer(Looks.builtIn("nbd")!!.params).apply(it, 1, 1) }[0]
+        LookRenderer(p).apply(px, w, h)
+        val ref = IntArray(1) { argb(200, 100, 50) }.also { LookRenderer(p).apply(it, 1, 1) }[0]
         px.forEachIndexed { i, c -> assertEquals(ref, c, "pixel $i") }
     }
 
@@ -112,6 +114,27 @@ class LooksTest {
         assertEquals(14, Looks.BUILT_IN.map { it.id }.toSet().size)
         assertTrue(Looks.builtIn(Looks.NATURAL)!!.params.neutral)
         assertEquals(10, Looks.LEAKS.size)
+    }
+
+    @Test
+    fun `ambiance d'une photo transferee`() {
+        val w = 64; val h = 16
+        // Référence chaude et contrastée ; image courante grise et plate
+        val ref = IntArray(w * h) { i -> val v = (i % w) * 4; argb(min(255, v + 40), v, (v * 6) / 10) }
+        val cur = IntArray(w * h) { i -> val v = 100 + (i % w) / 2; argb(v, v, v) }
+        val rs = LookStats.of(ref, w, h); val cs = LookStats.of(cur, w, h)
+        assertTrue(rs.m.g < 0f && rs.m.b > 0f, "référence chaude : Cb négatif, Cr positif")
+        val px = cur.copyOf()
+        LookRenderer(LookParams(ref = rs), cs).apply(px, w, h)
+        val out = LookStats.of(px, w, h)
+        assertTrue(out.m.b > cs.m.b + .02f, "Cr rapproché de la référence (plus chaud)")
+        assertTrue(out.sd.r > cs.sd.r * 1.5f, "contraste rapproché de la référence")
+        // Sans mesure de l'image courante, rien ne change
+        val same = cur.copyOf().also { LookRenderer(LookParams(ref = rs)).apply(it, w, h) }
+        same.indices.forEach { assertTrue(kotlin.math.abs(r(same[it]) - r(cur[it])) <= 1 && kotlin.math.abs(b(same[it]) - b(cur[it])) <= 1) }
+        // Recette enregistrée puis relue avec sa référence
+        val p = LookParams(grain = .02f, ref = rs)
+        assertEquals(p, LookCodec.decode(LookCodec.encode(p)))
     }
 
     @Test

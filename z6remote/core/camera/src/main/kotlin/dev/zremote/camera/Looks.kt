@@ -35,9 +35,48 @@ data class LookParams(
     val mono: Float = 0f, val monoW: Rgb = Rgb(.299f, .587f, .114f),
     /** Mélangeur de couches, 9 coefficients par lignes (sortie r, g, b) ; null : identité. */
     val mix: List<Float>? = null,
+    /** Ambiance d'une photo de référence : l'image est ramenée à ses moyennes et écarts (Y, Cb, Cr) ; null : sans. */
+    val ref: LookStats? = null,
 ) {
     /** La chaîne ne change rien (look « Naturel »). */
     val neutral get() = this == LookParams()
+}
+
+/**
+ * Ambiance d'une image : moyenne [m] et écart type [sd] de la luminance et des deux différences de couleur
+ * (Y, (b−Y)·.564, (r−Y)·.713), mesurés sur une version réduite à 64 px de large.
+ */
+data class LookStats(val m: Rgb, val sd: Rgb) {
+    /** Valeurs arrondies au centième : une visée qui bouge peu garde le même rendu (LUT non recalculée). */
+    fun rounded() = LookStats(Rgb(r2(m.r), r2(m.g), r2(m.b)), Rgb(r2(sd.r), r2(sd.g), r2(sd.b)))
+
+    companion object {
+        private fun r2(x: Float) = kotlin.math.round(x * 100f) / 100f
+
+        /** Mesure sur des pixels ARGB [w]×[h], un point pris tous les w/64 pixels. */
+        fun of(px: IntArray, w: Int, h: Int): LookStats {
+            val step = max(1, w / 64)
+            val s = DoubleArray(3); val q = DoubleArray(3); var n = 0
+            var y = step / 2
+            while (y < h) {
+                var x = step / 2
+                while (x < w) {
+                    val c = px[y * w + x]
+                    val r = ((c shr 16) and 0xFF) / 255.0; val g = ((c shr 8) and 0xFF) / 255.0; val b = (c and 0xFF) / 255.0
+                    val l = .299 * r + .587 * g + .114 * b
+                    val v0 = l; val v1 = (b - l) * .564; val v2 = (r - l) * .713
+                    s[0] += v0; s[1] += v1; s[2] += v2; q[0] += v0 * v0; q[1] += v1 * v1; q[2] += v2 * v2
+                    n++
+                    x += step
+                }
+                y += step
+            }
+            if (n == 0) return LookStats(Rgb(.5f, 0f, 0f), Rgb(.2f, .05f, .05f))
+            val m = DoubleArray(3) { s[it] / n }
+            val sd = DoubleArray(3) { sqrt(max(1e-6, q[it] / n - m[it] * m[it])) }
+            return LookStats(Rgb(m[0].toFloat(), m[1].toFloat(), m[2].toFloat()), Rgb(sd[0].toFloat(), sd[1].toFloat(), sd[2].toFloat()))
+        }
+    }
 }
 
 /** Teintes de virage proposées dans la recette. */
@@ -108,6 +147,7 @@ object LookCodec {
         f("grain", p.grain); f("gsize", p.gsize); f("vig", p.vig); f("vigR", p.vigR); f("halo", p.halo); f("leak", p.leak)
         add("leakType=${p.leakType}"); add("leakFlipX=${p.leakFlipX}"); add("leakFlipY=${p.leakFlipY}"); add("leakSeed=${p.leakSeed}")
         add("frame=${p.frame}"); f("mono", p.mono); c("monoW", p.monoW); p.mix?.let { add("mix=" + it.joinToString(",")) }
+        p.ref?.let { c("refM", it.m); c("refSd", it.sd) }
     }.joinToString(";")
 
     /** Lecture tolérante : une clé inconnue ou illisible garde sa valeur par défaut. */
@@ -126,6 +166,7 @@ object LookCodec {
             leakType = i("leakType", d.leakType).coerceIn(0, 9), leakFlipX = b("leakFlipX", d.leakFlipX), leakFlipY = b("leakFlipY", d.leakFlipY),
             leakSeed = i("leakSeed", d.leakSeed), frame = i("frame", d.frame).coerceIn(0, 2), mono = f("mono", d.mono), monoW = c("monoW", d.monoW),
             mix = m["mix"]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 9 },
+            ref = if (m.containsKey("refM") && m.containsKey("refSd")) LookStats(c("refM", Rgb(.5f, 0f, 0f)), c("refSd", Rgb(.2f, .05f, .05f))) else null,
         )
     }
 }
@@ -139,7 +180,17 @@ private fun mixf(a: Float, b: Float, t: Float) = a + (b - a) * t
  * Rendu d'une recette sur des pixels ARGB. Les couleurs passent par une LUT 3D calculée une fois (33³) ;
  * fuite, vignettage, grain et halo sont calculés par position. Le cadre instantané (géométrie) est composé par l'appelant.
  */
-class LookRenderer(val params: LookParams) {
+class LookRenderer(val params: LookParams, val current: LookStats? = null) {
+    /** Transfert d'ambiance (échelle et décalage par composante Y, Cb, Cr) ; null si la recette n'a pas de référence. */
+    private val xfer: FloatArray? = params.ref?.let { ref ->
+        val cur = current ?: return@let null
+        FloatArray(6).also { t ->
+            for (i in 0..2) {
+                t[i] = (ref.sd[i] / max(.01f, cur.sd[i])).coerceIn(.4f, 2f)
+                t[3 + i] = ref.m[i] - cur.m[i] * t[i]
+            }
+        }
+    }
     private val n = 33
     private val lut = FloatArray(n * n * n * 3).also { t ->
         val out = FloatArray(3)
@@ -153,9 +204,15 @@ class LookRenderer(val params: LookParams) {
     /** Partie couleur de la chaîne (fonction look() de la maquette). */
     fun color(r0: Float, g0: Float, b0: Float, out: FloatArray) {
         val p = params
-        var r = r0 * (1f + p.temp * .12f + p.tint * .03f)
-        var g = g0 * (1f - p.tint * .06f)
-        var b = b0 * (1f - p.temp * .12f + p.tint * .03f)
+        var r = r0; var g = g0; var b = b0
+        xfer?.let { t ->
+            val l = r * .299f + g * .587f + b * .114f
+            val y = l * t[0] + t[3]; val cb = (b - l) * .564f * t[1] + t[4]; val cr = (r - l) * .713f * t[2] + t[5]
+            r = y + 1.403f * cr; g = y - .344f * cb - .714f * cr; b = y + 1.773f * cb
+        }
+        r *= 1f + p.temp * .12f + p.tint * .03f
+        g *= 1f - p.tint * .06f
+        b *= 1f - p.temp * .12f + p.tint * .03f
         p.mix?.let { m -> val nr = m[0] * r + m[1] * g + m[2] * b; val ng = m[3] * r + m[4] * g + m[5] * b; val nb = m[6] * r + m[7] * g + m[8] * b; r = nr; g = ng; b = nb }
         if (p.mono > 0f) { val y = r * p.monoW.r + g * p.monoW.g + b * p.monoW.b; r = mixf(r, y, p.mono); g = mixf(g, y, p.mono); b = mixf(b, y, p.mono) }
         val c = floatArrayOf(clamp01(r), clamp01(g), clamp01(b))

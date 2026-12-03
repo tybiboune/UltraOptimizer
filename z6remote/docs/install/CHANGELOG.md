@@ -12,6 +12,8 @@
     tirée au sort), cadre instantané ou bord de film ; « Enregistrer comme nouveau » crée un look personnel, retenu
     d'une séance à l'autre.
   - **Relecture** : changer de look après coup et enregistrer cette version.
+  - **Ambiance d'une photo** (fin du carrousel) : choisir une image du téléphone ; ses couleurs et son contraste
+    deviennent un look « Ambiance n », appliqué à la visée et aux photos comme les autres, retenu d'une séance à l'autre.
 
 - **Écran de prise de vue unique** : l'image d'abord, immobile et de taille constante ; fond noir neutre, commandes
   en texte et en voiles translucides.

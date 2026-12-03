@@ -13,6 +13,7 @@ import androidx.core.graphics.scale
 import dev.zremote.camera.JpegExif
 import dev.zremote.camera.LookParams
 import dev.zremote.camera.LookRenderer
+import dev.zremote.camera.LookStats
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.stream.IntStream
@@ -23,12 +24,27 @@ import kotlin.math.min
  * (JPEG rapatrié du boîtier, traité par bandes pour tenir en mémoire, EXIF de l'original recopié).
  */
 object LookImaging {
-    private val renderers = object : LinkedHashMap<LookParams, LookRenderer>(16, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LookParams, LookRenderer>?) = size > 40
+    private val renderers = object : LinkedHashMap<Pair<LookParams, LookStats?>, LookRenderer>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<LookParams, LookStats?>, LookRenderer>?) = size > 40
     }
 
-    /** Rendu d'une recette (LUT 3D calculée une fois, puis gardée). */
-    fun renderer(p: LookParams): LookRenderer = synchronized(renderers) { renderers.getOrPut(p) { LookRenderer(p) } }
+    /**
+     * Rendu d'une recette (LUT 3D calculée une fois, puis gardée). Pour une ambiance de référence, la LUT dépend aussi
+     * de l'image traitée : [current], sa mesure arrondie (une visée stable ne recalcule rien).
+     */
+    fun renderer(p: LookParams, current: LookStats? = null): LookRenderer {
+        val key = p to current?.takeIf { p.ref != null }?.rounded()
+        return synchronized(renderers) { renderers.getOrPut(key) { LookRenderer(p, key.second) } }
+    }
+
+    /** Mesure d'ambiance d'une image Android (réduite à 64 px de large). */
+    fun stats(src: Bitmap): LookStats {
+        val w = min(64, src.width); val h = (src.height * w / src.width).coerceAtLeast(1)
+        val small = if (w == src.width) src else src.scale(w, h)
+        val px = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+        if (small !== src) small.recycle()
+        return LookStats.of(px, w, h)
+    }
 
     /** Taille du grain en pixels de l'image, pour un réglage 1 : celle d'une visée de 600 px de large. */
     private fun grainScale(w: Int) = (w / 600f).coerceAtLeast(.25f)
@@ -37,7 +53,7 @@ object LookImaging {
     fun render(src: Bitmap, p: LookParams, k: Float, time: Int = 0): Bitmap {
         val w = src.width; val h = src.height
         val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
-        renderer(p).apply(px, w, h, k, time, grainScale(w))
+        renderer(p, if (p.ref != null) LookStats.of(px, w, h) else null).apply(px, w, h, k, time, grainScale(w))
         val out = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return if (p.frame == 1) instant(src, out, k).also { out.recycle() } else out
     }
@@ -75,15 +91,14 @@ object LookImaging {
         var bmp = (try { decode(if (p.frame == 1) 2 else 1) } catch (e: OutOfMemoryError) { decode(if (p.frame == 1) 4 else 2) })
             ?: throw IOException("JPEG")
         val w = bmp.width; val h = bmp.height
-        val r = renderer(p)
-        // Halo : hautes lumières floutées, prises sur une version réduite de l'image entière
-        val halo = if (p.halo > 0f) {
-            val sw = min(w, 640); val sh = (h * sw / w).coerceAtLeast(1)
+        // Version réduite de l'image entière : halo (hautes lumières floutées) et mesure d'ambiance
+        val sw = min(w, 640); val sh = (h * sw / w).coerceAtLeast(1)
+        val spx = if (p.halo > 0f || p.ref != null) {
             val small = bmp.scale(sw, sh)
-            val spx = IntArray(sw * sh).also { small.getPixels(it, 0, sw, 0, 0, sw, sh) }
-            if (small !== bmp) small.recycle()
-            r.haloMap(spx, sw, sh)
+            IntArray(sw * sh).also { small.getPixels(it, 0, sw, 0, 0, sw, sh); if (small !== bmp) small.recycle() }
         } else null
+        val r = renderer(p, if (p.ref != null && spx != null) LookStats.of(spx, sw, sh) else null)
+        val halo = if (p.halo > 0f && spx != null) r.haloMap(spx, sw, sh) else null
         val fx = r.effects(w, h)
         // Bandes de 256 lignes, chacune découpée en quatre morceaux calculés en parallèle
         val band = 256

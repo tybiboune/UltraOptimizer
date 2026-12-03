@@ -235,6 +235,8 @@ interface CameraActions {
     /** Crée un look personnel à partir de [params] et le choisit. */
     fun saveLookAs(params: LookParams) {}
     fun deleteLook(id: String) {}
+    /** Ambiance d'une photo : choisir une image du téléphone, dont les couleurs et le contraste deviennent un look. */
+    fun pickAmbiance() {}
     fun setKeepOriginal(keep: Boolean) {}
     /** Relecture : enregistre la dernière prise avec le look [id]. */
     fun saveShotWithLook(id: String) {}

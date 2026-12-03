@@ -387,6 +387,10 @@
     <string name="look_custom_name">Custom %1$d</string>
     <string name="look_custom_desc">Your own recipe.</string>
     <string name="look_created">“%1$s” look created</string>
+    <string name="look_ambiance">Mood from a photo</string>
+    <string name="look_ambiance_name">Mood %1$d</string>
+    <string name="look_ambiance_desc">Colours and contrast copied from a reference photo.</string>
+    <string name="look_ambiance_unreadable">unreadable picture</string>
     <string name="look_recipe_title">%1$s · recipe</string>
     <string name="rec_color">Colour</string>
     <string name="rec_tone">Tone</string>

@@ -387,6 +387,10 @@
     <string name="look_custom_name">Perso %1$d</string>
     <string name="look_custom_desc">Votre recette.</string>
     <string name="look_created">Look « %1$s » créé</string>
+    <string name="look_ambiance">Ambiance d\'une photo</string>
+    <string name="look_ambiance_name">Ambiance %1$d</string>
+    <string name="look_ambiance_desc">Couleurs et contraste copiés d\'une photo de référence.</string>
+    <string name="look_ambiance_unreadable">image illisible</string>
     <string name="look_recipe_title">%1$s · recette</string>
     <string name="rec_color">Couleur</string>
     <string name="rec_tone">Tonalité</string>

@@ -150,6 +150,7 @@ class ScreensTest {
         override fun setLookIntensity(id: String, percent: Int) { calls += "k $id" }
         override fun editLook(params: dev.zremote.camera.LookParams?) { calls += "edit leak ${params?.leakType} ${params?.leakFlipX} ${(params?.leakSeed ?: 0) > 0}" }
         override fun saveLookAs(params: dev.zremote.camera.LookParams) { calls += "save look" }
+        override fun pickAmbiance() { calls += "ambiance" }
         override fun setKeepOriginal(keep: Boolean) { calls += "keep $keep" }
         override fun saveShotWithLook(id: String) { calls += "shot look $id" }
     }
@@ -750,6 +751,28 @@ class ScreensTest {
         Thread.sleep(400); compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_recette.png")
         assertEquals(listOf("look cross", "edit leak 2 false false", "edit leak 0 true false", "edit leak 0 false true"), rec.calls)
+    }
+
+    /** Ambiance d'une photo : look tiré d'une référence chaude, rendu sur la visée ; la carte de fin en crée un autre. */
+    @Test
+    fun looksAmbiance() {
+        val rec = Recorder()
+        val warm = IntArray(64 * 16) { i -> val v = (i % 64) * 4; (0xFF shl 24) or (minOf(255, v + 50) shl 16) or (v shl 8) or (v * 5 / 10) }
+        val ref = dev.zremote.camera.LookStats.of(warm, 64, 16)
+        val p = dev.zremote.camera.LookParams(grain = .02f, ref = ref)
+        val look = dev.zremote.camera.Look("a1", dev.zremote.camera.Txt("Ambiance 1", "Ambiance 1"), dev.zremote.camera.Txt("", ""), p, custom = true)
+        val ui = connected(UiLevel.ADVANCED).copy(frame = LookImaging.render(frameBitmap(), p, 1f).asImageBitmap(), original = frame(),
+            looks = dev.zremote.app.ui.LookState(current = "a1", custom = listOf(look)))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Looks").performClick()
+        compose.waitForIdle()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_ambiance.png")
+        compose.onNodeWithTag("look_ambiance").performClick()
+        compose.onNodeWithText("Recette").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Couleurs et contraste copiés d'une photo de référence.").assertExists()
+        assertEquals(listOf("ambiance"), rec.calls)
     }
 
     /** Looks en paysage : panneau en voile au bas de l'image, pastille du look dans la barre du haut. */
