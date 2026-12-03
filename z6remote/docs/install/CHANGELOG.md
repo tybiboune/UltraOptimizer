@@ -1,3 +1,18 @@
+# ZRemote 0.13.0
+
+- **Roue de réglages** (bouton au pouce, appui long sur l'image, ou toucher d'une valeur de la lecture) : tous les
+  réglages courants en couronne autour d'un centre transparent, l'image reste visible (sous elle en portrait, à
+  côté en paysage). Scènes, mode, ouverture, vitesse, ISO, correction, balance des blancs, AF (mode, zone, sujet,
+  AF-ON), aides visuelles, prise de vue (retardateur, rafale, Photo · Vidéo en Pro), « Plus » pour le panneau
+  complet. Chaque réglage s'ouvre en bague : tourner le doigt le long de la roue fait défiler les valeurs, cran par
+  cran (vibration), envoi au lâcher ; toucher une valeur la choisit. Le déclencheur reste utilisable roue ouverte.
+- Lecture de l'exposition discrète (texte, sans pastille), sous l'image ; la pastille, la réglette et la bascule
+  Photo · Vidéo de la 0.12 laissent la place à la roue.
+- Scènes (Auto, Portrait, Paysage…) de retour à tous les niveaux : dans la roue, et dans les outils en Avancé et Pro
+  (elles n'étaient proposées qu'en Simple).
+- Correctif : glisser l'image (molette fantôme, panneau) déplaçait aussi le point AF. La mise au point ne part plus
+  que d'un appui bref et immobile ; un appui sur un bouton posé sur l'image ne la déclenche plus.
+
 # ZRemote 0.12.0
 
 Plein écran repensé pour agir vite sans quitter l'image :

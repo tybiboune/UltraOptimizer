@@ -100,6 +100,16 @@ object ZIcons {
         moveTo(20f, 15f); lineTo(15f, 15f); lineTo(15f, 20f); moveTo(4f, 15f); lineTo(9f, 15f); lineTo(9f, 20f)
     }
 
+    /** Roue de réglages : bague crantée et repère. */
+    val Wheel = icon("wheel") {
+        circle(12f, 12f, 8.5f); circle(12f, 12f, 3.2f)
+        for (k in 0 until 8) {
+            val a = k * PI.toFloat() / 4f
+            moveTo(12f + 5.6f * cos(a), 12f + 5.6f * sin(a)); lineTo(12f + 7f * cos(a), 12f + 7f * sin(a))
+        }
+        moveTo(12f, 1.5f); lineTo(12f, 3.5f)
+    }
+
     /** Rotation du téléphone. */
     val Rotate = icon("rotate") {
         moveTo(8f, 3.5f); lineTo(16f, 3.5f); quadTo(18f, 3.5f, 18f, 5.5f); lineTo(18f, 18.5f); quadTo(18f, 20.5f, 16f, 20.5f)

@@ -16,8 +16,8 @@ android {
         targetSdk = 37
         // Code de version fourni par la CI (numéro d'exécution) pour des téléversements Play croissants
         // Distribution directe (APK) : code croissant à chaque version, contrôlé ici
-        versionCode = 16
-        versionName = "0.12.0"
+        versionCode = 17
+        versionName = "0.13.0"
         // Dépôt public dont les « Releases » portent les APK (vérification de mise à jour dans l'app)
         buildConfigField("String", "UPDATE_REPO", "\"tybiboune/UltraOptimizer\"")
     }

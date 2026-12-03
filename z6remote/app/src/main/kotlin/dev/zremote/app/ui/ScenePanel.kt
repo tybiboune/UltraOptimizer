@@ -25,11 +25,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zremote.camera.Scenes
 
-/** Mode Simple : scènes prêtes à l'emploi (la lecture de l'exposition est posée sur la visée). */
+/** Scènes prêtes à l'emploi : panneau principal en Simple, outils en Avancé et Pro. */
 @Composable
-fun ScenePanel(ui: CameraUi, actions: CameraActions) {
+fun ScenePanel(ui: CameraUi, actions: CameraActions, inset: Boolean = true) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = if (inset) 16.dp else 0.dp, vertical = if (inset) 12.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Scenes.all.forEach { scene ->

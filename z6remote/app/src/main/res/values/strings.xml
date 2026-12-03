@@ -124,6 +124,17 @@
     <string name="ghost_next">%1$s: next step</string>
     <string name="ghost_prev">%1$s: previous step</string>
     <string name="ui_level">Interface level</string>
+    <string name="wheel_open">Settings wheel</string>
+    <string name="wheel_back">Back</string>
+    <string name="wheel_scenes">Scenes</string>
+    <string name="wheel_mode">Mode</string>
+    <string name="wheel_aperture">Aperture</string>
+    <string name="wheel_shutter">Shutter</string>
+    <string name="wheel_area">Area</string>
+    <string name="wheel_subject">Subject</string>
+    <string name="wheel_assists">Aids</string>
+    <string name="wheel_drive">Drive</string>
+    <string name="wheel_more">More</string>
     <string name="status_standby">Camera asleep</string>
     <string name="fps">%1$d fps</string>
     <string name="gallery">Gallery</string>

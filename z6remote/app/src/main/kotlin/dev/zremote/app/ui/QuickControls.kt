@@ -161,66 +161,47 @@ internal fun GhostReadout(dial: GhostDial, modifier: Modifier = Modifier) {
 }
 
 /**
- * Pastille d'exposition du plein écran, une case par réglage (mode, ouverture, vitesse, ISO, correction).
- * Toucher une case la confie à la molette fantôme et ouvre la réglette juste au-dessus ; la poignée (chevron)
- * ou un glissement vers le haut ouvre le panneau. En Simple : lecture seule, un appui ouvre le panneau.
+ * Lecture de l'exposition, discrète : du texte sur fond d'image, sans pastille. Chaque valeur se touche pour ouvrir
+ * sa bague dans la roue ; le réglage confié à la molette fantôme est souligné d'ambre ; le chevron (ou un glissement
+ * vers le haut) ouvre le panneau complet.
  */
 @Composable
-internal fun ExposureBar(ui: CameraUi, selected: Int?, stripOpen: Boolean, drag: Modifier, onSegment: (Int) -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val handle = stringResource(R.string.sheet_handle)
     val summary = exposureSummary(ui)
-    val codes = barCodes(ui)
-    Glass(modifier.then(drag), shape = RoundedCornerShape(26.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.fillMaxWidth().height(22.dp).clickable(onClick = onOpen)
-                    .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "$handle · $summary" },
-                contentAlignment = Alignment.BottomCenter,
-            ) { Icon(ZIcons.ChevronUp, null, Modifier.size(18.dp), tint = Amber) }
-            Row(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (codes.isEmpty() || !ui.level.advanced) {
-                    Text(summary.ifEmpty { handle }, Modifier.clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = ReadoutStyle.copy(fontSize = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    return@Row
-                }
-                codes.forEach { code ->
-                    val d = ui.properties.getValue(code)
-                    val active = code == selected
-                    val open = active && stripOpen
-                    val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX) "ISO $it" else it }
-                    val description = "${PropFormat.label(code)} : ${PropFormat.format(code, d.current)}"
-                    Box(
-                        Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
-                            .background(if (open) Amber else Color.Transparent)
-                            .clickable(enabled = ui.connected) { onSegment(code) }
-                            .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(value, Modifier.padding(horizontal = 4.dp), maxLines = 1, softWrap = false,
-                                style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold),
-                                color = when { open -> MaterialTheme.colorScheme.onPrimary; active || code == Prop.EXPOSURE_PROGRAM_MODE -> Amber; else -> MaterialTheme.colorScheme.onSurface })
-                            // Repère du réglage confié à la molette fantôme
-                            Box(Modifier.padding(top = 2.dp).width(14.dp).height(3.dp).clip(CircleShape)
-                                .background(if (active && !open) Amber else Color.Transparent))
-                        }
-                    }
-                }
+    val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 8f)
+    Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        barCodes(ui).forEach { code ->
+            val d = ui.properties.getValue(code)
+            val active = code == selected
+            val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX) "ISO $it" else it }
+            val description = "${PropFormat.label(code)} : ${PropFormat.format(code, d.current)}"
+            Column(
+                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = ui.connected) { onItem(code) }
+                    .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Text(value, maxLines = 1, softWrap = false,
+                    style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, shadow = shadow, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold),
+                    color = if (active || code == Prop.EXPOSURE_PROGRAM_MODE) Amber else Color.White)
+                Box(Modifier.padding(top = 3.dp).width(14.dp).height(3.dp).clip(CircleShape).background(if (active) Amber else Color.Transparent))
             }
         }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onOpen)
+                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "$handle · $summary" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(ZIcons.ChevronUp, null, Modifier.size(20.dp), tint = Amber) }
     }
 }
 
-/** Réglette compacte (72 dp) du réglage choisi dans la pastille ; se referme seule après 3 s sans geste. */
+/** Bouton de la roue de réglages, au pouce entre la dernière photo et le déclencheur. */
 @Composable
-internal fun QuickStrip(ui: CameraUi, code: Int, actions: CameraActions, onIdle: () -> Unit, modifier: Modifier = Modifier) {
-    val d = ui.properties[code] ?: return
-    var touches by remember { mutableIntStateOf(0) }
-    LaunchedEffect(code, touches, d.current) { delay(3_000); onIdle() }
-    Box(modifier.pointerInput(Unit) {
-        awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); touches++ } }
-    }) {
-        ValueDial(d, ui.connected, actions, compact = true)
+internal fun WheelButton(open: Boolean, onClick: () -> Unit) {
+    Glass(Modifier.size(60.dp), shape = CircleShape, onClick = onClick, contentAlignment = Alignment.Center) {
+        if (open) Box(Modifier.matchParentSize().background(Amber))
+        Icon(ZIcons.Wheel, stringResource(R.string.wheel_open), Modifier.size(28.dp), tint = if (open) MaterialTheme.colorScheme.onPrimary else Amber)
     }
 }
 
@@ -235,7 +216,7 @@ private enum class ShutterGesture { TAP, RELEASE_AF, BURST, TIMER }
  * Les gestes s'affichent autour du bouton pendant l'appui ; lecteurs d'écran : actions dédiées.
  */
 @Composable
-internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, size: Dp = 80.dp, modifier: Modifier = Modifier) {
+internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, modifier: Modifier = Modifier, size: Dp = 80.dp) {
     val haptic = LocalHapticFeedback.current
     val running = ui.sequence is SequenceStatus.Running
     val recording = ui.recordingSince != null
@@ -345,26 +326,6 @@ private const val HOLD_MS = 350L
 private fun GestureHint(text: String) {
     Glass(shape = CircleShape) {
         Text(text, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = Amber, maxLines = 1, softWrap = false)
-    }
-}
-
-/** Bascule Photo · Vidéo (Pro) : en vidéo, le déclencheur lance et arrête l'enregistrement. */
-@Composable
-internal fun CaptureModeSwitch(video: Boolean, vertical: Boolean = false, onChange: (Boolean) -> Unit) {
-    val items: @Composable () -> Unit = {
-            listOf(false to R.string.mode_photo, true to R.string.mode_video).forEach { (v, res) ->
-                val on = v == video
-                Surface(onClick = { onChange(v) }, shape = CircleShape, color = if (on) Color.White.copy(alpha = 0.16f) else Color.Transparent,
-                    modifier = Modifier.heightIn(min = 36.dp).semantics { selected = on }) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(stringResource(res), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelLarge,
-                            color = if (on) (if (v) ErrorRed else Amber) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                }
-            }
-    }
-    Glass(shape = if (vertical) RoundedCornerShape(22.dp) else CircleShape) {
-        if (vertical) Column(Modifier.padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) { items() } else Row(Modifier.padding(3.dp)) { items() }
     }
 }
 

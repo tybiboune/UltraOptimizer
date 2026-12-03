@@ -11,6 +11,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -348,6 +350,7 @@ private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
 internal fun LiveViewPanel(
     ui: CameraUi, onTap: (Float, Float) -> Unit, glass: GlassBackdrop,
     onExpand: (() -> Unit)? = null, histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
+    onLongPress: ((Float, Float) -> Unit)? = null,
 ) {
     val frame = ui.frame
     val lvDescription = stringResource(R.string.lv_description)
@@ -358,8 +361,11 @@ internal fun LiveViewPanel(
             .clip(MaterialTheme.shapes.large)
             .background(Graphite.low)
             .semantics { contentDescription = lvDescription }
-            .pointerInput(ui.connected) {
-                if (ui.connected) detectTapGestures { o -> onTap(o.x / size.width, o.y / size.height) }
+            .pointerInput(ui.connected, onLongPress != null) {
+                if (ui.connected) detectStrictTap(
+                    onTap = { o -> onTap(o.x / size.width, o.y / size.height) },
+                    onLongPress = onLongPress?.let { lp -> { o -> lp(o.x / size.width, o.y / size.height) } },
+                )
             },
     ) {
         if (frame != null) {
@@ -430,6 +436,40 @@ internal fun LiveViewPanel(
                         Text(stringResource(R.string.lv_reconnecting), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Toucher strict : la mise au point ne part que d'un appui bref et immobile. Tout glissement (molette fantôme,
+ * panneau), même consommé par un autre geste, l'annule, comme un appui servi par un bouton posé sur l'image ;
+ * un appui long immobile appelle [onLongPress].
+ */
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectStrictTap(onTap: (Offset) -> Unit, onLongPress: ((Offset) -> Unit)?) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = viewConfiguration.touchSlop
+        var moved = false
+        val up: androidx.compose.ui.input.pointer.PointerInputChange? = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            var result: androidx.compose.ui.input.pointer.PointerInputChange? = null
+            while (result == null) {
+                val e = awaitPointerEvent()
+                val c = e.changes.firstOrNull { it.id == down.id }
+                if (c == null || e.changes.size > 1 || (c.position - down.position).getDistance() > slop) { moved = true; return@withTimeoutOrNull null }
+                if (!c.pressed) {
+                    if (c.isConsumed) { moved = true; return@withTimeoutOrNull null }   // relâcher déjà servi (bouton posé sur l'image)
+                    result = c
+                }
+            }
+            result
+        }
+        when {
+            up != null -> { up.consume(); onTap(down.position) }
+            !moved && onLongPress != null -> {
+                onLongPress(down.position)
+                // L'appui long est servi : le reste du geste est absorbé
+                do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
             }
         }
     }

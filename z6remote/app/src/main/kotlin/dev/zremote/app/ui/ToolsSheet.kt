@@ -58,6 +58,10 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
     val advanced = ui.level.advanced
     val canStart = ui.connected && !ui.sequenceRunning
     Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (advanced) {
+            Section(stringResource(R.string.wheel_scenes)) { ScenePanel(ui, actions, inset = false) }
+            HorizontalDivider()
+        }
         Section(stringResource(R.string.self_timer)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(2, 5, 10).forEach { s ->

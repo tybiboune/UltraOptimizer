@@ -4,6 +4,8 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -84,16 +86,17 @@ import kotlin.math.roundToInt
 
 /** Hauteur de l'en-tête du panneau (poignée et onglets de niveau). */
 private val SheetHeader = 76.dp
-/** Portrait : bande basse fixe (dernière photo, mode, déclencheur). */
+/** Portrait : bande basse fixe (dernière photo, roue, déclencheur). */
 private val PortraitBar = 108.dp
-/** Paysage : rail droit fixe (mode, déclencheur, dernière photo). */
+/** Paysage : rail droit fixe (roue, déclencheur, dernière photo). */
 private val LandscapeRail = 112.dp
 
 /**
- * Visée plein écran : l'image d'abord ; un minimum posé dessus. Commandes fixes au pouce (déclencheur, dernière
- * photo, Photo · Vidéo), toujours au même endroit, panneau ouvert ou non.
- *  - Réglage direct : glisser l'image latéralement règle le paramètre choisi (molette fantôme) ; toucher une case
- *    de la pastille d'exposition le choisit et ouvre une réglette compacte ;
+ * Visée plein écran : l'image d'abord ; un minimum posé dessus. Commandes fixes au pouce (dernière photo, roue,
+ * déclencheur), toujours au même endroit.
+ *  - Roue de réglages (bouton, appui long sur l'image, ou toucher d'une valeur de la lecture) : tous les réglages
+ *    courants en couronne, bague rotative pour chaque valeur ; l'image reste visible ;
+ *  - Molette fantôme : glisser l'image latéralement règle le dernier réglage choisi ;
  *  - Panneau tiré du bas, par paliers : Essentiel (exposition), Plus (aides, mise au point), Expert (outils, session).
  * En portrait l'image reste en haut, immobile ; en paysage elle se range à gauche du panneau latéral.
  */
@@ -103,7 +106,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     var review by rememberSaveable { mutableStateOf(false) }
-    var stripCode by rememberSaveable { mutableStateOf<Int?>(null) }
+    var wheel by remember { mutableStateOf<List<String>?>(null) }      // chemin ouvert dans la roue, null : fermée
     var videoMode by rememberVideoMode()
     val video = ui.level == UiLevel.PRO && (videoMode || ui.recordingSince != null)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
@@ -126,7 +129,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         // Expert : ses outils en tête du panneau ; en dessous, retour au début
         fun settle(target: Float, velocity: Float = 0f) {
             job?.cancel()
-            if (target > 0f) stripCode = null
+            if (target > 0f) wheel = null
             job = scope.launch {
                 launch { scroll.animateScrollTo(if (target >= top - 1f) (essentialsH + moreH).roundToInt() else 0) }
                 animate(sheet, target, -velocity, spring(dampingRatio = 0.85f, stiffness = 500f)) { v, _ ->
@@ -143,18 +146,32 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
             }
         }
         val dragState = rememberDraggableState { d -> sheet = (sheet - d).coerceIn(0f, top) }
-        val drag = Modifier.draggable(dragState, Orientation.Vertical, onDragStarted = { job?.cancel(); stripCode = null }, onDragStopped = { v -> settle(target(v), v) })
-        BackHandler(enabled = sheet == 0f && stripCode != null) { stripCode = null }
+        val drag = Modifier.draggable(dragState, Orientation.Vertical, onDragStarted = { job?.cancel(); wheel = null }, onDragStopped = { v -> settle(target(v), v) })
         BackHandler(enabled = sheet > 0f) { settle(0f) }
-        BackHandler(enabled = sheet == 0f && stripCode == null && !review) { actions.setImmersive(false) }
+        BackHandler(enabled = sheet == 0f && wheel == null && !review) { actions.setImmersive(false) }
         val sheetDp = with(density) { sheet.coerceAtLeast(0f).toDp() }
         // Paysage : ouverture jusqu'à l'essentiel (0 → 1), l'image se range à gauche du panneau
         val open = (sheet / a1).coerceIn(0f, 1f)
         val sideW = 380.dp
         // Molette fantôme : le réglage choisi (Avancé, Pro) ; en Simple, la correction d'exposition
         val ghostCode = if (ui.level.advanced) selected else Prop.EXPOSURE_BIAS_COMPENSATION
-        val ghost = rememberGhostDial(ui, ghostCode.takeIf { sheet < 1f }, actions)
-        val imageArea = if (landscape) Modifier.padding(end = (sideW + LandscapeRail) * open)
+        val ghost = rememberGhostDial(ui, ghostCode.takeIf { sheet < 1f && wheel == null }, actions)
+        // Roue : à côté de l'image (sous elle en portrait si la place le permet, à sa droite en paysage)
+        val ringR = with(density) { WheelRadius.toPx() }
+        val wheelFrac by animateFloatAsState(if (wheel != null) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = 500f), label = "wheelInset")
+        val aspect = ui.frame?.let { it.width.toFloat() / it.height } ?: 1.5f
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val imageTop = hudH + with(density) { 4.dp.toPx() }
+        val imageBottom = imageTop + wPx / aspect
+        val wheelCenter = if (landscape) Offset(wPx - with(density) { (LandscapeRail + 12.dp).toPx() } - ringR, hPx / 2f)
+            else {
+                val barTop = hPx - barPx
+                val free = barTop - imageBottom
+                Offset(wPx / 2f, if (free >= 2 * ringR + with(density) { 64.dp.toPx() }) imageBottom + with(density) { 48.dp.toPx() } + (free - with(density) { 48.dp.toPx() }) / 2f
+                    else barTop - ringR - with(density) { 8.dp.toPx() })
+            }
+        val imageArea = if (landscape) Modifier.padding(end = maxOf((sideW + LandscapeRail) * open, (WheelRadius * 2 + 24.dp + LandscapeRail) * wheelFrac))
             else Modifier.padding(top = with(density) { hudH.toDp() } + 4.dp, bottom = PortraitBar)
 
         CompositionLocalProvider(LocalGlass provides glass) {
@@ -164,7 +181,8 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                 Box(Modifier.fillMaxSize().then(drag).then(ghost.modifier).then(imageArea),
                     contentAlignment = if (landscape) Alignment.Center else Alignment.TopCenter) {
                     Box {
-                        LiveViewPanel(ui, actions::focusAt, glass, histogramTop = if (landscape) 68.dp else 8.dp)
+                        LiveViewPanel(ui, actions::focusAt, glass, histogramTop = if (landscape) 68.dp else 8.dp,
+                            onLongPress = { _, _ -> if (sheet < 1f) wheel = emptyList() })
                         Column(Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 64.dp else 8.dp, start = 8.dp, end = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SequencePill(ui.sequence, actions)
@@ -179,33 +197,39 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                     TopBar(ui, actions, immersive = true)
                     ui.studio?.let { StudioLine(it) }
                 }
-                // Bas : suggestion, réglette et pastille d'exposition (masquées quand le panneau monte)
+                // Lecture de l'exposition, discrète : sous l'image en portrait, au bas de l'image en paysage
+                val readoutAlpha = (1f - sheet / (headerH * 1.5f)).coerceIn(0f, 1f)
                 Column(
-                    Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth()
-                        .padding(start = 12.dp, end = if (landscape) LandscapeRail else 12.dp, bottom = if (landscape) 14.dp else PortraitBar)
-                        .alpha((1f - sheet / (headerH * 1.5f)).coerceIn(0f, 1f)),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+                    (if (landscape) Modifier.align(Alignment.BottomCenter).padding(end = LandscapeRail + (WheelRadius * 2 + 24.dp) * wheelFrac, bottom = 8.dp)
+                        else Modifier.align(Alignment.TopCenter).padding(top = with(density) { imageBottom.toDp() } + 2.dp))
+                        .widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp).alpha(readoutAlpha),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ExposureHint(ui, actions)
+                    if (landscape) ExposureHint(ui, actions)
                     if (sheet < headerH) {
-                        stripCode?.let { c -> QuickStrip(ui, c, actions, onIdle = { stripCode = null }, Modifier.fillMaxWidth()) }
-                        ExposureBar(ui, if (ui.level.advanced) selected else null, stripCode != null, drag,
-                            onSegment = { c -> stripCode = if (stripCode == c) null else c; onSelect(c) },
-                            onOpen = { settle(a1) }, modifier = Modifier.fillMaxWidth())
+                        ExposureReadout(ui, if (ui.level.advanced) selected else Prop.EXPOSURE_BIAS_COMPENSATION,
+                            onItem = { c -> wheel = listOf("p_$c") }, onOpen = { wheel = null; settle(a1) }, modifier = Modifier.fillMaxWidth().then(drag))
                     }
+                    if (!landscape && wheel == null) ExposureHint(ui, actions)
+                }
+                // Roue : sous les commandes fixes, qui restent utilisables (déclencher sans la refermer)
+                wheel?.let { path ->
+                    val root = wheelRoot(ui, actions, video, onVideo = { videoMode = it }, onAll = { wheel = null; settle(a1) })
+                    SettingsWheel(root, ui, actions, wheelCenter, path, onDial = onSelect, onClose = { wheel = null })
                 }
                 // Commandes fixes au pouce : jamais déplacées par le panneau
+                val toggleWheel = { wheel = if (wheel == null) emptyList() else null }
                 if (landscape) {
-                    // Déclencheur au centre exact du bord droit ; mode au-dessus, dernière photo en bas
+                    // Déclencheur au centre exact du bord droit ; roue au-dessus, dernière photo en bas
                     Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(LandscapeRail).windowInsetsPadding(WindowInsets.displayCutout)) {
-                        if (ui.level == UiLevel.PRO) Box(Modifier.align(Alignment.Center).offset(y = (-116).dp)) { CaptureModeSwitch(video, vertical = true) { videoMode = it } }
+                        Box(Modifier.align(Alignment.Center).offset(y = (-112).dp)) { WheelButton(wheel != null, toggleWheel) }
                         ProShutter(ui, actions, video, modifier = Modifier.align(Alignment.Center))
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) { LastShotButton(ui, onReview = { review = true }, onGallery = actions::openGallery) }
                     }
                 } else {
                     Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().height(PortraitBar).padding(horizontal = 20.dp)) {
                         Box(Modifier.align(Alignment.CenterStart)) { LastShotButton(ui, onReview = { review = true }, onGallery = actions::openGallery) }
-                        if (ui.level == UiLevel.PRO) Box(Modifier.align(Alignment.Center)) { CaptureModeSwitch(video) { videoMode = it } }
+                        Box(Modifier.align(Alignment.Center)) { WheelButton(wheel != null, toggleWheel) }
                         ProShutter(ui, actions, video, modifier = Modifier.align(Alignment.CenterEnd))
                     }
                 }
@@ -216,7 +240,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                     .height(sheetDp)) {
                     if (sheet > 0.5f) Glass(Modifier.fillMaxSize(), shape = RoundedCornerShape(32.dp)) {}
                     Column(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp))) {
-                        SheetHeader(level, drag, onLevel = { settle(anchors[it]) }, onClose = { settle(0f) })
+                        SheetHeader(level, onLevel = { settle(anchors[it]) }, onClose = { settle(0f) }, modifier = drag)
                         Column(Modifier.weight(1f).verticalScroll(scroll, enabled = level >= 2)) {
                             Box(Modifier.onSizeChanged { essentialsH = it.height.toFloat() }) { Essentials(ui, actions, selected, onSelect) }
                             Box(Modifier.onSizeChanged { moreH = it.height.toFloat() }) { More(ui, actions) }
@@ -264,9 +288,9 @@ private fun RotateHint() {
 
 /** En-tête du panneau : barre de prise (glisser), onglets Essentiel · Plus · Expert, fermeture. */
 @Composable
-private fun SheetHeader(level: Int, drag: Modifier, onLevel: (Int) -> Unit, onClose: () -> Unit) {
+private fun SheetHeader(level: Int, onLevel: (Int) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val close = stringResource(R.string.close)
-    Column(Modifier.fillMaxWidth().height(SheetHeader).then(drag)
+    Column(Modifier.fillMaxWidth().height(SheetHeader).then(modifier)
         .semantics { customActions = listOf(CustomAccessibilityAction(close) { onClose(); true }) },
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.padding(top = 10.dp).width(40.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.45f))

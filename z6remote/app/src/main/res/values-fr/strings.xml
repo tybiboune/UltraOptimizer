@@ -124,6 +124,17 @@
     <string name="ghost_next">%1$s : cran suivant</string>
     <string name="ghost_prev">%1$s : cran précédent</string>
     <string name="ui_level">Niveau d\'interface</string>
+    <string name="wheel_open">Roue de réglages</string>
+    <string name="wheel_back">Retour</string>
+    <string name="wheel_scenes">Scènes</string>
+    <string name="wheel_mode">Mode</string>
+    <string name="wheel_aperture">Ouverture</string>
+    <string name="wheel_shutter">Vitesse</string>
+    <string name="wheel_area">Zone</string>
+    <string name="wheel_subject">Sujet</string>
+    <string name="wheel_assists">Aides</string>
+    <string name="wheel_drive">Prise</string>
+    <string name="wheel_more">Plus</string>
     <string name="status_standby">Boîtier en veille</string>
     <string name="fps">%1$d i/s</string>
     <string name="gallery">Galerie</string>
