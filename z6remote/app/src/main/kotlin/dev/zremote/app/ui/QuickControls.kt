@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -182,10 +183,17 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
                     .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Text(value, maxLines = 1, softWrap = false,
-                    style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, shadow = shadow, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold),
-                    color = if (active || code == Prop.EXPOSURE_PROGRAM_MODE) Amber else Color.White)
-                Box(Modifier.padding(top = 3.dp).width(14.dp).height(3.dp).clip(CircleShape).background(if (active) Amber else Color.Transparent))
+                // Valeur nouvelle : elle glisse en place
+                androidx.compose.animation.AnimatedContent(value, transitionSpec = {
+                    (androidx.compose.animation.slideInVertically { -it / 2 } + androidx.compose.animation.fadeIn(tween(160))) togetherWith
+                        (androidx.compose.animation.slideOutVertically { it / 2 } + androidx.compose.animation.fadeOut(tween(100)))
+                }, label = "readout") { v ->
+                    Text(v, maxLines = 1, softWrap = false,
+                        style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, shadow = shadow, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold),
+                        color = if (active || code == Prop.EXPOSURE_PROGRAM_MODE) Amber else Color.White)
+                }
+                val mark by animateFloatAsState(if (active) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "readoutMark")
+                Box(Modifier.padding(top = 3.dp).width(14.dp * mark).height(3.dp).clip(CircleShape).background(Amber.copy(alpha = mark.coerceIn(0f, 1f))))
             }
         }
         Box(
@@ -199,9 +207,14 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
 /** Bouton de la roue de réglages, au pouce entre la dernière photo et le déclencheur. */
 @Composable
 internal fun WheelButton(open: Boolean, onClick: () -> Unit) {
+    val t by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "wheelButton")
+    val label = stringResource(R.string.wheel_open)
+    val description = if (open) "${stringResource(R.string.close)} · $label" else label
     Glass(Modifier.size(60.dp), shape = CircleShape, onClick = onClick, contentAlignment = Alignment.Center) {
-        if (open) Box(Modifier.matchParentSize().background(Amber))
-        Icon(ZIcons.Wheel, stringResource(R.string.wheel_open), Modifier.size(28.dp), tint = if (open) MaterialTheme.colorScheme.onPrimary else Amber)
+        // Ouverte : pastille ambre qui éclot, l'icône tourne d'un tiers de tour
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = t.coerceIn(0f, 1f); scaleX = 0.4f + 0.6f * t; scaleY = 0.4f + 0.6f * t }.background(Amber, CircleShape))
+        Icon(ZIcons.Wheel, description, Modifier.size(28.dp).graphicsLayer { rotationZ = 120f * t },
+            tint = androidx.compose.ui.graphics.lerp(Amber, MaterialTheme.colorScheme.onPrimary, t.coerceIn(0f, 1f)))
     }
 }
 

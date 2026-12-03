@@ -3,6 +3,9 @@ package dev.zremote.app.ui
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.animateFloatAsState
@@ -107,6 +110,8 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
     val scope = rememberCoroutineScope()
     var review by rememberSaveable { mutableStateOf(false) }
     var wheel by remember { mutableStateOf<List<String>?>(null) }      // chemin ouvert dans la roue, null : fermée
+    var wheelPath by remember { mutableStateOf(emptyList<String>()) }   // dernier chemin ouvert (gardé pendant la sortie)
+    fun openWheel(p: List<String>) { wheelPath = p; wheel = p }
     var videoMode by rememberVideoMode()
     val video = ui.level == UiLevel.PRO && (videoMode || ui.recordingSince != null)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
@@ -155,23 +160,20 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val sideW = 380.dp
         // Molette fantôme : le réglage choisi (Avancé, Pro) ; en Simple, la correction d'exposition
         val ghostCode = if (ui.level.advanced) selected else Prop.EXPOSURE_BIAS_COMPENSATION
-        val ghost = rememberGhostDial(ui, ghostCode.takeIf { sheet < 1f && wheel == null }, actions)
-        // Roue : à côté de l'image (sous elle en portrait si la place le permet, à sa droite en paysage)
-        val ringR = with(density) { WheelRadius.toPx() }
+        val ghost = rememberGhostDial(ui, ghostCode.takeIf { sheet < 1f }, actions)
+        // Roue de bord : un arc au-dessus de la bande basse (portrait), contre le rail (paysage)
         val wheelFrac by animateFloatAsState(if (wheel != null) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = 500f), label = "wheelInset")
         val aspect = ui.frame?.let { it.width.toFloat() / it.height } ?: 1.5f
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
         val imageTop = hudH + with(density) { 4.dp.toPx() }
         val imageBottom = imageTop + wPx / aspect
-        val wheelCenter = if (landscape) Offset(wPx - with(density) { (LandscapeRail + 12.dp).toPx() } - ringR, hPx / 2f)
-            else {
-                val barTop = hPx - barPx
-                val free = barTop - imageBottom
-                Offset(wPx / 2f, if (free >= 2 * ringR + with(density) { 64.dp.toPx() }) imageBottom + with(density) { 48.dp.toPx() } + (free - with(density) { 48.dp.toPx() }) / 2f
-                    else barTop - ringR - with(density) { 8.dp.toPx() })
-            }
-        val imageArea = if (landscape) Modifier.padding(end = maxOf((sideW + LandscapeRail) * open, (WheelRadius * 2 + 24.dp + LandscapeRail) * wheelFrac))
+        val frame = if (landscape) wheelFrame(true, wPx - with(density) { LandscapeRail.toPx() }, hPx / 2f, hudH, hPx, density)
+            else wheelFrame(false, hPx - barPx, wPx / 2f, 0f, wPx, density)
+        val wheelInset = (wheelDepth(landscape) + LandscapeRail) * wheelFrac
+        // Petit écran portrait : l'arc rejoindrait la lecture, qui s'efface le temps de la roue
+        val readoutClash = !landscape && frame.area.top < imageBottom + with(density) { 56.dp.toPx() }
+        val imageArea = if (landscape) Modifier.padding(end = maxOf((sideW + LandscapeRail) * open, wheelInset))
             else Modifier.padding(top = with(density) { hudH.toDp() } + 4.dp, bottom = PortraitBar)
 
         CompositionLocalProvider(LocalGlass provides glass) {
@@ -182,7 +184,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                     contentAlignment = if (landscape) Alignment.Center else Alignment.TopCenter) {
                     Box {
                         LiveViewPanel(ui, actions::focusAt, glass, histogramTop = if (landscape) 68.dp else 8.dp,
-                            onLongPress = { _, _ -> if (sheet < 1f) wheel = emptyList() })
+                            onLongPress = { _, _ -> if (sheet < 1f) openWheel(emptyList()) })
                         Column(Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 64.dp else 8.dp, start = 8.dp, end = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SequencePill(ui.sequence, actions)
@@ -198,9 +200,9 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                     ui.studio?.let { StudioLine(it) }
                 }
                 // Lecture de l'exposition, discrète : sous l'image en portrait, au bas de l'image en paysage
-                val readoutAlpha = (1f - sheet / (headerH * 1.5f)).coerceIn(0f, 1f)
+                val readoutAlpha = (1f - sheet / (headerH * 1.5f)).coerceIn(0f, 1f) * (if (readoutClash) 1f - wheelFrac else 1f)
                 Column(
-                    (if (landscape) Modifier.align(Alignment.BottomCenter).padding(end = LandscapeRail + (WheelRadius * 2 + 24.dp) * wheelFrac, bottom = 8.dp)
+                    (if (landscape) Modifier.align(Alignment.BottomCenter).padding(end = maxOf(LandscapeRail, wheelInset), bottom = 8.dp)
                         else Modifier.align(Alignment.TopCenter).padding(top = with(density) { imageBottom.toDp() } + 2.dp))
                         .widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp).alpha(readoutAlpha),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -208,17 +210,21 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                     if (landscape) ExposureHint(ui, actions)
                     if (sheet < headerH) {
                         ExposureReadout(ui, if (ui.level.advanced) selected else Prop.EXPOSURE_BIAS_COMPENSATION,
-                            onItem = { c -> wheel = listOf("p_$c") }, onOpen = { wheel = null; settle(a1) }, modifier = Modifier.fillMaxWidth().then(drag))
+                            onItem = { c -> openWheel(listOf("p_$c")) }, onOpen = { wheel = null; settle(a1) }, modifier = Modifier.fillMaxWidth().then(drag))
                     }
                     if (!landscape && wheel == null) ExposureHint(ui, actions)
                 }
                 // Roue : sous les commandes fixes, qui restent utilisables (déclencher sans la refermer)
-                wheel?.let { path ->
+                AnimatedVisibility(wheel != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(220)), label = "wheel") {
+                    val appear by transition.animateFloat(
+                        transitionSpec = { if (targetState == EnterExitState.Visible) spring(dampingRatio = 0.72f, stiffness = 300f) else spring(stiffness = 700f) },
+                        label = "wheelAppear",
+                    ) { if (it == EnterExitState.Visible) 1f else 0f }
                     val root = wheelRoot(ui, actions, video, onVideo = { videoMode = it }, onAll = { wheel = null; settle(a1) })
-                    SettingsWheel(root, ui, actions, wheelCenter, path, onDial = onSelect, onClose = { wheel = null })
+                    SettingsWheel(root, ui, actions, frame, wheelPath, focus = "p_$ghostCode", appear = { appear }, onDial = onSelect, onClose = { wheel = null })
                 }
                 // Commandes fixes au pouce : jamais déplacées par le panneau
-                val toggleWheel = { wheel = if (wheel == null) emptyList() else null }
+                val toggleWheel = { if (wheel == null) openWheel(emptyList()) else wheel = null }
                 if (landscape) {
                     // Déclencheur au centre exact du bord droit ; roue au-dessus, dernière photo en bas
                     Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(LandscapeRail).windowInsetsPadding(WindowInsets.displayCutout)) {

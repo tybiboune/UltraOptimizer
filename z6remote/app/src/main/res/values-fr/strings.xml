@@ -135,6 +135,9 @@
     <string name="wheel_assists">Aides</string>
     <string name="wheel_drive">Prise</string>
     <string name="wheel_more">Plus</string>
+    <string name="wheel_focus">Sélection</string>
+    <string name="wheel_next">Élément suivant</string>
+    <string name="wheel_prev">Élément précédent</string>
     <string name="status_standby">Boîtier en veille</string>
     <string name="fps">%1$d i/s</string>
     <string name="gallery">Galerie</string>

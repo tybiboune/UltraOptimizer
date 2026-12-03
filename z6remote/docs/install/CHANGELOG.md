@@ -1,3 +1,18 @@
+# ZRemote 0.14.0
+
+- **Roue de bord**, la moins envahissante possible : seul un arc dépasse, au-dessus des commandes (portrait) ou
+  contre le rail (paysage). Plus de voile ni de couronne sur l'image, qui reste entière et utilisable (mise au point,
+  molette fantôme) roue ouverte.
+- **On la tourne au doigt** : glisser le long de l'arc fait défiler les réglages sous le repère ambre, cran par cran
+  (vibration), avec élan, butées élastiques et retour magnétique sur un cran. Le moyeu, sous le repère, nomme
+  l'élément choisi ; le toucher l'ouvre. Toucher un élément de l'arc y amène la roue, puis l'ouvre.
+- Bague d'un réglage : tourner change la valeur, envoyée quand la roue s'arrête. Retour par le bouton du moyeu ; la
+  roue retrouve l'élément d'où l'on vient.
+- **Tout est animé** : la roue sort de son bord en tournant, chaque couronne s'ouvre en grandissant depuis le centre
+  de la roue, le moyeu fait défiler son texte avec elle ; bouton Roue (pastille et icône qui pivote), valeurs de la
+  lecture qui glissent en place à chaque changement.
+- Lecteurs d'écran : actions « Élément suivant / précédent » (ou cran suivant / précédent) sur le moyeu.
+
 # ZRemote 0.13.0
 
 - **Roue de réglages** (bouton au pouce, appui long sur l'image, ou toucher d'une valeur de la lecture) : tous les

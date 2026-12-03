@@ -135,6 +135,9 @@
     <string name="wheel_assists">Aids</string>
     <string name="wheel_drive">Drive</string>
     <string name="wheel_more">More</string>
+    <string name="wheel_focus">Selection</string>
+    <string name="wheel_next">Next item</string>
+    <string name="wheel_prev">Previous item</string>
     <string name="status_standby">Camera asleep</string>
     <string name="fps">%1$d fps</string>
     <string name="gallery">Gallery</string>

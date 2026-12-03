@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
@@ -575,7 +577,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Cran suivant").assertIsNotDisplayed()      // aucun panneau ouvert
     }
 
-    /** Roue : couronne des réglages, bague rotative (un quart de tour = trois crans), retour et fermeture. */
+    /** Roue de bord : un arc sous la visée, tourné au doigt ; bague d'un réglage, envoi à l'arrêt ; retour, fermeture. */
     @Test
     fun pleinEcranRoue() {
         val rec = Recorder()
@@ -584,47 +586,69 @@ class ScreensTest {
         compose.waitForIdle()
         // Éléments de la roue (la lecture et le panneau replié portent les mêmes noms)
         fun inWheel(d: String) = compose.onNode(hasContentDescription(d) and hasAnyAncestor(hasTestTag("wheel")))
-        listOf("Scènes", "Ouverture : f/4", "Vitesse : 1/125", "ISO : 100", "IL : ±0", "AF : AF-S", "Aides", "Prise", "Plus")
-            .forEach { inWheel(it).assertIsDisplayed() }
+        val wheel = compose.onNodeWithTag("wheel")
+        // Glisser le long de l'arc, lentement (pas d'élan) : vers la gauche, les éléments suivants arrivent sous le repère
+        fun turn() = wheel.performTouchInput {
+            val y = top + 40.dp.toPx()
+            swipe(Offset(centerX + 100.dp.toPx(), y), Offset(centerX - 100.dp.toPx(), y), durationMillis = 1200)
+        }
+        compose.onNodeWithContentDescription("Sélection · Ouverture : f/4").assertIsDisplayed()   // le réglage choisi, sous le repère
+        listOf("Scènes", "Ouverture : f/4", "Vitesse : 1/125", "ISO : 100").forEach { inWheel(it).assertIsDisplayed() }
+        compose.onNodeWithContentDescription("Visée", substring = true).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue.png")
+        turn()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Sélection · Ouverture : f/4").assertDoesNotExist()
+        inWheel("AF : AF-S").assertIsDisplayed()
+        assertTrue(rec.calls.isEmpty())                                                   // tourner la couronne ne règle rien
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue_tournee.png")
+        // Toucher un élément : la roue y tourne, puis l'ouvre
         inWheel("Vitesse : 1/125").performClick()
         compose.waitForIdle()
-        val hub = compose.onNodeWithContentDescription("Retour · Vitesse")
-        hub.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Retour · Vitesse").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sélection · Vitesse : 1/125").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue_vitesse.png")
-        // Quart de tour dans le sens horaire, le long de la bague (rayon 120 dp autour du centre)
-        hub.performTouchInput {
-            val r = 120.dp.toPx()
-            swipe(curve = { t: Long -> val a = (-90.0 + 90.0 * t / 400.0) * Math.PI / 180.0; center + Offset((r * kotlin.math.cos(a)).toFloat(), (r * kotlin.math.sin(a)).toFloat()) }, durationMillis = 400)
-        }
+        turn()
         compose.waitForIdle()
         assertEquals(1, rec.calls.size)
         assertTrue(rec.calls.single(), rec.calls.single().startsWith("set 0x%04X ".format(NikonProp.SHUTTER_SPEED)))
-        hub.performClick()                                                                // retour à la couronne
+        compose.onNodeWithContentDescription("Retour · Vitesse").performClick()          // retour : la couronne, à sa place
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Sélection · Vitesse : 1/125").assertIsDisplayed()
         compose.onNodeWithContentDescription("Fermer · Roue de réglages").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Fermer · Roue de réglages").assertDoesNotExist()
+        compose.onNodeWithTag("wheel").assertDoesNotExist()
     }
 
-    /** Roue : scènes (fermeture après choix), mode AF (bascule, la roue reste ouverte), aides. */
+    /** Roue : scènes (fermeture après choix), moyeu (lecteurs d'écran), mode AF (bascule, la roue reste ouverte), aides. */
     @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     fun pleinEcranRoueChoix() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        fun inWheel(d: String) = compose.onNode(hasContentDescription(d) and hasAnyAncestor(hasTestTag("wheel")))
         compose.onNodeWithContentDescription("Roue de réglages").performClick()
-        compose.onNodeWithContentDescription("Scènes").performClick()
+        compose.waitForIdle()
+        inWheel("Scènes").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue_scenes.png")
-        compose.onNodeWithContentDescription("Portrait").performClick()
+        inWheel("Portrait").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Retour · Scènes").assertDoesNotExist()
+        compose.onNodeWithTag("wheel").assertDoesNotExist()
         compose.onNodeWithContentDescription("Roue de réglages").performClick()
-        compose.onNodeWithContentDescription("AF : AF-S").performClick()
-        compose.onNodeWithContentDescription("AF-C").performClick()
-        compose.onNodeWithContentDescription("Retour · AF").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Retour · AF").performClick()
-        compose.onNodeWithContentDescription("Aides").performClick()
-        compose.onNodeWithContentDescription("Zébras").performClick()
+        compose.waitForIdle()
+        val hub = compose.onNodeWithContentDescription("Sélection · ", substring = true)
+        repeat(5) { hub.performCustomAccessibilityActionWithLabel("Élément suivant"); compose.waitForIdle() }
+        compose.onNodeWithContentDescription("Sélection · AF : AF-S").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        inWheel("AF-C").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Retour · AF").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        inWheel("Aides").performClick()
+        compose.waitForIdle()
+        inWheel("Zébras").performClick()
+        compose.waitForIdle()
         assertEquals(listOf("scene portrait", "servo CONTINUOUS", "assists ${Assists(zebra = true)}"), rec.calls)
     }
 
