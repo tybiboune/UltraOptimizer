@@ -106,7 +106,13 @@ a{color:var(--amber)}
 .row{display:grid;grid-template-columns:1fr 46px;align-items:center;column-gap:8px;margin:3px 0}
 .row label{font-size:11.5px;color:rgba(255,255,255,.85)}
 .row output{font-size:11px;text-align:right;color:var(--mut)}
-.row input{grid-column:1/3;width:100%;accent-color:var(--amber);height:18px;margin:0}
+.row input{grid-column:1/3;width:100%;height:20px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;--p:0}
+/* Curseur discret (comme l'appli) : trait de 2 px ambre jusqu'à la valeur, petit bouton rond de 12 px */
+.row input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,var(--amber) calc(6px + (100% - 12px)*var(--p)),rgba(255,255,255,.2) 0)}
+.row input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border:0;border-radius:50%;background:var(--amber)}
+.row input::-moz-range-track{height:2px;background:rgba(255,255,255,.2)}
+.row input::-moz-range-progress{height:2px;background:var(--amber)}
+.row input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--amber)}
 .sw{display:flex;gap:6px;margin:2px 0 6px}
 .sw button{width:22px;height:22px;border-radius:50%;border:2px solid transparent}
 .sw button.on{border-color:#fff}
@@ -665,7 +671,8 @@ function renderRecipe(){
    <div class="tog ${S.camSync?'on':''}" data-x="cam"><i></i>Régler le boîtier ainsi en choisissant un look</div>`;
   h+=`<div class="rbtns"><button data-x="reset">Rétablir</button><button class="y" data-x="saveas">${S.fresh?'Créer ce look':'Enregistrer comme nouveau'}</button></div>`;
   r.innerHTML=h;
-  r.querySelectorAll('input[type=range]').forEach(inp=>inp.oninput=()=>{const k=inp.dataset.k;e[k]=+inp.value;const s=SL.find(x=>x[0]===k);$('o_'+k).textContent=s[5](+inp.value);chipUpd();});
+  const fill=inp=>inp.style.setProperty('--p',(inp.value-inp.min)/(inp.max-inp.min));
+  r.querySelectorAll('input[type=range]').forEach(inp=>{fill(inp);inp.oninput=()=>{fill(inp);const k=inp.dataset.k;e[k]=+inp.value;const s=SL.find(x=>x[0]===k);$('o_'+k).textContent=s[5](+inp.value);chipUpd();};});
   r.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{e[b.dataset.t]=TONES[b.dataset.c];const a=b.dataset.t==='shT'?'shA':'hiA';if(!e[a])e[a]=.4;renderRecipe();});
   r.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{e.frame=+b.dataset.f;renderRecipe();});
   // Fuites : chaque vignette montre l'image avec ce type de fuite, miroirs compris
