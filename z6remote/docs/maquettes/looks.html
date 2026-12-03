@@ -432,14 +432,16 @@ function lastBtn(){
 
 /* ---------- rendu ---------- */
 let t0=performance.now(),frames=0,fps=0;
+/* Cadence de la visée du boîtier : le grain ne change qu'avec une nouvelle image, comme dans l'appli */
+const LV_FPS=30;
 function curParams(){return S.edit?Object.assign({},S.edit):params(look(S.look));}
 function render(){
   if(!live||!S.src)return;
   const p=curParams(),k=S.hold?0:kOf(S.look)/100;
-  live.draw(p,{time:performance.now()/1000,k,split:S.split,lite:S.lite});
+  live.draw(p,{time:Math.floor(performance.now()/1000*LV_FPS)/LV_FPS,k,split:S.split,lite:S.lite});
 }
 function loop(){render();frames++;const t=performance.now();if(t-t0>500){fps=Math.round(frames*1000/(t-t0));frames=0;t0=t;meter();}requestAnimationFrame(loop);}
-function meter(){const c=$('gl');$('met').innerHTML=`Visée simulée <b>${c.width}×${c.height}</b> · rendu GPU <b>${fps}</b> i/s`;}
+function meter(){const c=$('gl');$('met').innerHTML=`Visée simulée <b>${c.width}×${c.height}</b> à <b>${LV_FPS}</b> i/s · écran <b>${fps}</b> i/s`;}
 
 function thumbOf(id,cv,src){
   const l=look(id);if(!l)return;const p=params(l);
