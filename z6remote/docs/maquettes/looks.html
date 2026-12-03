@@ -657,7 +657,7 @@ function renderRecipe(){
     h+=`<div class="row"><label>${lab}</label><output id="o_${k}">${f(+e[k])}</output><input type="range" min="${mi}" max="${ma}" step="${st}" value="${e[k]}" data-k="${k}"></div>`;
     if(k==='leak')h+='<div class="leaks">'+LEAKS.map((n,i)=>`<button data-lt="${i}" class="${+e.leakT===i?'on':''}" title="${n}"><canvas></canvas><span>${n}</span></button>`).join('')+'</div>'+
       `<div class="seg2"><button data-fl="leakFx" class="${e.leakFx?'on':''}">↔ Miroir horizontal</button><button data-fl="leakFy" class="${e.leakFy?'on':''}">↕ Miroir vertical</button></div>`+
-      `<div class="seg2"><button data-lr="1" class="${e.leakS?'on':''}">⚄ Aléatoire${e.leakS?' · n° '+e.leakS:''}</button>${e.leakS?'<button data-lr="0">↺ Composition d\'origine</button>':''}</div>`;
+      `<div class="seg2"><button data-lr="1" class="${e.leakS?'on':''}">⚄ Aléatoire${e.leakS?' · n° '+e.leakS:''}</button>${e.leakS?'<button data-lr="0" title="Composition d\'origine">↺ Origine</button>':''}</div>`;
     if(tone)h+='<div class="sw">'+Object.entries(TONES).filter(([n])=>n!=='neutre').map(([n,c])=>`<button title="${n}" data-t="${tone}" data-c="${n}" style="background:rgb(${c.map(x=>Math.round(x*255)).join(',')})" class="${String(e[tone])===String(c)?'on':''}"></button>`).join('')+'</div>';
   });
   h+=`<h4>Cadre</h4><div class="seg2">${['Aucun','Instantané','Bord de film'].map((n,i)=>`<button data-f="${i}" class="${+e.frame===i?'on':''}">${n}</button>`).join('')}</div>`;
