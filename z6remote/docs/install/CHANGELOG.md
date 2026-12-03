@@ -1,5 +1,12 @@
 # En préparation (non publié)
 
+- **Troisième niveau de réglage** dans le menu rapide : quand une valeur demande à être précisée, ses sous-réglages
+  apparaissent sous les choix, sur des échelles fines à crans (toucher ou glisser, vibration à chaque cran, envoi au
+  lâcher). **ISO auto** en marche : sa **plage**, du minimum (sensibilité de base) au maximum (plafond), deux bornes sur
+  une même échelle qui ne se croisent pas, et sa **vitesse minimale** (jusqu'à « Auto », selon la focale) ; la tuile
+  affiche la plage (100–6400). **Flash** en service : la correction de l'éclair (en tiers d'IL). **Balance des blancs
+  Kelvin** : la température. Un sous-réglage n'apparaît que si le boîtier l'annonce (codes libgphoto2, hypothèse H25 à
+  valider sur Z6 III). Lecteurs d'écran : cran suivant / précédent pour chaque borne.
 - **Looks** (bouton LOOK) : quatorze rendus façon pellicule (Chrome doux, Diapo vive, Argentique 400, Toy cam,
   Croisé, Ciné sarcelle, Instantané, N&B grain, N&B doux, Sépia, Infrarouge, Sans blanchiment, Rétro 70), **appliqués
   en direct à la visée** par le téléphone. Carrousel dont chaque vignette montre la visée avec le look, intensité de

@@ -65,6 +65,21 @@ import dev.zremote.camera.Scenes
 import dev.zremote.camera.allowedValues
 import dev.zremote.ptp.NikonProp
 import dev.zremote.ptp.Prop
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import dev.zremote.camera.CameraSetting
+import dev.zremote.camera.SubSetting
+import dev.zremote.ptp.DevicePropDesc
+import dev.zremote.ptp.PtpValue
+import kotlin.math.roundToInt
 
 /** Pictogramme dessiné : montre ce que fait le réglage, à la couleur demandée. */
 internal typealias Glyph = DrawScope.(Color) -> Unit
@@ -89,7 +104,19 @@ internal class MenuTile(
     val options: List<MenuOption> = emptyList(), val cycle: Boolean = true,
     /** Réglage fin : n'encombre pas la page des favoris. */
     val minor: Boolean = false,
+    /** Troisième niveau : ce qui précise la valeur choisie (plage de l'ISO auto, correction flash, température…). */
+    val subs: List<MenuSub> = emptyList(),
     val action: (() -> Unit)? = null,
+)
+
+/**
+ * Sous-réglage d'une tuile, sur une échelle de crans ([stops], dans l'ordre) : une borne (valeur) ou deux (plage).
+ * [thumbs] : cran de chaque borne ; [allowed] : crans permis pour chacune ; [names] : nom de chaque borne
+ * (actions d'accessibilité) ; [onSet] : borne, cran choisi — envoyé au lâcher.
+ */
+internal class MenuSub(
+    val key: String, val label: String, val hint: String?, val stops: List<String>, val thumbs: List<Int>,
+    val allowed: List<Set<Int>>, val names: List<String>, val enabled: Boolean, val onSet: (thumb: Int, stop: Int) -> Unit,
 )
 
 private val DEFAULT_FAVS = listOf("servo", "area", "subject", "af_on", "meter", "drive", "wb", "qual", "loupe", "voice", "scenes", "tools")
@@ -118,11 +145,46 @@ internal fun menuTiles(
     val tiles = mutableListOf<MenuTile>()
     val h = ui.handling
     val inTools = stringResource(R.string.menu_in_tools)
+    val rangeLabel = stringResource(R.string.menu_iso_range)
+    val rangeHint = stringResource(R.string.menu_iso_range_hint)
+    /** Sous-réglage à une borne : ses valeurs en crans. */
+    fun single(sub: SubSetting, d: DevicePropDesc): MenuSub? {
+        val values = CameraSettings.options(sub, d).takeIf { it.isNotEmpty() } ?: return null
+        val label = sub.label.toString()
+        return MenuSub(sub.key, label, sub.hint?.toString(), values.map(sub::label), listOf(values.indexOf(d.current).coerceAtLeast(0)),
+            listOf(values.indices.toSet()), listOf(label), on && d.writable) { _, i -> actions.set(sub.code, values[i]) }
+    }
+    /** Deux sous-réglages qui bornent une sensibilité (ISO auto) : une plage, de l'un à l'autre, sur une échelle commune. */
+    fun isoRange(lo: Pair<SubSetting, DevicePropDesc>, hi: Pair<SubSetting, DevicePropDesc>): MenuSub? {
+        val loVals = CameraSettings.options(lo.first, lo.second).filter { lo.first.iso(it) != null }
+        val hiVals = CameraSettings.options(hi.first, hi.second).filter { hi.first.iso(it) != null }
+        if (loVals.isEmpty() || hiVals.isEmpty()) return null
+        val stops = (loVals.map { lo.first.iso(it)!! } + hiVals.map { hi.first.iso(it)!! }).distinct().sorted()
+        fun idx(sub: SubSetting, v: PtpValue) = sub.iso(v)?.let(stops::indexOf)?.takeIf { it >= 0 }
+        return MenuSub("isoRange", rangeLabel, rangeHint, stops.map { it.toString() },
+            listOf(idx(lo.first, lo.second.current) ?: 0, idx(hi.first, hi.second.current) ?: stops.lastIndex),
+            listOf(loVals.mapNotNull { idx(lo.first, it) }.toSet(), hiVals.mapNotNull { idx(hi.first, it) }.toSet()),
+            listOf(lo.first.label.toString(), hi.first.label.toString()),
+            on && lo.second.writable && hi.second.writable) { t, i ->
+            val (sub, vals) = if (t == 0) lo.first to loVals else hi.first to hiVals
+            vals.firstOrNull { sub.iso(it) == stops[i] }?.let { actions.set(sub.code, it) }
+        }
+    }
+    /** Troisième niveau d'un réglage : les sous-réglages que sa valeur appelle et que le boîtier annonce. */
+    fun subsOf(s: CameraSetting, d: DevicePropDesc): List<MenuSub> {
+        val present = s.subsFor(d.current).mapNotNull { sub -> props[sub.code]?.let { sub to it } }
+        val bounds = present.filter { it.first.iso != null }.takeIf { it.size == 2 }
+        val range = bounds?.let { isoRange(it[0], it[1]) }
+        return listOfNotNull(range) + present.filter { range == null || it !in bounds.orEmpty() }.mapNotNull { (sub, sd) -> single(sub, sd) }
+    }
     /** Tuiles des réglages du boîtier rangés sur [page]. */
     fun settings(page: String) = CameraSettings.ALL.filter { it.page == page && if (it.fine) pro else advanced }.mapNotNull { s ->
         val d = props[s.code] ?: return@mapNotNull null
-        MenuTile(s.key, page, s.label.toString(), s.label(d.current), glyph = settingGlyph(s.key), enabled = on && d.writable,
-            hint = s.hint?.toString(), minor = s.fine,
+        val subs = subsOf(s, d)
+        // Une plage se lit d'un coup d'œil sur la tuile (ISO auto : 100–6400)
+        val range = subs.firstOrNull { it.thumbs.size == 2 }?.let { r -> r.thumbs.joinToString("–") { r.stops[it] } }
+        MenuTile(s.key, page, s.label.toString(), range ?: s.label(d.current), glyph = settingGlyph(s.key), enabled = on && d.writable,
+            hint = s.hint?.toString(), minor = s.fine, subs = subs,
             options = CameraSettings.options(s, d).map { v ->
                 MenuOption(s.label(v), v == d.current, hint = s.choice(v)?.hint?.toString()) { actions.set(s.code, v) }
             })
@@ -214,6 +276,8 @@ internal fun menuTiles(
     if (advanced && wb != null && !wbValues.isNullOrEmpty()) {
         tiles += MenuTile("wb", "img", stringResource(R.string.menu_wb), PropFormat.compact(wb.code, wb.current), glyph = SunGlyph,
             enabled = on && wb.writable,
+            subs = listOfNotNull(props[CameraSettings.WB_KELVIN.code]?.takeIf { (wb.current as? PtpValue.Num)?.value == CameraSettings.WB_KELVIN_VALUE }
+                ?.let { single(CameraSettings.WB_KELVIN, it) }),
             options = wbValues.map { v -> MenuOption(PropFormat.format(wb.code, v), v == wb.current) { actions.set(wb.code, v) } })
     }
     tiles += settings("img")
@@ -320,7 +384,7 @@ internal fun QuickMenu(
         }
     }
     val detail: @Composable () -> Unit = {
-        if (current != null) Column(verticalArrangement = gap) {
+        if (current != null) Column(Modifier.animateContentSize(spring(stiffness = 600f)), verticalArrangement = gap) {
             val hint = current.options.firstOrNull { it.selected }?.hint ?: current.hint
             Text(
                 buildString { append(current.label); current.value?.let { append(" · $it") }; hint?.let { append(" — $it") } },
@@ -333,6 +397,8 @@ internal fun QuickMenu(
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            // Troisième niveau : ce qui précise la valeur choisie
+            current.subs.forEach { sub -> key(sub.key) { SubScale(sub, if (docked) veil else Color.Black.copy(alpha = 0.6f), shape) } }
         }
     }
     val grid: @Composable () -> Unit = {
@@ -399,6 +465,97 @@ private fun RowScope.OptionCell(o: MenuOption, tileEnabled: Boolean, veil: Color
             GlyphIcon(o.glyph, o.vector, tint, 18.dp)
             Text(o.label, maxLines = if (plain) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = tint,
                 style = CapsLabel.copy(fontSize = if (plain) 12.sp else 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp))
+        }
+    }
+}
+
+/**
+ * Échelle d'un sous-réglage : trait fin, un cran par valeur, une borne (valeur) ou deux (plage, segment ambre entre
+ * elles). Toucher ou glisser déplace la borne la plus proche, cran par cran (vibration) ; la valeur part au lâcher.
+ * Les deux bornes d'une plage ne se croisent pas. Accessibilité : cran suivant / précédent pour chaque borne.
+ */
+@Composable
+private fun SubScale(sub: MenuSub, veil: Color, shape: RoundedCornerShape) {
+    var preview by remember(sub.key, sub.thumbs) { mutableStateOf(sub.thumbs) }
+    val latest by rememberUpdatedState(sub)
+    val haptic = LocalHapticFeedback.current
+    val n = sub.stops.size
+    val value = preview.joinToString(" – ") { sub.stops.getOrElse(it) { "?" } }
+    /** Cran permis le plus proche de [raw] pour la borne [t], sans croiser l'autre. */
+    fun nearest(t: Int, raw: Int, at: List<Int>): Int {
+        val ok = latest.allowed.getOrElse(t) { emptySet() }.filter { c -> at.size < 2 || (if (t == 0) c <= at[1] else c >= at[0]) }
+        return ok.minByOrNull { kotlin.math.abs(it - raw) } ?: at[t]
+    }
+    fun step(t: Int, delta: Int): Boolean {
+        val ok = latest.allowed.getOrElse(t) { emptySet() }.filter { c -> preview.size < 2 || (if (t == 0) c <= preview[1] else c >= preview[0]) }.sorted()
+        val to = if (delta > 0) ok.firstOrNull { it > preview[t] } else ok.lastOrNull { it < preview[t] }
+        if (to == null || !latest.enabled) return false
+        preview = preview.toMutableList().also { it[t] = to }
+        latest.onSet(t, to)
+        return true
+    }
+    val actions = sub.names.flatMapIndexed { t, name ->
+        listOf(
+            CustomAccessibilityAction(stringResource(R.string.sub_next, name)) { step(t, +1) },
+            CustomAccessibilityAction(stringResource(R.string.sub_prev, name)) { step(t, -1) },
+        )
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(veil).padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "${sub.label} : $value"; customActions = actions }
+            .alpha(if (sub.enabled) 1f else 0.4f),
+    ) {
+        Text(
+            buildString { append(sub.label); append(" · "); append(value); sub.hint?.let { append(" — $it") } },
+            Modifier.clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = CapsLabel.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = Color.White.copy(alpha = 0.85f),
+        )
+        Canvas(
+            Modifier.fillMaxWidth().height(30.dp).testTag("scale_${sub.key}").pointerInput(sub.key, n, sub.enabled) {
+                if (!sub.enabled || n == 0) return@pointerInput
+                val pad = 9.dp.toPx()
+                fun xOf(i: Int) = pad + (size.width - 2 * pad) * (if (n > 1) i / (n - 1f) else 0.5f)
+                fun stopAt(x: Float) = (((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val start = preview
+                    // La borne la plus proche du doigt ; à égalité, celle vers laquelle on va
+                    val t = if (start.size < 2) 0 else if (kotlin.math.abs(down.position.x - xOf(start[0])) < kotlin.math.abs(down.position.x - xOf(start[1])) ||
+                        (start[0] == start[1] && down.position.x < xOf(start[0]))) 0 else 1
+                    fun place(x: Float) {
+                        val to = nearest(t, stopAt(x), preview)
+                        if (to != preview[t]) { preview = preview.toMutableList().also { it[t] = to }; haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
+                    }
+                    place(down.position.x)
+                    down.consume()
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) { ch.consume(); break }
+                        place(ch.position.x)
+                        ch.consume()
+                    }
+                    if (preview[t] != latest.thumbs.getOrNull(t)) latest.onSet(t, preview[t])
+                }
+            },
+        ) {
+            val pad = 9.dp.toPx()
+            val y = size.height / 2
+            val stroke = 2.dp.toPx()
+            fun xOf(i: Int) = pad + (size.width - 2 * pad) * (if (n > 1) i / (n - 1f) else 0.5f)
+            drawLine(Color.White.copy(alpha = 0.22f), Offset(pad, y), Offset(size.width - pad, y), stroke, cap = StrokeCap.Round)
+            if (n in 2..80) {
+                val any = sub.allowed.flatten().toSet()
+                for (i in 0 until n) {
+                    val h = (if (i == 0 || i == n - 1) 5 else 3).dp.toPx()
+                    drawLine(Color.White.copy(alpha = if (i in any) 0.45f else 0.15f), Offset(xOf(i), y - h - 3.dp.toPx()), Offset(xOf(i), y - 3.dp.toPx()), 1.dp.toPx())
+                }
+            }
+            if (preview.size == 2) drawLine(Amber, Offset(xOf(preview[0]), y), Offset(xOf(preview[1]), y), stroke * 1.5f, cap = StrokeCap.Round)
+            preview.forEach { i ->
+                drawCircle(Amber, 7.dp.toPx(), Offset(xOf(i), y))
+                drawCircle(Color.Black.copy(alpha = 0.55f), 2.5.dp.toPx(), Offset(xOf(i), y))
+            }
         }
     }
 }

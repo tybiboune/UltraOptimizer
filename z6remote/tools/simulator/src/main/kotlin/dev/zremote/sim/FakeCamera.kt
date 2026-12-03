@@ -71,7 +71,7 @@ class FakeCamera(
                 frac(1, 60), frac(1, 30), frac(1, 15), frac(1, 4), frac(1, 1), frac(30, 1), 0xFFFFFFFFL)),
         Prop.EXPOSURE_INDEX to desc(Prop.EXPOSURE_INDEX, DataType.UINT16, true, 100, enumOf(100, 200, 400, 800, 1600, 3200, 6400, 12800)),
         Prop.EXPOSURE_BIAS_COMPENSATION to desc(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, 0, PropForm.Range(n(-2997), n(2997), n(333))),
-        Prop.WHITE_BALANCE to desc(Prop.WHITE_BALANCE, DataType.UINT16, true, 2, enumOf(2, 4, 6, 7, 0x8010, 0x8011)),
+        Prop.WHITE_BALANCE to desc(Prop.WHITE_BALANCE, DataType.UINT16, true, 2, enumOf(2, 4, 6, 7, 0x8010, 0x8011, 0x8012)),
         Prop.FOCUS_MODE to desc(Prop.FOCUS_MODE, DataType.UINT16, true, 0x8010, enumOf(1, 0x8010, 0x8011)),
         // Mise au point Nikon Z (valeurs selon l'hypothèse H23, comme le cœur de l'application)
         NikonProp.STILL_FOCUS_MODE to desc(NikonProp.STILL_FOCUS_MODE, DataType.UINT8, true, SERVO_S, enumOf(SERVO_S, SERVO_C, 2, SERVO_MF)),
@@ -81,6 +81,13 @@ class FakeCamera(
         Prop.EXPOSURE_METERING_MODE to desc(Prop.EXPOSURE_METERING_MODE, DataType.UINT16, true, 3, enumOf(2, 3, 4, 0x8010)),
         Prop.COMPRESSION_SETTING to desc(Prop.COMPRESSION_SETTING, DataType.UINT8, true, 7, enumOf(2, 4, 5, 7, 0x0A, 0x0C)),
         NikonProp.ISO_AUTO to desc(NikonProp.ISO_AUTO, DataType.UINT8, true, 0, enumOf(0, 1)),
+        // Sous-réglages (hypothèse H25) : plafond et vitesse minimale de l'ISO auto, température « K », éclair
+        NikonProp.ISO_AUTO_HI_LIMIT to desc(NikonProp.ISO_AUTO_HI_LIMIT, DataType.UINT8, true, 16,
+            enumOf(0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 26)),
+        NikonProp.ISO_AUTO_SHUTTER_TIME to desc(NikonProp.ISO_AUTO_SHUTTER_TIME, DataType.UINT8, true, 0x12, enumOf(*(0L..0x34L).toList().toLongArray())),
+        NikonProp.WB_COLOR_TEMPERATURE to desc(NikonProp.WB_COLOR_TEMPERATURE, DataType.UINT16, true, 5000, PropForm.Range(n(2500), n(10000), n(100))),
+        Prop.FLASH_MODE to desc(Prop.FLASH_MODE, DataType.UINT16, true, 2, enumOf(2, 0x8010, 3, 0x8011, 0x8012)),
+        NikonProp.FLASH_EXPOSURE_COMPENSATION to desc(NikonProp.FLASH_EXPOSURE_COMPENSATION, DataType.INT8, true, 0, PropForm.Range(n(-18), n(6), n(2))),
         NikonProp.ACTIVE_D_LIGHTING to desc(NikonProp.ACTIVE_D_LIGHTING, DataType.UINT8, true, 1, enumOf(0, 1, 2, 3, 4, 5)),
         NikonProp.ACTIVE_PIC_CTRL to desc(NikonProp.ACTIVE_PIC_CTRL, DataType.UINT8, true, 1, enumOf(1, 2, 3, 4, 5, 6, 7, 8)),
         NikonProp.CAPTURE_AREA_CROP to desc(NikonProp.CAPTURE_AREA_CROP, DataType.UINT8, true, 0, enumOf(0, 1)),

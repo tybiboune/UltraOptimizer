@@ -11,6 +11,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
@@ -176,7 +180,8 @@ class ScreensTest {
             NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION,
             Prop.EXPOSURE_METERING_MODE, Prop.COMPRESSION_SETTING, NikonProp.ISO_AUTO, NikonProp.ACTIVE_D_LIGHTING, NikonProp.ACTIVE_PIC_CTRL,
             NikonProp.CAPTURE_AREA_CROP, NikonProp.VIBRATION_REDUCTION, NikonProp.SILENT_PHOTOGRAPHY, NikonProp.AFC_PRIORITY, NikonProp.AFS_PRIORITY,
-            NikonProp.AF_ACTIVATION, NikonProp.AF_LOCK_ON, NikonProp.LOW_LIGHT_AF, NikonProp.LV_ZOOM_RATIO)
+            NikonProp.AF_ACTIVATION, NikonProp.AF_LOCK_ON, NikonProp.LOW_LIGHT_AF, NikonProp.LV_ZOOM_RATIO,
+            NikonProp.ISO_AUTO_HI_LIMIT, NikonProp.ISO_AUTO_SHUTTER_TIME, NikonProp.WB_COLOR_TEMPERATURE)
             .associateWith { code -> DevicePropDesc.decode(cam.handle(0x1002, listOf(1), null).let { cam.handle(0x1014, listOf(code), null) }.data!!) }
     }
 
@@ -662,6 +667,42 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Diagonales").performClick()
         assertEquals(listOf("set 0x500B 4", "set 0x5004 12", "handling DIAGONALS FOCUS null"), rec.calls)
+    }
+
+    /**
+     * Troisième niveau : ISO auto en marche, sa plage (de la sensibilité réglée au plafond, deux bornes sur une même
+     * échelle) et sa vitesse minimale ; balance « K », sa température. Rien de tout cela tant que le réglage est à l'arrêt.
+     */
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun menuTroisiemeNiveau() {
+        val rec = Recorder()
+        fun with(vararg pairs: Pair<Int, Long>) = props.toMutableMap().apply { pairs.forEach { (c, v) -> put(c, getValue(c).copy(current = PtpValue.Num(v))) } }
+        var ui by mutableStateOf(connected(UiLevel.ADVANCED))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("ISO auto : Arrêt").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Plage ISO", substring = true).assertDoesNotExist()   // à l'arrêt : rien à préciser
+        ui = connected(UiLevel.ADVANCED).copy(properties = with(NikonProp.ISO_AUTO to 1, Prop.WHITE_BALANCE to 0x8012))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Plage ISO : 100 – 6400").assertIsDisplayed()
+        val range = compose.onNodeWithContentDescription("Plage ISO : ", substring = true)
+        compose.onNodeWithContentDescription("Vitesse minimale : 1/60").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_iso_auto.png")
+        range.performCustomAccessibilityActionWithLabel("Minimum : cran suivant")             // 100 → 200
+        range.performCustomAccessibilityActionWithLabel("Maximum : cran précédent")           // 6400 → 5000
+        compose.onNodeWithTag("scale_isoRange", useUnmergedTree = true).performTouchInput { down(centerRight - Offset(4f, 0f)); up() }  // borne la plus proche : le plafond
+        range.assertContentDescriptionEquals("Plage ISO : 200 – 102400")                       // l'aperçu suit le doigt
+        compose.onNodeWithContentDescription("Vitesse minimale : 1/60").performCustomAccessibilityActionWithLabel("Vitesse minimale : cran suivant")
+        compose.onNodeWithContentDescription("Image").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Balance des blancs", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Température : 5000 K").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_wb_kelvin.png")
+        assertEquals(listOf("set 0x500F 200", "set 0xD183 15", "set 0xD183 26", "set 0xD164 19"), rec.calls)
     }
 
     /** Niveau Pro : réglages fins de l'autofocus ; toucher « MAP + photo » : un toucher fait le point puis déclenche. */

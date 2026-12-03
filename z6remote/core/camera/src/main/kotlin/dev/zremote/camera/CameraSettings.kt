@@ -14,6 +14,25 @@ class Txt(val fr: String, val en: String) {
 class SettingChoice(val label: Txt, val hint: Txt? = null)
 
 /**
+ * Sous-réglage, troisième niveau du menu rapide : il précise un réglage quand celui-ci est actif (plage et vitesse
+ * minimale de l'ISO auto, correction de l'éclair, température de la balance « K »).
+ * Libellé d'une valeur : [values], sinon [format], sinon son numéro. [iso] : sensibilité que désigne une valeur
+ * (bornes d'une plage ISO), null si inconnue.
+ */
+class SubSetting(
+    val key: String, val code: Int, val label: Txt, val hint: Txt? = null,
+    val values: Map<Long, SettingChoice> = emptyMap(), val format: ((Long) -> String)? = null,
+    val iso: ((Long) -> Long?)? = null,
+) {
+    fun label(v: PtpValue): String {
+        val n = (v as? PtpValue.Num)?.value ?: return v.toString()
+        return values[n]?.label?.toString() ?: format?.invoke(n) ?: "n° $n"
+    }
+
+    fun iso(v: PtpValue): Long? = (v as? PtpValue.Num)?.value?.let { n -> iso?.invoke(n) }
+}
+
+/**
  * Réglage du boîtier à choix (propriété PTP énumérée), proposé dans le menu rapide.
  * [page] : mise au point (af), exposition (exp) ou image (img). [values] : sens des valeurs connues ; une valeur que
  * la table ignore s'affiche par son numéro. [numeric] : la valeur est le nombre affiché (curseurs du boîtier).
@@ -22,7 +41,12 @@ class SettingChoice(val label: Txt, val hint: Txt? = null)
 class CameraSetting(
     val key: String, val code: Int, val page: String, val label: Txt, val hint: Txt? = null,
     val values: Map<Long, SettingChoice> = emptyMap(), val numeric: Boolean = false, val fine: Boolean = false,
+    /** Sous-réglages, proposés quand la valeur courante satisfait [subsWhen]. */
+    val subs: List<SubSetting> = emptyList(), val subsWhen: (Long) -> Boolean = { true },
 ) {
+    /** Sous-réglages à proposer pour la valeur [v]. */
+    fun subsFor(v: PtpValue): List<SubSetting> = if ((v as? PtpValue.Num)?.value?.let(subsWhen) == true) subs else emptyList()
+
     private fun num(v: PtpValue) = (v as? PtpValue.Num)?.value
 
     fun choice(v: PtpValue): SettingChoice? = num(v)?.let(values::get)
@@ -48,6 +72,45 @@ object CameraSettings {
     private val off = c("Arrêt", "Off")
     private val on = c("Marche", "On")
     private val onOff = mapOf(0L to off, 1L to on)
+
+    /** ISO auto, plancher : la sensibilité réglée (sur les Nikon, c'est le minimum de l'ISO auto). */
+    val ISO_MIN = SubSetting("isoMin", Prop.EXPOSURE_INDEX, Txt("Minimum", "Minimum"),
+        Txt("sensibilité de base, la plus basse employée", "base sensitivity, the lowest used"), format = { "ISO $it" }, iso = { it })
+
+    /** Table des reflex récents (D3s, D850), faute de table publiée pour le Z6 III (H25) ; une valeur ≥ 50 est l'ISO même. */
+    private val isoHiLimit = mapOf(0L to 400L, 1L to 500L, 3L to 640L, 4L to 800L, 5L to 1000L, 7L to 1250L, 8L to 1600L,
+        9L to 2000L, 11L to 2500L, 12L to 3200L, 13L to 4000L, 15L to 5000L, 16L to 6400L, 17L to 8000L, 19L to 10000L,
+        20L to 12800L, 21L to 14400L, 23L to 20000L, 24L to 25600L, 25L to 51200L, 26L to 102400L)
+    private fun hiIso(v: Long): Long? = if (v >= 50) v else isoHiLimit[v]
+
+    val ISO_MAX = SubSetting("isoMax", NikonProp.ISO_AUTO_HI_LIMIT, Txt("Maximum", "Maximum"),
+        Txt("plafond que le boîtier ne dépasse jamais", "ceiling the camera never exceeds"),
+        format = { v -> hiIso(v)?.let { "ISO $it" } ?: "n° $v" }, iso = ::hiIso)
+
+    /** Table « z6 » de libgphoto2 : index 0 = 1/4000 s … 0x33 = 30 s, 0x34 = auto (selon la focale). */
+    private val minShutter = listOf("1/4000", "1/3200", "1/2500", "1/2000", "1/1600", "1/1250", "1/1000", "1/800", "1/640", "1/500",
+        "1/400", "1/320", "1/250", "1/200", "1/160", "1/125", "1/100", "1/80", "1/60", "1/50", "1/40", "1/30", "1/25", "1/20",
+        "1/15", "1/13", "1/10", "1/8", "1/6", "1/5", "1/4", "1/3", "1/2,5", "1/2", "1/1,6", "1/1,3", "1 s", "1,3 s", "1,6 s",
+        "2 s", "2,5 s", "3 s", "4 s", "5 s", "6 s", "8 s", "10 s", "13 s", "15 s", "20 s", "25 s", "30 s")
+
+    val ISO_SHUTTER = SubSetting("isoShutter", NikonProp.ISO_AUTO_SHUTTER_TIME, Txt("Vitesse minimale", "Minimum shutter speed"),
+        Txt("en dessous, le boîtier monte les ISO plutôt que de ralentir", "below it, the camera raises ISO rather than slowing down"),
+        values = mapOf(0x34L to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal")),
+        format = { v -> minShutter.getOrNull(v.toInt()) ?: "n° $v" })
+
+    /** Correction de l'éclair, en sixièmes d'IL (libgphoto2). */
+    val FLASH_COMP = SubSetting("flashComp", NikonProp.FLASH_EXPOSURE_COMPENSATION, Txt("Correction flash", "Flash compensation"),
+        Txt("puissance de l'éclair, sans toucher à l'ambiance", "flash power, leaving the ambient light alone"), format = ::sixths)
+
+    /** Balance des blancs « K » : la température choisie. */
+    val WB_KELVIN = SubSetting("wbK", NikonProp.WB_COLOR_TEMPERATURE, Txt("Température", "Temperature"),
+        Txt("bas : image plus froide ; haut : plus chaude", "low: cooler image; high: warmer"), format = { "$it K" })
+
+    /** Valeur de la balance des blancs qui demande une température (Kelvin). */
+    const val WB_KELVIN_VALUE = 0x8012L
+
+    private fun sixths(v: Long): String =
+        if (v == 0L) "±0 IL" else String.format(java.util.Locale.ROOT, "%+.1f IL", v / 6.0).replace('.', ',').replace('-', '−')
 
     val ALL: List<CameraSetting> = listOf(
         // Mise au point
@@ -94,7 +157,8 @@ object CameraSettings {
             1L to c("Vue par vue", "Single frame"), 2L to c("Continu H", "Continuous H"), 0x8010L to c("Continu L", "Continuous L"),
             0x8011L to c("Retardateur", "Self-timer"))),
         CameraSetting("isoA", NikonProp.ISO_AUTO, "exp", Txt("ISO auto", "Auto ISO"),
-            Txt("le boîtier monte la sensibilité si la vitesse devient trop lente", "the camera raises sensitivity when the shutter gets too slow"), onOff),
+            Txt("le boîtier monte la sensibilité si la vitesse devient trop lente", "the camera raises sensitivity when the shutter gets too slow"), onOff,
+            subs = listOf(ISO_MIN, ISO_MAX, ISO_SHUTTER), subsWhen = { it == 1L }),
         CameraSetting("adl", NikonProp.ACTIVE_D_LIGHTING, "exp", Txt("D-Lighting", "D-Lighting"),
             Txt("débouche les ombres, retient les hautes lumières", "lifts shadows, holds highlights"), mapOf(
             1L to off, 2L to c("Faible", "Low"), 3L to c("Normal", "Normal"), 4L to c("Élevé", "High"), 5L to c("Très élevé", "Extra high"), 0L to c("Auto", "Auto"))),
@@ -103,7 +167,8 @@ object CameraSettings {
             4L to c("Yeux rouges auto", "Red-eye auto"), 5L to c("Yeux rouges", "Red-eye"), 6L to c("Synchro externe", "External sync"),
             0x8010L to c("Auto", "Auto"), 0x8011L to c("Synchro lente", "Slow sync", "éclair et pose longue : garde l'ambiance du fond", "flash and long exposure: keeps the background mood"),
             0x8012L to c("2e rideau", "Rear curtain", "éclair en fin de pose : traînées derrière le sujet", "flash at the end: trails behind the subject"),
-            0x8013L to c("Yeux rouges + lente", "Red-eye + slow"))),
+            0x8013L to c("Yeux rouges + lente", "Red-eye + slow")),
+            subs = listOf(FLASH_COMP), subsWhen = { it != 2L }),
         // Image
         CameraSetting("qual", Prop.COMPRESSION_SETTING, "img", Txt("Qualité", "Quality"), values = mapOf(
             7L to c("RAW", "RAW", "toutes les données du capteur, à développer", "all sensor data, to be developed"),
@@ -126,7 +191,10 @@ object CameraSettings {
             Txt("aucun bruit d'obturateur", "no shutter sound"), onOff),
     )
 
-    val CODES: List<Int> = ALL.map { it.code }
+    val CODES: List<Int> = (ALL.flatMap { s -> listOf(s.code) + s.subs.map { it.code } } + WB_KELVIN.code).distinct()
+
+    /** Valeurs d'un sous-réglage : celles que le boîtier énumère (ou sa plage, dépliée si elle reste courte). */
+    fun options(s: SubSetting, d: DevicePropDesc): List<PtpValue> = d.allowedValues(maxRange = 200).orEmpty().takeIf { it.size <= 200 }.orEmpty()
 
     /** Valeurs proposées : celles que le boîtier énumère, dans l'ordre de la table puis les inconnues. */
     fun options(s: CameraSetting, d: DevicePropDesc): List<PtpValue> {

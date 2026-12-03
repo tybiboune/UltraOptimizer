@@ -116,6 +116,10 @@
     <string name="menu_focus">Focus</string>
     <string name="menu_aids">Aids</string>
     <string name="menu_on">On</string>
+    <string name="menu_iso_range">ISO range</string>
+    <string name="sub_next">%1$s: next step</string>
+    <string name="sub_prev">%1$s: previous step</string>
+    <string name="menu_iso_range_hint">the camera picks the sensitivity between these two limits</string>
     <string name="menu_off">Off</string>
     <string name="menu_af_mode">AF mode</string>
     <string name="menu_af_area">AF area</string>

@@ -145,6 +145,15 @@ object NikonProp {
     const val AF_ACTIVATION = 0xD04B
     const val AF_LOCK_ON = 0xD051
     const val ISO_AUTO = 0xD054
+    // Sous-réglages (troisième niveau du menu rapide ; codes libgphoto2, valeurs : hypothèse H25)
+    /** Plafond de l'ISO auto (index d'une table, u8). */
+    const val ISO_AUTO_HI_LIMIT = 0xD183
+    /** Vitesse minimale de l'ISO auto (index d'une table, u8 ; table « z6 » de libgphoto2). */
+    const val ISO_AUTO_SHUTTER_TIME = 0xD164
+    /** Température de couleur de la balance des blancs « K » (kelvins). */
+    const val WB_COLOR_TEMPERATURE = 0xD01E
+    /** Correction de l'éclair (i8, en sixièmes d'IL). */
+    const val FLASH_EXPOSURE_COMPENSATION = 0xD126
     const val VIBRATION_REDUCTION = 0xD138
     const val ACTIVE_D_LIGHTING = 0xD14E
     const val AF_ASSIST = 0xD163

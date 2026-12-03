@@ -116,6 +116,10 @@
     <string name="menu_focus">Mise au point</string>
     <string name="menu_aids">Aides</string>
     <string name="menu_on">Marche</string>
+    <string name="menu_iso_range">Plage ISO</string>
+    <string name="sub_next">%1$s : cran suivant</string>
+    <string name="sub_prev">%1$s : cran précédent</string>
+    <string name="menu_iso_range_hint">le boîtier choisit la sensibilité entre ces deux bornes</string>
     <string name="menu_off">Arrêt</string>
     <string name="menu_af_mode">Mode AF</string>
     <string name="menu_af_area">Zone AF</string>
