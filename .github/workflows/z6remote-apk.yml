@@ -22,12 +22,12 @@ jobs:
       run:
         working-directory: z6remote
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Plateforme Android 37.2
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
       - name: Clé de signature
@@ -52,7 +52,7 @@ jobs:
           CODE=$("$BT/aapt2" dump badging "$APK" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
           cp "$APK" "zremote-$NAME-$CODE.apk"
           echo "APK_FILE=z6remote/zremote-$NAME-$CODE.apk" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: zremote-apk
           path: ${{ env.APK_FILE }}

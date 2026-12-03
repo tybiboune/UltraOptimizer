@@ -74,13 +74,11 @@ a{color:var(--amber)}
 .lk.on canvas{box-shadow:0 0 0 2px var(--amber)}
 .lk.custom span::before{content:"✎ ";opacity:.7}
 
-.ruler{position:relative;height:46px;overflow:hidden;border-radius:5px;background:rgba(0,0,0,.34);cursor:grab;flex:none}
-.ruler>em{position:absolute;left:10px;top:3px;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);z-index:2;text-shadow:0 0 6px #000}
-.ruler>s{position:absolute;left:50%;top:0;width:2px;height:10px;margin-left:-1px;background:var(--amber);z-index:2}
-.track{position:absolute;left:0;top:0;height:100%}
-.track span{position:absolute;top:0;height:100%;width:52px;margin-left:-26px;text-align:center;padding-top:16px;font-size:13px;font-stretch:75%;color:rgba(255,255,255,.6);pointer-events:none}
-.track span::before{content:"";position:absolute;left:50%;top:0;width:1px;height:7px;background:rgba(255,255,255,.5)}
-.track span.on{color:#fff;font-size:17px;font-weight:700;padding-top:13px}
+/* Intensité : curseur fin (comme l'appli et la recette), libellé à gauche, valeur à droite */
+.ruler{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:5px;background:rgba(0,0,0,.34);flex:none}
+.ruler>em{flex:none;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.ruler>b{flex:none;width:42px;text-align:right;font-size:13px;font-weight:700}
+.ruler input{flex:1;min-width:0}
 
 .acts{display:flex;gap:5px}
 .acts button{flex:1;height:32px;border-radius:5px;background:rgba(0,0,0,.46);font-size:11.5px;font-weight:600;font-stretch:85%;color:rgba(255,255,255,.8);display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden}
@@ -106,13 +104,14 @@ a{color:var(--amber)}
 .row{display:grid;grid-template-columns:1fr 46px;align-items:center;column-gap:8px;margin:3px 0}
 .row label{font-size:11.5px;color:rgba(255,255,255,.85)}
 .row output{font-size:11px;text-align:right;color:var(--mut)}
-.row input{grid-column:1/3;width:100%;height:20px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;--p:0}
+.row input{grid-column:1/3;width:100%}
+.row input,.ruler input{height:20px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;--p:0}
 /* Curseur discret (comme l'appli) : trait de 2 px ambre jusqu'à la valeur, petit bouton rond de 12 px */
-.row input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,var(--amber) calc(6px + (100% - 12px)*var(--p)),rgba(255,255,255,.2) 0)}
-.row input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border:0;border-radius:50%;background:var(--amber)}
-.row input::-moz-range-track{height:2px;background:rgba(255,255,255,.2)}
-.row input::-moz-range-progress{height:2px;background:var(--amber)}
-.row input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--amber)}
+:is(.row,.ruler) input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,var(--amber) calc(6px + (100% - 12px)*var(--p)),rgba(255,255,255,.2) 0)}
+:is(.row,.ruler) input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border:0;border-radius:50%;background:var(--amber)}
+:is(.row,.ruler) input::-moz-range-track{height:2px;background:rgba(255,255,255,.2)}
+:is(.row,.ruler) input::-moz-range-progress{height:2px;background:var(--amber)}
+:is(.row,.ruler) input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--amber)}
 .sw{display:flex;gap:6px;margin:2px 0 6px}
 .sw button{width:22px;height:22px;border-radius:50%;border:2px solid transparent}
 .sw button.on{border-color:#fff}
@@ -203,7 +202,7 @@ a{color:var(--amber)}
     <div class="ph" id="ph">Zone libre : le menu rapide s'y installe à demeure<br>(voir la maquette principale).<br>Touchez LOOK.</div>
     <div class="looks" id="looks">
       <div class="car" id="car"></div>
-      <div class="rrow"><div class="ruler" id="ruler"><em>Intensité</em><s></s><div class="track" id="track"></div></div>
+      <div class="rrow"><div class="ruler" id="ruler"><em>Intensité</em><input type="range" id="kIn" min="0" max="100" step="1" aria-label="Intensité"><b id="kOut"></b></div>
       <div class="acts" id="acts"></div></div>
     </div>
     <div class="rec" id="rec"></div>
@@ -559,24 +558,10 @@ function dragScroll(el){
 }
 function markCarousel(el,cur){el.querySelectorAll('.lk').forEach(b=>b.classList.toggle('on',b.dataset.id===cur));}
 
-/* ---------- réglette d'intensité (même comportement que la réglette d'exposition) ---------- */
-const KV=[0,10,20,30,40,50,60,70,80,90,100];const STEP=52;
-let rpos=10;
-function rulerBuild(){$('track').innerHTML=KV.map((v,i)=>`<span style="left:${i*STEP}px">${v} %</span>`).join('');rulerSet(KV.indexOf(kOf(S.look)),false);}
-function rulerSet(i,anim){
-  rpos=i;const r=$('ruler'),tr=$('track');tr.style.transition=anim?'transform .25s cubic-bezier(.3,1.3,.4,1)':'none';
-  const w=r.clientWidth||300;tr.style.transform=`translateX(${w/2-i*STEP}px)`;
-  const n=Math.round(i);tr.querySelectorAll('span').forEach((s,j)=>s.classList.toggle('on',j===n));
-}
-(function(){
-  const r=$('ruler');let down=false,x0=0,p0=0,moved=false;
-  r.addEventListener('pointerdown',e=>{down=true;moved=false;x0=e.clientX;p0=rpos;r.setPointerCapture(e.pointerId);});
-  r.addEventListener('pointermove',e=>{if(!down)return;const dx=(e.clientX-x0)/(G.scale||1);if(Math.abs(dx)>4)moved=true;if(!moved)return;
-    const p=Math.max(0,Math.min(KV.length-1,p0-dx/STEP));rulerSet(p,false);S.k[S.look]=KV[Math.round(p)];chipUpd();});
-  r.addEventListener('pointerup',e=>{if(!down)return;down=false;let i;
-    if(!moved){const b=r.getBoundingClientRect();i=Math.round(rpos+((e.clientX-b.left)/(G.scale||1)-r.clientWidth/2)/STEP);}else i=Math.round(rpos);
-    i=Math.max(0,Math.min(KV.length-1,i));S.k[S.look]=KV[i];rulerSet(i,true);chipUpd();});
-})();
+/* ---------- intensité : curseur fin de 0 à 100 %, comme dans l'appli ---------- */
+function rulerBuild(){rulerSet(kOf(S.look));}
+function rulerSet(v){const i=$('kIn');i.value=v;i.style.setProperty('--p',v/100);$('kOut').textContent=v+' %';}
+$('kIn').addEventListener('input',e=>{const v=+e.target.value;S.k[S.look]=v;rulerSet(v);chipUpd();});
 
 /* ---------- interactions sur l'image ---------- */
 (function(){
@@ -600,7 +585,7 @@ function rulerSet(i,anim){
 function togglePanel(on){S.open=on??!S.open;if(!S.open){S.split=-1;closeRecipe();}renderChrome();}
 function pick(id){
   if(id===S.look&&S.look!=='nat'){openRecipe();return;}
-  S.look=id;S.edit=null;closeRecipe();rulerSet(KV.indexOf(kOf(id)),true);markCarousel($('car'),id);renderChrome();
+  S.look=id;S.edit=null;closeRecipe();rulerSet(kOf(id));markCarousel($('car'),id);renderChrome();
   const l=look(id);if(id!=='nat')toast('<b>'+l.n+'</b> — '+l.d);
 }
 function chipUpd(){const l=look(S.look),c=$('chip');c.classList.toggle('on',S.look!=='nat');
@@ -691,7 +676,7 @@ function renderRecipe(){
   r.querySelector('[data-x=saveas]').onclick=()=>{
     const id='c'+(++S.nCustom),p={};Object.keys(D).forEach(k=>{if(String(e[k])!==String(D[k]))p[k]=e[k];});
     const base=look(S.look);LOOKS.push({id,n:'Mon look '+S.nCustom,d:S.fresh?'Look créé de toutes pièces.':'D\'après « '+base.n+' ».',p,custom:true});
-    S.look=id;S.edit=null;closeRecipe();buildCarousel($('car'),S.look,pick,true);rulerSet(KV.indexOf(kOf(id)),true);renderChrome();
+    S.look=id;S.edit=null;closeRecipe();buildCarousel($('car'),S.look,pick,true);rulerSet(kOf(id));renderChrome();
     $('car').scrollLeft=1e5;toast('<b>Mon look '+S.nCustom+'</b> ajouté à vos looks');};
 }
 
