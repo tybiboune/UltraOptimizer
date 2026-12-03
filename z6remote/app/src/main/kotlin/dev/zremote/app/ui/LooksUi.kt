@@ -1,5 +1,6 @@
 package dev.zremote.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,10 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -122,8 +124,8 @@ internal fun LooksPanel(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.look_intensity).uppercase(), style = CapsLabel, color = Color.White.copy(alpha = 0.7f))
-            Slider(st.k().toFloat(), { actions.setLookIntensity(st.current, (it / 5).roundToInt() * 5) }, Modifier.weight(1f).padding(horizontal = 8.dp).testTag("look_k"),
-                enabled = st.current != Looks.NATURAL, valueRange = 0f..100f, colors = amberSlider())
+            ThinSlider(st.k().toFloat(), { actions.setLookIntensity(st.current, (it / 5).roundToInt() * 5) }, Modifier.weight(1f).padding(horizontal = 8.dp).height(32.dp).testTag("look_k"),
+                enabled = st.current != Looks.NATURAL, valueRange = 0f..100f)
             Text("${st.k()} %", Modifier.widthIn(min = 44.dp), style = MaterialTheme.typography.labelLarge.copy(fontFamily = ValueFont), color = Color.White)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -176,9 +178,24 @@ private fun PanelButton(text: String, on: Boolean, modifier: Modifier = Modifier
     }
 }
 
+/** Curseur discret : trait de 2 dp (ambre jusqu'à la valeur) et petit bouton rond, pour garder la place à l'image. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun amberSlider() = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber, inactiveTrackColor = Color.White.copy(alpha = 0.2f),
-    disabledThumbColor = Color.White.copy(alpha = 0.3f), disabledActiveTrackColor = Color.White.copy(alpha = 0.2f))
+private fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+                       valueRange: ClosedFloatingPointRange<Float> = 0f..1f) {
+    val active = if (enabled) Amber else Color.White.copy(alpha = 0.3f)
+    Slider(value, onChange, modifier, enabled = enabled, valueRange = valueRange,
+        thumb = { Box(Modifier.size(12.dp).background(active, CircleShape)) },
+        track = { state ->
+            val span = state.valueRange.endInclusive - state.valueRange.start
+            val f = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+            Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+                val y = size.height / 2
+                drawLine(Color.White.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), size.height)
+                drawLine(active, Offset(0f, y), Offset(size.width * f, y), size.height)
+            }
+        })
+}
 
 private fun pct(v: Float) = "${(v * 100).roundToInt()}"
 private fun signed(v: Float) = (if (v > 0.004f) "+" else "") + pct(v)
@@ -258,8 +275,8 @@ private fun RecSlider(label: Int, value: Float, range: ClosedFloatingPointRange<
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
             Text(format(value), style = MaterialTheme.typography.labelMedium.copy(fontFamily = ValueFont), color = Color.White)
         }
-        Slider(value.coerceIn(range.start, range.endInclusive), onChange, Modifier.fillMaxWidth().height(28.dp).semantics { contentDescription = name },
-            valueRange = range, colors = amberSlider())
+        ThinSlider(value.coerceIn(range.start, range.endInclusive), onChange, Modifier.fillMaxWidth().height(20.dp).semantics { contentDescription = name },
+            valueRange = range)
     }
 }
 
