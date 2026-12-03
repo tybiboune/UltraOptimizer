@@ -155,7 +155,7 @@ S = {
  "menu_af_mode": ("AF mode", "Mode AF"),
  "menu_af_area": ("AF area", "Zone AF"),
  "menu_detect": ("Detection", "Détection"),
- "menu_mf": ("Manual focus", "Mise au point manuelle"),
+ "menu_mf": ("Manual", "Manuelle"),
  "menu_wb": ("White balance", "Balance des blancs"),
  "menu_drive": ("Drive", "Déclenchement"),
  "menu_histogram": ("Histogram", "Histogramme"),
