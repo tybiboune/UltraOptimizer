@@ -105,6 +105,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** Rendu et interactions des écrans, sans appareil ni émulateur. Captures dans build/outputs/roborazzi. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "fr-rFR-w411dp-h891dp-xxhdpi")
