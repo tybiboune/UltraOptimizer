@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,11 +42,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -179,25 +183,35 @@ private fun PanelButton(text: String, on: Boolean, modifier: Modifier = Modifier
     }
 }
 
-/** Curseur discret : trait de 2 dp (ambre jusqu'à la valeur) et petit bouton rond, pour garder la place à l'image. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Curseur discret : trait de 2 dp (ambre jusqu'à la valeur) et petit bouton rond, pour garder la place à l'image.
+ * Toucher ou glisser pour régler ; réglable aussi par l'accessibilité.
+ */
 @Composable
 private fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                        valueRange: ClosedFloatingPointRange<Float> = 0f..1f) {
     val active = if (enabled) Amber else Color.White.copy(alpha = 0.3f)
-    val slider = remember(valueRange) { SliderState(value, valueRange = valueRange) }
-    if (slider.value != value) slider.value = value   // la valeur vient du modèle
-    Slider(slider, onChange, modifier, enabled = enabled,
-        thumb = { Box(Modifier.size(12.dp).background(active, CircleShape)) },
-        track = { state: SliderState ->
-            val span = state.valueRange.endInclusive - state.valueRange.start
-            val f = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
-            Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                val y = size.height / 2
-                drawLine(Color.White.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), size.height)
-                drawLine(active, Offset(0f, y), Offset(size.width * f, y), size.height)
-            }
-        })
+    val change by rememberUpdatedState(onChange)
+    val start = valueRange.start; val span = valueRange.endInclusive - start
+    val f = if (span > 0f) ((value - start) / span).coerceIn(0f, 1f) else 0f
+    fun at(x: Float, width: Int, pad: Float) = start + span * ((x - pad) / (width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    Canvas(modifier
+        .semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange), valueRange)
+            if (enabled) setProgress { change(it.coerceIn(valueRange)); true } else disabled()
+        }
+        .pointerInput(enabled, valueRange) {
+            if (enabled) detectTapGestures { change(at(it.x, size.width, 6.dp.toPx())) }
+        }
+        .pointerInput(enabled, valueRange) {
+            if (enabled) detectHorizontalDragGestures { c, _ -> c.consume(); change(at(c.position.x, size.width, 6.dp.toPx())) }
+        }) {
+        val pad = 6.dp.toPx(); val y = size.height / 2; val stroke = 2.dp.toPx()
+        val x = pad + (size.width - 2 * pad) * f
+        drawLine(Color.White.copy(alpha = 0.2f), Offset(pad, y), Offset(size.width - pad, y), stroke)
+        drawLine(active, Offset(pad, y), Offset(x, y), stroke)
+        drawCircle(active, 6.dp.toPx(), Offset(x, y))
+    }
 }
 
 private fun pct(v: Float) = "${(v * 100).roundToInt()}"
