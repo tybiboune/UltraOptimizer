@@ -42,6 +42,24 @@ data class Assists(
     val any get() = histogram || peaking != null || zebra || falseColor || lut
 }
 
+/** Grille de composition posée sur la visée. */
+enum class GridKind { OFF, THIRDS, FOUR, DIAGONALS }
+
+/** Ce que fait un toucher sur la visée. */
+enum class TouchMode { FOCUS, FOCUS_SHOT, OFF }
+
+/** Déclenchement à la voix ; [SELFIE] : départ différé de 3 s, annoncé par trois bips et trois vibrations. */
+enum class VoiceMode { OFF, ON, SELFIE }
+
+/** Réglages de prise en main, propres à l'application et retenus d'une séance à l'autre. */
+data class Handling(
+    val grid: GridKind = GridKind.OFF,
+    val touch: TouchMode = TouchMode.FOCUS,
+    val voice: VoiceMode = VoiceMode.OFF,
+    /** Tuiles épinglées du menu rapide, dans l'ordre ; null : le choix par défaut. */
+    val favorites: List<String>? = null,
+)
+
 /** Séance studio en cours. */
 data class StudioUi(
     val session: String,
@@ -96,11 +114,10 @@ data class CameraUi(
     /** Suggestion d'exposition tirée de l'image (−1 baisser, +1 monter), ou null. */
     val exposureHint: Int? = null,
     val assists: Assists = Assists(),
+    val handling: Handling = Handling(),
     val fps: Double = 0.0,
     val liveViewOn: Boolean = true,
     val level: UiLevel = UiLevel.SIMPLE,
-    /** Visée plein écran, réglages dans un panneau à tirer vers le haut. */
-    val immersive: Boolean = false,
     val focus: FocusMark? = null,
     /** Zone AF rapportée par le boîtier avec la dernière image de visée. */
     val af: AfFrame? = null,
@@ -173,10 +190,12 @@ interface CameraActions {
     fun set(code: Int, value: PtpValue)
     fun applyScene(scene: Scene)
     fun setLevel(level: UiLevel)
-    fun setImmersive(on: Boolean) {}
     fun toggleLiveView()
     fun disconnect()
     fun setAssists(assists: Assists) {}
+    fun setHandling(handling: Handling) {}
+    /** Toucher « mise au point + photo » : le point à l'endroit touché, puis la vue. */
+    fun focusAndCapture(nx: Float, ny: Float) { focusAt(nx, ny); capture() }
     fun openGallery() {}
     fun startSelfTimer(seconds: Int) {}
     fun startInterval(plan: IntervalPlan) {}

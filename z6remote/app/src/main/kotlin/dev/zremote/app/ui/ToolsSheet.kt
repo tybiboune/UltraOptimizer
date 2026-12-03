@@ -43,16 +43,6 @@ import dev.zremote.camera.IntervalPlan
 import java.util.Locale
 
 /** Outils : retardateur et timelapse pour tous ; bracketing, pose longue et presets en mode Avancé. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ToolsSheet(ui: CameraUi, actions: CameraActions, onDismiss: () -> Unit) {
-    // Feuille entièrement déployée : pas d'état intermédiaire
-    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        ToolsContent(ui, actions, onStarted = onDismiss)
-    }
-}
-
 @Composable
 fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, onStarted: () -> Unit) {
     val advanced = ui.level.advanced

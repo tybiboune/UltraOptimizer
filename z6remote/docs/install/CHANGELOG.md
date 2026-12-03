@@ -3,10 +3,13 @@
 - **Écran de prise de vue unique** : l'image d'abord, immobile et de taille constante ; fond noir neutre, commandes
   en texte et en voiles translucides.
 - **La roue de réglages, le panneau à paliers et la molette fantôme sont retirés.** À leur place :
-  - toucher une valeur de la lecture (ouverture, vitesse, ISO, correction) ouvre sa **réglette** : glisser, ou toucher
-    une valeur voisine ;
-  - **menu rapide** en tuiles illustrées (mise au point, prise de vue, aides) : un toucher déplie les choix, un second
-    passe à la valeur suivante, un appui long épingle la tuile dans les favoris. Quand l'image laisse une zone noire
+  - toucher une valeur de la lecture (mode, ouverture, vitesse, ISO, correction), à tous les niveaux d'interface, ouvre
+    sa **réglette** : une piste continue de toutes les valeurs qui glisse sous un repère central ; on la fait glisser,
+    ou on touche une valeur. Posée sur l'image, elle se referme seule après 3 s. En bout de lecture, l'échelle du
+    **posemètre** (±3 IL) ;
+  - **menu rapide** en tuiles illustrées, sur cinq pages (favoris, mise au point, exposition, image, aides) : un toucher
+    déplie les choix, un second passe à la valeur suivante, un appui long épingle la tuile dans les **favoris, retenus
+    d'une séance à l'autre**. Quand l'image laisse une zone noire
     (téléphone en portrait et image en paysage, ou l'inverse), le menu s'y installe à demeure ; sinon le bouton **i**
     le pose en voile au bas de l'image ;
   - **DISP** : image seule, standard, complet (grille des tiers et histogramme) ;
@@ -14,6 +17,14 @@
 - Déclencheur : rafale et retardateur se choisissent dans le menu (Déclenchement) et se lisent sur le bouton ; les
   glissements du déclencheur sont retirés. L'appui maintenu reste la mi-course (mise au point).
 - Outils (séquences, préréglages, transfert, diagnostic, niveau d'interface) : une page entière, ouverte depuis le menu.
+- **Réglages du boîtier en tuiles** (niveau Avancé) : mesure, ISO auto, D-Lighting, flash, qualité, Picture Control,
+  zone d'image, stabilisation, silencieux, FOCUS zoom ; au niveau Pro, les réglages fins de l'autofocus (priorités
+  AF-C et AF-S, activation AF, Lock-on, AF faible lumière, illuminateur, vitesse et suivi AF vidéo). Une tuile
+  n'apparaît que si le boîtier annonce le réglage. **Codes et valeurs repris des reflex Nikon récents, non encore
+  vérifiés sur Z6 III** : une valeur inconnue s'affiche par son numéro.
+- **Réglages de l'application** : grille (tiers, 4 × 4, diagonales), toucher de l'image (mise au point, mise au point
+  + photo, arrêt), **déclenchement à la voix** (« photo ») avec un mode selfie : 3 bips et 3 vibrations, puis la vue.
+  La voix demande l'autorisation du micro et la reconnaissance vocale du téléphone.
 
 # ZRemote 0.14.0
 

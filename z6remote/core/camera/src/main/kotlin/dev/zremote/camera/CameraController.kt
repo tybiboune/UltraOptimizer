@@ -499,7 +499,7 @@ class CameraController(
         val DEFAULT_PROPERTIES = listOf(
             Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME, Prop.EXPOSURE_INDEX,
             Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, Prop.BATTERY_LEVEL,
-            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION,
-        )
+            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION, NikonProp.EXPOSURE_INDICATE,
+        ) + CameraSettings.CODES
     }
 }

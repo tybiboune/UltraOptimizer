@@ -77,6 +77,21 @@ class FakeCamera(
         NikonProp.STILL_FOCUS_MODE to desc(NikonProp.STILL_FOCUS_MODE, DataType.UINT8, true, SERVO_S, enumOf(SERVO_S, SERVO_C, 2, SERVO_MF)),
         NikonProp.AF_AREA_MODE to desc(NikonProp.AF_AREA_MODE, DataType.UINT8, true, AREA_SINGLE, enumOf(*(0L..11L).toList().toLongArray())),
         NikonProp.AF_SUBJECT_DETECTION to desc(NikonProp.AF_SUBJECT_DETECTION, DataType.UINT8, true, SUBJECT_AUTO, enumOf(*(0L..6L).toList().toLongArray())),
+        // Réglages en tuiles (valeurs selon l'hypothèse H24, comme le cœur de l'application)
+        Prop.EXPOSURE_METERING_MODE to desc(Prop.EXPOSURE_METERING_MODE, DataType.UINT16, true, 3, enumOf(2, 3, 4, 0x8010)),
+        Prop.COMPRESSION_SETTING to desc(Prop.COMPRESSION_SETTING, DataType.UINT8, true, 7, enumOf(2, 4, 5, 7, 0x0A, 0x0C)),
+        NikonProp.ISO_AUTO to desc(NikonProp.ISO_AUTO, DataType.UINT8, true, 0, enumOf(0, 1)),
+        NikonProp.ACTIVE_D_LIGHTING to desc(NikonProp.ACTIVE_D_LIGHTING, DataType.UINT8, true, 1, enumOf(0, 1, 2, 3, 4, 5)),
+        NikonProp.ACTIVE_PIC_CTRL to desc(NikonProp.ACTIVE_PIC_CTRL, DataType.UINT8, true, 1, enumOf(1, 2, 3, 4, 5, 6, 7, 8)),
+        NikonProp.CAPTURE_AREA_CROP to desc(NikonProp.CAPTURE_AREA_CROP, DataType.UINT8, true, 0, enumOf(0, 1)),
+        NikonProp.VIBRATION_REDUCTION to desc(NikonProp.VIBRATION_REDUCTION, DataType.UINT8, true, 1, enumOf(0, 1, 2)),
+        NikonProp.SILENT_PHOTOGRAPHY to desc(NikonProp.SILENT_PHOTOGRAPHY, DataType.UINT8, true, 0, enumOf(0, 1)),
+        NikonProp.AFC_PRIORITY to desc(NikonProp.AFC_PRIORITY, DataType.UINT8, true, 0, enumOf(0, 1, 2)),
+        NikonProp.AFS_PRIORITY to desc(NikonProp.AFS_PRIORITY, DataType.UINT8, true, 1, enumOf(0, 1)),
+        NikonProp.AF_ACTIVATION to desc(NikonProp.AF_ACTIVATION, DataType.UINT8, true, 0, enumOf(0, 1)),
+        NikonProp.AF_LOCK_ON to desc(NikonProp.AF_LOCK_ON, DataType.UINT8, true, 2, enumOf(0, 1, 2, 3, 4, 5)),
+        NikonProp.LOW_LIGHT_AF to desc(NikonProp.LOW_LIGHT_AF, DataType.UINT8, true, 0, enumOf(0, 1)),
+        NikonProp.LV_ZOOM_RATIO to desc(NikonProp.LV_ZOOM_RATIO, DataType.UINT8, true, 0, enumOf(0, 4, 6, 7)),
     )
     /** Propriétés annoncées par GetVendorPropCodes ; les codes 32 bits ne sont annoncés nulle part (le client les essaie). */
     private val vendorProps = listOf(NikonProp.SHUTTER_SPEED, NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE)

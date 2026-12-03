@@ -57,6 +57,7 @@ import dev.zremote.app.R
 import dev.zremote.camera.AfArea
 import dev.zremote.camera.AfServo
 import dev.zremote.camera.AfSubject
+import dev.zremote.camera.CameraSettings
 import dev.zremote.camera.Focus
 import dev.zremote.camera.PeakingLevel
 import dev.zremote.camera.PropFormat
@@ -85,17 +86,22 @@ internal class MenuTile(
     val key: String, val page: String, val label: String, val value: String?,
     val glyph: Glyph? = null, val vector: ImageVector? = null,
     val active: Boolean = false, val enabled: Boolean = true, val hint: String? = null,
-    val options: List<MenuOption> = emptyList(), val cycle: Boolean = true, val action: (() -> Unit)? = null,
+    val options: List<MenuOption> = emptyList(), val cycle: Boolean = true,
+    /** Réglage fin : n'encombre pas la page des favoris. */
+    val minor: Boolean = false,
+    val action: (() -> Unit)? = null,
 )
 
-private val DEFAULT_FAVS = listOf("servo", "area", "subject", "af_on", "wb", "drive", "scenes", "histo", "tools")
-private val PAGES = listOf("fav" to R.string.menu_fav, "af" to R.string.menu_focus, "shot" to R.string.menu_shot, "aid" to R.string.menu_aids)
+private val DEFAULT_FAVS = listOf("servo", "area", "subject", "af_on", "meter", "drive", "wb", "qual", "loupe", "voice", "scenes", "tools")
+private val PAGES = listOf("fav" to R.string.menu_fav, "af" to R.string.menu_focus, "exp" to R.string.menu_exposure, "img" to R.string.menu_image, "aid" to R.string.menu_aids)
 
 /**
  * Contenu du menu rapide, filtré par le niveau d'interface :
- *  Simple — mode AF, AF immédiat, scènes, déclenchement, outils ;
- *  Avancé — + zone AF, détection, mise au point manuelle, balance des blancs, aides ;
- *  Pro — + fausses couleurs, LUT, Photo · Vidéo.
+ *  Simple — mode AF, AF immédiat, toucher, scènes, déclenchement, voix, grille, outils ;
+ *  Avancé — + zone AF, détection, mise au point manuelle, réglages courants du boîtier (mesure, qualité, ISO auto…),
+ *    balance des blancs, bracketing, aides ;
+ *  Pro — + réglages fins de l'autofocus, fausses couleurs, LUT, Photo · Vidéo, décalage de mise au point.
+ * Un réglage du boîtier n'a sa tuile que si le boîtier l'annonce ([CameraSettings]).
  */
 @Composable
 internal fun menuTiles(
@@ -110,6 +116,17 @@ internal fun menuTiles(
     val off = stringResource(R.string.menu_off)
     val onLabel = stringResource(R.string.menu_on)
     val tiles = mutableListOf<MenuTile>()
+    val h = ui.handling
+    val inTools = stringResource(R.string.menu_in_tools)
+    /** Tuiles des réglages du boîtier rangés sur [page]. */
+    fun settings(page: String) = CameraSettings.ALL.filter { it.page == page && if (it.fine) pro else advanced }.mapNotNull { s ->
+        val d = props[s.code] ?: return@mapNotNull null
+        MenuTile(s.key, page, s.label.toString(), s.label(d.current), glyph = settingGlyph(s.key), enabled = on && d.writable,
+            hint = s.hint?.toString(), minor = s.fine,
+            options = CameraSettings.options(s, d).map { v ->
+                MenuOption(s.label(v), v == d.current, hint = s.choice(v)?.hint?.toString()) { actions.set(s.code, v) }
+            })
+    }
 
     // Mise au point
     val servoCode = Focus.servoCode(props)
@@ -153,37 +170,69 @@ internal fun menuTiles(
                 MenuOption(label) { actions.manualFocus(steps) }
             })
     }
+    val touchLabels = mapOf(
+        TouchMode.FOCUS to (stringResource(R.string.touch_focus) to stringResource(R.string.touch_focus_hint)),
+        TouchMode.FOCUS_SHOT to (stringResource(R.string.touch_focus_shot) to stringResource(R.string.touch_focus_shot_hint)),
+        TouchMode.OFF to (off to stringResource(R.string.touch_off_hint)),
+    )
+    tiles += MenuTile("touch", "af", stringResource(R.string.menu_touch), touchLabels.getValue(h.touch).first, glyph = touchGlyph(h.touch),
+        active = h.touch == TouchMode.FOCUS_SHOT,
+        options = TouchMode.entries.map { t ->
+            MenuOption(touchLabels.getValue(t).first, t == h.touch, hint = touchLabels.getValue(t).second, glyph = touchGlyph(t)) { actions.setHandling(h.copy(touch = t)) }
+        })
+    tiles += settings("af")
+    if (pro) tiles += MenuTile("shift", "af", stringResource(R.string.focus_stack), null, glyph = ShiftGlyph, enabled = on, hint = inTools, minor = true, action = onTools)
 
-    // Prise de vue
-    tiles += MenuTile("scenes", "shot", stringResource(R.string.wheel_scenes), null, vector = ZIcons.SceneAuto, enabled = on, cycle = false,
+    // Exposition
+    tiles += MenuTile("scenes", "exp", stringResource(R.string.wheel_scenes), null, vector = ZIcons.SceneAuto, enabled = on, cycle = false,
         options = Scenes.all.map { s -> MenuOption(s.name, vector = ZIcons.scene(s.id)) { actions.applyScene(s) } })
-    val wb = props[Prop.WHITE_BALANCE]
-    val wbValues = wb?.allowedValues()
-    if (advanced && wb != null && !wbValues.isNullOrEmpty()) {
-        tiles += MenuTile("wb", "shot", stringResource(R.string.menu_wb), PropFormat.compact(wb.code, wb.current), glyph = SunGlyph,
-            enabled = on && wb.writable,
-            options = wbValues.map { v -> MenuOption(PropFormat.format(wb.code, v), v == wb.current) { actions.set(wb.code, v) } })
-    }
+    tiles += settings("exp")
     val timer = stringResource(R.string.self_timer)
     val driveLabels = mapOf(
         Drive.SINGLE to stringResource(R.string.menu_drive_single), Drive.BURST to stringResource(R.string.seq_burst),
         Drive.TIMER_2 to "$timer 2 s", Drive.TIMER_5 to "$timer 5 s", Drive.TIMER_10 to "$timer 10 s",
     )
-    tiles += MenuTile("drive", "shot", stringResource(R.string.menu_drive), driveLabels[drive], glyph = driveGlyph(drive), active = drive != Drive.SINGLE,
+    tiles += MenuTile("drive", "exp", stringResource(R.string.menu_drive), driveLabels[drive], glyph = driveGlyph(drive), active = drive != Drive.SINGLE,
         hint = stringResource(R.string.menu_drive_hint),
         options = Drive.entries.map { d -> MenuOption(driveLabels.getValue(d), d == drive, glyph = driveGlyph(d)) { onDrive(d) } })
+    val voiceLabels = mapOf(
+        VoiceMode.OFF to (off to null),
+        VoiceMode.ON to (onLabel to stringResource(R.string.voice_on_hint)),
+        VoiceMode.SELFIE to (stringResource(R.string.voice_selfie) to stringResource(R.string.voice_selfie_hint)),
+    )
+    tiles += MenuTile("voice", "exp", stringResource(R.string.menu_voice), voiceLabels.getValue(h.voice).first, glyph = voiceGlyph(h.voice),
+        active = h.voice != VoiceMode.OFF, hint = stringResource(R.string.voice_hint),
+        options = VoiceMode.entries.map { v ->
+            MenuOption(voiceLabels.getValue(v).first, v == h.voice, hint = voiceLabels.getValue(v).second, glyph = voiceGlyph(v)) { actions.setHandling(h.copy(voice = v)) }
+        })
+    if (advanced) tiles += MenuTile("brk", "exp", stringResource(R.string.bracketing), null, glyph = BracketGlyph, enabled = on, hint = inTools, action = onTools)
+    tiles += MenuTile("tools", "exp", stringResource(R.string.tools), null, vector = ZIcons.Tools, hint = stringResource(R.string.menu_tools_hint), action = onTools)
+
+    // Image
+    val wb = props[Prop.WHITE_BALANCE]
+    val wbValues = wb?.allowedValues()
+    if (advanced && wb != null && !wbValues.isNullOrEmpty()) {
+        tiles += MenuTile("wb", "img", stringResource(R.string.menu_wb), PropFormat.compact(wb.code, wb.current), glyph = SunGlyph,
+            enabled = on && wb.writable,
+            options = wbValues.map { v -> MenuOption(PropFormat.format(wb.code, v), v == wb.current) { actions.set(wb.code, v) } })
+    }
+    tiles += settings("img")
     if (pro) {
         val photo = stringResource(R.string.mode_photo)
         val film = stringResource(R.string.mode_video)
-        tiles += MenuTile("mode", "shot", "$photo · $film", if (video) film else photo, glyph = modeGlyph(video), active = video,
+        tiles += MenuTile("mode", "img", "$photo · $film", if (video) film else photo, glyph = modeGlyph(video), active = video,
             options = listOf(
                 MenuOption(photo, !video, glyph = modeGlyph(false)) { onVideo(false) },
                 MenuOption(film, video, glyph = modeGlyph(true)) { onVideo(true) },
             ))
     }
-    tiles += MenuTile("tools", "shot", stringResource(R.string.tools), null, vector = ZIcons.Tools, hint = stringResource(R.string.menu_tools_hint), action = onTools)
 
     // Aides visuelles
+    val gridLabels = mapOf(GridKind.OFF to off, GridKind.THIRDS to stringResource(R.string.grid_thirds), GridKind.FOUR to "4 × 4",
+        GridKind.DIAGONALS to stringResource(R.string.grid_diagonals))
+    tiles += MenuTile("grid", "aid", stringResource(R.string.menu_grid), gridLabels.getValue(h.grid), glyph = gridGlyph(if (h.grid == GridKind.OFF) GridKind.THIRDS else h.grid),
+        active = h.grid != GridKind.OFF,
+        options = GridKind.entries.map { g -> MenuOption(gridLabels.getValue(g), g == h.grid, glyph = gridGlyph(g)) { actions.setHandling(h.copy(grid = g)) } })
     if (advanced) {
         val a = ui.assists
         fun state(b: Boolean) = if (b) onLabel else off
@@ -211,23 +260,28 @@ internal fun menuTiles(
 }
 
 /**
- * Menu rapide : pages (favoris, mise au point, prise de vue, aides), grille de tuiles, puis les choix illustrés de la
- * tuile touchée et une ligne d'explication. Appui long sur une tuile : l'épingle dans les favoris ou l'en retire.
- * [docked] : installé à demeure dans la zone libre (fond noir), il montre tout ; sinon posé sur l'image, en voile,
- * ancré en bas : les tuiles restent sous le pouce, les choix se déplient au-dessus.
+ * Menu rapide : pages (favoris, mise au point, exposition, image, aides), grille de tuiles, puis les choix illustrés de
+ * la tuile touchée et une ligne d'explication. Appui long sur une tuile : l'épingle dans les favoris ou l'en retire ;
+ * [favorites] est le choix retenu d'une séance à l'autre (null : favoris par défaut), [onFavorites] l'enregistre.
+ * [docked] : installé à demeure dans la zone libre (fond noir), il montre les favoris puis les réglages courants, et
+ * les choix se déplient sous la rangée de la tuile touchée ; sinon posé sur l'image, en voile, ancré en bas : les
+ * tuiles restent sous le pouce, les choix se déplient au-dessus.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun QuickMenu(tiles: List<MenuTile>, columns: Int, docked: Boolean, modifier: Modifier = Modifier) {
+internal fun QuickMenu(
+    tiles: List<MenuTile>, columns: Int, docked: Boolean, modifier: Modifier = Modifier,
+    favorites: List<String>? = null, onFavorites: (List<String>) -> Unit = {},
+) {
     var page by rememberSaveable { mutableStateOf("fav") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var favs by rememberSaveable { mutableStateOf(DEFAULT_FAVS) }
+    var favs by rememberSaveable { mutableStateOf(favorites ?: DEFAULT_FAVS) }
     val haptic = LocalHapticFeedback.current
     val byKey = tiles.associateBy { it.key }
     val pinned = favs.mapNotNull { byKey[it] }
     val pages = PAGES.filter { (id, _) -> id == "fav" || tiles.any { it.page == id } }
     val shown = when (page) {
-        "fav" -> if (docked) pinned + tiles.filter { it.key !in favs } else pinned
+        "fav" -> if (docked) pinned + tiles.filter { it.key !in favs && !it.minor } else pinned
         else -> tiles.filter { it.page == page }
     }
     val current = shown.firstOrNull { it.key == selected }
@@ -253,52 +307,14 @@ internal fun QuickMenu(tiles: List<MenuTile>, columns: Int, docked: Boolean, mod
                 val active = id == page
                 val name = stringResource(res)
                 Box(
-                    Modifier.weight(if (id == "fav") 0.5f else 1f).height(30.dp).clip(shape).background(veil)
+                    // Largeur selon la longueur du nom : cinq pages tiennent sans rien tronquer
+                    Modifier.weight(if (id == "fav") 4f else name.length.coerceAtLeast(6).toFloat()).height(30.dp).clip(shape).background(veil)
                         .clickable { page = id; selected = null }
                         .semantics(mergeDescendants = true) { role = Role.Tab; contentDescription = name; this.selected = active },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(if (id == "fav") "★" else name, Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp), color = if (active) Amber else Color.White.copy(alpha = 0.75f))
-                }
-            }
-        }
-    }
-    val grid: @Composable () -> Unit = {
-        Column(verticalArrangement = gap) {
-            shown.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
-                    row.forEach { t ->
-                        val isSelected = t.key == selected
-                        val description = listOfNotNull(t.label, t.value).joinToString(" : ")
-                        val tint = if (isSelected || t.active) Amber else Color.White
-                        Box(
-                            Modifier.weight(1f).height(56.dp).clip(shape).background(veil)
-                                .then(if (isSelected) Modifier.border(1.5.dp, Amber, shape) else Modifier)
-                                .combinedClickable(
-                                    enabled = t.enabled,
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        favs = if (t.key in favs) favs - t.key else favs + t.key
-                                    },
-                                    onClick = { tap(t) },
-                                )
-                                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = isSelected }
-                                .alpha(if (t.enabled) 1f else 0.4f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(Modifier.padding(horizontal = 3.dp).clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
-                                GlyphIcon(t.glyph, t.vector, tint, 22.dp)
-                                if (t.value != null) Text(t.value, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint,
-                                    style = ReadoutStyle.copy(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold))
-                                Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.65f),
-                                    style = CapsLabel.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp))
-                            }
-                            if (page != "fav" && t.key in favs) Text("★", Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 1.dp).clearAndSetSemantics {},
-                                color = Amber, fontSize = 8.sp)
-                        }
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -319,8 +335,50 @@ internal fun QuickMenu(tiles: List<MenuTile>, columns: Int, docked: Boolean, mod
             }
         }
     }
+    val grid: @Composable () -> Unit = {
+        Column(verticalArrangement = gap) {
+            shown.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+                    row.forEach { t ->
+                        val isSelected = t.key == selected
+                        val description = listOfNotNull(t.label, t.value).joinToString(" : ")
+                        val tint = if (isSelected || t.active) Amber else Color.White
+                        Box(
+                            Modifier.weight(1f).height(56.dp).clip(shape).background(veil)
+                                .then(if (isSelected) Modifier.border(1.5.dp, Amber, shape) else Modifier)
+                                .combinedClickable(
+                                    enabled = t.enabled,
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        favs = if (t.key in favs) favs - t.key else favs + t.key
+                                        onFavorites(favs)
+                                    },
+                                    onClick = { tap(t) },
+                                )
+                                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = isSelected }
+                                .alpha(if (t.enabled) 1f else 0.4f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(Modifier.padding(horizontal = 3.dp).clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                                GlyphIcon(t.glyph, t.vector, tint, 22.dp)
+                                if (t.value != null) Text(t.value, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint,
+                                    style = ReadoutStyle.copy(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold))
+                                Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.65f),
+                                    style = CapsLabel.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp))
+                            }
+                            if (page != "fav" && t.key in favs) Text("★", Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 1.dp).clearAndSetSemantics {},
+                                color = Amber, fontSize = 8.sp)
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                // À demeure : les choix se déplient sous la rangée de la tuile touchée, à portée de vue
+                if (docked && row.any { it.key == selected }) detail()
+            }
+        }
+    }
     Column(modifier.testTag("menu"), verticalArrangement = gap) {
-        if (docked) { tabs(); grid(); detail() } else { detail(); grid(); tabs() }
+        if (docked) { tabs(); grid() } else { detail(); grid(); tabs() }
     }
 }
 
@@ -438,4 +496,83 @@ private val FalseColorGlyph: Glyph = { c ->
 
 private val LutGlyph: Glyph = { c ->
     frame(c, 4f, 4f, 16f, 16f); seg(c, 4f, 20f, 10f, 16f); seg(c, 10f, 16f, 14f, 8f); seg(c, 14f, 8f, 20f, 4f)
+}
+
+private fun DrawScope.arc(c: Color, start: Float, sweep: Float, x: Float, y: Float, w: Float, h: Float, fill: Boolean = false) =
+    drawArc(c, start, sweep, fill, at(x, y), Size(size.width * w / 24f, size.height * h / 24f), style = if (fill) Fill else Stroke(sw()))
+
+/** Grille de composition : cadre seul (arrêt), tiers, 4 × 4, diagonales. */
+private fun gridGlyph(g: GridKind): Glyph = { c ->
+    frame(c, 3f, 5f, 18f, 14f)
+    when (g) {
+        GridKind.OFF -> Unit
+        GridKind.THIRDS -> { seg(c, 9f, 5f, 9f, 19f); seg(c, 15f, 5f, 15f, 19f); seg(c, 3f, 9.7f, 21f, 9.7f); seg(c, 3f, 14.3f, 21f, 14.3f) }
+        GridKind.FOUR -> {
+            seg(c, 7.5f, 5f, 7.5f, 19f); seg(c, 12f, 5f, 12f, 19f); seg(c, 16.5f, 5f, 16.5f, 19f)
+            seg(c, 3f, 8.5f, 21f, 8.5f); seg(c, 3f, 12f, 21f, 12f); seg(c, 3f, 15.5f, 21f, 15.5f)
+        }
+        GridKind.DIAGONALS -> { seg(c, 3f, 5f, 21f, 19f); seg(c, 21f, 5f, 3f, 19f) }
+    }
+}
+
+/** Toucher : un point et son onde ; avec photo, un cadre autour ; barré à l'arrêt. */
+private fun touchGlyph(t: TouchMode): Glyph = { c ->
+    dot(c, 12f, 12f, 2.4f); ring(c, 12f, 12f, 5.5f)
+    when (t) {
+        TouchMode.FOCUS -> ring(c.copy(alpha = c.alpha * 0.45f), 12f, 12f, 9f)
+        TouchMode.FOCUS_SHOT -> frame(c, 2.5f, 4f, 19f, 16f)
+        TouchMode.OFF -> seg(c, 4f, 4f, 20f, 20f)
+    }
+}
+
+/** Micro ; avec un chiffre d'horloge pour le départ différé (selfie). */
+private fun voiceGlyph(v: VoiceMode): Glyph = { c ->
+    drawRoundRect(c, at(9.5f, 3.5f), Size(size.width * 5f / 24f, size.height * 10f / 24f),
+        androidx.compose.ui.geometry.CornerRadius(size.minDimension * 2.5f / 24f), style = Stroke(sw()))
+    arc(c, 0f, 180f, 6f, 6.5f, 12f, 10f); seg(c, 12f, 16.5f, 12f, 20f); seg(c, 9f, 20f, 15f, 20f)
+    when (v) {
+        VoiceMode.OFF -> seg(c, 4f, 4f, 20f, 20f)
+        VoiceMode.SELFIE -> { ring(c, 19f, 6f, 3.2f); seg(c, 19f, 6f, 19f, 4.3f) }
+        VoiceMode.ON -> Unit
+    }
+}
+
+private val BracketGlyph: Glyph = { c ->
+    frame(c.copy(alpha = c.alpha * 0.3f), 3f, 8f, 5f, 8f, fill = true); frame(c.copy(alpha = c.alpha * 0.6f), 9.5f, 8f, 5f, 8f, fill = true)
+    frame(c, 16f, 8f, 5f, 8f, fill = true)
+}
+
+/** Plans de netteté successifs, du proche au lointain. */
+private val ShiftGlyph: Glyph = { c -> seg(c, 4f, 18f, 20f, 18f); seg(c, 6f, 14f, 18f, 14f); seg(c, 8f, 10f, 16f, 10f); seg(c, 10f, 6f, 14f, 6f) }
+
+/** Pictogramme d'un réglage du boîtier ([dev.zremote.camera.CameraSettings]), par sa clé. */
+private fun settingGlyph(key: String): Glyph = { c ->
+    when (key) {
+        "loupe" -> { ring(c, 10f, 10f, 6f); seg(c, 14.5f, 14.5f, 20f, 20f) }
+        "act" -> { ring(c, 12f, 12f, 8f); dot(c, 12f, 12f, 3f) }
+        "prioC", "prioS" -> { brackets(c); seg(c, 8.5f, 12f, 11f, 14.5f); seg(c, 11f, 14.5f, 15.5f, 9.5f) }
+        "lock", "lockz" -> { frame(c, 6f, 11f, 12f, 9f); seg(c, 9f, 11f, 9f, 8f); seg(c, 9f, 8f, 12f, 5.5f); seg(c, 12f, 5.5f, 15f, 8f); seg(c, 15f, 8f, 15f, 11f) }
+        "motion" -> { seg(c, 3f, 16f, 8f, 9f); seg(c, 8f, 9f, 13f, 15f); seg(c, 13f, 15f, 20f, 7f); seg(c, 20f, 7f, 16.5f, 7.5f); seg(c, 20f, 7f, 19.5f, 10.5f) }
+        "low" -> { arc(c, 60f, 240f, 4.5f, 4.5f, 15f, 15f); dot(c, 17f, 7f, 1f); dot(c, 19.5f, 11f, 0.8f) }
+        "lamp" -> { ring(c, 12f, 10f, 5f); seg(c, 10f, 17f, 14f, 17f); seg(c, 10.5f, 19.5f, 13.5f, 19.5f); seg(c, 12f, 2f, 12f, 3.2f); seg(c, 4.5f, 10f, 5.7f, 10f); seg(c, 18.3f, 10f, 19.5f, 10f) }
+        "vspeed" -> { arc(c, 180f, 180f, 4f, 7f, 16f, 16f); seg(c, 12f, 15f, 16.5f, 9.5f) }
+        "vsens" -> { brackets(c); seg(c, 8f, 12f, 16f, 12f); seg(c, 8f, 12f, 10f, 10f); seg(c, 8f, 12f, 10f, 14f); seg(c, 16f, 12f, 14f, 10f); seg(c, 16f, 12f, 14f, 14f) }
+        "meter" -> { frame(c, 3f, 6f, 18f, 12f); ring(c, 12f, 12f, 3.2f); dot(c, 12f, 12f, 1.1f) }
+        "cdrive" -> { frame(c, 4f, 8f, 13f, 9f); seg(c, 8f, 5f, 20f, 5f); seg(c, 20f, 5f, 20f, 13f) }
+        "isoA" -> { frame(c, 3f, 6f, 18f, 12f); seg(c, 9f, 15.5f, 12f, 8.5f); seg(c, 12f, 8.5f, 15f, 15.5f); seg(c, 10.2f, 13f, 13.8f, 13f) }
+        "adl" -> {
+            ring(c, 12f, 12f, 5f); arc(c, -90f, 180f, 7f, 7f, 10f, 10f, fill = true)
+            seg(c, 12f, 2.5f, 12f, 4.5f); seg(c, 12f, 19.5f, 12f, 21.5f); seg(c, 2.5f, 12f, 4.5f, 12f); seg(c, 19.5f, 12f, 21.5f, 12f)
+        }
+        "flash" -> { seg(c, 13.5f, 3f, 7f, 13f); seg(c, 7f, 13f, 12f, 13f); seg(c, 12f, 13f, 10.5f, 21f); seg(c, 10.5f, 21f, 17f, 10.5f); seg(c, 17f, 10.5f, 12.5f, 10.5f); seg(c, 12.5f, 10.5f, 13.5f, 3f) }
+        "qual" -> { frame(c, 4f, 4f, 16f, 16f); seg(c, 12f, 4f, 12f, 20f); seg(c, 4f, 12f, 20f, 12f); seg(c, 16f, 12f, 16f, 20f); seg(c, 12f, 16f, 20f, 16f) }
+        "pc" -> { ring(c, 9f, 9.5f, 4.5f); ring(c, 15f, 9.5f, 4.5f); ring(c, 12f, 14.5f, 4.5f) }
+        "crop" -> { frame(c.copy(alpha = c.alpha * 0.45f), 3f, 5f, 18f, 14f); frame(c, 7f, 8f, 10f, 8f) }
+        "vr" -> { frame(c, 7f, 7f, 10f, 10f); seg(c, 3.5f, 8f, 2.5f, 12f); seg(c, 2.5f, 12f, 3.5f, 16f); seg(c, 20.5f, 8f, 21.5f, 12f); seg(c, 21.5f, 12f, 20.5f, 16f) }
+        "silent" -> {
+            seg(c, 4f, 10f, 8f, 10f); seg(c, 8f, 10f, 12f, 6f); seg(c, 12f, 6f, 12f, 18f); seg(c, 12f, 18f, 8f, 14f); seg(c, 8f, 14f, 4f, 14f); seg(c, 4f, 14f, 4f, 10f)
+            seg(c, 15f, 9f, 20f, 15f); seg(c, 20f, 9f, 15f, 15f)
+        }
+        else -> brackets(c)
+    }
 }

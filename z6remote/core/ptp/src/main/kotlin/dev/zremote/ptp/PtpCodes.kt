@@ -136,6 +136,26 @@ object NikonProp {
     const val AF_AREA_MODE = 0xD05D
     /** Détection du sujet (code 32 bits, annoncé par GetVendorCodes 0x9439). Hypothèse H23. */
     const val AF_SUBJECT_DETECTION = 0x1D005
+    // Réglages proposés en tuiles (codes libgphoto2 ; valeurs : hypothèse H24, voir CameraSettings)
+    const val CAPTURE_AREA_CROP = 0xD030
+    const val AF_LOCK_ON_ACROSS = 0xD046
+    const val AF_LOCK_ON_MOVE = 0xD047
+    const val AFC_PRIORITY = 0xD048
+    const val AFS_PRIORITY = 0xD049
+    const val AF_ACTIVATION = 0xD04B
+    const val AF_LOCK_ON = 0xD051
+    const val ISO_AUTO = 0xD054
+    const val VIBRATION_REDUCTION = 0xD138
+    const val ACTIVE_D_LIGHTING = 0xD14E
+    const val AF_ASSIST = 0xD163
+    const val LOW_LIGHT_AF = 0xD17A
+    const val MOVIE_AF_SPEED = 0xD17C
+    const val MOVIE_AF_TRACKING = 0xD17E
+    const val LV_ZOOM_RATIO = 0xD1A3
+    /** Indicateur d'exposition du posemètre (lecture seule). */
+    const val EXPOSURE_INDICATE = 0xD1B1
+    const val ACTIVE_PIC_CTRL = 0xD200
+    const val SILENT_PHOTOGRAPHY = 0xD315
 }
 
 /** Codes de réponse propres à Nikon (libgphoto2). */

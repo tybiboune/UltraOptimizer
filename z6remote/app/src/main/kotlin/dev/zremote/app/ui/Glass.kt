@@ -1,6 +1,5 @@
 package dev.zremote.app.ui
 
-import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,7 +70,6 @@ class GlassBackdrop {
 
 val LocalGlass = staticCompositionLocalOf<GlassBackdrop?> { null }
 
-val GlassBlurSupported = Build.VERSION.SDK_INT >= 31
 private val GlassTint = Color(0xFF0E1013)
 val GlassEdge = Color.White.copy(alpha = 0.10f)
 

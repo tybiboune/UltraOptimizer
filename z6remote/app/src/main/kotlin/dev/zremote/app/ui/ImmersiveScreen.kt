@@ -63,7 +63,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.zremote.app.R
-import dev.zremote.ptp.Prop
+import dev.zremote.camera.SequenceStatus
 import kotlinx.coroutines.delay
 
 /** Portrait : bande basse fixe (dernière photo, DISP, i, déclencheur). */
@@ -80,8 +80,9 @@ private val TileWidth = 92.dp
 
 /**
  * Visée plein écran : l'image d'abord, immobile et de taille constante ; un minimum posé dessus.
- *  - Lecture de l'exposition : toucher une valeur ouvre sa réglette (glisser, ou toucher une voisine) ;
- *  - Menu rapide « i » : tuiles illustrées (mise au point, prise de vue, aides). Quand l'image laisse une zone noire
+ *  - Lecture de l'exposition : toucher une valeur ouvre sa réglette (glisser la piste, ou toucher une valeur) ;
+ *    posée sur l'image, la réglette se referme seule après 3 s sans toucher ;
+ *  - Menu rapide « i » : tuiles illustrées (mise au point, exposition, image, aides). Quand l'image laisse une zone noire
  *    assez grande (téléphone en portrait et image en paysage, ou l'inverse), le menu s'y installe à demeure ;
  *    sinon il se pose en voile au bas de l'image, le temps d'un réglage ;
  *  - DISP : image seule, affichage standard, ou complet (grille des tiers et histogramme) ;
@@ -120,9 +121,10 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val docked = if (landscape) side >= DockMinWidth else below >= DockMinHeight
         val stripUnder = !landscape && below >= StripMinHeight
         val overlayMenu = menu && !docked && !bare
-        // Simple : seule la correction d'exposition se règle ici
-        val editable: (Int) -> Boolean = { ui.level.advanced || it == Prop.EXPOSURE_BIAS_COMPENSATION }
-        val rulerDesc = ruler?.takeIf { !bare && editable(it) }?.let { ui.properties[it] }
+        val rulerDesc = ruler?.takeIf { !bare }?.let { ui.properties[it] }
+        val handling = ui.handling
+        // Posée sur l'image, la réglette s'efface d'elle-même : l'image d'abord
+        LaunchedEffect(idle) { if (idle && !stripUnder) ruler = null }
         val quiet by animateFloatAsState(if (idle && !overlayMenu && rulerDesc == null) 0.4f else 1f, tween(400), label = "quiet")
         val menuWidth = when { !landscape -> minOf(maxWidth, 560.dp) - 12.dp; docked -> side - 16.dp; else -> minOf(imgW, 560.dp) - 12.dp }
         val columns = (menuWidth / TileWidth).toInt().coerceIn(3, 6)
@@ -131,10 +133,21 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
 
         val strip: @Composable () -> Unit = {
             ExposureReadout(ui, rulerDesc?.code, onItem = { c -> ruler = if (ruler == c) null else c; if (!docked) menu = false },
-                modifier = Modifier.fillMaxWidth().alpha(quiet), editable = editable)
+                modifier = Modifier.fillMaxWidth().alpha(quiet))
+        }
+        val quickMenu: @Composable (Boolean) -> Unit = { fixed ->
+            QuickMenu(tiles, columns, docked = fixed, favorites = handling.favorites, onFavorites = { actions.setHandling(handling.copy(favorites = it)) })
+        }
+        VoiceTrigger(handling.voice, onDenied = { actions.setHandling(handling.copy(voice = VoiceMode.OFF)) }) {
+            // Même effet qu'un appui sur le déclencheur, hors vidéo et hors séquence en cours
+            if (ui.connected && !ui.capturing && !ui.sequenceRunning && !video) when {
+                drive == Drive.BURST -> actions.startBurst()
+                drive.timer > 0 -> actions.startSelfTimer(drive.timer)
+                else -> actions.capture()
+            }
         }
         val rulerRow: @Composable () -> Unit = {
-            rulerDesc?.let { Ruler(it, ui.connected, actions, veil = if (stripUnder) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.5f)) }
+            rulerDesc?.let { Ruler(it, ui.connected, actions, veil = if (stripUnder) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.34f)) }
         }
 
         CompositionLocalProvider(LocalGlass provides glass) {
@@ -144,8 +157,18 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                 Box(Modifier.fillMaxSize().padding(top = if (landscape) 0.dp else cutTop, end = if (landscape) LandscapeRail else 0.dp, bottom = if (landscape) 0.dp else PortraitBar),
                     contentAlignment = when { !landscape -> Alignment.TopCenter; docked -> Alignment.CenterStart; else -> Alignment.Center }) {
                     Box(Modifier.size(imgW, imgH)) {
-                        LiveViewPanel(ui, onTap = { x, y -> if (overlayMenu) menu = false else actions.focusAt(x, y) }, glass,
-                            histogramTop = if (bare) 8.dp else 48.dp, grid = disp == 2, histogram = !bare && (ui.assists.histogram || disp == 2))
+                        LiveViewPanel(ui, glass = glass,
+                            onTap = { x, y ->
+                                when {
+                                    overlayMenu -> menu = false
+                                    handling.touch == TouchMode.FOCUS -> actions.focusAt(x, y)
+                                    handling.touch == TouchMode.FOCUS_SHOT -> if (video) actions.focusAt(x, y) else actions.focusAndCapture(x, y)
+                                }
+                            },
+                            // L'histogramme passe sous la pastille de séquence quand il y en a une
+                            histogramTop = (if (bare) 8.dp else 48.dp) + (if (ui.sequence == SequenceStatus.Idle) 0.dp else 48.dp),
+                            grid = when { handling.grid != GridKind.OFF -> handling.grid; disp == 2 -> GridKind.THIRDS; else -> GridKind.OFF },
+                            histogram = !bare && (ui.assists.histogram || disp == 2))
                         if (!bare) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().alpha(quiet)
                             .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))).padding(bottom = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -161,8 +184,13 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                         // Bas de l'image : menu rapide en voile ; lecture et réglette quand elles n'ont pas de place dessous
                         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 48.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            if (overlayMenu) Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { QuickMenu(tiles, columns, docked = false) }
-                            if (!stripUnder && !bare) { ExposureHint(ui, actions); rulerRow(); strip() }
+                            if (overlayMenu) Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { quickMenu(false) }
+                            if (!stripUnder && !bare) {
+                                ExposureHint(ui, actions)
+                                // Un dégradé sombre garde la lecture lisible sur une image claire
+                                Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)))),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)) { rulerRow(); strip() }
+                            }
                         }
                     }
                 }
@@ -172,13 +200,13 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                         .padding(start = 6.dp, end = 6.dp, top = cutTop + imgH + 2.dp, bottom = PortraitBar),
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         strip(); rulerRow(); ExposureHint(ui, actions)
-                        if (docked) Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { QuickMenu(tiles, columns, docked = true) }
+                        if (docked) Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { quickMenu(true) }
                     }
                 }
                 // Paysage : le menu rapide à demeure entre l'image et le rail
                 if (landscape && docked && !bare) {
                     Box(Modifier.fillMaxSize().padding(start = imgW + 8.dp, end = LandscapeRail + 8.dp, top = 8.dp, bottom = 8.dp).verticalScroll(rememberScrollState())) {
-                        QuickMenu(tiles, columns, docked = true)
+                        quickMenu(true)
                     }
                 }
                 // Commandes fixes au pouce
@@ -219,7 +247,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
 @Composable
 private fun ToolsPage(ui: CameraUi, actions: CameraActions, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    Surface(Modifier.fillMaxSize().testTag("tools"), color = Color.Black.copy(alpha = 0.92f), contentColor = MaterialTheme.colorScheme.onSurface) {
+    Surface(Modifier.fillMaxSize().testTag("tools"), color = Color.Black, contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,

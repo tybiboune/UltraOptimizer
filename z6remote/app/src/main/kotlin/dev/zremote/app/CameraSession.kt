@@ -4,7 +4,11 @@ import android.app.Application
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import dev.zremote.app.ui.GridKind
+import dev.zremote.app.ui.Handling
+import dev.zremote.app.ui.TouchMode
 import dev.zremote.app.ui.UiLevel
+import dev.zremote.app.ui.VoiceMode
 import dev.zremote.camera.AutoTransfer
 import dev.zremote.camera.CameraController
 import dev.zremote.camera.ControllerState
@@ -57,8 +61,7 @@ data class Settings(
     val lutOn: Boolean = false,
     /** Boîtier joint via le routeur du lieu (mode infrastructure) plutôt qu'en connexion directe. */
     val routerMode: Boolean = false,
-    /** Visée plein écran (préférence retenue). */
-    val immersive: Boolean = false,
+    val handling: Handling = Handling(),
 )
 
 /**
@@ -86,7 +89,10 @@ class CameraSession(private val app: Application) {
             // Avant 0.8.0 : SSID vide et adresse modifiée = mode routeur
             routerMode = prefs.getBoolean("routerMode",
                 prefs.getString("ssid", "").isNullOrBlank() && (prefs.getString("host", "192.168.1.1") ?: "192.168.1.1") != "192.168.1.1"),
-            immersive = prefs.getBoolean("immersive", false),
+            handling = Handling(
+                grid = enumPref("grid", GridKind.OFF), touch = enumPref("touch", TouchMode.FOCUS), voice = enumPref("voice", VoiceMode.OFF),
+                favorites = prefs.getString("favorites", null)?.split(',')?.filter { it.isNotBlank() },
+            ),
         ),
     )
 
@@ -99,7 +105,9 @@ class CameraSession(private val app: Application) {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode); putBoolean("immersive", s.immersive)
+            putBoolean("routerMode", s.routerMode); remove("immersive")
+            putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
+            putString("favorites", s.handling.favorites?.joinToString(","))
         }
         transfers.auto = s.autoTransfer
     }

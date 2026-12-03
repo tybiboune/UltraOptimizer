@@ -202,47 +202,6 @@ internal fun StudioLine(st: StudioUi) {
     }
 }
 
-/** Mise au point, enregistrement vidéo (Pro) et aides visuelles (Avancé ; fausses couleurs et LUT en Pro). */
-@Composable
-internal fun ChipsRow(ui: CameraUi, actions: CameraActions, onFocus: (() -> Unit)?) {
-    if (!ui.connected) return
-    val a = ui.assists
-    val onChange = actions::setAssists
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (onFocus != null) FocusChip(ui, onFocus)
-        if (ui.level == UiLevel.PRO) {
-            val rec = ui.recordingSince != null
-            GlassToggle(stringResource(if (rec) R.string.rec_stop else R.string.rec_start), rec, on = ErrorRed, dot = true, onClick = actions::toggleRecording)
-        }
-        if (!ui.level.advanced) return@FlowRow
-        GlassToggle(stringResource(R.string.assist_histogram), a.histogram) { onChange(a.copy(histogram = !a.histogram)) }
-        GlassToggle(
-            stringResource(when (a.peaking) { null -> R.string.assist_peaking; PeakingLevel.LOW -> R.string.assist_peaking_low; PeakingLevel.MEDIUM -> R.string.assist_peaking_mid; PeakingLevel.HIGH -> R.string.assist_peaking_high }),
-            a.peaking != null,
-        ) {
-            // Cycle : arrêt → faible → moyen → fort → arrêt
-            onChange(a.copy(peaking = when (a.peaking) { null -> PeakingLevel.LOW; PeakingLevel.LOW -> PeakingLevel.MEDIUM; PeakingLevel.MEDIUM -> PeakingLevel.HIGH; PeakingLevel.HIGH -> null }))
-        }
-        GlassToggle(stringResource(R.string.assist_zebra), a.zebra) { onChange(a.copy(zebra = !a.zebra)) }
-        if (ui.level == UiLevel.PRO) {
-            GlassToggle(stringResource(R.string.assist_false_color), a.falseColor) { onChange(a.copy(falseColor = !a.falseColor, lut = false)) }
-            GlassToggle(ui.lutName?.let { stringResource(R.string.assist_lut_named, it) } ?: stringResource(R.string.assist_lut_load), a.lut) { onChange(a.copy(lut = !a.lut, falseColor = false)) }
-        }
-    }
-}
-
-/** Pastille de verre bascule : pleine (ambre, ou [on]) quand active. */
-@Composable
-private fun GlassToggle(label: String, active: Boolean, on: Color = Amber, dot: Boolean = false, onClick: () -> Unit) {
-    Glass(Modifier.heightIn(min = 36.dp), shape = CircleShape, onClick = onClick, contentAlignment = Alignment.Center) {
-        if (active) Box(Modifier.matchParentSize().background(on))
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (dot) Box(Modifier.padding(end = 6.dp).size(8.dp).clip(if (active) RoundedCornerShape(2.dp) else CircleShape).background(if (active) Color.White else ErrorRed))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) (if (on == Amber) MaterialTheme.colorScheme.onPrimary else Color.White) else MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
 /** Suggestion d'exposition tirée de l'histogramme : une seule à la fois, appliquée d'un geste. */
 @Composable
 internal fun ExposureHint(ui: CameraUi, actions: CameraActions) {
@@ -275,8 +234,7 @@ internal fun ExposureHint(ui: CameraUi, actions: CameraActions) {
 internal fun LiveViewPanel(
     ui: CameraUi, onTap: (Float, Float) -> Unit, glass: GlassBackdrop,
     histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
-    onLongPress: ((Float, Float) -> Unit)? = null,
-    grid: Boolean = true,
+    grid: GridKind = GridKind.THIRDS,
     histogram: Boolean = ui.assists.histogram,
 ) {
     val frame = ui.frame
@@ -288,11 +246,8 @@ internal fun LiveViewPanel(
             .onGloballyPositioned { c -> glass.origin?.takeIf { it.isAttached }?.let { o -> glass.imageRect = Rect(o.localPositionOf(c, Offset.Zero), c.size.toSize()) } }
             .background(Graphite.low)   // coins droits : le cadre se lit jusqu'aux angles
             .semantics { contentDescription = lvDescription }
-            .pointerInput(ui.connected, onLongPress != null) {
-                if (ui.connected) detectStrictTap(
-                    onTap = { o -> latestTap(o.x / size.width, o.y / size.height) },
-                    onLongPress = onLongPress?.let { lp -> { o -> lp(o.x / size.width, o.y / size.height) } },
-                )
+            .pointerInput(ui.connected) {
+                if (ui.connected) detectStrictTap { o -> latestTap(o.x / size.width, o.y / size.height) }
             },
     ) {
         if (frame != null) {
@@ -306,9 +261,19 @@ internal fun LiveViewPanel(
         val servo = Focus.snapshot(ui.properties).servo
         Canvas(Modifier.fillMaxSize()) {
             val line = Color.White.copy(alpha = 0.18f)
-            if (grid) for (k in 1..2) {
-                drawLine(line, Offset(size.width * k / 3, 0f), Offset(size.width * k / 3, size.height), 1f)
-                drawLine(line, Offset(0f, size.height * k / 3), Offset(size.width, size.height * k / 3), 1f)
+            when (grid) {
+                GridKind.OFF -> Unit
+                GridKind.DIAGONALS -> {
+                    drawLine(line, Offset.Zero, Offset(size.width, size.height), 1f)
+                    drawLine(line, Offset(size.width, 0f), Offset(0f, size.height), 1f)
+                }
+                else -> {
+                    val n = if (grid == GridKind.FOUR) 4 else 3
+                    for (k in 1 until n) {
+                        drawLine(line, Offset(size.width * k / n, 0f), Offset(size.width * k / n, size.height), 1f)
+                        drawLine(line, Offset(0f, size.height * k / n), Offset(size.width, size.height * k / n), 1f)
+                    }
+                }
             }
             val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK -> OkGreen; FocusState.FAILED -> ErrorRed } }
             val af = ui.af
@@ -351,36 +316,27 @@ internal fun LiveViewPanel(
 }
 
 /**
- * Toucher strict : la mise au point ne part que d'un appui bref et immobile. Tout glissement (molette fantôme,
- * panneau), même consommé par un autre geste, l'annule, comme un appui servi par un bouton posé sur l'image ;
- * un appui long immobile appelle [onLongPress].
+ * Toucher strict : la mise au point ne part que d'un appui bref et immobile. Tout glissement, même consommé par un
+ * autre geste, l'annule, comme un appui servi par un bouton posé sur l'image ; un appui long ne fait rien.
  */
-internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectStrictTap(onTap: (Offset) -> Unit, onLongPress: ((Offset) -> Unit)?) {
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectStrictTap(onTap: (Offset) -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val slop = viewConfiguration.touchSlop
-        var moved = false
         val up: androidx.compose.ui.input.pointer.PointerInputChange? = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
             var result: androidx.compose.ui.input.pointer.PointerInputChange? = null
             while (result == null) {
                 val e = awaitPointerEvent()
                 val c = e.changes.firstOrNull { it.id == down.id }
-                if (c == null || e.changes.size > 1 || (c.position - down.position).getDistance() > slop) { moved = true; return@withTimeoutOrNull null }
+                if (c == null || e.changes.size > 1 || (c.position - down.position).getDistance() > slop) return@withTimeoutOrNull null
                 if (!c.pressed) {
-                    if (c.isConsumed) { moved = true; return@withTimeoutOrNull null }   // relâcher déjà servi (bouton posé sur l'image)
+                    if (c.isConsumed) return@withTimeoutOrNull null   // relâcher déjà servi (bouton posé sur l'image)
                     result = c
                 }
             }
             result
         }
-        when {
-            up != null -> { up.consume(); onTap(down.position) }
-            !moved && onLongPress != null -> {
-                onLongPress(down.position)
-                // L'appui long est servi : le reste du geste est absorbé
-                do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
-            }
-        }
+        if (up != null) { up.consume(); onTap(down.position) }
     }
 }
 
@@ -431,12 +387,6 @@ private fun HistogramView(h: Histogram, modifier: Modifier) {
         }
     }
 }
-
-/** Résumé d'exposition : « A · f/4 · 1/125 · ISO 100 · ±0 ». */
-fun exposureSummary(ui: CameraUi): String =
-    listOfNotNull(Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, ui.shutterCode, Prop.EXPOSURE_INDEX, Prop.EXPOSURE_BIAS_COMPENSATION)
-        .mapNotNull { code -> ui.properties[code]?.let { PropFormat.format(code, it.current) } }
-        .joinToString(" · ")
 
 /**
  * Suggestion d'exposition d'après l'histogramme : −1 hautes lumières brûlées (baisser), +1 ombres bouchées

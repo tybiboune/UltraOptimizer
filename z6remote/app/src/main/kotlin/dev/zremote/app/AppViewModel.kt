@@ -18,6 +18,7 @@ import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.Handling
 import dev.zremote.app.ui.UiLevel
 import dev.zremote.camera.AfArea
 import dev.zremote.camera.AfFrame
@@ -208,7 +209,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
-            liveViewOn = l.liveViewOn, level = s.level, immersive = s.immersive, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
+            liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -351,7 +352,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun set(code: Int, value: PtpValue) = launchAction(str(R.string.act_setting)) { controller.setProperty(code, value) }
     override fun applyScene(scene: Scene) = launchAction(scene.name) { _messages.tryEmit(controller.applyScene(scene).summary()) }
     override fun setLevel(level: UiLevel) = session.updateSettings { it.copy(level = level) }
-    override fun setImmersive(on: Boolean) = session.updateSettings { it.copy(immersive = on) }
+    override fun setHandling(handling: Handling) = session.updateSettings { it.copy(handling = handling) }
+
+    override fun focusAndCapture(nx: Float, ny: Float) {
+        if (local.value.capturing || session.runner.isRunning) return
+        val mark = FocusMark(nx, ny, FocusState.PENDING, System.nanoTime())
+        local.update { it.copy(focus = mark, capturing = true) }
+        launchAction(str(R.string.act_capture)) {
+            try {
+                val ok = controller.focusAt(nx, ny)
+                local.update { if (it.focus?.id == mark.id) it.copy(focus = mark.copy(state = if (ok) FocusState.OK else FocusState.FAILED)) else it }
+                // Le point est fait à l'endroit touché : la vue part sans nouvelle mise au point
+                val t = controller.capture(false)
+                local.update { it.copy(lastCaptureMs = t.commandMs) }
+            } finally {
+                local.update { it.copy(capturing = false, focus = if (it.focus?.id == mark.id) null else it.focus) }
+            }
+        }
+    }
     override fun toggleLiveView() = local.update { it.copy(liveViewOn = !it.liveViewOn) }
     override fun setAssists(assists: Assists) {
         if (assists.lut && session.lut.value == null) { importLut(); return }

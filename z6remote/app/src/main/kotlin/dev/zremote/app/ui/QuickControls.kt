@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.zremote.app.R
+import dev.zremote.camera.CameraSettings
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.allowedValues
@@ -87,25 +88,42 @@ import dev.zremote.camera.stepped
 import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.Prop
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+
+/** Réglages lus dans la bande d'exposition : mode, ouverture, vitesse, sensibilité, correction. */
+internal fun barCodes(ui: CameraUi) =
+    listOfNotNull(Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, ui.shutterCode, Prop.EXPOSURE_INDEX, Prop.EXPOSURE_BIAS_COMPENSATION)
+        .distinct().filter { it in ui.properties }
 
 /**
  * Lecture de l'exposition, discrète : du texte sur fond d'image, sans pastille. Chaque valeur se touche pour ouvrir
  * sa réglette (un second toucher la referme) ; la valeur en cours de réglage est soulignée d'ambre.
- * [editable] : les réglages que le niveau d'interface laisse toucher.
+ * En bout de bande, l'échelle du posemètre (±3 IL).
  */
 @Composable
-internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit, modifier: Modifier = Modifier, editable: (Int) -> Boolean = { true }) {
+internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit, modifier: Modifier = Modifier) {
     val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 8f)
-    Row(modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height(StripHeight), verticalAlignment = Alignment.CenterVertically) {
         barCodes(ui).forEach { code ->
             val d = ui.properties.getValue(code)
             val active = code == selected
-            val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX) "ISO $it" else it }
+            val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX && it.length <= 4) "ISO $it" else it }
             val description = "${PropFormat.label(code)} : ${PropFormat.format(code, d.current)}"
             Column(
-                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).heightIn(min = 44.dp).clip(RoundedCornerShape(5.dp))
-                    .clickable(enabled = ui.connected && editable(code)) { onItem(code) }
+                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).height(StripHeight).clip(RoundedCornerShape(5.dp))
+                    .clickable(enabled = ui.connected) { onItem(code) }
                     .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
@@ -122,83 +140,131 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
                 Box(Modifier.padding(top = 2.dp).width(14.dp * mark).height(2.dp).clip(CircleShape).background(Amber.copy(alpha = mark.coerceIn(0f, 1f))))
             }
         }
+        CameraSettings.meterEv(ui.properties)?.let { ExposureMeter(it, Modifier.weight(0.7f).height(StripHeight)) }
     }
 }
 
+/** Hauteur de la bande d'exposition. */
+private val StripHeight = 38.dp
+
+/** Échelle du posemètre : sept graduations de −3 à +3 IL, repère ambre ; rouge quand l'écart sort de l'échelle. */
+@Composable
+private fun ExposureMeter(ev: Double, modifier: Modifier) {
+    val description = stringResource(R.string.meter_reading, String.format(Locale.getDefault(), "%+.1f", ev))
+    val out = abs(ev) > 3.0
+    val x by animateFloatAsState(ev.coerceIn(-3.0, 3.0).toFloat(), spring(dampingRatio = 0.8f, stiffness = 300f), label = "meter")
+    Canvas(modifier.semantics { contentDescription = description }) {
+        val w = minOf(size.width - 8.dp.toPx(), 60.dp.toPx())
+        val left = (size.width - w) / 2f
+        val base = size.height / 2f + 6.dp.toPx()
+        val tick = Color.White.copy(alpha = 0.75f)
+        for (k in 0..6) {
+            val tx = left + w * k / 6f
+            drawLine(tick, Offset(tx, base - (if (k == 3) 9 else 5).dp.toPx()), Offset(tx, base), 1.dp.toPx())
+        }
+        val mx = left + w * (x + 3f) / 6f
+        val tip = base - 11.dp.toPx()
+        val half = 3.5.dp.toPx()
+        drawPath(Path().apply { moveTo(mx, tip); lineTo(mx - half, tip - 6.dp.toPx()); lineTo(mx + half, tip - 6.dp.toPx()); close() }, if (out) ErrorRed else Amber)
+    }
+}
+
+/** Écart entre deux valeurs de la réglette. */
+private val RulerPitch = 52.dp
+
 /**
- * Réglette : la valeur choisie au centre, ses voisines de part et d'autre, sur un voile translucide. Glisser fait
- * défiler cran par cran (vibration à chaque cran) et règle au lâcher ; toucher une voisine la choisit.
+ * Réglette : toutes les valeurs du réglage sur une piste continue qui glisse sous un repère central ambre ;
+ * le nom du réglage en haut à gauche, un trait au-dessus de chaque valeur. Glisser fait défiler la piste
+ * (vibration à chaque cran) et règle au lâcher ; toucher une valeur l'amène au centre et la règle.
  */
 @Composable
 internal fun Ruler(d: DevicePropDesc, connected: Boolean, actions: CameraActions, veil: Color, modifier: Modifier = Modifier) {
-    val values = d.allowedValues()?.takeIf { it.size <= 400 }
-    val editable = d.writable && connected && !values.isNullOrEmpty()
+    val values = d.allowedValues()?.takeIf { it.size <= 400 }.orEmpty()
+    val index = values.indexOf(d.current)
+    val editable = d.writable && connected && index >= 0
     val haptic = LocalHapticFeedback.current
-    val index = values?.indexOf(d.current) ?: -1
-    var preview by remember(d.code, index) { mutableIntStateOf(-1) }
-    val shown = if (preview >= 0) preview else index
-    val label = PropFormat.label(d.code)
-    val valueText = PropFormat.format(d.code, values?.getOrNull(shown) ?: d.current)
+    val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(actions)
+    val latestIndex by rememberUpdatedState(index)
+    val pos = remember(d.code) { Animatable(index.coerceAtLeast(0).toFloat()) }   // position de la piste, en crans
+    var dragging by remember(d.code) { mutableStateOf(false) }
+    var request by remember(d.code) { mutableIntStateOf(0) }
+    val settle = spring<Float>(dampingRatio = 0.8f, stiffness = 400f)
+    LaunchedEffect(d.code, index) { if (!dragging && index >= 0) pos.animateTo(index.toFloat(), settle) }
+    val shown = pos.value.roundToInt().coerceIn(0, (values.size - 1).coerceAtLeast(0))
+    val label = PropFormat.label(d.code)
+    val valueText = PropFormat.format(d.code, values.getOrNull(shown) ?: d.current)
+    val next = stringResource(R.string.dial_next)
+    val previous = stringResource(R.string.dial_prev)
     val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 8f)
-    Row(modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(5.dp)).background(veil), verticalAlignment = Alignment.CenterVertically) {
-        RulerStep(ZIcons.ChevronLeft, stringResource(R.string.dial_prev), editable && d.stepped(-1) != null) { latest.step(d.code, -1) }
-        Box(
-            Modifier.weight(1f).height(44.dp)
-                .semantics { contentDescription = "$label : $valueText" }
-                .pointerInput(d.code, index, editable) {
-                    if (!editable || values == null || index < 0) return@pointerInput
-                    val stepPx = 30.dp.toPx()
-                    var acc = 0f
-                    fun move(delta: Int) {
-                        val from = if (preview >= 0) preview else index
-                        val to = (from + delta).coerceIn(0, values.lastIndex)
-                        if (to != from) { preview = to; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                    }
-                    detectHorizontalDragGestures(
-                        onDragStart = { acc = 0f },
-                        onDragEnd = { if (preview >= 0 && preview != index) latest.set(d.code, values[preview]) },
-                        onDragCancel = { preview = -1 },
-                    ) { change, dx ->
-                        change.consume()
-                        acc += dx
-                        // Glisser vers la gauche avance, comme une molette qu'on tourne
-                        while (acc <= -stepPx) { acc += stepPx; move(+1) }
-                        while (acc >= stepPx) { acc -= stepPx; move(-1) }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                !d.writable -> Text("$valueText · ${stringResource(R.string.set_on_camera)}", Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, shadow = shadow), color = Color.White.copy(alpha = 0.8f))
-                values != null && shown >= 0 -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    for (k in -3..3) {
-                        val i = shown + k
-                        val w = if (k == 0) 1.5f else 1f
-                        if (i !in values.indices) { Spacer(Modifier.weight(w)); continue }
-                        val far = abs(k)
-                        Text(PropFormat.compact(d.code, values[i]),
-                            Modifier.weight(w).then(if (k != 0 && editable) Modifier.clickable { latest.set(d.code, values[i]) } else Modifier.clearAndSetSemantics {}),
-                            style = ReadoutStyle.copy(fontSize = if (k == 0) 17.sp else 13.sp, lineHeight = 20.sp, shadow = shadow,
-                                fontWeight = if (k == 0) FontWeight.ExtraBold else FontWeight.Medium),
-                            color = if (k == 0) Amber else Color.White.copy(alpha = 0.95f - far * 0.2f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+    val pitch = with(LocalDensity.current) { RulerPitch.toPx() }
+
+    fun choose(target: Int) {
+        if (latestIndex < 0) return
+        val t = target.coerceIn(0, values.lastIndex)
+        if (t != latestIndex) latest.set(d.code, values[t])
+        val mine = ++request
+        scope.launch {
+            pos.animateTo(t.toFloat(), settle)
+            // Le boîtier n'a pas suivi (refus, liaison coupée) : la piste revient à la valeur réelle
+            delay(2_000)
+            if (mine == request && !dragging && latestIndex >= 0 && latestIndex != t) pos.animateTo(latestIndex.toFloat(), settle)
+        }
+    }
+
+    Box(
+        modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(5.dp)).background(veil).testTag("ruler")
+            .semantics {
+                contentDescription = "$label : $valueText"
+                if (editable) customActions = listOf(
+                    CustomAccessibilityAction(next) { latest.step(d.code, +1); true },
+                    CustomAccessibilityAction(previous) { latest.step(d.code, -1); true },
+                )
+            }
+            .pointerInput(d.code, editable, values.size) {
+                if (editable) detectTapGestures { o -> choose((pos.value + (o.x - size.width / 2f) / pitch).roundToInt()) }
+            }
+            .pointerInput(d.code, editable, values.size) {
+                if (!editable) return@pointerInput
+                var at = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true; at = pos.value },
+                    onDragEnd = { dragging = false; choose(at.roundToInt()) },
+                    onDragCancel = { dragging = false; choose(latestIndex) },
+                ) { change, dx ->
+                    change.consume()
+                    val before = at.roundToInt()
+                    // La piste suit le doigt : glisser vers la gauche amène les valeurs suivantes
+                    at = (at - dx / pitch).coerceIn(0f, values.lastIndex.toFloat())
+                    if (at.roundToInt() != before) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val to = at
+                    scope.launch { pos.snapTo(to) }
+                }
+            },
+    ) {
+        if (index < 0 || !d.writable) {
+            Text(if (d.writable) valueText else "$valueText · ${stringResource(R.string.set_on_camera)}",
+                Modifier.align(Alignment.Center).padding(top = 8.dp).clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, shadow = shadow), color = Color.White.copy(alpha = 0.8f))
+        } else {
+            for (i in (shown - 6).coerceAtLeast(0)..(shown + 6).coerceAtMost(values.lastIndex)) key(i) {
+                val current = i == shown
+                Column(Modifier.align(Alignment.Center).width(RulerPitch).fillMaxHeight().offset { IntOffset(((i - pos.value) * pitch).roundToInt(), 0) },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.width(1.dp).height(7.dp).background(Color.White.copy(alpha = 0.5f)))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(PropFormat.compact(d.code, values[i]), maxLines = 1, softWrap = false,
+                            style = ReadoutStyle.copy(fontSize = if (current) 17.sp else 13.sp, lineHeight = 20.sp, shadow = shadow,
+                                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium),
+                            color = if (current) Color.White else Color.White.copy(alpha = 0.6f))
                     }
                 }
-                else -> Text(valueText, Modifier.clearAndSetSemantics {}, style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, shadow = shadow), color = Amber, maxLines = 1)
             }
-            // Repère : la valeur réglée est celle du centre
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).width(14.dp).height(2.dp).clip(CircleShape).background(Amber))
         }
-        RulerStep(ZIcons.ChevronRight, stringResource(R.string.dial_next), editable && d.stepped(+1) != null) { latest.step(d.code, +1) }
-    }
-}
-
-@Composable
-private fun RulerStep(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).semantics { role = Role.Button; contentDescription = label },
-        contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(18.dp), tint = Color.White.copy(alpha = if (enabled) 0.9f else 0.3f))
+        // Repère : la valeur réglée est celle du centre
+        Box(Modifier.align(Alignment.TopCenter).width(2.dp).height(10.dp).background(Amber))
+        Text(label.uppercase(), Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 2.dp).clearAndSetSemantics {}, maxLines = 1,
+            style = CapsLabel.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.6.sp, shadow = shadow), color = Amber)
     }
 }
 
