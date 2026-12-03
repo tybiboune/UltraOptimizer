@@ -181,7 +181,7 @@ internal fun menuTiles(
             MenuOption(touchLabels.getValue(t).first, t == h.touch, hint = touchLabels.getValue(t).second, glyph = touchGlyph(t)) { actions.setHandling(h.copy(touch = t)) }
         })
     tiles += settings("af")
-    if (pro) tiles += MenuTile("shift", "af", stringResource(R.string.focus_stack), null, glyph = ShiftGlyph, enabled = on, hint = inTools, minor = true, action = onTools)
+    if (pro) tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), null, glyph = ShiftGlyph, enabled = on, hint = inTools, minor = true, action = onTools)
 
     // Exposition
     tiles += MenuTile("scenes", "exp", stringResource(R.string.wheel_scenes), null, vector = ZIcons.SceneAuto, enabled = on, cycle = false,
@@ -205,7 +205,7 @@ internal fun menuTiles(
         options = VoiceMode.entries.map { v ->
             MenuOption(voiceLabels.getValue(v).first, v == h.voice, hint = voiceLabels.getValue(v).second, glyph = voiceGlyph(v)) { actions.setHandling(h.copy(voice = v)) }
         })
-    if (advanced) tiles += MenuTile("brk", "exp", stringResource(R.string.bracketing), null, glyph = BracketGlyph, enabled = on, hint = inTools, action = onTools)
+    if (advanced) tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), null, glyph = BracketGlyph, enabled = on, hint = inTools, action = onTools)
     tiles += MenuTile("tools", "exp", stringResource(R.string.tools), null, vector = ZIcons.Tools, hint = stringResource(R.string.menu_tools_hint), action = onTools)
 
     // Image

@@ -365,6 +365,8 @@
     <string name="voice_selfie">Selfie 3 s</string>
     <string name="voice_selfie_hint">dites « photo » : 3 bips et 3 vibrations, puis la vue</string>
     <string name="menu_in_tools">se règle dans Outils</string>
+    <string name="menu_bracket">Bracketing</string>
+    <string name="menu_stack">Empilement</string>
     <string name="meter_reading">Posemètre : %1$s IL</string>
     <plurals name="studio_status">
         <item quantity="one">Studio « %1$s » : %2$d fichier</item>

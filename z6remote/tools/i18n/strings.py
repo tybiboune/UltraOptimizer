@@ -416,5 +416,7 @@ S.update({
  "voice_selfie": ("Selfie 3 s", "Selfie 3 s"),
  "voice_selfie_hint": ("say “photo”: 3 beeps and 3 vibrations, then the picture", "dites « photo » : 3 bips et 3 vibrations, puis la vue"),
  "menu_in_tools": ("set in Tools", "se règle dans Outils"),
+ "menu_bracket": ("Bracketing", "Bracketing"),
+ "menu_stack": ("Focus stack", "Empilement"),
  "meter_reading": ("Light meter: %1$s EV", "Posemètre : %1$s IL"),
 })
