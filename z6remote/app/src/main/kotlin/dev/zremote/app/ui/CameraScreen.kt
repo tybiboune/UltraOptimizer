@@ -153,14 +153,13 @@ internal fun TopBar(ui: CameraUi, actions: CameraActions) {
             ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
         }
         Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-        Text(text, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = line)
+        Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = line)   // prend la place libre : batterie et Quitter au bord droit
         if (ui.usb) Icon(ZIcons.Usb, stringResource(R.string.link_usb), Modifier.size(14.dp), tint = Color.White)
         ui.recordingSince?.let { since ->
             val elapsed by produceState(0L, since) { while (true) { value = (System.currentTimeMillis() - since) / 1000; delay(500) } }
             Box(Modifier.size(6.dp).clip(CircleShape).background(ErrorRed))
             Text(String.format(Locale.ROOT, "REC %02d:%02d", elapsed / 60, elapsed % 60), style = line.copy(color = Color(0xFFFFC9C4)), maxLines = 1, softWrap = false)
         }
-        Spacer(Modifier.weight(1f))
         ui.properties[Prop.BATTERY_LEVEL]?.let { d ->
             val value = PropFormat.format(Prop.BATTERY_LEVEL, d.current)
             val label = stringResource(R.string.battery, value)

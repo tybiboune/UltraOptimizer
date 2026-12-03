@@ -167,7 +167,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .track span::before{content:"";position:absolute;left:50%;top:0;width:1px;height:7px;background:rgba(255,255,255,.5)}
 .track span.on{color:#fff;font-size:17px;font-weight:700;padding-top:13px}
 .igrid{display:flex;flex-direction:column;gap:5px;z-index:5;opacity:0;pointer-events:none;transform:scale(.97);transition:opacity .18s,transform .2s}
-.land .igrid{flex-direction:column-reverse}
+.igrid.ovl{flex-direction:column-reverse}
+.ruler.solid{background:#14161a}
 .igrid.open{opacity:1;pointer-events:auto;transform:none}
 .igrid svg .f{fill:currentColor;stroke:none}
 .itabs{display:flex;gap:4px}
@@ -177,7 +178,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .tiles,.opts{display:grid;gap:5px;grid-template-columns:repeat(var(--c),minmax(0,1fr))}
 .tile{position:relative;height:58px;border-radius:5px;background:rgba(0,0,0,.46);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0 3px;min-width:0;color:#fff}
 .port .tile{height:52px}
-.port .tile,.port .opt,.port .itabs button,.port .iexp{background:rgba(255,255,255,.08)}
+.igrid.dock .tile,.igrid.dock .opt,.igrid.dock .itabs button,.igrid.dock .iexp{background:rgba(255,255,255,.08)}
+.igrid.dock .tile{height:50px}
 .tile svg{width:22px;height:22px;flex:none}
 .tile b{font-size:11.5px;font-weight:600;font-stretch:80%;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile em{font-style:normal;font-size:10px;font-stretch:85%;color:rgba(255,255,255,.62);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -210,6 +212,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <div class="bar">
   <span><label>Version</label><span class="seg" id="sVer"><button data-v="v14">0.14 actuelle</button><button data-v="p1" class="on">Phase 1</button><button data-v="p2">Phase 2 (aperçu)</button></span></span>
   <span><label>Orientation</label><span class="seg" id="sOr"><button data-v="land" class="on">Paysage</button><button data-v="port">Portrait</button></span></span>
+  <span><label>Boîtier</label><span class="seg" id="sCam"><button data-v="land" class="on">Paysage</button><button data-v="port">Portrait</button></span></span>
   <span id="met"></span>
 </div>
 <div id="note"></div>
@@ -431,9 +434,10 @@ function tTap(k){const o=T[k];
   if(S.isel!==k){S.isel=k;render();return}
   if(o.i<0)return;let n=o.i;for(let j=0;j<o.v.length;j++){n=(n+1)%o.v.length;if(!oOff(k,n))break}
   setV(k,n)}
-function rGrid(){const e=$('igrid'),g=G;if(S.ver!=='p2'||!S.igrid){e.classList.remove('open');return}
-  const c=g.land?7:5;e.style.cssText=(g.land?'left:'+(g.l+6)+'px;width:'+(g.w-12)+'px;bottom:44px':'left:6px;right:6px;top:'+(g.t+g.h+50)+'px')+';--c:'+c;
-  const all=S.ipage==='fav'?S.fav.filter(k=>T[k]):Object.keys(T).filter(k=>T[k].pg===S.ipage),nAdv=S.ipage==='fav'?0:all.filter(k=>!ESS.includes(k)).length;
+function rGrid(){const e=$('igrid'),g=G,dk=g.dock;if(S.ver!=='p2'||(!S.igrid&&!dk)){e.classList.remove('open');return}
+  const c=dk&&g.land?8:g.land?7:5;e.classList.toggle('dock',!!dk);e.classList.toggle('ovl',!dk);
+  e.style.cssText=(dk?'left:'+dk.l+'px;width:'+dk.w+'px;top:'+dk.t+'px':g.land?'left:'+(g.l+6)+'px;width:'+(g.w-12)+'px;bottom:44px':'left:6px;right:6px;bottom:'+(g.H-g.h+4)+'px')+';--c:'+c;
+  const favs=S.fav.filter(k=>T[k]),all=S.ipage==='fav'?(dk?favs.concat(ESS.filter(k=>!favs.includes(k))):favs):Object.keys(T).filter(k=>T[k].pg===S.ipage),nAdv=S.ipage==='fav'||dk?0:all.filter(k=>!ESS.includes(k)).length;
   const keys=nAdv&&!S.iadv?all.filter(k=>ESS.includes(k)):all;
   if(!keys.includes(S.isel))S.isel=null;
   let h='<div class="itabs">'+PAGES.map(p=>'<button data-pg="'+p[0]+'"'+(p[0]===S.ipage?' class="on"':'')+'>'+p[1]+'</button>').join('')+'</div>';
@@ -453,8 +457,8 @@ const IC={power:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
  collapse:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'};
 const NOTES={v14:'Plein écran de la 0.14. Touchez une valeur ou le bouton Roue ; le chevron ouvre le panneau. Regardez l\'image se déplacer et rétrécir.',
  p1:'Phase 1 : mêmes mécanismes (roue), habillage allégé. Fond noir neutre, coins droits, image fixe, déclencheur neutre, confirmation de déconnexion (icône en haut à droite).',
- p2:'Aperçu phase 2 : touchez une valeur → réglette en direct. Bouton i : menu rapide en pages (★ favoris, Mise au point, Exposition, Image, Aides). Tuile : 1er toucher = choix illustrés + explication, 2e toucher = valeur suivante, appui long = épingler dans ★. La zone AF choisie se dessine sur l’image. DISP : épuré / standard / complet. Voix (page Aides) : dites « photo » ou touche Espace.'};
-const S={ver:'p1',or:'land',wheel:null,wfrom:null,rot:0,rootRot:2,panel:false,ruler:null,rrot:0,igrid:false,iadv:false,ipage:'fav',isel:null,fav:FAV.slice(),skip:false,disp:1,shots:0,scale:1,af:{x:.5,y:.5},lastB:null};
+ p2:'Aperçu phase 2 : touchez une valeur → réglette en direct. Bouton i : menu rapide en pages (★ favoris, Mise au point, Exposition, Image, Aides). Tuile : 1er toucher = choix illustrés + explication, 2e toucher = valeur suivante, appui long = épingler dans ★. La zone AF choisie se dessine sur l’image. DISP : épuré / standard / complet. Voix (page Aides) : dites « photo » ou touche Espace. Sélecteur « Boîtier » : image verticale quand l’appareil est tourné (phase 2 seulement). Dès que l’image laisse du noir, le menu s’y installe en permanence, sans bouton i.'};
+const S={ver:'p1',or:'land',cam:'land',wheel:null,wfrom:null,rot:0,rootRot:2,panel:false,ruler:null,rrot:0,igrid:false,iadv:false,ipage:'fav',isel:null,fav:FAV.slice(),skip:false,disp:1,shots:0,scale:1,af:{x:.5,y:.5},lastB:null};
 let G={};
 const phone=$('phone');
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -464,14 +468,16 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 {const c=$('scene').firstElementChild.cloneNode(true);c.setAttribute('preserveAspectRatio','xMidYMid slice');$('amb').appendChild(c)}
 
 function geo(open=true){
-  const land=S.or==='land',W=land?915:412,H=land?412:915,v=S.ver==='v14';
+  const land=S.or==='land',W=land?915:412,H=land?412:915,v=S.ver==='v14',p2=S.ver==='p2',cp=p2&&S.cam==='port';
   const rail=land?(v?112:76):0,bar=land?0:(v?108:88);
-  let l,t,w,h;
+  let l,t,w,h,dock=null;
   if(land){
     if(v){const pad=open&&S.panel?492:open&&S.wheel?284:0,aw=W-pad;h=Math.min(H,aw/1.5);w=h*1.5;l=(aw-w)/2;t=(H-h)/2}
+    else if(cp){h=H;w=H/1.5;l=0;t=0;dock={l:w+8,t:80,w:W-rail-w-16}}
     else{h=H;w=H*1.5;l=S.ver==='p1'?88:110;t=0}
-  }else{w=W;h=W/1.5;l=0;t=v?68:0}
-  return{land,W,H,v,rail,bar,l,t,w,h};
+  }else if(cp){w=W;h=W*1.5;l=0;t=0}
+  else{w=W;h=W/1.5;l=0;t=v?68:0;if(p2)dock={l:6,t:h+50,w:W-12}}
+  return{land,W,H,v,rail,bar,l,t,w,h,dock,cp};
 }
 function fit(){const st=$('stage');S.scale=Math.min((st.clientWidth-30)/G.W,(st.clientHeight-30)/G.H,1.5);phone.style.transform='translate(-50%,-50%) scale('+S.scale+')'}
 function render(){
@@ -479,6 +485,7 @@ function render(){
   phone.className='phone '+S.ver+' '+S.or+' d'+S.disp+(S.panel?' panel':'')+(T.histo.i?' nohisto':'');
   phone.style.width=g.W+'px';phone.style.height=g.H+'px';
   Object.assign($('lv').style,{left:g.l+'px',top:g.t+'px',width:g.w+'px',height:g.h+'px'});
+  $('scene').firstElementChild.setAttribute('preserveAspectRatio',g.cp?'xMidYMid slice':'none');
   $('panel').style.cssText=g.land?'right:112px;top:12px;bottom:12px;width:380px':'left:0;right:0;bottom:108px;height:430px';
   rTop();rStrip();rRail();rWheel();rRuler();rGrid();placeAf();fit();metrics();expo();voice();
   $('note').textContent=NOTES[S.ver];
@@ -486,11 +493,12 @@ function render(){
 function rTop(){const g=G,e=$('top');
   if(g.v){e.style.cssText='left:12px;right:12px;top:12px';
     e.innerHTML='<div class="pill glass"><i class="dot"></i>Z6III</div><span class="sp"></span><div class="pill glass">82 %</div><button class="ico glass" data-act="collapse">'+IC.collapse+'</button>'}
-  else{e.style.cssText='left:'+g.l+'px;width:'+g.w+'px;top:'+g.t+'px';
+  else{const d=g.land&&g.dock;e.style.cssText='left:'+(d?d.l:g.l)+'px;width:'+(d?d.w:g.w)+'px;top:'+g.t+'px';
     e.innerHTML='<i class="dot"></i><span>Z6III</span><span class="x2">50 mm</span><span class="x2">'+val('afm')+'</span><span class="sp"></span>'+(S.ver==='p2'&&T.voice.i?'<span style="color:var(--amber)">◉ voix'+(T.voice.i===2?' selfie':'')+'</span>':'')+(S.ver==='p2'?'<span>'+val('qual')+'</span><span>'+(1248-S.shots)+' vues</span>':'')+'<span>82 %</span><button class="tbtn" data-act="power">'+IC.power+'</button>'}
 }
 function rStrip(){const g=G,e=$('strip');let css;
   if(g.land){if(g.v){const aw=g.W-Math.max(g.rail,S.wheel?284:0),w=Math.min(560,aw-24);css='left:'+(aw-w)/2+'px;width:'+w+'px;bottom:8px'}
+    else if(g.dock)css='left:'+g.dock.l+'px;width:'+g.dock.w+'px;top:28px';
     else css='left:'+g.l+'px;width:'+g.w+'px;bottom:0'}
   else css='left:0;width:'+g.W+'px;top:'+(g.t+g.h+2)+'px';
   e.style.cssText=css;
@@ -506,7 +514,7 @@ function rRail(){const g=G,e=$('rail');
   const last='<button class="last" data-act="last" id="last"></button>',sh='<div class="shut" id="shut"><i></i>'+bd+'</div>';
   const wb='<button class="wbtn'+(S.wheel?' on':'')+'" data-act="wheel">'+IC.wheel+'</button>';
   const ib='<button class="rbtn'+(S.igrid?' on':'')+'" data-act="igrid"><b>i</b></button>',db='<button class="rbtn" data-act="disp"><b>DISP</b></button>';
-  e.innerHTML=(S.ver==='p2'?(g.land?[db,ib,sh,last]:[last,ib,db,sh]):(g.land?[wb,sh,last]:[last,wb,sh])).join('');
+  e.innerHTML=(S.ver==='p2'?(g.land?[db,g.dock?'':ib,sh,last]:[last,g.dock?'':ib,db,sh]):(g.land?[wb,sh,last]:[last,wb,sh])).join('');
   thumb();
 }
 function thumb(){const e=$('last');if(!e||S.lastB==null)return;const c=$('scene').firstElementChild.cloneNode(true);c.setAttribute('preserveAspectRatio','xMidYMid slice');c.style.filter=S.lastB;e.innerHTML='';e.appendChild(c)}
@@ -614,7 +622,7 @@ const st=document.createElement('style');st.textContent='.wheel.open .slot,.whee
 /* ----- phase 2 : réglette ----- */
 const STEPR=52;let rT;
 function rRuler(){const e=$('ruler'),g=G;if(S.ver!=='p2'||!S.ruler){e.classList.remove('open');return}
-  const p=P[S.ruler];e.style.cssText=g.land?'left:'+g.l+'px;width:'+g.w+'px;bottom:38px':'left:0;width:'+g.W+'px;top:'+(g.t+g.h+44)+'px';
+  const p=P[S.ruler];e.classList.toggle('solid',!!g.dock);e.style.cssText=g.land&&g.dock?'left:'+g.dock.l+'px;width:'+g.dock.w+'px;top:78px':g.land?'left:'+g.l+'px;width:'+g.w+'px;bottom:38px':'left:0;width:'+g.W+'px;top:'+(g.t+g.h+44)+'px';
   e.innerHTML='<em>'+p.l+'</em><div class="track" id="track">'+p.v.map((v,i)=>'<span data-i="'+i+'" style="left:'+i*STEPR+'px">'+v+'</span>').join('')+'</div><s></s>';
   S.rrot=p.i;e.classList.add('open');updRuler();arm()}
 function updRuler(){const t=$('track');if(!t)return;t.style.transform='translateX('+($('ruler').clientWidth/2-S.rrot*STEPR)+'px)';const f=Math.round(S.rrot);[...t.children].forEach((c,i)=>c.classList.toggle('on',i===f))}
@@ -656,7 +664,7 @@ phone.addEventListener('click',e=>{
 });
 function seg(id,key){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.toggle('on',c===b));
   S[key]=b.dataset.v;S.wheel=null;S.panel=false;S.ruler=null;S.igrid=false;S.isel=null;S.disp=1;render();wake()})}
-seg('sVer','ver');seg('sOr','or');
+seg('sVer','ver');seg('sOr','or');seg('sCam','cam');
 window.addEventListener('resize',fit);
 render();
 </script>
