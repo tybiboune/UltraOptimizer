@@ -150,7 +150,7 @@ private val StripHeight = 38.dp
 /** Échelle du posemètre : sept graduations de −3 à +3 IL, repère ambre ; rouge quand l'écart sort de l'échelle. */
 @Composable
 private fun ExposureMeter(ev: Double, modifier: Modifier) {
-    val description = stringResource(R.string.meter_reading, String.format(Locale.getDefault(), "%+.1f", ev))
+    val description = stringResource(R.string.meter_reading, String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%+.1f", ev))
     val out = abs(ev) > 3.0
     val x by animateFloatAsState(ev.coerceIn(-3.0, 3.0).toFloat(), spring(dampingRatio = 0.8f, stiffness = 300f), label = "meter")
     Canvas(modifier.semantics { contentDescription = description }) {
