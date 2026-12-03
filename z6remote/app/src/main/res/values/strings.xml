@@ -372,13 +372,15 @@
     <string name="focus_tap_manual">Tap the view to choose where to check sharpness</string>
     <string name="focus_unavailable">Not offered by this camera</string>
     <string name="focus_on_camera">Set on the camera</string>
-    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF chip at the top of the view, then tap the ball to watch sharpness change.</string>
+    <string name="demo_focus_hint">Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode in the settings (More tab), then tap the ball to watch sharpness change.</string>
     <string name="gallery_select_all">All</string>
     <string name="gallery_select_none">None</string>
     <string name="gallery_delete">Delete</string>
     <string name="gallery_select_hint">Long-press a photo to select several</string>
     <string name="delete_confirm_text">The files will be erased from the camera card. This cannot be undone.</string>
     <string name="cancel_action">Cancel</string>
+    <string name="disconnect_confirm">Disconnect from the camera?</string>
+    <string name="disconnect_action">Disconnect</string>
     <plurals name="studio_status">
         <item quantity="one">Studio “%1$s”: %2$d file</item>
         <item quantity="other">Studio “%1$s”: %2$d files</item>

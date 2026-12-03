@@ -274,11 +274,15 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
         compose.onNodeWithContentDescription("P · f/4 · 1/125 · ISO 100 · ±0").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_simple.png")
-        compose.onNodeWithText("Portrait").performClick()
         compose.onNodeWithContentDescription("Déclencher").performClick()
-        compose.onNodeWithText("Simple").performClick()            // bouton de niveau : ouvre le menu
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Portrait").performClick()          // scènes : dans le panneau, palier Essentiel
+        compose.onNodeWithText("Expert").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Simple").performScrollTo().performClick()   // bouton de niveau, au bas du palier Expert
         compose.onNodeWithText("Avancé").performClick()
-        assertEquals(listOf("scene portrait", "capture", "level ADVANCED"), rec.calls)
+        assertEquals(listOf("capture", "scene portrait", "level ADVANCED"), rec.calls)
     }
 
     @Test
@@ -287,17 +291,19 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED, FocusMark(0.66f, 0.47f, FocusState.OK, 1)), rec) } }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_avance.png")
         compose.onNodeWithText("ISO ISO 100").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").performTouchInput {
+            click(Offset(width * 0.25f, height * 0.5f))
+        }
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("f/5.6").performClick()             // valeur voisine sur la molette
         compose.onNodeWithContentDescription("Cran suivant").performClick()
         compose.onNodeWithText("VITESSE").performClick()           // case du groupe : réglage confié à la molette
         compose.onNodeWithText("1/250").performClick()
-        compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").performTouchInput {
-            click(Offset(width * 0.25f, height * 0.5f))
-        }
-        assertEquals("set 0x5007 560", rec.calls[0])
-        assertEquals("step 0x5007 1", rec.calls[1])
-        assertEquals("set 0xD100 ${(1L shl 16) or 250}", rec.calls[2])
-        assertTrue(rec.calls[3], rec.calls[3] == "focus 0.25 0.50")
+        assertTrue(rec.calls[0], rec.calls[0] == "focus 0.25 0.50")
+        assertEquals("set 0x5007 560", rec.calls[1])
+        assertEquals("step 0x5007 1", rec.calls[2])
+        assertEquals("set 0xD100 ${(1L shl 16) or 250}", rec.calls[3])
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_avance_vitesse.png")
     }
 
@@ -315,10 +321,13 @@ class ScreensTest {
         )
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithContentDescription("Histogramme").assertExists()
+        compose.onNodeWithText("Arrêter").performClick()     // pastille de séquence, sur la visée
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Plus").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Peaking =").performClick()   // cycle vers « fort »
-        compose.onNodeWithText("Arrêter").performClick()
-        compose.onNodeWithContentDescription("Déclencher").performClick() // inactif pendant la séquence
-        assertEquals(listOf("assists ${Assists(true, PeakingLevel.HIGH, true)}", "cancel"), rec.calls)
+        assertEquals(listOf("cancel", "assists ${Assists(true, PeakingLevel.HIGH, true)}"), rec.calls)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_aides_timelapse.png")
     }
 
@@ -408,11 +417,13 @@ class ScreensTest {
         val c = props.getValue(NikonProp.STILL_FOCUS_MODE).copy(current = PtpValue.Num(1))
         val ui = connected(UiLevel.SIMPLE).copy(properties = props + (NikonProp.STILL_FOCUS_MODE to c), af = AfFrame(0.66f, 0.47f, 0.1f, 0.15f, false), demo = true)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
-        compose.onNodeWithText("AF-C · Point unique · Auto").assertExists()
         compose.onNodeWithText("Démo", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_af.png")
-        compose.onNodeWithContentDescription("Réglages de mise au point").performClick()
-        compose.onNodeWithText("Votre sujet est…").assertExists()
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Plus").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Votre sujet est…").assertIsDisplayed()   // mise au point : palier Plus du panneau
     }
 
     @Test
@@ -450,6 +461,10 @@ class ScreensTest {
         compose.onNodeWithText("REC 01:23").assertExists()
         compose.onNodeWithText("Studio « Catalogue » : 137 fichiers · envoi 130/137").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_pro.png")
+        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Plus").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Stop").performClick()
         compose.onNodeWithText("Fausses coul.").performClick()
         assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
@@ -503,7 +518,6 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
         compose.onNodeWithText("Landscape").assertExists()          // scène traduite par le cœur
         compose.onNodeWithText("Maximum sharpness").assertExists()
-        compose.onNodeWithContentDescription("Tools").assertExists()
         compose.onNodeWithText("Simple").assertExists()
         compose.onNodeWithContentDescription("Shutter").performClick()
         assertEquals(listOf("capture"), rec.calls)
@@ -523,13 +537,19 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/reconnexion.png")
     }
 
-    /** Visée normale : le bouton d'agrandissement passe en plein écran. */
+    /** Quitter demande confirmation : un appui malheureux ne coupe pas la séance. */
     @Test
-    fun pleinEcranEntree() {
+    fun deconnexionConfirmee() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
-        compose.onNodeWithContentDescription("Plein écran").performClick()
-        assertEquals(listOf("immersive true"), rec.calls)
+        compose.onNodeWithContentDescription("Quitter").performClick()
+        compose.onNodeWithText("Se déconnecter du boîtier ?").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/deconnexion.png")
+        compose.onNodeWithText("Annuler").performClick()
+        assertTrue(rec.calls.isEmpty())
+        compose.onNodeWithContentDescription("Quitter").performClick()
+        compose.onNodeWithText("Déconnecter").performClick()
+        assertEquals(listOf("disconnect"), rec.calls)
     }
 
     /**
@@ -555,8 +575,7 @@ class ScreensTest {
         compose.onNodeWithText("Retardateur").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_expert.png")
         compose.onNodeWithContentDescription("Déclencher").assertIsDisplayed()           // toujours au même endroit
-        compose.onNodeWithContentDescription("Quitter le plein écran").performClick()
-        assertEquals(listOf("step 0x5007 1", "immersive false"), rec.calls)
+        assertEquals(listOf("step 0x5007 1"), rec.calls)
     }
 
     /** Molette fantôme : glisser l'image de côté règle le paramètre choisi, sans panneau ; valeur au lâcher. */

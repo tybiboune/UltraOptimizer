@@ -389,7 +389,7 @@ S.update({
  "focus_tap_manual": ("Tap the view to choose where to check sharpness", "Touchez la visée pour choisir où contrôler la netteté"),
  "focus_unavailable": ("Not offered by this camera", "Non proposé par ce boîtier"),
  "focus_on_camera": ("Set on the camera", "Réglé sur le boîtier"),
- "demo_focus_hint": ("Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode with the AF chip at the top of the view, then tap the ball to watch sharpness change.", "Démo : la balle est un sujet de test qui s’approche et s’éloigne. Choisissez un mode de mise au point avec la pastille AF en haut de la visée, puis touchez la balle pour voir la netteté changer."),
+ "demo_focus_hint": ("Demo: the ball is a test subject that moves closer and farther away. Choose a focus mode in the settings (More tab), then tap the ball to watch sharpness change.", "Démo : la balle est un sujet de test qui s’approche et s’éloigne. Choisissez un mode de mise au point dans les réglages (onglet Plus), puis touchez la balle pour voir la netteté changer."),
  "gallery_select_all": ("All", "Tout"),
  "gallery_select_none": ("None", "Aucun"),
  "gallery_delete": ("Delete", "Supprimer"),
@@ -423,3 +423,9 @@ P = {
  "gallery_selected": ({"one": "%1$d selected", "other": "%1$d selected"}, {"one": "%1$d sélectionné", "other": "%1$d sélectionnés"}),
  "delete_confirm_title": ({"one": "Delete %1$d file?", "other": "Delete %1$d files?"}, {"one": "Supprimer %1$d fichier ?", "other": "Supprimer %1$d fichiers ?"}),
 }
+
+# Écran de prise de vue unique (0.15)
+S.update({
+ "disconnect_confirm": ("Disconnect from the camera?", "Se déconnecter du boîtier ?"),
+ "disconnect_action": ("Disconnect", "Déconnecter"),
+})

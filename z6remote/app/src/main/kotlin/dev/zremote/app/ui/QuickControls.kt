@@ -152,10 +152,10 @@ internal fun rememberGhostDial(ui: CameraUi, code: Int?, actions: CameraActions)
 @Composable
 internal fun GhostReadout(dial: GhostDial, modifier: Modifier = Modifier) {
     AnimatedVisibility(dial.value != null, modifier, enter = fadeIn(tween(90)), exit = fadeOut(tween(220))) {
-        Glass(shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.padding(horizontal = 26.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Glass(shape = RoundedCornerShape(10.dp), veil = 0.5f) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(dial.label.uppercase(), style = CapsLabel, color = Amber, maxLines = 1)
-                Text(dial.value.orEmpty(), style = ReadoutStyle.copy(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
+                Text(dial.value.orEmpty(), style = ReadoutStyle.copy(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
             }
         }
     }
@@ -189,18 +189,18 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
                         (androidx.compose.animation.slideOutVertically { it / 2 } + androidx.compose.animation.fadeOut(tween(100)))
                 }, label = "readout") { v ->
                     Text(v, maxLines = 1, softWrap = false,
-                        style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, shadow = shadow, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold),
-                        color = if (active || code == Prop.EXPOSURE_PROGRAM_MODE) Amber else Color.White)
+                        style = ReadoutStyle.copy(fontSize = 15.sp, lineHeight = 18.sp, shadow = shadow, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold),
+                        color = if (active) Amber else Color.White)
                 }
                 val mark by animateFloatAsState(if (active) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "readoutMark")
-                Box(Modifier.padding(top = 3.dp).width(14.dp * mark).height(3.dp).clip(CircleShape).background(Amber.copy(alpha = mark.coerceIn(0f, 1f))))
+                Box(Modifier.padding(top = 2.dp).width(14.dp * mark).height(2.dp).clip(CircleShape).background(Amber.copy(alpha = mark.coerceIn(0f, 1f))))
             }
         }
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onOpen)
                 .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "$handle · $summary" },
             contentAlignment = Alignment.Center,
-        ) { Icon(ZIcons.ChevronUp, null, Modifier.size(20.dp), tint = Amber) }
+        ) { Icon(ZIcons.ChevronUp, null, Modifier.size(20.dp), tint = Color.White.copy(alpha = 0.85f)) }
     }
 }
 
@@ -210,11 +210,10 @@ internal fun WheelButton(open: Boolean, onClick: () -> Unit) {
     val t by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "wheelButton")
     val label = stringResource(R.string.wheel_open)
     val description = if (open) "${stringResource(R.string.close)} · $label" else label
-    Glass(Modifier.size(60.dp), shape = CircleShape, onClick = onClick, contentAlignment = Alignment.Center) {
-        // Ouverte : pastille ambre qui éclot, l'icône tourne d'un tiers de tour
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = t.coerceIn(0f, 1f); scaleX = 0.4f + 0.6f * t; scaleY = 0.4f + 0.6f * t }.background(Amber, CircleShape))
-        Icon(ZIcons.Wheel, description, Modifier.size(28.dp).graphicsLayer { rotationZ = 120f * t },
-            tint = androidx.compose.ui.graphics.lerp(Amber, MaterialTheme.colorScheme.onPrimary, t.coerceIn(0f, 1f)))
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        // Ouverte : l'icône passe à l'ambre et tourne d'un tiers de tour
+        Icon(ZIcons.Wheel, description, Modifier.size(24.dp).graphicsLayer { rotationZ = 120f * t },
+            tint = androidx.compose.ui.graphics.lerp(Color.White, Amber, t.coerceIn(0f, 1f)))
     }
 }
 
@@ -229,7 +228,7 @@ private enum class ShutterGesture { TAP, RELEASE_AF, BURST, TIMER }
  * Les gestes s'affichent autour du bouton pendant l'appui ; lecteurs d'écran : actions dédiées.
  */
 @Composable
-internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, modifier: Modifier = Modifier, size: Dp = 80.dp) {
+internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, modifier: Modifier = Modifier, size: Dp = 66.dp) {
     val haptic = LocalHapticFeedback.current
     val running = ui.sequence is SequenceStatus.Running
     val recording = ui.recordingSince != null
@@ -238,16 +237,20 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
     var held by remember { mutableStateOf(false) }
     var focusing by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(actions)
-    val depth by animateFloatAsState(if (held || ui.capturing) 0f else 0.075f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "shutterShape")
     val scale by animateFloatAsState(if (held) 0.92f else 1f, tween(120), label = "shutterScale")
-    val color by animateColorAsState(
+    // Neutre, pour ne pas fausser la lecture de l'image : anneau et disque blancs ; vert pendant la mise au point,
+    // rouge en vidéo ou pour arrêter une séquence
+    val ring by animateColorAsState(
+        when { focusing -> OkGreen; enabled || ui.capturing -> Color.White.copy(alpha = 0.9f); else -> Color.White.copy(alpha = 0.3f) },
+        tween(160), label = "shutterRing",
+    )
+    val fill by animateColorAsState(
         when {
-            ui.capturing -> Color.White
+            ui.capturing -> Color.White.copy(alpha = 0.45f)
             running || recording || video -> ErrorRed
-            focusing -> OkGreen
-            enabled -> Amber
-            else -> Graphite.highest
-        }, tween(160), label = "shutterColor",
+            enabled -> Color.White.copy(alpha = 0.92f)
+            else -> Color.White.copy(alpha = 0.25f)
+        }, tween(160), label = "shutterFill",
     )
     val tap: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -317,15 +320,14 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
                         }
                     }
                 },
-            shape = ScallopShape(depth = depth),
-            color = color,
+            shape = CircleShape,
+            color = Color.Transparent,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                val ink = if (enabled || ui.capturing) Color(0xFF1A1406) else Graphite.line
+            Box(Modifier.fillMaxSize().border(2.5.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
                 when {
-                    running || recording -> Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(ink))
-                    video -> Box(Modifier.size(26.dp).clip(CircleShape).background(ink))
-                    else -> Box(Modifier.size(32.dp).border(2.5.dp, ink, CircleShape))
+                    running || recording -> Box(Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)).background(fill))
+                    video -> Box(Modifier.size(size - 30.dp).clip(CircleShape).background(fill))
+                    else -> Box(Modifier.size(size - 14.dp).clip(CircleShape).background(fill))
                 }
             }
         }
@@ -344,13 +346,13 @@ private fun GestureHint(text: String) {
 
 /** Vignette de la dernière prise : un appui la relit en grand ; sans prise, ouvre la galerie. */
 @Composable
-internal fun LastShotButton(ui: CameraUi, onReview: () -> Unit, onGallery: () -> Unit, size: Dp = 56.dp) {
+internal fun LastShotButton(ui: CameraUi, onReview: () -> Unit, onGallery: () -> Unit, size: Dp = 44.dp) {
     val shot = ui.lastShot
     val label = stringResource(if (shot != null) R.string.last_shot else R.string.gallery)
-    Glass(Modifier.size(size).semantics { contentDescription = label }, shape = RoundedCornerShape(16.dp),
+    Glass(Modifier.size(size).border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(6.dp)).semantics { contentDescription = label }, shape = RoundedCornerShape(6.dp),
         onClick = if (shot != null) onReview else onGallery, enabled = ui.connected || shot != null, contentAlignment = Alignment.Center) {
         if (shot != null) {
-            Image(shot, null, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+            Image(shot, null, Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
         } else {
             Icon(ZIcons.Gallery, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
         }

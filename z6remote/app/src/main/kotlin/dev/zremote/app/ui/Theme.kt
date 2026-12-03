@@ -115,7 +115,7 @@ private val typography = Typography(
 /** Valeur d'exposition affichée en grand (lecture d'un coup d'œil, comme l'écran de contrôle du boîtier). */
 val ReadoutStyle = TextStyle(fontFamily = ValueFont, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM)
 /** Petite étiquette en capitales au-dessus d'une valeur (OUVERTURE, VITESSE…). */
-val CapsLabel = TextStyle(fontFamily = UiFont, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em)
+val CapsLabel = TextStyle(fontFamily = UiFont, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.em)
 
 private val shapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

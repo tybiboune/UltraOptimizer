@@ -44,9 +44,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
- * Verre dépoli : les commandes posées sur la visée laissent deviner l'image, floutée, sous un voile sombre.
- * Le fond est connu (image de visée) : chaque panneau redessine la portion d'image qu'il recouvre, floutée
- * par le GPU (RenderEffect, Android 12+). Avant Android 12, voile plus opaque, sans flou.
+ * Voile translucide : les commandes posées sur la visée laissent voir l'image sous un voile noir neutre.
+ * Ni flou ni teinte tirée de l'image : rien ne fausse la lecture de l'exposition et des couleurs, et aucun
+ * panneau ne redessine la scène à chaque image de visée.
  */
 
 /** Ce qui se trouve sous les panneaux de verre : image de visée, zone qu'elle occupe et fond d'ambiance. */
@@ -84,24 +84,15 @@ private fun DrawScope.drawAmbient(img: ImageBitmap, area: Size) {
     drawRect(Color.Black.copy(alpha = 0.55f))
 }
 
-/**
- * Fond d'ambiance de la zone de visée : l'image, agrandie et très floutée, déborde autour du cadre
- * (sans recadrer l'image elle-même). Sans flou disponible : graphite uni.
- */
+/** Entourage de la visée : noir neutre, pour juger l'exposition et les couleurs sans influence. */
 @Composable
-fun AmbientBackdrop(image: ImageBitmap?, modifier: Modifier = Modifier) {
-    Box(modifier.background(Graphite.base)) {
-        if (image != null && GlassBlurSupported) {
-            Canvas(Modifier.fillMaxSize().graphicsLayer {
-                renderEffect = BlurEffect(48.dp.toPx(), 48.dp.toPx(), TileMode.Clamp); clip = true
-            }) { drawAmbient(image, size) }
-        }
-    }
+fun AmbientBackdrop(modifier: Modifier = Modifier) {
+    Box(modifier.background(Color.Black))
 }
 
 /**
- * Panneau de verre dépoli. Hors d'une zone de visée (pas de [LocalGlass]) : surface translucide simple.
- * @param selected teinte ambre pleine (élément actif d'un groupe)
+ * Panneau translucide. Sur la visée : voile noir d'opacité [veil] ; hors d'une zone de visée (pas de
+ * [LocalGlass]) : surface plus opaque, bordée.
  */
 @Composable
 fun Glass(
@@ -110,30 +101,18 @@ fun Glass(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     contentAlignment: Alignment = Alignment.TopStart,
+    veil: Float = 0.42f,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val glass = LocalGlass.current
-    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val onView = LocalGlass.current != null
     Box(
         modifier
-            .onGloballyPositioned { coords = it }
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         contentAlignment = contentAlignment,
     ) {
-        val blur = glass != null && GlassBlurSupported && glass.image != null
-        if (blur) {
-            Canvas(Modifier.matchParentSize().graphicsLayer {
-                renderEffect = BlurEffect(36.dp.toPx(), 36.dp.toPx(), TileMode.Clamp); clip = true
-            }) {
-                val o = glass!!.origin; val c = coords
-                if (o != null && c != null && o.isAttached && c.isAttached) {
-                    val at = o.localPositionOf(c, Offset.Zero)
-                    translate(-at.x, -at.y) { with(glass) { paintScene(Size(o.size.width.toFloat(), o.size.height.toFloat())) } }
-                }
-            }
-        }
-        Box(Modifier.matchParentSize().background(GlassTint.copy(alpha = if (blur) 0.40f else 0.78f)).border(1.dp, GlassEdge, shape))
+        if (onView) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = veil)))
+        else Box(Modifier.matchParentSize().background(GlassTint.copy(alpha = 0.78f)).border(1.dp, GlassEdge, shape))
         content()
     }
 }

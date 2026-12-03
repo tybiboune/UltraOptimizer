@@ -10,6 +10,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -97,93 +103,47 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
- * Visée « instrument expressif » : image en tête sur un fond d'ambiance, commandes en verre dépoli posées
- * dessus (état, mise au point, exposition), molette de réglage et barre d'outils flottante au pouce.
+ * Écran de prise de vue, unique : la visée d'abord, sur fond noir neutre ; les commandes sont posées dessus,
+ * en texte et en voiles translucides (voir [ImmersiveCamera]).
  */
 @Composable
 fun CameraScreen(
     ui: CameraUi,
     actions: CameraActions,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    toolsOpen: Boolean = false,
 ) {
-    var showTools by rememberSaveable { mutableStateOf(toolsOpen) }
-    var showFocus by rememberSaveable { mutableStateOf(false) }
     // Réglage confié à la molette (Avancé et Pro)
     var selected by rememberSaveable { mutableIntStateOf(Prop.F_NUMBER) }
     val glass = remember { GlassBackdrop() }
-    SideEffect { glass.image = ui.frame }
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
-        // Plein écran : l'image bord à bord, les réglages dans un panneau à tirer vers le haut
-        if (ui.immersive) { ImmersiveCamera(ui, actions, glass, selected) { selected = it }; return@Scaffold }
-        BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
-            val wide = maxWidth >= 720.dp && maxWidth > maxHeight
-            val viewer: @Composable (Modifier) -> Unit = { m ->
-                Viewer(ui, actions, glass, selected, { selected = it }, { showFocus = true }, wide, m)
-            }
-            val controls: @Composable () -> Unit = {
-                SequenceBanner(ui.sequence, actions)
-                if (ui.level == UiLevel.SIMPLE) ScenePanel(ui, actions) else ExposurePanel(ui, selected, { selected = it }, actions)
-                BottomToolbar(ui, actions, onTools = { showTools = true })
-            }
-            if (wide) {
-                // Tablette ou téléphone à l'horizontale : visée à gauche, commandes à droite
-                Row(Modifier.fillMaxSize()) {
-                    viewer(Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.width(400.dp).fillMaxHeight()) {
-                        Spacer(Modifier.weight(1f))
-                        controls()
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    viewer(Modifier.weight(1f).fillMaxWidth())
-                    controls()
-                }
-            }
-        }
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
+        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) { ImmersiveCamera(ui, actions, glass, selected) { selected = it } }
     }
-    if (showTools) ToolsSheet(ui, actions, onDismiss = { showTools = false })
-    if (showFocus) FocusSheet(ui, actions, onDismiss = { showFocus = false })
 }
 
+/** Mode démo : consigne d'essai, refermée d'un appui. */
 @Composable
-private fun Viewer(
-    ui: CameraUi, actions: CameraActions, glass: GlassBackdrop, selected: Int, onSelect: (Int) -> Unit,
-    onFocus: () -> Unit, wide: Boolean, modifier: Modifier,
-) {
-    var demoHint by rememberSaveable { mutableStateOf(true) }
-    val shape = if (wide) RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp) else RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
-    CompositionLocalProvider(LocalGlass provides glass) {
-        Box(modifier.clip(shape).onGloballyPositioned { glass.origin = it }) {
-            AmbientBackdrop(ui.frame, Modifier.fillMaxSize())
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TopBar(ui, actions)
-                ui.studio?.let { StudioLine(it) }
-                ChipsRow(ui, actions, onFocus)
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    LiveViewPanel(ui, actions::focusAt, glass, onExpand = { actions.setImmersive(true) })
-                    if (ui.demo && demoHint && ui.connected) {
-                        Glass(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = MaterialTheme.shapes.large) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
-                                    style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { demoHint = false }) { Text(stringResource(R.string.ok), color = Amber) }
-                            }
-                        }
-                    }
-                }
-                ExposureHint(ui, actions)
-                ExposureGroup(ui, if (ui.level.advanced) selected else null, if (ui.level.advanced) onSelect else null)
-            }
+internal fun DemoHint(ui: CameraUi) {
+    var show by rememberSaveable { mutableStateOf(true) }
+    if (!ui.demo || !ui.connected || !show) return
+    Glass(shape = MaterialTheme.shapes.small, veil = 0.6f) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { show = false }) { Text(stringResource(R.string.ok), color = Amber) }
         }
     }
 }
 
-/** État de la liaison, batterie, pause de la visée et sortie, en pastilles de verre. */
+/**
+ * État de la liaison, batterie et sortie : une ligne de texte posée sur la visée, sans pastille.
+ * Quitter demande confirmation (un appui malheureux ne coupe pas la séance).
+ */
 @Composable
-internal fun TopBar(ui: CameraUi, actions: CameraActions, immersive: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun TopBar(ui: CameraUi, actions: CameraActions) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    val line = MaterialTheme.typography.labelMedium.copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f))
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val (dot, text) = when (val s = ui.status) {
             is ControllerState.Connected -> OkGreen to s.info.model
             is ControllerState.Reconnecting -> Amber to
@@ -192,41 +152,36 @@ internal fun TopBar(ui: CameraUi, actions: CameraActions, immersive: Boolean = f
             is ControllerState.Failed -> ErrorRed to stringResource(R.string.status_lost)
             ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
         }
-        Glass((if (immersive) Modifier else Modifier.weight(1f, fill = false)).heightIn(min = 40.dp), shape = CircleShape, contentAlignment = Alignment.CenterStart) {
-            Row(Modifier.padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Point d'état : halo discret autour d'un cœur plein
-                Box(Modifier.size(14.dp).clip(CircleShape).background(dot.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-                }
-                Text(text, Modifier.padding(start = 8.dp, end = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall)
-                if (ui.usb) Icon(ZIcons.Usb, stringResource(R.string.link_usb), Modifier.size(16.dp), tint = Amber)
-                ui.recordingSince?.let { since ->
-                    val elapsed by produceState(0L, since) { while (true) { value = (System.currentTimeMillis() - since) / 1000; delay(500) } }
-                    Box(Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape).background(ErrorRed))
-                    Text(String.format(Locale.ROOT, "REC %02d:%02d", elapsed / 60, elapsed % 60), Modifier.padding(start = 5.dp),
-                        color = Color(0xFFFFC9C4), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
-                }
-            }
+        Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+        Text(text, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = line)
+        if (ui.usb) Icon(ZIcons.Usb, stringResource(R.string.link_usb), Modifier.size(14.dp), tint = Color.White)
+        ui.recordingSince?.let { since ->
+            val elapsed by produceState(0L, since) { while (true) { value = (System.currentTimeMillis() - since) / 1000; delay(500) } }
+            Box(Modifier.size(6.dp).clip(CircleShape).background(ErrorRed))
+            Text(String.format(Locale.ROOT, "REC %02d:%02d", elapsed / 60, elapsed % 60), style = line.copy(color = Color(0xFFFFC9C4)), maxLines = 1, softWrap = false)
         }
-        Spacer(Modifier.weight(if (immersive) 1f else 0.01f))
+        Spacer(Modifier.weight(1f))
         ui.properties[Prop.BATTERY_LEVEL]?.let { d ->
             val value = PropFormat.format(Prop.BATTERY_LEVEL, d.current)
             val label = stringResource(R.string.battery, value)
-            Glass(Modifier.height(40.dp).semantics(mergeDescendants = true) { contentDescription = label }, shape = CircleShape, contentAlignment = Alignment.Center) {
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BatteryGauge((d.current as? dev.zremote.ptp.PtpValue.Num)?.value?.toInt(), MaterialTheme.colorScheme.onSurface)
-                    Text(value, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge.copy(fontFamily = ValueFont))
-                }
+            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
+                BatteryGauge((d.current as? dev.zremote.ptp.PtpValue.Num)?.value?.toInt(), Color.White)
+                Text(value, Modifier.padding(start = 5.dp), style = line.copy(fontFamily = ValueFont))
             }
         }
-        if (immersive) {
-            GlassIcon(ZIcons.Collapse, stringResource(R.string.view_exit_fullscreen)) { actions.setImmersive(false) }
-        } else {
-            GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
-            GlassIcon(ZIcons.Power, stringResource(R.string.quit), actions::disconnect)
+        val quit = stringResource(R.string.quit)
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable { confirm = true }.semantics { role = Role.Button; contentDescription = quit },
+            contentAlignment = Alignment.Center) {
+            Icon(ZIcons.Power, null, Modifier.size(16.dp), tint = Color.White)
         }
     }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        text = { Text(stringResource(R.string.disconnect_confirm)) },
+        confirmButton = { TextButton(onClick = { confirm = false; actions.disconnect() }) { Text(stringResource(R.string.disconnect_action), color = ErrorRed) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel_action)) } },
+        containerColor = Graphite.high,
+    )
 }
 
 @Composable
@@ -318,38 +273,10 @@ internal fun ExposureHint(ui: CameraUi, actions: CameraActions) {
     }
 }
 
-/** Séquence en cours (progression, arrêt) ou terminée (résumé à fermer). */
-@Composable
-private fun SequenceBanner(seq: SequenceStatus, actions: CameraActions) {
-    when (seq) {
-        SequenceStatus.Idle -> Unit
-        is SequenceStatus.Running -> Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(seq.title, style = MaterialTheme.typography.titleSmall)
-                        Text(seq.detail, style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = actions::cancelSequence) { Text(stringResource(R.string.stop)) }
-                }
-                val f = seq.fraction
-                if (f != null) LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        }
-        is SequenceStatus.Finished -> Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large) {
-            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                    color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed)
-                TextButton(onClick = actions::dismissSequence) { Text(stringResource(R.string.ok)) }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun LiveViewPanel(
     ui: CameraUi, onTap: (Float, Float) -> Unit, glass: GlassBackdrop,
-    onExpand: (() -> Unit)? = null, histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
+    histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
     onLongPress: ((Float, Float) -> Unit)? = null,
 ) {
     val frame = ui.frame
@@ -358,8 +285,7 @@ internal fun LiveViewPanel(
     Box(
         Modifier.aspectRatio(aspect)
             .onGloballyPositioned { c -> glass.origin?.takeIf { it.isAttached }?.let { o -> glass.imageRect = Rect(o.localPositionOf(c, Offset.Zero), c.size.toSize()) } }
-            .clip(MaterialTheme.shapes.large)
-            .background(Graphite.low)
+            .background(Graphite.low)   // coins droits : le cadre se lit jusqu'aux angles
             .semantics { contentDescription = lvDescription }
             .pointerInput(ui.connected, onLongPress != null) {
                 if (ui.connected) detectStrictTap(
@@ -395,33 +321,15 @@ internal fun LiveViewPanel(
                 }
                 val w = maxOf(af.w * size.width, 28.dp.toPx()); val h = maxOf(af.h * size.height, 28.dp.toPx())
                 val x = af.cx * size.width - w / 2; val y = af.cy * size.height - h / 2
-                val r = minOf(w, h) / 4
-                drawRoundRect(color, Offset(x, y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(2.5.dp.toPx()))
-                drawRoundRect(color.copy(alpha = 0.16f), Offset(x - 4.dp.toPx(), y - 4.dp.toPx()), Size(w + 8.dp.toPx(), h + 8.dp.toPx()),
-                    androidx.compose.ui.geometry.CornerRadius(r + 4.dp.toPx()), style = Stroke(4.dp.toPx()))
+                val r = 3.dp.toPx()
+                drawRoundRect(color, Offset(x, y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(1.5.dp.toPx()))
             } else if (focus != null && markColor != null) {
-                val side = 64.dp.toPx()
+                val side = 44.dp.toPx()
                 drawRoundRect(markColor, Offset(focus.nx * size.width - side / 2, focus.ny * size.height - side / 2), Size(side, side),
-                    androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()), style = Stroke(2.5.dp.toPx()))
-            }
-        }
-        if (frame != null && ui.liveViewOn && ui.fps > 0) {
-            Glass(Modifier.align(Alignment.BottomEnd).padding(8.dp), shape = CircleShape) {
-                Text(stringResource(R.string.fps, ui.fps.roundToInt()), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = ValueFont))
-            }
-        }
-        ui.lastCaptureMs?.takeIf { frame != null && !ui.level.advanced }?.let {
-            Glass(Modifier.align(Alignment.BottomStart).padding(8.dp), shape = CircleShape) {
-                Text(stringResource(R.string.last_capture, it.toInt()), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
+                    androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))
             }
         }
         ui.histogram?.takeIf { frame != null && ui.assists.histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(top = histogramTop, end = 8.dp)) }
-        if (onExpand != null) {
-            Glass(Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp), shape = CircleShape, onClick = onExpand, contentAlignment = Alignment.Center) {
-                Icon(ZIcons.Expand, stringResource(R.string.view_fullscreen), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
         (ui.status as? ControllerState.Reconnecting)?.let { st ->
             Glass(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), shape = MaterialTheme.shapes.large) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -475,37 +383,6 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectS
     }
 }
 
-/** Barre d'outils flottante au pouce : galerie, niveau d'interface, outils ; le déclencheur à côté. */
-@Composable
-private fun BottomToolbar(ui: CameraUi, actions: CameraActions, onTools: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(Modifier.weight(1f).height(72.dp), shape = CircleShape, color = Graphite.mid) {
-            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                val pending = ui.pendingTransfers.takeIf { it > 0 }
-                val galleryLabel = stringResource(R.string.gallery)
-                Box {
-                    Surface(onClick = actions::openGallery, enabled = ui.connected, shape = RoundedCornerShape(18.dp), color = Graphite.highest,
-                        modifier = Modifier.size(52.dp).semantics { contentDescription = galleryLabel }) {
-                        Box(contentAlignment = Alignment.Center) { Icon(ZIcons.Gallery, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (ui.connected) 1f else 0.4f)) }
-                    }
-                    if (pending != null) {
-                        Surface(color = Amber, contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape,
-                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)) {
-                            Text("$pending", Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelMedium.copy(fontFamily = ValueFont))
-                        }
-                    }
-                }
-                LevelButton(ui.level, actions::setLevel)
-                IconButton(onClick = onTools, modifier = Modifier.size(48.dp)) {
-                    Icon(ZIcons.Tools, stringResource(R.string.tools), Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-        }
-        Shutter(ui, actions)
-    }
-}
-
 /** Bouton partagé du niveau d'interface (Simple, Avancé, Pro) : libellé et menu. */
 @Composable
 internal fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
@@ -529,39 +406,12 @@ internal fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
     }
 }
 
-/** Déclencheur festonné (forme Material 3 Expressive) qui s'arrondit à l'appui ; ambre au repos, blanc pendant la prise. */
-@Composable
-internal fun Shutter(ui: CameraUi, actions: CameraActions, size: androidx.compose.ui.unit.Dp = 92.dp) {
-    val haptic = LocalHapticFeedback.current
-    val shutterDescription = stringResource(R.string.shutter)
-    val enabled = ui.connected && !ui.capturing && !ui.sequenceRunning
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val depth by animateFloatAsState(if (pressed || ui.capturing) 0f else 0.075f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "shutterShape")
-    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, tween(120), label = "shutterScale")
-    val color by animateColorAsState(
-        when { ui.capturing -> Color.White; ui.recordingSince != null -> ErrorRed; enabled -> Amber; else -> Graphite.highest }, tween(160), label = "shutterColor",
-    )
-    Surface(
-        onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); actions.capture() },
-        enabled = enabled,
-        shape = ScallopShape(depth = depth),
-        color = color,
-        interactionSource = interaction,
-        modifier = Modifier.size(size).scale(scale).semantics { contentDescription = shutterDescription },
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(Modifier.size(34.dp).border(2.5.dp, if (enabled || ui.capturing) Color(0xFF1A1406) else Graphite.line, CircleShape))
-        }
-    }
-}
-
 /** Histogramme de luminance (blanc) et des trois couches, part écrêtée en rouge. */
 @Composable
 private fun HistogramView(h: Histogram, modifier: Modifier) {
     val histDescription = stringResource(R.string.histogram)
-    Glass(modifier, shape = MaterialTheme.shapes.small) {
-        Column(Modifier.padding(6.dp)) {
+    Glass(modifier, shape = RoundedCornerShape(2.dp), veil = 0.3f) {
+        Column(Modifier.padding(2.dp)) {
             Canvas(Modifier.size(112.dp, 48.dp).semantics { contentDescription = histDescription }) {
                 val peak = (1..254).maxOf { maxOf(h.luma[it], h.r[it], h.g[it], h.b[it]) }.coerceAtLeast(1)
                 fun curve(bins: IntArray, color: Color) {

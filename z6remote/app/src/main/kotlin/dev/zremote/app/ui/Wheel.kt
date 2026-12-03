@@ -201,7 +201,7 @@ internal fun wheelRoot(ui: CameraUi, actions: CameraActions, video: Boolean, onV
 /** Rayon extérieur de la roue de bord : seul un arc dépasse, le reste est hors écran. */
 private val EdgeRadius = 300.dp
 /** Largeur de la bague où défilent les éléments. */
-private val EdgeBand = 72.dp
+private val EdgeBand = 56.dp
 /** Marge entre le sommet de l'arc et le bord de sa zone (repère). */
 private val EdgeMargin = 8.dp
 /** Écart angulaire entre deux éléments voisins : un cran. */
@@ -212,10 +212,10 @@ private const val SPAN_DEG = 64f
 private const val FLING_MIN = 3f
 /** Rotation d'entrée : la roue arrive en tournant de ce nombre de crans. */
 private const val SWEEP = 2.5f
-private val WheelInk = Color(0xE00F1114)
+private val WheelInk = Color(0x8A000000)
 
 /** Profondeur de la roue depuis son bord : repère, bague, puis logement du moyeu. */
-internal fun wheelDepth(landscape: Boolean): Dp = EdgeMargin + EdgeBand + if (landscape) 92.dp else 76.dp
+internal fun wheelDepth(landscape: Boolean): Dp = EdgeMargin + EdgeBand + if (landscape) 84.dp else 64.dp
 
 /**
  * Roue de bord : [center] hors écran (px, repère plein écran), repère tourné vers [facing]
@@ -491,15 +491,14 @@ private fun WheelPage(
             val on = i == focus
             Box(
                 Modifier.centerAt { c + polar(frame.facing + (i - shown()) * STEP_DEG, mid) }
-                    .size(76.dp, 54.dp)
+                    .size(76.dp, 50.dp)
                     .graphicsLayer {
                         val off = i - shown()
                         val d = abs(off)
                         val k = (d * STEP_DEG / SPAN_DEG).coerceIn(0f, 1f)
                         alpha = 1f - k * k
                         val sc = 1.08f - 0.1f * d.coerceAtMost(2f)
-                        scaleX = sc; scaleY = sc
-                        rotationZ = off * STEP_DEG
+                        scaleX = sc; scaleY = sc   // libellés droits : lisibles sans pencher la tête
                     }
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(enabled = dial == null || (prop?.writable == true && ui.connected)) { tap(i) }
@@ -526,7 +525,7 @@ private fun SlotContent(s: Slot, on: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         s.icon?.let { Icon(it, null, Modifier.size(18.dp), tint = if (on) Amber else MaterialTheme.colorScheme.onSurfaceVariant) }
         s.label?.let {
-            Text(it.uppercase(), style = CapsLabel.copy(fontSize = 9.sp, lineHeight = 11.sp), color = if (on && s.value == null) Amber else MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(it, style = CapsLabel.copy(fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.2.sp), color = if (on && s.value == null) Amber else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (s.value != null || s.icon != null) 1 else 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
         }
         s.value?.let {
@@ -562,7 +561,7 @@ private fun Hub(
             ) { Icon(ZIcons.ChevronLeft, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
         }
         Box(
-            Modifier.widthIn(min = 72.dp, max = if (vertical) 92.dp else 200.dp).clip(RoundedCornerShape(18.dp)).background(WheelInk)
+            Modifier.widthIn(min = 72.dp, max = if (vertical) 92.dp else 200.dp).clip(RoundedCornerShape(8.dp)).background(WheelInk)
                 .clickable(enabled = s != null, onClick = onActivate)
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
