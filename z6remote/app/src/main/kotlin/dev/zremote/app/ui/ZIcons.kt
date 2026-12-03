@@ -87,6 +87,13 @@ object ZIcons {
     val ChevronDown = icon("chevron_down") { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }
 
     /** Sortie du plein écran : quatre coins vers l'intérieur. */
+    /** Rotation du téléphone. */
+    val Rotate = icon("rotate") {
+        moveTo(8f, 3.5f); lineTo(16f, 3.5f); quadTo(18f, 3.5f, 18f, 5.5f); lineTo(18f, 18.5f); quadTo(18f, 20.5f, 16f, 20.5f)
+        lineTo(8f, 20.5f); quadTo(6f, 20.5f, 6f, 18.5f); lineTo(6f, 5.5f); quadTo(6f, 3.5f, 8f, 3.5f); close()
+        moveTo(21f, 9f); quadTo(23f, 12f, 21f, 15f); moveTo(3f, 9f); quadTo(1f, 12f, 3f, 15f)
+    }
+
     val ChevronRight = icon("chevron_right") { moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f) }
 
     /** Étincelle : suggestion de l'assistant. */
