@@ -1,3 +1,20 @@
+# En préparation (non publié)
+
+- **Écran de prise de vue unique** : l'image d'abord, immobile et de taille constante ; fond noir neutre, commandes
+  en texte et en voiles translucides.
+- **La roue de réglages, le panneau à paliers et la molette fantôme sont retirés.** À leur place :
+  - toucher une valeur de la lecture (ouverture, vitesse, ISO, correction) ouvre sa **réglette** : glisser, ou toucher
+    une valeur voisine ;
+  - **menu rapide** en tuiles illustrées (mise au point, prise de vue, aides) : un toucher déplie les choix, un second
+    passe à la valeur suivante, un appui long épingle la tuile dans les favoris. Quand l'image laisse une zone noire
+    (téléphone en portrait et image en paysage, ou l'inverse), le menu s'y installe à demeure ; sinon le bouton **i**
+    le pose en voile au bas de l'image ;
+  - **DISP** : image seule, standard, complet (grille des tiers et histogramme) ;
+  - après 3 s sans toucher, les inscriptions posées sur l'image s'atténuent.
+- Déclencheur : rafale et retardateur se choisissent dans le menu (Déclenchement) et se lisent sur le bouton ; les
+  glissements du déclencheur sont retirés. L'appui maintenu reste la mi-course (mise au point).
+- Outils (séquences, préréglages, transfert, diagnostic, niveau d'interface) : une page entière, ouverte depuis le menu.
+
 # ZRemote 0.14.0
 
 - **Roue de bord**, la moins envahissante possible : seul un arc dépasse, au-dessus des commandes (portrait) ou

@@ -112,11 +112,9 @@ fun CameraScreen(
     actions: CameraActions,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    // Réglage confié à la molette (Avancé et Pro)
-    var selected by rememberSaveable { mutableIntStateOf(Prop.F_NUMBER) }
     val glass = remember { GlassBackdrop() }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
-        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) { ImmersiveCamera(ui, actions, glass, selected) { selected = it } }
+        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) { ImmersiveCamera(ui, actions, glass) }
     }
 }
 
@@ -278,10 +276,13 @@ internal fun LiveViewPanel(
     ui: CameraUi, onTap: (Float, Float) -> Unit, glass: GlassBackdrop,
     histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
     onLongPress: ((Float, Float) -> Unit)? = null,
+    grid: Boolean = true,
+    histogram: Boolean = ui.assists.histogram,
 ) {
     val frame = ui.frame
     val lvDescription = stringResource(R.string.lv_description)
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
+    val latestTap by androidx.compose.runtime.rememberUpdatedState(onTap)   // le geste garde le dernier comportement demandé
     Box(
         Modifier.aspectRatio(aspect)
             .onGloballyPositioned { c -> glass.origin?.takeIf { it.isAttached }?.let { o -> glass.imageRect = Rect(o.localPositionOf(c, Offset.Zero), c.size.toSize()) } }
@@ -289,7 +290,7 @@ internal fun LiveViewPanel(
             .semantics { contentDescription = lvDescription }
             .pointerInput(ui.connected, onLongPress != null) {
                 if (ui.connected) detectStrictTap(
-                    onTap = { o -> onTap(o.x / size.width, o.y / size.height) },
+                    onTap = { o -> latestTap(o.x / size.width, o.y / size.height) },
                     onLongPress = onLongPress?.let { lp -> { o -> lp(o.x / size.width, o.y / size.height) } },
                 )
             },
@@ -304,10 +305,10 @@ internal fun LiveViewPanel(
         val focus = ui.focus
         val servo = Focus.snapshot(ui.properties).servo
         Canvas(Modifier.fillMaxSize()) {
-            val grid = Color.White.copy(alpha = 0.18f)
-            for (k in 1..2) {
-                drawLine(grid, Offset(size.width * k / 3, 0f), Offset(size.width * k / 3, size.height), 1f)
-                drawLine(grid, Offset(0f, size.height * k / 3), Offset(size.width, size.height * k / 3), 1f)
+            val line = Color.White.copy(alpha = 0.18f)
+            if (grid) for (k in 1..2) {
+                drawLine(line, Offset(size.width * k / 3, 0f), Offset(size.width * k / 3, size.height), 1f)
+                drawLine(line, Offset(0f, size.height * k / 3), Offset(size.width, size.height * k / 3), 1f)
             }
             val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK -> OkGreen; FocusState.FAILED -> ErrorRed } }
             val af = ui.af
@@ -329,7 +330,7 @@ internal fun LiveViewPanel(
                     androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))
             }
         }
-        ui.histogram?.takeIf { frame != null && ui.assists.histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(top = histogramTop, end = 8.dp)) }
+        ui.histogram?.takeIf { frame != null && histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(top = histogramTop, end = 8.dp)) }
         (ui.status as? ControllerState.Reconnecting)?.let { st ->
             Glass(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), shape = MaterialTheme.shapes.large) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

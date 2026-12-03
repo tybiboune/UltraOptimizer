@@ -272,15 +272,16 @@ class ScreensTest {
     fun cameraSimple() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
-        compose.onNodeWithContentDescription("P · f/4 · 1/125 · ISO 100 · ±0").assertExists()
+        compose.onNodeWithContentDescription("Ouverture : f/4").assertExists()          // lecture de l'exposition, sous l'image
+        compose.onNodeWithContentDescription("Zone AF", substring = true).assertDoesNotExist()   // réservé au niveau Avancé
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_simple.png")
         compose.onNodeWithContentDescription("Déclencher").performClick()
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.onNodeWithContentDescription("Scènes").performClick()       // tuile du menu rapide : ses choix se déplient
         compose.waitForIdle()
-        compose.onNodeWithText("Portrait").performClick()          // scènes : dans le panneau, palier Essentiel
-        compose.onNodeWithText("Expert").performClick()
+        compose.onNodeWithContentDescription("Portrait").performClick()
+        compose.onNodeWithContentDescription("Outils").performClick()       // page Outils : le niveau d'interface y est
         compose.waitForIdle()
-        compose.onNodeWithText("Simple").performScrollTo().performClick()   // bouton de niveau, au bas du palier Expert
+        compose.onNodeWithText("Simple").performClick()
         compose.onNodeWithText("Avancé").performClick()
         assertEquals(listOf("capture", "scene portrait", "level ADVANCED"), rec.calls)
     }
@@ -294,11 +295,12 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").performTouchInput {
             click(Offset(width * 0.25f, height * 0.5f))
         }
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()   // la lecture : ouvre la réglette
         compose.waitForIdle()
-        compose.onNodeWithText("f/5.6").performClick()             // valeur voisine sur la molette
+        compose.onNodeWithText("f/5.6").performClick()             // valeur voisine sur la réglette
         compose.onNodeWithContentDescription("Cran suivant").performClick()
-        compose.onNodeWithText("VITESSE").performClick()           // case du groupe : réglage confié à la molette
+        compose.onNodeWithContentDescription("Vitesse : 1/125").performClick()   // autre valeur : la réglette change de réglage
+        compose.waitForIdle()
         compose.onNodeWithText("1/250").performClick()
         assertTrue(rec.calls[0], rec.calls[0] == "focus 0.25 0.50")
         assertEquals("set 0x5007 560", rec.calls[1])
@@ -322,11 +324,9 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithContentDescription("Histogramme").assertExists()
         compose.onNodeWithText("Arrêter").performClick()     // pastille de séquence, sur la visée
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.onNodeWithContentDescription("Peaking : Moyen").performClick()   // tuile : ses niveaux se déplient
         compose.waitForIdle()
-        compose.onNodeWithText("Plus").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Peaking =").performClick()   // cycle vers « fort »
+        compose.onNodeWithContentDescription("Fort").performClick()
         assertEquals(listOf("cancel", "assists ${Assists(true, PeakingLevel.HIGH, true)}"), rec.calls)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_aides_timelapse.png")
     }
@@ -419,11 +419,10 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithText("Démo", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_af.png")
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.onNodeWithContentDescription("Mode AF", substring = true).performClick()   // mise au point : tuile du menu rapide
         compose.waitForIdle()
-        compose.onNodeWithText("Plus").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Votre sujet est…").assertIsDisplayed()   // mise au point : palier Plus du panneau
+        compose.onNodeWithContentDescription("AF-S").performClick()
+        assertEquals(listOf("servo SINGLE"), rec.calls)
     }
 
     @Test
@@ -461,12 +460,8 @@ class ScreensTest {
         compose.onNodeWithText("REC 01:23").assertExists()
         compose.onNodeWithText("Studio « Catalogue » : 137 fichiers · envoi 130/137").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_pro.png")
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Plus").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Stop").performClick()
-        compose.onNodeWithText("Fausses coul.").performClick()
+        compose.onNodeWithContentDescription("Déclencher").performClick()                // en vidéo : arrête l'enregistrement
+        compose.onNodeWithContentDescription("Fausses coul. : Marche").performClick()    // tuile bascule
         assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
     }
 
@@ -516,9 +511,11 @@ class ScreensTest {
     fun interfaceEnAnglais() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
-        compose.onNodeWithText("Landscape").assertExists()          // scène traduite par le cœur
-        compose.onNodeWithText("Maximum sharpness").assertExists()
-        compose.onNodeWithText("Simple").assertExists()
+        compose.onNodeWithContentDescription("Shooting").assertExists()             // pages du menu rapide
+        compose.onNodeWithContentDescription("Display: standard").assertExists()
+        compose.onNodeWithContentDescription("Scenes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Landscape").assertExists()            // scène traduite par le cœur
         compose.onNodeWithContentDescription("Shutter").performClick()
         assertEquals(listOf("capture"), rec.calls)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_en.png")
@@ -553,125 +550,101 @@ class ScreensTest {
     }
 
     /**
-     * Plein écran : image et lecture de l'exposition seules ; le panneau monte par paliers
-     * (Essentiel : molette ; Expert : outils et session), le déclencheur reste au pouce.
+     * Plein écran, téléphone en portrait : l'image en haut ; dessous, la lecture de l'exposition, sa réglette, et le menu
+     * rapide installé à demeure dans la zone noire. DISP : image seule, standard, complet. Outils : page entière.
      */
     @Test
     fun pleinEcran() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
-        compose.onNodeWithContentDescription("Cran suivant").assertIsNotDisplayed()      // réglages repliés
+        compose.onNodeWithContentDescription("Cran suivant").assertDoesNotExist()        // aucune réglette ouverte
+        compose.onNodeWithContentDescription("Réglages rapides").assertDoesNotExist()    // menu à demeure : pas de bouton i
+        compose.onNodeWithTag("menu").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran.png")
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Cran suivant").assertIsDisplayed().performClick()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_essentiel.png")
-        compose.onNodeWithText("Plus").performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_reglette.png")
+        compose.onNodeWithContentDescription("Mise au point").performClick()             // page du menu
         compose.waitForIdle()
-        compose.onNodeWithText("Aides visuelles").assertIsDisplayed()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_plus.png")
-        compose.onNodeWithText("Expert").performClick()
+        compose.onNodeWithContentDescription("Zone AF : Point unique").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Retardateur").assertIsDisplayed()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_expert.png")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_zone_af.png")
+        compose.onNodeWithContentDescription("Suivi 3D").performClick()
+        // DISP : complet, puis image seule (tout s'efface sauf le déclencheur), puis retour au standard
+        compose.onNodeWithContentDescription("Affichage : standard").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_complet.png")
+        compose.onNodeWithContentDescription("Affichage : complet, grille et histogramme").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Vitesse : 1/125").assertDoesNotExist()
+        compose.onNodeWithTag("menu").assertDoesNotExist()
         compose.onNodeWithContentDescription("Déclencher").assertIsDisplayed()           // toujours au même endroit
-        assertEquals(listOf("step 0x5007 1"), rec.calls)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_image_seule.png")
+        compose.onNodeWithContentDescription("Affichage : image seule").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Prise de vue").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Outils").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("tools").assertIsDisplayed()
+        compose.onNodeWithText("Retardateur").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_outils.png")
+        compose.onNodeWithContentDescription("Fermer").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("tools").assertDoesNotExist()
+        assertEquals(listOf("step 0x5007 1", "area TRACKING_3D"), rec.calls)
     }
 
-    /** Molette fantôme : glisser l'image de côté règle le paramètre choisi, sans panneau ; valeur au lâcher. */
+    /** Réglette : glisser fait défiler les valeurs, l'envoi part au lâcher ; retoucher la valeur la referme. */
     @Test
-    fun pleinEcranMoletteFantome() {
+    fun pleinEcranReglette() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
-        compose.onAllNodesWithText("OUVERTURE").assertCountEquals(1)                     // le panneau replié seul
-        val image = compose.onNodeWithContentDescription("Visée", substring = true)
-        image.performTouchInput { down(centerRight - Offset(10f, 0f)); repeat(10) { moveBy(Offset(-40f, 0f)) } }
-        compose.onAllNodesWithText("OUVERTURE").assertCountEquals(2)                     // + lecture centrale du geste
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_molette.png")
-        assertTrue(rec.calls.isEmpty())                                                   // rien d'envoyé avant le lâcher
-        image.performTouchInput { up() }
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()
+        compose.waitForIdle()
+        val ruler = compose.onAllNodesWithContentDescription("Ouverture : f/4").onLast()   // la lecture, puis la réglette
+        ruler.performTouchInput { down(Offset(width - 20f, height / 2f)); repeat(8) { moveBy(Offset(-40f, 0f)) }; up() }
         compose.waitForIdle()
         assertEquals(1, rec.calls.size)
         assertTrue(rec.calls.single(), rec.calls.single().startsWith("set 0x5007 "))    // ouverture, plusieurs crans d'un coup
-        compose.onNodeWithContentDescription("Cran suivant").assertIsNotDisplayed()      // aucun panneau ouvert
+        compose.onAllNodesWithContentDescription("Ouverture : f/4").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cran suivant").assertDoesNotExist()
     }
 
-    /** Roue de bord : un arc sous la visée, tourné au doigt ; bague d'un réglage, envoi à l'arrêt ; retour, fermeture. */
+    /** Menu rapide : second toucher = valeur suivante ; choix illustrés ; bascules ; le déclenchement choisi arme le déclencheur. */
     @Test
-    fun pleinEcranRoue() {
+    fun pleinEcranMenu() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
-        compose.onNodeWithContentDescription("Roue de réglages").performClick()
+        compose.onNodeWithContentDescription("Mode AF : AF-S").performClick()            // premier toucher : les choix
         compose.waitForIdle()
-        // Éléments de la roue (la lecture et le panneau replié portent les mêmes noms)
-        fun inWheel(d: String) = compose.onNode(hasContentDescription(d) and hasAnyAncestor(hasTestTag("wheel")))
-        val wheel = compose.onNodeWithTag("wheel")
-        // Glisser le long de l'arc, lentement (pas d'élan) : vers la gauche, les éléments suivants arrivent sous le repère
-        fun turn() = wheel.performTouchInput {
-            val y = top + 40.dp.toPx()
-            swipe(Offset(centerX + 100.dp.toPx(), y), Offset(centerX - 100.dp.toPx(), y), durationMillis = 1200)
-        }
-        compose.onNodeWithContentDescription("Sélection · Ouverture : f/4").assertIsDisplayed()   // le réglage choisi, sous le repère
-        listOf("Scènes", "Ouverture : f/4", "Vitesse : 1/125", "ISO : 100").forEach { inWheel(it).assertIsDisplayed() }
-        compose.onNodeWithContentDescription("Visée", substring = true).assertIsDisplayed()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue.png")
-        turn()
+        compose.onNodeWithContentDescription("AF-C").assertIsDisplayed()
+        assertTrue(rec.calls.isEmpty())
+        compose.onNodeWithContentDescription("Mode AF : AF-S").performClick()            // second toucher : valeur suivante
+        compose.onNodeWithContentDescription("Scènes").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Sélection · Ouverture : f/4").assertDoesNotExist()
-        inWheel("AF : AF-S").assertIsDisplayed()
-        assertTrue(rec.calls.isEmpty())                                                   // tourner la couronne ne règle rien
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue_tournee.png")
-        // Toucher un élément : la roue y tourne, puis l'ouvre
-        inWheel("Vitesse : 1/125").performClick()
+        compose.onNodeWithContentDescription("Portrait").performClick()
+        compose.onNodeWithContentDescription("Aides").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Retour · Vitesse").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Sélection · Vitesse : 1/125").assertIsDisplayed()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue_vitesse.png")
-        turn()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").performClick()
+        compose.onNodeWithContentDescription("Prise de vue").performClick()
         compose.waitForIdle()
-        assertEquals(1, rec.calls.size)
-        assertTrue(rec.calls.single(), rec.calls.single().startsWith("set 0x%04X ".format(NikonProp.SHUTTER_SPEED)))
-        compose.onNodeWithContentDescription("Retour · Vitesse").performClick()          // retour : la couronne, à sa place
+        compose.onNodeWithContentDescription("Déclenchement : Vue par vue").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Sélection · Vitesse : 1/125").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Fermer · Roue de réglages").performClick()
+        compose.onNodeWithContentDescription("Rafale").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("wheel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        compose.onNodeWithContentDescription("Retardateur 10 s").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Déclenchement : Retardateur 10 s").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_menu.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        assertEquals(listOf("servo CONTINUOUS", "scene portrait", "assists ${Assists(zebra = true)}", "burst", "timer 10"), rec.calls)
     }
 
-    /** Roue : scènes (fermeture après choix), moyeu (lecteurs d'écran), mode AF (bascule, la roue reste ouverte), aides. */
-    @Test
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
-    fun pleinEcranRoueChoix() {
-        val rec = Recorder()
-        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
-        fun inWheel(d: String) = compose.onNode(hasContentDescription(d) and hasAnyAncestor(hasTestTag("wheel")))
-        compose.onNodeWithContentDescription("Roue de réglages").performClick()
-        compose.waitForIdle()
-        inWheel("Scènes").performClick()
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_roue_scenes.png")
-        inWheel("Portrait").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("wheel").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Roue de réglages").performClick()
-        compose.waitForIdle()
-        val hub = compose.onNodeWithContentDescription("Sélection · ", substring = true)
-        repeat(5) { hub.performCustomAccessibilityActionWithLabel("Élément suivant"); compose.waitForIdle() }
-        compose.onNodeWithContentDescription("Sélection · AF : AF-S").assertIsDisplayed().performClick()
-        compose.waitForIdle()
-        inWheel("AF-C").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("Retour · AF").assertIsDisplayed().performClick()
-        compose.waitForIdle()
-        inWheel("Aides").performClick()
-        compose.waitForIdle()
-        inWheel("Zébras").performClick()
-        compose.waitForIdle()
-        assertEquals(listOf("scene portrait", "servo CONTINUOUS", "assists ${Assists(zebra = true)}"), rec.calls)
-    }
-
-    /** Visée : appui bref = mise au point ; appui long = roue, sans mise au point ; glisser = jamais de mise au point. */
+    /** Visée : appui bref = mise au point ; appui long ou glissement = rien. */
     @Test
     fun pleinEcranToucherStrict() {
         val rec = Recorder()
@@ -680,24 +653,13 @@ class ScreensTest {
         image.performTouchInput { swipeRight(startX = left + 20f, endX = right - 20f, durationMillis = 250) }
         image.performTouchInput { longClick() }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Fermer · Roue de réglages").assertIsDisplayed().performClick()
-        compose.waitForIdle()
+        assertTrue(rec.calls.isEmpty())
         image.performClick()
-        assertEquals(2, rec.calls.size)
-        assertTrue(rec.calls[0], rec.calls[0].startsWith("set 0x5007 "))               // molette fantôme, sans mise au point
-        assertTrue(rec.calls[1], rec.calls[1].startsWith("focus "))
+        assertEquals(1, rec.calls.size)
+        assertTrue(rec.calls[0], rec.calls[0].startsWith("focus "))
     }
 
-    /** Lecture : toucher une valeur ouvre directement sa bague dans la roue. */
-    @Test
-    fun pleinEcranLectureVersRoue() {
-        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), Recorder()) } }
-        compose.onAllNodesWithContentDescription("Ouverture : f/4").onFirst().performClick()  // la lecture, sous l'image
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("Retour · Ouverture").assertIsDisplayed()
-    }
-
-    /** Déclencheur : appui bref, mi-course puis relâcher, glisser vers le haut (rafale), vers la gauche (retardateur). */
+    /** Déclencheur : appui bref, mi-course puis relâcher ; un doigt qui quitte le bouton ne déclenche rien. */
     @Test
     fun pleinEcranDeclencheur() {
         val rec = Recorder()
@@ -708,7 +670,7 @@ class ScreensTest {
         shutter.performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f, durationMillis = 150) }
         shutter.performTouchInput { swipeLeft(startX = centerX, endX = centerX - 300f, durationMillis = 150) }
         compose.waitForIdle()
-        assertEquals(listOf("capture", "af-on", "capture sans af", "burst", "timer 10"), rec.calls)
+        assertEquals(listOf("capture", "af-on", "capture sans af"), rec.calls)
     }
 
     /** Rafale en cours : le déclencheur devient « Arrêter », la pastille de séquence s'affiche. */
@@ -737,38 +699,77 @@ class ScreensTest {
         assertEquals(listOf("gallery"), rec.calls)
     }
 
-    /** Fermeture d'un geste vif : le ressort ne doit jamais rendre la hauteur du panneau négative (plantage 0.11.0). */
-    @Test
-    fun pleinEcranFermetureVive() {
-        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), Recorder()) } }
-        repeat(3) {
-            compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
-            compose.waitForIdle()
-            compose.onNodeWithText("Essentiel").performTouchInput { swipeDown(startY = top, endY = top + 900f, durationMillis = 40) }
-            compose.waitForIdle()
-        }
-        compose.onNodeWithContentDescription("Réglages", substring = true).assertExists()
-    }
-
+    /**
+     * Téléphone en paysage, image en paysage : l'image occupe tout ; le bouton i pose le menu rapide en voile au bas de
+     * l'image (favoris d'abord, appui long pour épingler) ; toucher l'image le referme ; le déclencheur reste utilisable.
+     */
     @Test
     @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
     fun pleinEcranPaysage() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true), rec) } }
+        compose.onNodeWithTag("menu").assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage.png")
         compose.onNodeWithContentDescription("Déclencher").performClick()
-        compose.onNodeWithContentDescription("Réglages", substring = true).performClick()
+        compose.onNodeWithContentDescription("Réglages rapides").performClick()
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_essentiel.png")
-        compose.onNodeWithText("Essentiel").performTouchInput { swipeDown(startY = top, endY = top + 900f, durationMillis = 300) }
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").assertDoesNotExist()      // favoris seuls
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_menu.png")
+        compose.onNodeWithContentDescription("Aides").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Roue de réglages").performClick()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").performTouchInput { longClick() }   // épingle
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Fermer · Roue de réglages").assertIsDisplayed()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_roue.png")
-        compose.onNodeWithContentDescription("Déclencher").performClick()                // utilisable roue ouverte
-        compose.onNodeWithContentDescription("Fermer · Roue de réglages").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Favoris").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Déclencher").performClick()                // utilisable menu ouvert
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Visée", substring = true).performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cran suivant").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_reglette.png")
         assertEquals(listOf("capture", "capture"), rec.calls)
+    }
+
+    /** Image verticale (boîtier tourné), cadrage 2:3. */
+    private fun verticalFrame() = Bitmap.createBitmap(426, 640, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b)
+        c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 640f, 0xFF46699A.toInt(), 0xFFC8AA78.toInt(), Shader.TileMode.CLAMP) })
+        c.drawRect(0f, 470f, 426f, 640f, Paint().apply { color = 0xFF3C5A3C.toInt() })
+        c.drawCircle(220f, 300f, 30f, Paint().apply { color = 0xFFE65A3C.toInt() })
+    }.asImageBitmap()
+
+    /** Téléphone en paysage, image verticale : l'image se range à gauche, le menu rapide occupe la zone noire à demeure. */
+    @Test
+    @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
+    fun paysageImageVerticale() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true, frame = verticalFrame()), rec) } }
+        compose.onNodeWithContentDescription("Réglages rapides").assertDoesNotExist()
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Mode AF : AF-S").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/paysage_image_verticale.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        assertEquals(listOf("capture"), rec.calls)
+    }
+
+    /** Téléphone en portrait, image verticale : l'image occupe presque tout ; menu rapide en voile, à la demande. */
+    @Test
+    fun portraitImageVerticale() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(immersive = true, frame = verticalFrame()), rec) } }
+        compose.onNodeWithTag("menu").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/portrait_image_verticale.png")
+        compose.onNodeWithContentDescription("Réglages rapides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("AF-ON").performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/portrait_image_verticale_menu.png")
+        assertEquals(listOf("af-on"), rec.calls)
     }
 
     @Test

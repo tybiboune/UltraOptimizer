@@ -256,8 +256,7 @@ private fun AreaTile(area: AfArea, selected: Boolean, enabled: Boolean, onClick:
 }
 
 /** Schéma de la zone AF dans le cadre de l'image. */
-private fun DrawScope.drawArea(area: AfArea, frame: Color) {
-    val c = Amber
+internal fun DrawScope.drawArea(area: AfArea, frame: Color, c: Color = Amber) {
     drawRect(frame, style = Stroke(2f))
     val cx = size.width / 2; val cy = size.height / 2
     fun box(w: Float, h: Float, x: Float = cx, y: Float = cy) = drawRect(c, Offset(x - w / 2, y - h / 2), Size(w, h), style = Stroke(3f))

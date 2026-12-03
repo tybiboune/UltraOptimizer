@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -72,6 +74,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,106 +83,29 @@ import dev.zremote.app.R
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.allowedValues
+import dev.zremote.camera.stepped
+import dev.zremote.ptp.DevicePropDesc
 import dev.zremote.ptp.Prop
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-/** Molette fantôme : modificateur à poser sur l'image, et lecture à afficher pendant le geste. */
-internal class GhostDial(val modifier: Modifier, val label: String, val value: String?)
-
-/**
- * Glisser l'image latéralement règle le paramètre [code], cran par cran (vibration à chaque cran), sans ouvrir
- * de panneau ; la valeur est envoyée au lâcher. Vers la gauche avance, comme la molette du panneau.
- * Lecteurs d'écran : actions « cran suivant » et « cran précédent ».
- */
-@Composable
-internal fun rememberGhostDial(ui: CameraUi, code: Int?, actions: CameraActions): GhostDial {
-    val d = code?.let { ui.properties[it] }
-    val values = d?.allowedValues()?.takeIf { it.size <= 400 }
-    val editable = d != null && d.writable && ui.connected && !values.isNullOrEmpty()
-    val index = values?.indexOf(d.current) ?: -1
-    val haptic = LocalHapticFeedback.current
-    var preview by remember(code, index) { mutableIntStateOf(-1) }
-    var dragging by remember { mutableStateOf(false) }
-    var lingering by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lingering) { if (lingering > 0) { delay(900); lingering = 0 } }
-    val latestValues by rememberUpdatedState(values)
-    val latestIndex by rememberUpdatedState(index)
-    val latestActions by rememberUpdatedState(actions)
-    val label = code?.let { PropFormat.label(it) }.orEmpty()
-    val shown = if (preview >= 0) preview else index
-    val text = d?.let { PropFormat.format(it.code, values?.getOrNull(shown) ?: it.current) }
-    val next = stringResource(R.string.ghost_next, label)
-    val prev = stringResource(R.string.ghost_prev, label)
-    if (code == null || d == null || !editable) return GhostDial(Modifier, label, null)
-    val modifier = Modifier
-        .semantics {
-            customActions = listOf(
-                CustomAccessibilityAction(next) { latestActions.step(code, +1); true },
-                CustomAccessibilityAction(prev) { latestActions.step(code, -1); true },
-            )
-        }
-        .pointerInput(code) {
-            val stepPx = 28.dp.toPx()
-            var acc = 0f
-            fun move(delta: Int) {
-                val vs = latestValues ?: return
-                val from = if (preview >= 0) preview else latestIndex
-                if (from < 0) return
-                val to = (from + delta).coerceIn(0, vs.lastIndex)
-                if (to != from) { preview = to; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-            }
-            detectHorizontalDragGestures(
-                onDragStart = { acc = 0f; dragging = true },
-                onDragEnd = {
-                    dragging = false
-                    lingering++
-                    val vs = latestValues
-                    if (vs != null && preview in vs.indices && preview != latestIndex) latestActions.set(code, vs[preview])
-                },
-                onDragCancel = { dragging = false; preview = -1 },
-            ) { change, dx ->
-                change.consume()
-                acc += dx
-                while (acc <= -stepPx) { acc += stepPx; move(+1) }
-                while (acc >= stepPx) { acc -= stepPx; move(-1) }
-            }
-        }
-    return GhostDial(modifier, label, text.takeIf { dragging || lingering > 0 })
-}
-
-/** Lecture centrale de la molette fantôme : nom du réglage et valeur en grand. */
-@Composable
-internal fun GhostReadout(dial: GhostDial, modifier: Modifier = Modifier) {
-    AnimatedVisibility(dial.value != null, modifier, enter = fadeIn(tween(90)), exit = fadeOut(tween(220))) {
-        Glass(shape = RoundedCornerShape(10.dp), veil = 0.5f) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(dial.label.uppercase(), style = CapsLabel, color = Amber, maxLines = 1)
-                Text(dial.value.orEmpty(), style = ReadoutStyle.copy(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
-            }
-        }
-    }
-}
-
 /**
  * Lecture de l'exposition, discrète : du texte sur fond d'image, sans pastille. Chaque valeur se touche pour ouvrir
- * sa bague dans la roue ; le réglage confié à la molette fantôme est souligné d'ambre ; le chevron (ou un glissement
- * vers le haut) ouvre le panneau complet.
+ * sa réglette (un second toucher la referme) ; la valeur en cours de réglage est soulignée d'ambre.
+ * [editable] : les réglages que le niveau d'interface laisse toucher.
  */
 @Composable
-internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val handle = stringResource(R.string.sheet_handle)
-    val summary = exposureSummary(ui)
+internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit, modifier: Modifier = Modifier, editable: (Int) -> Boolean = { true }) {
     val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 8f)
-    Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         barCodes(ui).forEach { code ->
             val d = ui.properties.getValue(code)
             val active = code == selected
             val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX) "ISO $it" else it }
             val description = "${PropFormat.label(code)} : ${PropFormat.format(code, d.current)}"
             Column(
-                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = ui.connected) { onItem(code) }
+                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).heightIn(min = 44.dp).clip(RoundedCornerShape(5.dp))
+                    .clickable(enabled = ui.connected && editable(code)) { onItem(code) }
                     .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
@@ -196,39 +122,108 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
                 Box(Modifier.padding(top = 2.dp).width(14.dp * mark).height(2.dp).clip(CircleShape).background(Amber.copy(alpha = mark.coerceIn(0f, 1f))))
             }
         }
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onOpen)
-                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "$handle · $summary" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(ZIcons.ChevronUp, null, Modifier.size(20.dp), tint = Color.White.copy(alpha = 0.85f)) }
     }
 }
 
-/** Bouton de la roue de réglages, au pouce entre la dernière photo et le déclencheur. */
+/**
+ * Réglette : la valeur choisie au centre, ses voisines de part et d'autre, sur un voile translucide. Glisser fait
+ * défiler cran par cran (vibration à chaque cran) et règle au lâcher ; toucher une voisine la choisit.
+ */
 @Composable
-internal fun WheelButton(open: Boolean, onClick: () -> Unit) {
-    val t by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "wheelButton")
-    val label = stringResource(R.string.wheel_open)
-    val description = if (open) "${stringResource(R.string.close)} · $label" else label
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        // Ouverte : l'icône passe à l'ambre et tourne d'un tiers de tour
-        Icon(ZIcons.Wheel, description, Modifier.size(24.dp).graphicsLayer { rotationZ = 120f * t },
-            tint = androidx.compose.ui.graphics.lerp(Color.White, Amber, t.coerceIn(0f, 1f)))
+internal fun Ruler(d: DevicePropDesc, connected: Boolean, actions: CameraActions, veil: Color, modifier: Modifier = Modifier) {
+    val values = d.allowedValues()?.takeIf { it.size <= 400 }
+    val editable = d.writable && connected && !values.isNullOrEmpty()
+    val haptic = LocalHapticFeedback.current
+    val index = values?.indexOf(d.current) ?: -1
+    var preview by remember(d.code, index) { mutableIntStateOf(-1) }
+    val shown = if (preview >= 0) preview else index
+    val label = PropFormat.label(d.code)
+    val valueText = PropFormat.format(d.code, values?.getOrNull(shown) ?: d.current)
+    val latest by rememberUpdatedState(actions)
+    val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 8f)
+    Row(modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(5.dp)).background(veil), verticalAlignment = Alignment.CenterVertically) {
+        RulerStep(ZIcons.ChevronLeft, stringResource(R.string.dial_prev), editable && d.stepped(-1) != null) { latest.step(d.code, -1) }
+        Box(
+            Modifier.weight(1f).height(44.dp)
+                .semantics { contentDescription = "$label : $valueText" }
+                .pointerInput(d.code, index, editable) {
+                    if (!editable || values == null || index < 0) return@pointerInput
+                    val stepPx = 30.dp.toPx()
+                    var acc = 0f
+                    fun move(delta: Int) {
+                        val from = if (preview >= 0) preview else index
+                        val to = (from + delta).coerceIn(0, values.lastIndex)
+                        if (to != from) { preview = to; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { acc = 0f },
+                        onDragEnd = { if (preview >= 0 && preview != index) latest.set(d.code, values[preview]) },
+                        onDragCancel = { preview = -1 },
+                    ) { change, dx ->
+                        change.consume()
+                        acc += dx
+                        // Glisser vers la gauche avance, comme une molette qu'on tourne
+                        while (acc <= -stepPx) { acc += stepPx; move(+1) }
+                        while (acc >= stepPx) { acc -= stepPx; move(-1) }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                !d.writable -> Text("$valueText · ${stringResource(R.string.set_on_camera)}", Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, shadow = shadow), color = Color.White.copy(alpha = 0.8f))
+                values != null && shown >= 0 -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    for (k in -3..3) {
+                        val i = shown + k
+                        val w = if (k == 0) 1.5f else 1f
+                        if (i !in values.indices) { Spacer(Modifier.weight(w)); continue }
+                        val far = abs(k)
+                        Text(PropFormat.compact(d.code, values[i]),
+                            Modifier.weight(w).then(if (k != 0 && editable) Modifier.clickable { latest.set(d.code, values[i]) } else Modifier.clearAndSetSemantics {}),
+                            style = ReadoutStyle.copy(fontSize = if (k == 0) 17.sp else 13.sp, lineHeight = 20.sp, shadow = shadow,
+                                fontWeight = if (k == 0) FontWeight.ExtraBold else FontWeight.Medium),
+                            color = if (k == 0) Amber else Color.White.copy(alpha = 0.95f - far * 0.2f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+                    }
+                }
+                else -> Text(valueText, Modifier.clearAndSetSemantics {}, style = ReadoutStyle.copy(fontSize = 17.sp, lineHeight = 20.sp, shadow = shadow), color = Amber, maxLines = 1)
+            }
+            // Repère : la valeur réglée est celle du centre
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).width(14.dp).height(2.dp).clip(CircleShape).background(Amber))
+        }
+        RulerStep(ZIcons.ChevronRight, stringResource(R.string.dial_next), editable && d.stepped(+1) != null) { latest.step(d.code, +1) }
     }
 }
 
-private enum class ShutterGesture { TAP, RELEASE_AF, BURST, TIMER }
+@Composable
+private fun RulerStep(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).semantics { role = Role.Button; contentDescription = label },
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Color.White.copy(alpha = if (enabled) 0.9f else 0.3f))
+    }
+}
+
+/** Petit bouton rond de la bande de commandes (DISP, i) : un voile, un libellé court ; ambre quand actif. */
+@Composable
+internal fun BarButton(text: String, description: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(1.dp, (if (active) Amber else Color.White).copy(alpha = 0.45f), CircleShape)
+        .clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; selected = active },
+        contentAlignment = Alignment.Center) {
+        Text(text, Modifier.clearAndSetSemantics {}, maxLines = 1, softWrap = false, color = if (active) Amber else Color.White,
+            style = CapsLabel.copy(fontSize = if (text.length > 1) 10.sp else 17.sp, letterSpacing = 0.sp))
+    }
+}
+
+private enum class ShutterGesture { TAP, RELEASE_AF }
 
 /**
  * Déclencheur expert du plein écran :
- *  - appui bref : mise au point et déclenchement ;
+ *  - appui bref : mise au point et déclenchement, selon [drive] (une vue, rafale jusqu'à l'arrêt, retardateur) ;
  *  - appui maintenu : mi-course (mise au point), déclenchement au relâcher ;
- *  - glisser vers le haut : rafale (jusqu'à l'arrêt) ; vers la gauche : retardateur 10 s ;
  *  - pendant une séquence : arrêt ; en vidéo : marche/arrêt de l'enregistrement.
- * Les gestes s'affichent autour du bouton pendant l'appui ; lecteurs d'écran : actions dédiées.
+ * Aucun glissement : rafale et retardateur se choisissent dans le menu rapide, et se lisent sur le bouton.
  */
 @Composable
-internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, modifier: Modifier = Modifier, size: Dp = 66.dp) {
+internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, modifier: Modifier = Modifier, size: Dp = 66.dp, drive: Drive = Drive.SINGLE) {
     val haptic = LocalHapticFeedback.current
     val running = ui.sequence is SequenceStatus.Running
     val recording = ui.recordingSince != null
@@ -237,6 +232,7 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
     var held by remember { mutableStateOf(false) }
     var focusing by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(actions)
+    val latestDrive by rememberUpdatedState(drive)
     val scale by animateFloatAsState(if (held) 0.92f else 1f, tween(120), label = "shutterScale")
     // Neutre, pour ne pas fausser la lecture de l'image : anneau et disque blancs ; vert pendant la mise au point,
     // rouge en vidéo ou pour arrêter une séquence
@@ -254,18 +250,17 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
     )
     val tap: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        when { running -> latest.cancelSequence(); video -> latest.toggleRecording(); else -> latest.capture() }
+        when {
+            running -> latest.cancelSequence()
+            video -> latest.toggleRecording()
+            latestDrive == Drive.BURST -> latest.startBurst()
+            latestDrive.timer > 0 -> latest.startSelfTimer(latestDrive.timer)
+            else -> latest.capture()
+        }
     }
     val shutterLabel = stringResource(if (running) R.string.shutter_stop else R.string.shutter)
     val afLabel = stringResource(R.string.shutter_af)
-    val burstLabel = stringResource(R.string.seq_burst)
-    val timerLabel = stringResource(R.string.shutter_hint_timer)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        // Gestes disponibles, révélés pendant l'appui
-        AnimatedVisibility(held && gestures && !focusing, Modifier.align(Alignment.TopCenter).offset(y = -(size * 0.62f)).wrapContentSize(unbounded = true),
-            enter = fadeIn(), exit = fadeOut()) { GestureHint("↑ $burstLabel") }
-        AnimatedVisibility(held && gestures && !focusing, Modifier.align(Alignment.CenterStart).offset(x = -(size * 1.55f)).wrapContentSize(unbounded = true),
-            enter = fadeIn(), exit = fadeOut()) { GestureHint("← $timerLabel") }
         AnimatedVisibility(focusing, Modifier.align(Alignment.TopCenter).offset(y = -(size * 0.62f)).wrapContentSize(unbounded = true),
             enter = fadeIn(), exit = fadeOut()) { GestureHint(stringResource(R.string.shutter_hint_release)) }
         Surface(
@@ -274,15 +269,11 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
                     role = Role.Button
                     contentDescription = shutterLabel
                     onClick { if (enabled) tap(); enabled }
-                    if (gestures) customActions = listOf(
-                        CustomAccessibilityAction(afLabel) { latest.autofocusNow(); true },
-                        CustomAccessibilityAction(burstLabel) { latest.startBurst(); true },
-                        CustomAccessibilityAction(timerLabel) { latest.startSelfTimer(10); true },
-                    )
+                    if (gestures) customActions = listOf(CustomAccessibilityAction(afLabel) { latest.autofocusNow(); true })
                 }
                 .pointerInput(enabled, gestures) {
                     if (!enabled) return@pointerInput
-                    val threshold = 44.dp.toPx()
+                    val leave = 48.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
@@ -301,9 +292,7 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
                                     continue
                                 }
                                 val c = event.changes.firstOrNull { it.id == down.id } ?: break
-                                val dlt = c.position - down.position
-                                if (gestures && -dlt.y > threshold && -dlt.y > abs(dlt.x)) { result = ShutterGesture.BURST; break }
-                                if (gestures && -dlt.x > threshold && -dlt.x > abs(dlt.y)) { result = ShutterGesture.TIMER; break }
+                                if ((c.position - down.position).getDistance() > leave) break   // le doigt quitte le bouton : rien ne part
                                 if (!c.pressed) { result = if (focusing) ShutterGesture.RELEASE_AF else ShutterGesture.TAP; c.consume(); break }
                                 c.consume()
                             }
@@ -314,8 +303,6 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
                         when (result) {
                             ShutterGesture.TAP -> tap()
                             ShutterGesture.RELEASE_AF -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); latest.capture(autofocus = false) }
-                            ShutterGesture.BURST -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); latest.startBurst() }
-                            ShutterGesture.TIMER -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); latest.startSelfTimer(10) }
                             null -> Unit
                         }
                     }
@@ -327,7 +314,11 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
                 when {
                     running || recording -> Box(Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)).background(fill))
                     video -> Box(Modifier.size(size - 30.dp).clip(CircleShape).background(fill))
-                    else -> Box(Modifier.size(size - 14.dp).clip(CircleShape).background(fill))
+                    else -> Box(Modifier.size(size - 14.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+                        // Rafale ou retardateur armé : écrit sur le bouton
+                        if (drive != Drive.SINGLE) Text(if (drive.timer > 0) "${drive.timer} s" else "≡", Modifier.clearAndSetSemantics {}, color = Color.Black.copy(alpha = 0.8f),
+                            style = ReadoutStyle.copy(fontSize = if (drive.timer > 0) 15.sp else 22.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold))
+                    }
                 }
             }
         }
