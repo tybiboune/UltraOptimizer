@@ -6,6 +6,9 @@ import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.Histogram
 import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.Look
+import dev.zremote.camera.LookParams
+import dev.zremote.camera.Looks
 import dev.zremote.camera.PeakingLevel
 import dev.zremote.camera.AfArea
 import dev.zremote.camera.AfFrame
@@ -59,6 +62,29 @@ data class Handling(
     /** Tuiles épinglées du menu rapide, dans l'ordre ; null : le choix par défaut. */
     val favorites: List<String>? = null,
 )
+
+/**
+ * Looks : celui de la visée, l'intensité de chacun, les looks personnels, et ce que le téléphone garde d'une prise.
+ * L'original reste toujours sur la carte ; la version au look est calculée par le téléphone.
+ */
+data class LookState(
+    val current: String = Looks.NATURAL,
+    /** Intensité par look, en % (100 par défaut). */
+    val intensity: Map<String, Int> = emptyMap(),
+    val custom: List<Look> = emptyList(),
+    /** Téléphone : version au look et original (sinon le look seul). */
+    val keepOriginal: Boolean = true,
+    /** Recette du look en cours retouchée et pas encore enregistrée, ou null (non retenue d'une séance à l'autre). */
+    val edit: LookParams? = null,
+) {
+    val all: List<Look> get() = Looks.BUILT_IN + custom
+    fun look(id: String = current): Look = all.firstOrNull { it.id == id } ?: Looks.BUILT_IN[0]
+    fun k(id: String = current): Int = intensity[id] ?: 100
+    /** Recette appliquée à la visée et aux prises. */
+    val params: LookParams get() = edit ?: look().params
+    /** Un look agit sur l'image (sinon la visée et les prises restent telles quelles). */
+    val active: Boolean get() = !params.neutral && k() > 0
+}
 
 /** Séance studio en cours. */
 data class StudioUi(
@@ -128,6 +154,11 @@ data class CameraUi(
     val lastCaptureMs: Long? = null,
     /** Vignette de la dernière prise (relecture d'un appui). */
     val lastShot: ImageBitmap? = null,
+    /** Looks ; [original] : la visée sans look (avant · après, appui long), quand un look agit. */
+    val looks: LookState = LookState(),
+    val original: ImageBitmap? = null,
+    /** Prises en cours de rendu au look. */
+    val lookBusy: Int = 0,
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
     val presets: List<Preset> = emptyList(),
@@ -196,6 +227,17 @@ interface CameraActions {
     fun setHandling(handling: Handling) {}
     /** Toucher « mise au point + photo » : le point à l'endroit touché, puis la vue. */
     fun focusAndCapture(nx: Float, ny: Float) { focusAt(nx, ny); capture() }
+    // Looks
+    fun setLook(id: String) {}
+    fun setLookIntensity(id: String, percent: Int) {}
+    /** Recette retouchée en direct (null : revenir à celle du look). */
+    fun editLook(params: LookParams?) {}
+    /** Crée un look personnel à partir de [params] et le choisit. */
+    fun saveLookAs(params: LookParams) {}
+    fun deleteLook(id: String) {}
+    fun setKeepOriginal(keep: Boolean) {}
+    /** Relecture : enregistre la dernière prise avec le look [id]. */
+    fun saveShotWithLook(id: String) {}
     fun openGallery() {}
     fun startSelfTimer(seconds: Int) {}
     fun startInterval(plan: IntervalPlan) {}

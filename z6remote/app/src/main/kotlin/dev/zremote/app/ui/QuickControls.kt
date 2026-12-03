@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +59,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -413,6 +416,11 @@ internal fun LastShotButton(ui: CameraUi, onReview: () -> Unit, onGallery: () ->
         } else {
             Icon(ZIcons.Gallery, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
+        // Version au look en cours de calcul
+        if (ui.lookBusy > 0) {
+            val busy = stringResource(R.string.look_saving)
+            CircularProgressIndicator(Modifier.size(size - 10.dp).semantics { contentDescription = busy }, strokeWidth = 2.dp, color = Amber)
+        }
     }
 }
 
@@ -426,10 +434,21 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { image = actions.lastShotPreview(); failed = image == null }
+    // Changer de look après coup : le look choisi est rendu sur l'aperçu ; l'enregistrement repart de l'original
+    var picked by remember { mutableStateOf(ui.looks.current) }
+    val base = image ?: ui.lastShot
+    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, ui.looks) {
+        val b = base ?: return@produceState
+        val st = ui.looks
+        val p = if (picked == st.current) st.params else st.look(picked).params
+        value = if (p.neutral) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, st.k(picked) / 100f).asImageBitmap() }.getOrNull()
+        }
+    }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var pull by remember { mutableFloatStateOf(0f) }
-    val shown = image ?: ui.lastShot
+    val shown = looked ?: base
     // Fond réactif aux touchers : la visée dessous (élément recouvert) ne les reçoit pas
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.97f)).pointerInput(Unit) {
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
@@ -457,8 +476,10 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
                 .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y + pull },
                 contentScale = ContentScale.Fit)
         }
+        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it }, onSave = { actions.saveShotWithLook(picked) },
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp))
         if (image == null) {
-            Glass(Modifier.align(Alignment.BottomCenter).padding(24.dp), shape = CircleShape) {
+            Glass(Modifier.align(Alignment.Center).padding(24.dp), shape = CircleShape) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!failed) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Amber)
                     Text(stringResource(if (failed) R.string.review_failed else R.string.review_loading), style = MaterialTheme.typography.labelLarge)

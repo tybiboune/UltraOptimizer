@@ -5,6 +5,10 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import dev.zremote.app.ui.GridKind
+import dev.zremote.app.ui.LookState
+import dev.zremote.camera.Look
+import dev.zremote.camera.LookCodec
+import dev.zremote.camera.Txt
 import dev.zremote.app.ui.Handling
 import dev.zremote.app.ui.TouchMode
 import dev.zremote.app.ui.UiLevel
@@ -62,6 +66,7 @@ data class Settings(
     /** Boîtier joint via le routeur du lieu (mode infrastructure) plutôt qu'en connexion directe. */
     val routerMode: Boolean = false,
     val handling: Handling = Handling(),
+    val looks: LookState = LookState(),
 )
 
 /**
@@ -93,6 +98,16 @@ class CameraSession(private val app: Application) {
                 grid = enumPref("grid", GridKind.OFF), touch = enumPref("touch", TouchMode.FOCUS), voice = enumPref("voice", VoiceMode.OFF),
                 favorites = prefs.getString("favorites", null)?.split(',')?.filter { it.isNotBlank() },
             ),
+            looks = LookState(
+                current = prefs.getString("look", null) ?: LookState().current,
+                intensity = prefs.getString("lookK", null)?.split(',')?.mapNotNull { e ->
+                    e.split('=').takeIf { it.size == 2 }?.let { (id, k) -> k.toIntOrNull()?.let { id to it.coerceIn(0, 100) } }
+                }?.toMap() ?: emptyMap(),
+                custom = prefs.getString("lookCustom", null)?.lines()?.mapNotNull { line ->
+                    line.split('\t').takeIf { it.size == 3 }?.let { (id, name, p) -> Look(id, Txt(name, name), Txt("", ""), LookCodec.decode(p), custom = true) }
+                } ?: emptyList(),
+                keepOriginal = prefs.getBoolean("lookOriginal", true),
+            ),
         ),
     )
 
@@ -108,6 +123,9 @@ class CameraSession(private val app: Application) {
             putBoolean("routerMode", s.routerMode); remove("immersive")
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
+            putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
+            putString("lookK", s.looks.intensity.entries.joinToString(",") { "${it.key}=${it.value}" })
+            putString("lookCustom", s.looks.custom.joinToString("\n") { "${it.id}\t${it.name.fr.replace('\t', ' ')}\t${LookCodec.encode(it.params)}" })
         }
         transfers.auto = s.autoTransfer
     }

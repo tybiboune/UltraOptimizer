@@ -20,6 +20,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +65,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -137,7 +144,7 @@ internal fun DemoHint(ui: CameraUi) {
  * Quitter demande confirmation (un appui malheureux ne coupe pas la séance).
  */
 @Composable
-internal fun TopBar(ui: CameraUi, actions: CameraActions) {
+internal fun TopBar(ui: CameraUi, actions: CameraActions, extra: (@Composable () -> Unit)? = null) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     val line = MaterialTheme.typography.labelMedium.copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f))
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -151,7 +158,8 @@ internal fun TopBar(ui: CameraUi, actions: CameraActions) {
             ControllerState.Idle -> Color.Gray to stringResource(R.string.status_disconnected)
         }
         Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-        Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = line)   // prend la place libre : batterie et Quitter au bord droit
+        Text(text, Modifier.weight(1f, fill = extra == null), maxLines = 1, overflow = TextOverflow.Ellipsis, style = line)   // prend la place libre : batterie et Quitter au bord droit
+        if (extra != null) Box(Modifier.weight(1f)) { extra() }   // pastille du look, juste après le nom du boîtier
         if (ui.usb) Icon(ZIcons.Usb, stringResource(R.string.link_usb), Modifier.size(14.dp), tint = Color.White)
         ui.recordingSince?.let { since ->
             val elapsed by produceState(0L, since) { while (true) { value = (System.currentTimeMillis() - since) / 1000; delay(500) } }
@@ -236,8 +244,16 @@ internal fun LiveViewPanel(
     histogramTop: androidx.compose.ui.unit.Dp = 8.dp,
     grid: GridKind = GridKind.THIRDS,
     histogram: Boolean = ui.assists.histogram,
+    /** Rideau avant · après (l'original à gauche), quand un look agit. */
+    compare: Boolean = false,
+    /** Hauteur réservée en haut de l'image (barre d'état posée dessus) : les étiquettes du rideau passent dessous. */
+    tagsTop: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     val frame = ui.frame
+    val original = ui.original
+    var holding by remember { mutableStateOf(false) }               // appui long : l'original tant que le doigt reste
+    var split by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var widthPx by remember { mutableIntStateOf(1) }
     val lvDescription = stringResource(R.string.lv_description)
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
     val latestTap by androidx.compose.runtime.rememberUpdatedState(onTap)   // le geste garde le dernier comportement demandé
@@ -246,13 +262,53 @@ internal fun LiveViewPanel(
             .onGloballyPositioned { c -> glass.origin?.takeIf { it.isAttached }?.let { o -> glass.imageRect = Rect(o.localPositionOf(c, Offset.Zero), c.size.toSize()) } }
             .background(Graphite.low)   // coins droits : le cadre se lit jusqu'aux angles
             .semantics { contentDescription = lvDescription }
+            .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
+            .pointerInput(original != null) {
+                if (original != null) awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val slop = viewConfiguration.touchSlop
+                    // Immobile au-delà du délai d'appui long : on montre l'original jusqu'au relâcher
+                    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (c == null || !c.pressed || (c.position - down.position).getDistance() > slop) break
+                        }
+                        true
+                    }
+                    if (ended == null) {
+                        holding = true
+                        try { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } finally { holding = false }
+                    }
+                }
+            }
             .pointerInput(ui.connected) {
                 if (ui.connected) detectStrictTap { o -> latestTap(o.x / size.width, o.y / size.height) }
             },
     ) {
         if (frame != null) {
-            Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            if (original != null && (holding || compare)) {
+                if (!holding) {
+                    // Rideau : l'original à gauche du trait, le look à droite ; le trait se fait glisser
+                    Image(original, null, Modifier.fillMaxSize().drawWithContent {
+                        clipRect(right = size.width * split) { this@drawWithContent.drawContent() }
+                    }, contentScale = ContentScale.FillBounds)
+                    Box(Modifier.fillMaxHeight().width(44.dp)
+                        .offset { IntOffset((split * widthPx - 22.dp.toPx()).roundToInt(), 0) }
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures { ch, d -> ch.consume(); split = (split + d / widthPx).coerceIn(0.05f, 0.95f) }
+                        }.testTag("curtain"), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxHeight().width(1.5.dp).background(Color.White.copy(alpha = 0.85f)))
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).border(1.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                            Text("⇔", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                val tag = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(Color.Black, blurRadius = 4f))
+                Text(stringResource(R.string.look_original_tag), Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = tagsTop), color = Color.White, style = tag)
+                if (!holding) Text(lookLabel(ui.looks), Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = tagsTop), color = Amber, style = tag)
+            }
         } else if (ui.status !is ControllerState.Reconnecting) {
             Text(stringResource(if (ui.liveViewOn) R.string.lv_starting else R.string.lv_paused),
                 Modifier.align(Alignment.Center), color = Color.Gray)

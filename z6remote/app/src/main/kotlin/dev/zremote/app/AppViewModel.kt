@@ -40,7 +40,11 @@ import dev.zremote.camera.TransferState
 import dev.zremote.camera.applyPreset
 import dev.zremote.camera.bracket
 import dev.zremote.camera.capturePreset
+import dev.zremote.ptp.ObjectFormat
 import dev.zremote.ptp.ObjectInfo
+import dev.zremote.camera.Look
+import dev.zremote.camera.LookParams
+import dev.zremote.camera.Txt
 import dev.zremote.app.ui.ExtraCameraUi
 import dev.zremote.app.ui.BleDeviceUi
 import dev.zremote.app.ui.BleUi
@@ -112,6 +116,9 @@ private data class LocalUi(
     val lastShot: ImageBitmap? = null,
     val lastHandle: Int? = null,
     val capturing: Boolean = false,
+    /** Visée sans look, quand un look agit. */
+    val original: ImageBitmap? = null,
+    val lookBusy: Int = 0,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
@@ -210,6 +217,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -233,6 +241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     }
                     is CameraNotice.ObjectAdded -> {
                         local.update { it.copy(lastHandle = n.handle) }
+                        lookShot(n.handle)
                         // Vignette de la dernière prise, à côté du déclencheur
                         launch { thumbnail(n.handle)?.let { b -> local.update { if (it.lastHandle == n.handle) it.copy(lastShot = b) else it } } }
                     }
@@ -244,7 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             combine(liveViewVisible, local, controller.state, screen) { visible, l, st, sc ->
                 visible && sc == Screen.CAMERA && l.liveViewOn && (st is ControllerState.Connected || st is ControllerState.Reconnecting)
             }.distinctUntilChanged().collectLatest { active ->
-                if (!active) { local.update { it.copy(frame = null, overlay = null, histogram = null, fps = 0.0, af = null) }; return@collectLatest }
+                if (!active) { local.update { it.copy(frame = null, original = null, overlay = null, histogram = null, fps = 0.0, af = null) }; return@collectLatest }
                 var last = 0L
                 controller.liveView().collect { f ->
                     val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra, it.falseColor, it.lutOn && session.lut.value != null) }
@@ -253,7 +262,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     val inst = if (last == 0L) 0.0 else 1e9 / (now - last)
                     last = now
                     local.update {
-                        it.copy(frame = analyzed.frame, overlay = analyzed.overlay, histogram = analyzed.histogram, af = f.af,
+                        it.copy(frame = analyzed.frame, original = analyzed.original, overlay = analyzed.overlay, histogram = analyzed.histogram, af = f.af,
                             fps = if (it.fps == 0.0) inst else it.fps * 0.85 + inst * 0.15)
                     }
                 }
@@ -261,7 +270,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    private class Analyzed(val frame: ImageBitmap, val overlay: ImageBitmap?, val histogram: Histogram?)
+    private class Analyzed(val frame: ImageBitmap, val overlay: ImageBitmap?, val histogram: Histogram?, val original: ImageBitmap? = null)
+
+    /** Numéro d'image de visée : renouvelle le grain des looks. */
+    private var frameNo = 0
 
     /** Décode l'image de visée et calcule les aides sur une version réduite (320 px de large). */
     private fun decode(jpeg: ByteArray, assists: Assists): Analyzed? {
@@ -281,7 +293,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val hist = ImageAnalysis.histogram(px)
         val ov = if (assists.peaking == null && !assists.zebra) null else ImageAnalysis.overlay(px, w, h, peaking = assists.peaking, zebraThreshold = if (assists.zebra) 245 else null)
             ?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() }
-        return Analyzed((shown ?: bmp).asImageBitmap(), ov, hist)
+        // Look : rendu sur l'image de visée entière ; l'original reste disponible (avant · après, appui long)
+        val looks = session.settings.value.looks
+        val look = if (shown == null && looks.active) runCatching { LookImaging.render(bmp, looks.params, looks.k() / 100f, frameNo++) }.getOrNull() else null
+        return Analyzed((shown ?: look ?: bmp).asImageBitmap(), ov, hist, original = if (look != null) bmp.asImageBitmap() else null)
     }
 
     fun connect(r: dev.zremote.app.ui.WifiRequest) = session.connect(r.ssid, r.host, r.passphrase, r.routerMode)
@@ -370,6 +385,96 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             }
         }
     }
+    // --- Looks ---
+
+    private fun updateLooks(f: (dev.zremote.app.ui.LookState) -> dev.zremote.app.ui.LookState) = session.updateSettings { it.copy(looks = f(it.looks)) }
+
+    override fun setLook(id: String) = updateLooks { it.copy(current = id, edit = null) }
+    override fun setLookIntensity(id: String, percent: Int) = updateLooks { it.copy(intensity = it.intensity + (id to percent.coerceIn(0, 100))) }
+    override fun editLook(params: LookParams?) = updateLooks { it.copy(edit = params?.takeIf { p -> p != it.look().params }) }
+    override fun setKeepOriginal(keep: Boolean) = updateLooks { it.copy(keepOriginal = keep) }
+
+    override fun saveLookAs(params: LookParams) {
+        val st = session.settings.value.looks
+        val n = generateSequence(1) { it + 1 }.first { k -> st.custom.none { it.id == "c$k" } }
+        val name = str(R.string.look_custom_name, n)
+        val look = Look("c$n", Txt(name, name), Txt("", ""), params, custom = true)
+        updateLooks { it.copy(custom = it.custom + look, current = look.id, edit = null, intensity = it.intensity + (look.id to 100)) }
+        _messages.tryEmit(str(R.string.look_created, name))
+    }
+
+    override fun deleteLook(id: String) = updateLooks { s ->
+        s.copy(custom = s.custom.filterNot { it.id == id }, intensity = s.intensity - id,
+            current = if (s.current == id) dev.zremote.camera.Looks.NATURAL else s.current, edit = if (s.current == id) null else s.edit)
+    }
+
+    /** Original de la dernière prise rendue au look (gardé pour changer de look après coup sans le rapatrier à nouveau). */
+    private class Shot(val handle: Int, val info: ObjectInfo, val bytes: ByteArray)
+    @Volatile private var lastSource: Shot? = null
+    @Volatile private var lastJpegAt = 0L
+
+    /** Source pleine définition d'une prise : le JPEG ; pour un RAW seul, l'aperçu qu'il contient. */
+    private suspend fun shotSource(handle: Int, info: ObjectInfo): Shot {
+        lastSource?.takeIf { it.handle == handle }?.let { return it }
+        val bytes = if (info.format == ObjectFormat.JPEG) java.io.ByteArrayOutputStream().also { controller.download(handle, it) }.toByteArray()
+        else controller.preview(handle)
+        return Shot(handle, info, bytes).also { lastSource = it }
+    }
+
+    /** Rend [shot] au look et l'enregistre dans l'album ; avec [keepOriginal], l'original l'accompagne (s'il n'est pas déjà rapatrié). */
+    private suspend fun saveLooked(shot: Shot, look: Look, params: LookParams, k: Float, keepOriginal: Boolean) {
+        local.update { it.copy(lookBusy = it.lookBusy + 1) }
+        try {
+            val out = withContext(Dispatchers.Default) { LookImaging.renderJpeg(shot.bytes, params, k) }
+            withContext(Dispatchers.IO) {
+                LookAlbum.save(getApplication<Application>(), LookAlbum.name(shot.info.filename, look.id), out)
+                val jpeg = shot.info.format == ObjectFormat.JPEG
+                if (keepOriginal && jpeg && !session.transfers.accepts(session.settings.value.autoTransfer, shot.info)) {
+                    LookAlbum.save(getApplication<Application>(), shot.info.filename, shot.bytes)
+                }
+            }
+            _messages.tryEmit(str(R.string.look_saved, look.name.toString()))
+        } finally {
+            local.update { it.copy(lookBusy = it.lookBusy - 1) }
+        }
+    }
+
+    /**
+     * Nouvelle vue sur la carte avec un look actif : rapatriement, rendu pleine définition, enregistrement.
+     * RAW + JPEG : seul le JPEG sert ; un RAW seul (pas de JPEG jumeau dans les 2,5 s) est rendu depuis son aperçu.
+     */
+    private fun lookShot(handle: Int) {
+        val st = session.settings.value.looks
+        if (!st.active) return
+        val look = st.look(); val params = st.params; val k = st.k() / 100f
+        viewModelScope.launch {
+            try {
+                val info = controller.objectInfo(handle)
+                when (ObjectFormat.extension(info.format, info.filename)) {
+                    "jpg", "jpeg" -> lastJpegAt = System.currentTimeMillis()
+                    "nef", "nrw" -> { val t0 = System.currentTimeMillis(); delay(2_500); if (lastJpegAt >= t0 - 1_000) return@launch }
+                    else -> return@launch
+                }
+                saveLooked(shotSource(handle, info), look, params, k, st.keepOriginal)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _messages.tryEmit(str(R.string.look_failed, describe(t)))
+            }
+        }
+    }
+
+    override fun saveShotWithLook(id: String) {
+        val handle = lastSource?.handle ?: local.value.lastHandle ?: return
+        val st = session.settings.value.looks
+        val look = st.look(id)
+        val params = if (id == st.current) st.params else look.params
+        launchAction(str(R.string.look_review_save)) {
+            val info = controller.objectInfo(handle)
+            saveLooked(shotSource(handle, info), look, params, st.k(id) / 100f, keepOriginal = false)
+        }
+    }
+
     override fun toggleLiveView() = local.update { it.copy(liveViewOn = !it.liveViewOn) }
     override fun setAssists(assists: Assists) {
         if (assists.lut && session.lut.value == null) { importLut(); return }

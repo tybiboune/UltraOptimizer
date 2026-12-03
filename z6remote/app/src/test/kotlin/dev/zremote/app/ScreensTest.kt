@@ -146,6 +146,12 @@ class ScreensTest {
         override fun setSubject(subject: AfSubject) { calls += "subject $subject" }
         override fun autofocusNow() { calls += "af-on" }
         override fun manualFocus(steps: Int) { calls += "mf $steps" }
+        override fun setLook(id: String) { calls += "look $id" }
+        override fun setLookIntensity(id: String, percent: Int) { calls += "k $id" }
+        override fun editLook(params: dev.zremote.camera.LookParams?) { calls += "edit leak ${params?.leakType} ${params?.leakFlipX} ${(params?.leakSeed ?: 0) > 0}" }
+        override fun saveLookAs(params: dev.zremote.camera.LookParams) { calls += "save look" }
+        override fun setKeepOriginal(keep: Boolean) { calls += "keep $keep" }
+        override fun saveShotWithLook(id: String) { calls += "shot look $id" }
     }
 
     private class FakeGallery(val thumb: ImageBitmap) : GalleryActions {
@@ -712,6 +718,68 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_rafale.png")
         compose.onNodeWithContentDescription("Arrêter la séquence").performClick()
         assertEquals(listOf("cancel"), rec.calls)
+    }
+
+    /** Visée avec le look Toy cam : l'image rendue au look, l'original gardé pour l'avant · après. */
+    private fun withToyCam(level: UiLevel = UiLevel.ADVANCED): dev.zremote.app.ui.CameraUi {
+        val toy = dev.zremote.camera.Looks.builtIn("toy")!!.params
+        return connected(level).copy(frame = LookImaging.render(frameBitmap(), toy, 1f).asImageBitmap(), original = frame(),
+            looks = dev.zremote.app.ui.LookState(current = "toy"))
+    }
+
+    /** Looks : panneau (carrousel, intensité), avant · après sur la visée, recette avec les fuites, miroirs et tirage. */
+    @Test
+    fun looksPanneauRideauRecette() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(withToyCam(), rec) } }
+        compose.onNodeWithContentDescription("Looks").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Croisé").performClick()
+        compose.onNodeWithText("Avant · après").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("curtain").assertExists()
+        compose.onNodeWithText("ORIGINAL").assertExists()
+        Thread.sleep(400); compose.waitForIdle()   // vignettes calculées hors du fil principal
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_panneau.png")
+        compose.onNodeWithText("Recette").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("recipe").assertExists()
+        compose.onNodeWithContentDescription("Rayures").performScrollTo().performClick()
+        compose.onNodeWithText("↔ Miroir horizontal").performScrollTo().performClick()
+        compose.onNodeWithText("⚄ Aléatoire").performScrollTo().performClick()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_recette.png")
+        assertEquals(listOf("look cross", "edit leak 2 false false", "edit leak 0 true false", "edit leak 0 false true"), rec.calls)
+    }
+
+    /** Looks en paysage : panneau en voile au bas de l'image, pastille du look dans la barre du haut. */
+    @Test
+    @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
+    fun looksPaysage() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(withToyCam(), rec) } }
+        compose.onNodeWithContentDescription("Toy cam").performClick()   // la pastille ouvre les looks
+        compose.waitForIdle()
+        compose.onNodeWithTag("looks").assertExists()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_paysage.png")
+        compose.onNodeWithText("Look + original").performClick()
+        assertEquals(listOf("keep false"), rec.calls)
+    }
+
+    /** Relecture : changer de look après coup et enregistrer cette version. */
+    @Test
+    fun looksRelecture() {
+        val rec = Recorder().apply { preview = frame() }
+        compose.setContent { ZRemoteTheme { CameraScreen(withToyCam().copy(lastShot = frame()), rec) } }
+        compose.onNodeWithContentDescription("Dernière photo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("review_looks").assertExists()
+        compose.onAllNodesWithContentDescription("Diapo vive").onLast().performClick()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_relecture.png")
+        compose.onNodeWithText("Enregistrer cette version").performClick()
+        assertEquals(listOf("shot look diapo"), rec.calls)
     }
 
     /** Dernière photo : vignette au pouce, relecture plein écran de l'aperçu grand format. */

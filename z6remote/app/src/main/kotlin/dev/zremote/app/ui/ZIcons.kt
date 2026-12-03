@@ -101,6 +101,12 @@ object ZIcons {
         moveTo(12f, 3f); quadTo(13f, 10f, 20f, 12f); quadTo(13f, 14f, 12f, 21f); quadTo(11f, 14f, 4f, 12f); quadTo(11f, 10f, 12f, 3f); close()
     }
 
+    /** Looks : deux cercles qui se chevauchent (deux rendus d'une même image). */
+    val Look = icon("look") {
+        moveTo(15f, 12f); arcTo(6f, 6f, 0f, true, true, 3f, 12f); arcTo(6f, 6f, 0f, true, true, 15f, 12f)
+        moveTo(21f, 12f); arcTo(6f, 6f, 0f, true, true, 9f, 12f); arcTo(6f, 6f, 0f, true, true, 21f, 12f)
+    }
+
     val Pause = icon("pause") { moveTo(9f, 6f); lineTo(9f, 18f); moveTo(15f, 6f); lineTo(15f, 18f) }
 
     val Play = icon("play") { moveTo(8f, 5.5f); lineTo(18.5f, 12f); lineTo(8f, 18.5f); close() }

@@ -1,5 +1,18 @@
 # En préparation (non publié)
 
+- **Looks** (bouton LOOK) : quatorze rendus façon pellicule (Chrome doux, Diapo vive, Argentique 400, Toy cam,
+  Croisé, Ciné sarcelle, Instantané, N&B grain, N&B doux, Sépia, Infrarouge, Sans blanchiment, Rétro 70), **appliqués
+  en direct à la visée** par le téléphone. Carrousel dont chaque vignette montre la visée avec le look, intensité de
+  0 à 100 %, **avant · après** en rideau à faire glisser, appui long sur l'image pour revoir l'original.
+  - **Double enregistrement** : l'original reste sur la carte ; le téléphone rapatrie le JPEG, le rend au look en
+    pleine définition (EXIF recopié) et l'enregistre dans l'album ZRemote, avec l'original ou seul. RAW seul : rendu
+    depuis l'aperçu du NEF.
+  - **Recette** : température, teinte, saturation, noir et blanc, contraste, noirs délavés, hautes lumières douces,
+    virage des ombres et des hautes lumières, grain, halo, vignettage, **dix fuites de lumière** (miroirs, variante
+    tirée au sort), cadre instantané ou bord de film ; « Enregistrer comme nouveau » crée un look personnel, retenu
+    d'une séance à l'autre.
+  - **Relecture** : changer de look après coup et enregistrer cette version.
+
 - **Écran de prise de vue unique** : l'image d'abord, immobile et de taille constante ; fond noir neutre, commandes
   en texte et en voiles translucides.
 - **La roue de réglages, le panneau à paliers et la molette fantôme sont retirés.** À leur place :
