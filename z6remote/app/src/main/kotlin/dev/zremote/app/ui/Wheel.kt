@@ -478,9 +478,9 @@ private fun WheelPage(
             }
             // Repère ambre, au sommet de l'arc
             val tip = Path().apply {
-                val o1 = c + polar(frame.facing - 2.4f, r + 1.dp.toPx())
-                val o2 = c + polar(frame.facing + 2.4f, r + 1.dp.toPx())
-                val t = c + polar(frame.facing, r - 9.dp.toPx())
+                val o1 = c + polar(frame.facing - 1.6f, r + 4.dp.toPx())   // repère court : ne mord pas le libellé
+                val o2 = c + polar(frame.facing + 1.6f, r + 4.dp.toPx())
+                val t = c + polar(frame.facing, r - 3.dp.toPx())
                 moveTo(o1.x, o1.y); lineTo(o2.x, o2.y); lineTo(t.x, t.y); close()
             }
             drawPath(tip, Amber)
@@ -561,7 +561,7 @@ private fun Hub(
             ) { Icon(ZIcons.ChevronLeft, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
         }
         Box(
-            Modifier.widthIn(min = 72.dp, max = if (vertical) 92.dp else 200.dp).clip(RoundedCornerShape(8.dp)).background(WheelInk)
+            Modifier.widthIn(min = 72.dp, max = if (vertical) 88.dp else 200.dp).clip(RoundedCornerShape(8.dp)).background(WheelInk)
                 .clickable(enabled = s != null, onClick = onActivate)
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
@@ -571,7 +571,7 @@ private fun Hub(
                         CustomAccessibilityAction(prev) { onStep(-1); true },
                     )
                 }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 5.dp, vertical = 6.dp),   // logement étroit : le titre entier doit tenir
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
@@ -589,7 +589,7 @@ private fun Hub(
                 val t = if (dial != null) dial.label else si?.label ?: page.label
                 val v = if (dial != null) si?.value ?: value else si?.value
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(t.uppercase(), style = CapsLabel, color = Amber, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.uppercase(), style = CapsLabel.copy(letterSpacing = 0.sp), color = Amber, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (v != null) Text(v, maxLines = 1, softWrap = false, style = ReadoutStyle.copy(fontSize = 20.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold))
                 }
             }

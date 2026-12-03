@@ -176,6 +176,10 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val freeW = (wPx - railPx - minOf(wPx - railPx, hPx * aspect)).coerceAtLeast(0f)
         val restEnd = LandscapeRail + with(density) { minOf(freeW, wheelDepth(true).toPx()).toDp() }
         // Petit écran portrait : l'arc rejoindrait la lecture, qui s'efface le temps de la roue
+        // Paysage : la ligne d'état se cale sur les bords de l'image au repos, pas sur ceux de l'écran
+        val sidePx = ((wPx - with(density) { restEnd.toPx() } - hPx * aspect) / 2f).coerceAtLeast(0f)
+        val hudSpan = if (landscape) with(density) { Modifier.padding(start = sidePx.toDp(), end = restEnd + sidePx.toDp()) }
+            else Modifier.windowInsetsPadding(WindowInsets.displayCutout)
         val readoutClash = !landscape && frame.area.top < imageBottom + with(density) { 56.dp.toPx() }
         val imageArea = if (landscape) Modifier.padding(end = maxOf((sideW + LandscapeRail) * open, restEnd))
             else Modifier.padding(top = with(density) { imageTop.toDp() }, bottom = PortraitBar)
@@ -199,8 +203,9 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                     }
                 }
                 Column(Modifier.fillMaxWidth().onSizeChanged { hudH = it.height.toFloat() }   // marges comprises
+                    .then(hudSpan)
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent)))
-                    .windowInsetsPadding(WindowInsets.displayCutout).padding(bottom = 6.dp),
+                    .padding(bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TopBar(ui, actions)
                     ui.studio?.let { Box(Modifier.padding(horizontal = 12.dp)) { StudioLine(it) } }

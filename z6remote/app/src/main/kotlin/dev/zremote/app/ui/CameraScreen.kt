@@ -181,6 +181,7 @@ internal fun TopBar(ui: CameraUi, actions: CameraActions) {
         confirmButton = { TextButton(onClick = { confirm = false; actions.disconnect() }) { Text(stringResource(R.string.disconnect_action), color = ErrorRed) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel_action)) } },
         containerColor = Graphite.high,
+        shape = RoundedCornerShape(10.dp),
     )
 }
 
