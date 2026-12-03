@@ -34,6 +34,16 @@ class LooksTest {
         assertTrue(px.contentEquals(before))
     }
 
+    /** Image haute (plusieurs bandes calculées en parallèle) : chaque ligne est traitée, une seule fois. */
+    @Test
+    fun `toutes les lignes traitees une fois`() {
+        val w = 40; val h = 300
+        val px = IntArray(w * h) { argb(200, 100, 50) }
+        LookRenderer(Looks.builtIn("nbd")!!.params).apply(px, w, h)
+        val ref = IntArray(1) { argb(200, 100, 50) }.also { LookRenderer(Looks.builtIn("nbd")!!.params).apply(it, 1, 1) }[0]
+        px.forEachIndexed { i, c -> assertEquals(ref, c, "pixel $i") }
+    }
+
     @Test
     fun `noir et blanc egalise les couches`() {
         val px = ramp(32, 4)

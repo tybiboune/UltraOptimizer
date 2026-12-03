@@ -248,7 +248,7 @@ class LookRenderer(val params: LookParams) {
         val bands = max(1, min(8, h / 32))
         IntStream.range(0, bands).parallel().forEach { bnd ->
             val y0 = h * bnd / bands; val y1 = h * (bnd + 1) / bands
-            applyRows(px, w, h, y0, y1 - y0, 0, fx, halo, k, time, grainScale)
+            applyRows(px, w, h, y0, y1 - y0, y0 * w, fx, halo, k, time, grainScale)
         }
     }
 
