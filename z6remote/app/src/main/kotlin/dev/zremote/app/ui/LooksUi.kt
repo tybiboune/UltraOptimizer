@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -184,9 +185,11 @@ private fun PanelButton(text: String, on: Boolean, modifier: Modifier = Modifier
 private fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                        valueRange: ClosedFloatingPointRange<Float> = 0f..1f) {
     val active = if (enabled) Amber else Color.White.copy(alpha = 0.3f)
-    Slider(value, onChange, modifier, enabled = enabled, valueRange = valueRange,
+    val slider = remember(valueRange) { SliderState(value, valueRange = valueRange) }
+    if (slider.value != value) slider.value = value   // la valeur vient du modèle
+    Slider(slider, onChange, modifier, enabled = enabled,
         thumb = { Box(Modifier.size(12.dp).background(active, CircleShape)) },
-        track = { state ->
+        track = { state: SliderState ->
             val span = state.valueRange.endInclusive - state.valueRange.start
             val f = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
             Canvas(Modifier.fillMaxWidth().height(2.dp)) {
