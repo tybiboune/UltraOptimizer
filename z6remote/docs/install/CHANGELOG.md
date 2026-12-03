@@ -1,4 +1,4 @@
-# En préparation (non publié)
+# ZRemote 0.15.0
 
 - **Troisième niveau de réglage** dans le menu rapide : quand une valeur demande à être précisée, ses sous-réglages
   apparaissent sous les choix, sur des échelles fines à crans (toucher ou glisser, vibration à chaque cran, envoi au
