@@ -33,6 +33,7 @@ a{color:var(--amber)}
 /* Pipette (couleur partielle) : pastille de la couleur touchée */
 .pip{position:absolute;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.5);pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .25s,transform .25s}
 .pip.on{opacity:1;transform:none}
+.pchint{display:flex;align-items:center;gap:8px;margin:2px 0 6px}.pchint i{width:18px;height:18px;border-radius:50%;border:2px solid #fff;flex:none}
 .tag{top:36px;padding:2px 7px;border-radius:3px;background:rgba(0,0,0,.5);font-size:10px;font-weight:700;letter-spacing:.08em;color:#fff;pointer-events:none;opacity:0;transition:opacity .15s}
 .tag.on{opacity:1}
 #tagL{left:8px}#tagR{right:8px;color:var(--amber)}
@@ -755,6 +756,27 @@ const SL=[
  ['pcW','Tolérance',.02,.25,.01,v=>'± '+Math.round(v*360)+'°'],
  ['pcH','Teinte gardée',0,1,.01,v=>{const C=[0,.0833,.1667,.3333,.5,.6111,.75,.8889,1];let b=0;C.forEach((c,i)=>{if(Math.abs(v-c)<Math.abs(v-C[b]))b=i;});return HB[b%8][0];}],
 ];
+/* Types de look : ordre des sections de la recette (les réglages qui font le look en tête), réglages mis en premier
+   dans leur section, sections masquées (sans effet pour ce type). Le type se déduit de la recette d'origine du look. */
+const KINDS={
+ partial:{order:['Couleur partielle','Tonalité','Couleur','Matière','Optique','Virage','Couleur par teinte'],lead:['pcH','pcW','pcA']},
+ mini:{order:['Optique','Couleur','Tonalité','Matière','Virage','Couleur par teinte','Couleur partielle'],lead:['tilt','tiltY','sat','con']},
+ mono:{order:['Tonalité','Matière','Virage','Optique','Couleur','Couleur partielle'],lead:['con','grain','gsh','gsize','mono'],hide:['Couleur par teinte']},
+ expired:{order:['Matière','Couleur','Tonalité','Virage','Optique','Couleur par teinte','Couleur partielle'],lead:['mottle','grain','gsize','tint','temp','fade']},
+ light:{order:['Matière','Tonalité','Couleur','Virage','Optique','Couleur par teinte','Couleur partielle'],lead:['glow','glowT','clar','halo']},
+ leak:{order:['Optique','Matière','Couleur','Tonalité','Virage','Couleur par teinte','Couleur partielle'],lead:['leak','vig','halo','grain']},
+ toned:{order:['Virage','Tonalité','Matière','Optique','Couleur','Couleur partielle'],lead:['shA','hiA','con'],hide:['Couleur par teinte']},
+ detail:{order:['Matière','Couleur','Tonalité','Virage','Optique','Couleur par teinte','Couleur partielle'],lead:['clar','grain']},
+ tone:{order:['Tonalité','Virage','Couleur','Matière','Optique','Couleur par teinte','Couleur partielle'],lead:['con','fade','shoulder']},
+ color:{order:['Couleur','Couleur par teinte','Tonalité','Virage','Matière','Optique','Couleur partielle'],lead:['sat','temp','tint','comp','dens']},
+};
+function kindOf(p){
+  if(+p.pcA>0)return 'partial';if(+p.tilt>0)return 'mini';
+  if(+p.mono>=.5)return +p.shA>=.5?'toned':'mono';if(+p.mottle>0)return 'expired';
+  if(+p.leak>0)return 'leak';if(+p.glow>0||+p.halo>=.2)return 'light';if(+p.clar>=.5)return 'detail';
+  // tonalité : courbe ou noirs relevés identiques sur les trois couches (sinon c'est un travail de couleur, ex. croisé)
+  const same=a=>Math.max(...a)-Math.min(...a)<.05;
+  if((same(p.gam)&&Math.abs(p.gam[0]-1)>.15)||(same(p.lift)&&p.lift[0]>=.06))return 'tone';return 'color';}
 const HK=[['hH','Teinte',v=>(v>0?'+':'')+Math.round(v*29)+'°'],['hS','Saturation',v=>(v>0?'+':'')+Math.round(v*100)],['hL','Luminosité',v=>(v>0?'+':'')+Math.round(v*100)]];
 function openRecipe(fresh){
   const l=look(S.look);
@@ -766,7 +788,19 @@ function renderRecipe(){
   const r=$('rec'),l=look(S.look),e=S.edit;r.classList.add('open');
   let h=`<h3><button data-x="back">${IC.back}</button><span>${S.fresh?'Nouveau look':l.n}${S.fresh?'':' · recette'}</span></h3>`;
   if(!S.fresh)h+=`<p>${l.d}</p>`;
-  SL.forEach(s=>{
+  // Ordre des réglages selon le type de look : ses réglages clés d'abord (voir KINDS)
+  const kd=KINDS[kindOf(S.fresh?D:params(l))];
+  const secs=[];SL.forEach(s=>{if(s.length===1&&s[0]!=='@hue')secs.push([s[0],[]]);else secs[secs.length-1][1].push(s);});
+  const ord=n=>{const i=kd.order.indexOf(n);return i<0?99:i;};
+  const lead=s=>{const i=kd.lead.indexOf(s[0]);return i<0?99:i;};
+  const rows=[];
+  secs.filter(([n])=>!(kd.hide||[]).includes(n)).sort((x,y)=>ord(x[0])-ord(y[0])).forEach(([n,items])=>{
+    rows.push([n]);
+    if(n==='Couleur partielle'){const C=+e.pcA>0?`hsl(${Math.round(+e.pcH*360)},75%,50%)`:'#555';
+      rows.push(['@html',`<p class="pchint"><i style="background:${C}"></i>Touchez l'image sur la couleur à garder.</p>`]);}
+    items.slice().sort((x,y)=>lead(x)-lead(y)).forEach(s=>rows.push(s));});
+  rows.forEach(s=>{
+    if(s[0]==='@html'){h+=s[1];return;}
     if(s[0]==='@hue'){const b=S.hb||0;
       h+='<div class="sw">'+HB.map(([n,c],i)=>`<button title="${n}" data-hb="${i}" style="background:${c}" class="${i===b?'on':''}"></button>`).join('')+'</div>';
       HK.forEach(([k,lab,f])=>h+=`<div class="row"><label>${HB[b][0]} · ${lab}</label><output id="o_${k}">${f(e[k][b])}</output><input type="range" min="-1" max="1" step=".05" value="${e[k][b]}" data-hk="${k}"></div>`);
