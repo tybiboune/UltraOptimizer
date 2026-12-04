@@ -76,12 +76,16 @@ data class LookState(
     val keepOriginal: Boolean = true,
     /** Recette du look en cours retouchée et pas encore enregistrée, ou null (non retenue d'une séance à l'autre). */
     val edit: LookParams? = null,
+    /** Couleur gardée choisie à la pipette (teinte 0..1), par look à couleur partielle. */
+    val pick: Map<String, Float> = emptyMap(),
 ) {
     val all: List<Look> get() = Looks.BUILT_IN + custom
     fun look(id: String = current): Look = all.firstOrNull { it.id == id } ?: Looks.BUILT_IN[0]
     fun k(id: String = current): Int = intensity[id] ?: 100
     /** Recette appliquée à la visée et aux prises. */
-    val params: LookParams get() = edit ?: look().params
+    val params: LookParams get() = edit ?: base()
+    /** Recette du look, avec la couleur choisie à la pipette. */
+    fun base(id: String = current): LookParams = look(id).params.let { p -> pick[id]?.let { p.copy(pcH = it) } ?: p }
     /** Un look agit sur l'image (sinon la visée et les prises restent telles quelles). */
     val active: Boolean get() = !params.neutral && k() > 0
 }
@@ -238,6 +242,8 @@ interface CameraActions {
     /** Ambiance d'une photo : choisir une image du téléphone, dont les couleurs et le contraste deviennent un look. */
     fun pickAmbiance() {}
     fun setKeepOriginal(keep: Boolean) {}
+    /** Couleur partielle : garder la couleur de l'image au point touché (coordonnées 0..1). */
+    fun pickLookColor(nx: Float, ny: Float) {}
     /** Relecture : enregistre la dernière prise avec le look [id]. */
     fun saveShotWithLook(id: String) {}
     fun openGallery() {}

@@ -61,6 +61,10 @@ import androidx.compose.ui.unit.sp
 import dev.zremote.app.LookImaging
 import dev.zremote.app.R
 import dev.zremote.camera.LookParams
+import dev.zremote.camera.LookRenderer
+import dev.zremote.camera.HueBands
+import dev.zremote.camera.LookKinds
+import dev.zremote.camera.LookKind
 import dev.zremote.camera.Looks
 import dev.zremote.camera.Rgb
 import dev.zremote.camera.Tones
@@ -118,7 +122,7 @@ internal fun LooksPanel(
     modifier: Modifier = Modifier,
 ) {
     val st = ui.looks
-    val thumbs = rememberLookThumbs(ui.original ?: ui.frame, st.all.map { Triple(it.id, if (it.id == st.current) st.params else it.params, 1f) })
+    val thumbs = rememberLookThumbs(ui.original ?: ui.frame, st.all.map { Triple(it.id, if (it.id == st.current) st.params else st.base(it.id), 1f) })
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.all.indexOfFirst { it.id == st.current } - 1).coerceAtLeast(0))   // le look en cours, avec son voisin de gauche
     Column(modifier.fillMaxWidth().clip(PanelShape).background(veil(docked)).padding(8.dp).testTag("looks"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -243,28 +247,15 @@ internal fun LookRecipe(ui: CameraUi, actions: CameraActions, docked: Boolean, o
         }
         Text(desc, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
 
-        Section(R.string.rec_color)
-        RecSlider(R.string.rec_temp, p.temp, -1f..1f, ::signed) { edit(p.copy(temp = it)) }
-        RecSlider(R.string.rec_tint, p.tint, -1f..1f, ::signed) { edit(p.copy(tint = it)) }
-        RecSlider(R.string.rec_sat, p.sat, 0f..2f, { pct(it) + " %" }) { edit(p.copy(sat = it)) }
-        RecSlider(R.string.rec_mono, p.mono, 0f..1f, { pct(it) + " %" }) { edit(p.copy(mono = it)) }
-        Section(R.string.rec_tone)
-        RecSlider(R.string.rec_con, p.con, -.5f..1f, ::signed) { edit(p.copy(con = it)) }
-        RecSlider(R.string.rec_fade, p.fade, 0f..0.3f, ::pct) { edit(p.copy(fade = it)) }
-        RecSlider(R.string.rec_shoulder, p.shoulder, 0f..1f, ::pct) { edit(p.copy(shoulder = it)) }
-        Section(R.string.rec_toning)
-        RecSlider(R.string.rec_shadows, p.shA, 0f..1f, ::pct) { edit(p.copy(shA = it)) }
-        ToneRow(p.shT) { edit(p.copy(shT = it, shA = if (p.shA > 0f) p.shA else .4f)) }
-        RecSlider(R.string.rec_highlights, p.hiA, 0f..1f, ::pct) { edit(p.copy(hiA = it)) }
-        ToneRow(p.hiT) { edit(p.copy(hiT = it, hiA = if (p.hiA > 0f) p.hiA else .4f)) }
-        Section(R.string.rec_texture)
-        RecSlider(R.string.rec_grain, p.grain, 0f..0.15f, { "${(it * 1000).roundToInt() / 10f}" }) { edit(p.copy(grain = it)) }
-        RecSlider(R.string.rec_gsize, p.gsize, 1f..3f, { "%.1f".format(java.util.Locale.ROOT, it) }) { edit(p.copy(gsize = it)) }
-        RecSlider(R.string.rec_halo, p.halo, 0f..0.6f, ::pct) { edit(p.copy(halo = it)) }
-        Section(R.string.rec_optics)
-        RecSlider(R.string.rec_vig, p.vig, 0f..1f, ::pct) { edit(p.copy(vig = it)) }
-        RecSlider(R.string.rec_leak, p.leak, 0f..1f, ::pct) { edit(p.copy(leak = it)) }
-        LeakPicker(ui, p) { edit(if (it.leak > 0f) it else it.copy(leak = .55f)) }
+        // Ordre selon le type du look (recette d'origine) : les réglages qui font le look d'abord
+        val spec = LookKinds.SPECS.getValue(if (look.params.ref != null) LookKind.COLOR else look.params.kind)
+        val sections = recipeSections(ui, p, ::edit)
+        val order = spec.order + sections.keys.filter { it !in spec.order }
+        order.filter { it !in spec.hide }.forEach { key ->
+            val sec = sections[key] ?: return@forEach
+            Section(sec.title)
+            sec.items.sortedBy { (k, _) -> if (k == "pcHint") -1 else spec.lead.indexOf(k).let { i -> if (i < 0) Int.MAX_VALUE else i } }.forEach { (_, item) -> item() }
+        }
         Section(R.string.rec_frame)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(R.string.rec_frame_none, R.string.rec_frame_instant, R.string.rec_frame_film).forEachIndexed { i, s ->
@@ -277,6 +268,100 @@ internal fun LookRecipe(ui: CameraUi, actions: CameraActions, docked: Boolean, o
         }
         if (look.custom) PanelButton(stringResource(R.string.rec_delete), false, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { actions.deleteLook(look.id); onClose() }
     }
+}
+
+/** Réglage de la recette : clé (champ de [LookParams]) et contenu. */
+private fun recItem(key: String, content: @Composable () -> Unit): Pair<String, @Composable () -> Unit> = key to content
+
+/** Section de la recette : titre et réglages (clé du champ de [LookParams], contenu). */
+private class RecSection(val title: Int, val items: List<Pair<String, @Composable () -> Unit>>)
+
+/** Toutes les sections de la recette, par clé (voir [LookKinds]) ; l'ordre vient du type de look. */
+private fun recipeSections(ui: CameraUi, p: LookParams, edit: (LookParams) -> Unit): Map<String, RecSection> = mapOf(
+    "partial" to RecSection(R.string.rec_partial, listOf(
+        recItem("pcHint") { PickHint(p.pcH) },
+        recItem("pcH") { RecSlider(R.string.rec_pc_hue, p.pcH, 0f..1f, { "${(it * 360).roundToInt()}°" }) { edit(p.copy(pcH = it)) } },
+        recItem("pcW") { RecSlider(R.string.rec_pc_tol, p.pcW, .02f..0.25f, { "± ${(it * 360).roundToInt()}°" }) { edit(p.copy(pcW = it)) } },
+        recItem("pcA") { RecSlider(R.string.rec_pc_amount, p.pcA, 0f..1f, { pct(it) + " %" }) { edit(p.copy(pcA = it)) } },
+    )),
+    "color" to RecSection(R.string.rec_color, listOf(
+        recItem("temp") { RecSlider(R.string.rec_temp, p.temp, -1f..1f, ::signed) { edit(p.copy(temp = it)) } },
+        recItem("tint") { RecSlider(R.string.rec_tint, p.tint, -1f..1f, ::signed) { edit(p.copy(tint = it)) } },
+        recItem("sat") { RecSlider(R.string.rec_sat, p.sat, 0f..2f, { pct(it) + " %" }) { edit(p.copy(sat = it)) } },
+        recItem("comp") { RecSlider(R.string.rec_comp, p.comp, 0f..1f, ::pct) { edit(p.copy(comp = it)) } },
+        recItem("dens") { RecSlider(R.string.rec_dens, p.dens, 0f..1f, ::pct) { edit(p.copy(dens = it)) } },
+        recItem("densB") { RecSlider(R.string.rec_densb, p.densB, 0f..1f, ::pct) { edit(p.copy(densB = it)) } },
+        recItem("mono") { RecSlider(R.string.rec_mono, p.mono, 0f..1f, { pct(it) + " %" }) { edit(p.copy(mono = it)) } },
+    )),
+    "hue" to RecSection(R.string.rec_hue, listOf(recItem("hue") { HueBandEditor(p, edit) })),
+    "tone" to RecSection(R.string.rec_tone, listOf(
+        recItem("con") { RecSlider(R.string.rec_con, p.con, -.5f..1f, ::signed) { edit(p.copy(con = it)) } },
+        recItem("fade") { RecSlider(R.string.rec_fade, p.fade, 0f..0.3f, ::pct) { edit(p.copy(fade = it)) } },
+        recItem("shoulder") { RecSlider(R.string.rec_shoulder, p.shoulder, 0f..1f, ::pct) { edit(p.copy(shoulder = it)) } },
+    )),
+    "toning" to RecSection(R.string.rec_toning, listOf(
+        recItem("shA") {
+            RecSlider(R.string.rec_shadows, p.shA, 0f..1f, ::pct) { edit(p.copy(shA = it)) }
+            ToneRow(p.shT) { edit(p.copy(shT = it, shA = if (p.shA > 0f) p.shA else .4f)) }
+        },
+        recItem("hiA") {
+            RecSlider(R.string.rec_highlights, p.hiA, 0f..1f, ::pct) { edit(p.copy(hiA = it)) }
+            ToneRow(p.hiT) { edit(p.copy(hiT = it, hiA = if (p.hiA > 0f) p.hiA else .4f)) }
+        },
+    )),
+    "texture" to RecSection(R.string.rec_texture, listOf(
+        recItem("grain") { RecSlider(R.string.rec_grain, p.grain, 0f..0.15f, { "${(it * 1000).roundToInt() / 10f}" }) { edit(p.copy(grain = it)) } },
+        recItem("gsize") { RecSlider(R.string.rec_gsize, p.gsize, 1f..3f, { "%.1f".format(java.util.Locale.ROOT, it) }) { edit(p.copy(gsize = it)) } },
+        recItem("gsh") { RecSlider(R.string.rec_gsh, p.gsh, 0f..1f, ::pct) { edit(p.copy(gsh = it)) } },
+        recItem("clar") { RecSlider(R.string.rec_clar, p.clar, -1f..1f, ::signed) { edit(p.copy(clar = it)) } },
+        recItem("glow") { RecSlider(R.string.rec_glow, p.glow, 0f..1f, ::pct) { edit(p.copy(glow = it)) } },
+        recItem("glowT") { RecSlider(R.string.rec_glow_t, p.glowT, .2f..0.9f, ::pct) { edit(p.copy(glowT = it)) } },
+        recItem("halo") { RecSlider(R.string.rec_halo, p.halo, 0f..0.6f, ::pct) { edit(p.copy(halo = it)) } },
+        recItem("mottle") {
+            RecSlider(R.string.rec_mottle, p.mottle, 0f..1f, ::pct) { edit(p.copy(mottle = it)) }
+            ToneRow(p.motT) { edit(p.copy(motT = it, mottle = if (p.mottle > 0f) p.mottle else .4f)) }
+        },
+    )),
+    "optics" to RecSection(R.string.rec_optics, listOf(
+        recItem("tilt") { RecSlider(R.string.rec_tilt, p.tilt, 0f..1f, ::pct) { edit(p.copy(tilt = it)) } },
+        recItem("tiltY") { RecSlider(R.string.rec_tilt_y, p.tiltY, .1f..0.9f, ::pct) { edit(p.copy(tiltY = it)) } },
+        recItem("vig") { RecSlider(R.string.rec_vig, p.vig, 0f..1f, ::pct) { edit(p.copy(vig = it)) } },
+        recItem("leak") {
+            RecSlider(R.string.rec_leak, p.leak, 0f..1f, ::pct) { edit(p.copy(leak = it)) }
+            LeakPicker(ui, p) { edit(if (it.leak > 0f) it else it.copy(leak = .55f)) }
+        },
+    )),
+)
+
+/** Couleur partielle : pastille de la couleur gardée et consigne (toucher l'image). */
+@Composable
+private fun PickHint(hue: Float) {
+    val c = FloatArray(3).also { LookRenderer.hsvToRgb(hue, .85f, .9f, it) }
+    Row(Modifier.padding(vertical = 4.dp).testTag("pick-hint"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(22.dp).clip(CircleShape).background(Color(c[0], c[1], c[2])).border(2.dp, Color.White, CircleShape))
+        Text(stringResource(R.string.rec_pc_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+    }
+}
+
+/** Couleur par teinte : choix d'une des 8 plages, puis teinte, saturation et luminosité de cette plage. */
+@Composable
+private fun HueBandEditor(p: LookParams, edit: (LookParams) -> Unit) {
+    var band by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    val names = listOf(R.string.band_red, R.string.band_orange, R.string.band_yellow, R.string.band_green, R.string.band_cyan, R.string.band_blue,
+        R.string.band_purple, R.string.band_magenta).map { stringResource(it) }
+    Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        HueBands.SWATCH.forEachIndexed { i, argb ->
+            val on = i == band
+            val changed = p.hH[i] != 0f || p.hS[i] != 0f || p.hL[i] != 0f
+            Box(Modifier.size(26.dp).clip(CircleShape).background(Color(argb)).border(if (on) 2.dp else 1.dp, if (on) Amber else Color.White.copy(alpha = if (changed) 0.8f else 0.25f), CircleShape)
+                .clickable { band = i }.semantics { role = Role.Button; contentDescription = names[i]; selected = on })
+        }
+    }
+    fun set(l: List<Float>, v: Float) = l.toMutableList().also { it[band] = v }
+    Text(stringResource(R.string.rec_band, names[band]), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+    RecSlider(R.string.rec_hue_shift, p.hH[band], -1f..1f, ::signed) { edit(p.copy(hH = set(p.hH, it))) }
+    RecSlider(R.string.rec_sat, p.hS[band], -1f..1f, ::signed) { edit(p.copy(hS = set(p.hS, it))) }
+    RecSlider(R.string.rec_hue_lum, p.hL[band], -1f..1f, ::signed) { edit(p.copy(hL = set(p.hL, it))) }
 }
 
 @Composable
@@ -350,7 +435,7 @@ private fun LeakPicker(ui: CameraUi, p: LookParams, onChange: (LookParams) -> Un
 /** Relecture : rangée de looks pour changer après coup, et l'enregistrement de la version choisie. */
 @Composable
 internal fun ReviewLooks(st: LookState, source: ImageBitmap?, picked: String, onPick: (String) -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
-    val thumbs = rememberLookThumbs(source, st.all.map { Triple(it.id, if (it.id == st.current) st.params else it.params, 1f) })
+    val thumbs = rememberLookThumbs(source, st.all.map { Triple(it.id, if (it.id == st.current) st.params else st.base(it.id), 1f) })
     Column(modifier.fillMaxWidth().clip(PanelShape).background(Color.Black.copy(alpha = 0.55f)).padding(8.dp).testTag("review_looks"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.look_review_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))

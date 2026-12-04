@@ -1,3 +1,21 @@
+# Version suivante (en cours)
+
+- **Looks : 34 rendus** au lieu de 14 : vingt nouveaux, inspirés des simulations de film décrites dans
+  `docs/recherche/fujifilm-looks.md` (noms et réglages propres) : Négatif neutre, Négatif portrait, Négatif grand
+  public, Nostalgie couleur, Réaliste, Diapo douce, Diapo intense, Ciné neutre, N&B portrait, Périmé vert / rouge /
+  neutre, Lueur douce, Flou artistique, Couleur partielle, Miniature, Pop, Clair lumineux, Sombre dramatique, Ton dynamique.
+  - Nouveaux réglages : **couleur par teinte** (8 plages : teinte, saturation, luminosité), densité des couleurs et
+    des bleus, retenue des couleurs vives, clarté, lueur (et son seuil), voile de pellicule périmée (teinté), grain
+    dans les ombres, flou miniature (et position de la bande nette), **couleur partielle** (couleur gardée, tolérance).
+  - **Couleur partielle** : toucher l'image choisit la couleur gardée (moyenne de 5 × 5 pixels ; une zone grise est
+    refusée), retenue d'une séance à l'autre.
+  - **Recette adaptée au look** : les réglages qui font le look viennent en premier (couleur gardée pour la couleur
+    partielle, flou pour la miniature, virage pour le sépia, voile pour le périmé…) ; la couleur par teinte est
+    masquée pour le noir et blanc.
+- **Looks calculés sur le GPU** (OpenGL ES 3.0) : visée, vignettes, relecture et pleine définition (par bandes de
+  512 lignes). La partie couleur est une LUT 3D en texture, les flous (miniature, clarté, lueur, halo) sont lus dans
+  les mipmaps de l'image. Le calcul CPU reste le secours (GPU absent, image trop grande) et la référence des tests.
+
 # ZRemote 0.15.0
 
 - **Troisième niveau de réglage** dans le menu rapide : quand une valeur demande à être précisée, ses sous-réglages

@@ -295,6 +295,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             ?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() }
         // Look : rendu sur l'image de visée entière ; l'original reste disponible (avant · après, appui long)
         val looks = session.settings.value.looks
+        lastLive = bmp
         val look = if (shown == null && looks.active) runCatching { LookImaging.render(bmp, looks.params, looks.k() / 100f, frameNo++) }.getOrNull() else null
         return Analyzed((shown ?: look ?: bmp).asImageBitmap(), ov, hist, original = if (look != null) bmp.asImageBitmap() else null)
     }
@@ -391,7 +392,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun setLook(id: String) = updateLooks { it.copy(current = id, edit = null) }
     override fun setLookIntensity(id: String, percent: Int) = updateLooks { it.copy(intensity = it.intensity + (id to percent.coerceIn(0, 100))) }
-    override fun editLook(params: LookParams?) = updateLooks { it.copy(edit = params?.takeIf { p -> p != it.look().params }) }
+    override fun editLook(params: LookParams?) = updateLooks { it.copy(edit = params?.takeIf { p -> p != it.base() }) }
+
+    /** Dernière image de visée (originale), pour la pipette de la couleur partielle. */
+    @Volatile private var lastLive: Bitmap? = null
+
+    override fun pickLookColor(nx: Float, ny: Float) {
+        val bmp = lastLive ?: return
+        // Moyenne de 5 × 5 pixels autour du point touché
+        val w = bmp.width; val h = bmp.height
+        val cx = (nx * w).toInt().coerceIn(0, w - 1); val cy = (ny * h).toInt().coerceIn(0, h - 1)
+        var r = 0f; var g = 0f; var b = 0f; var n = 0
+        for (y in (cy - 2).coerceAtLeast(0)..(cy + 2).coerceAtMost(h - 1)) for (x in (cx - 2).coerceAtLeast(0)..(cx + 2).coerceAtMost(w - 1)) {
+            val c = runCatching { bmp.getPixel(x, y) }.getOrNull() ?: continue
+            r += ((c shr 16) and 0xFF) / 255f; g += ((c shr 8) and 0xFF) / 255f; b += (c and 0xFF) / 255f; n++
+        }
+        if (n == 0) return
+        val hsv = FloatArray(3)
+        dev.zremote.camera.LookRenderer.rgbToHsv(r / n, g / n, b / n, hsv)
+        if (hsv[1] < .15f || hsv[2] < .08f) { _messages.tryEmit(str(R.string.look_pick_neutral)); return }
+        val hue = Math.round(hsv[0] * 1000f) / 1000f
+        updateLooks { s -> if (s.edit != null) s.copy(edit = s.edit.copy(pcH = hue)) else s.copy(pick = s.pick + (s.current to hue)) }
+        _messages.tryEmit(str(R.string.look_pick_done))
+    }
     override fun setKeepOriginal(keep: Boolean) = updateLooks { it.copy(keepOriginal = keep) }
 
     override fun saveLookAs(params: LookParams) {

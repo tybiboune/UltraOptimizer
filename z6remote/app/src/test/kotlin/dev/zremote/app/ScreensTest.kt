@@ -151,6 +151,7 @@ class ScreensTest {
         override fun autofocusNow() { calls += "af-on" }
         override fun manualFocus(steps: Int) { calls += "mf $steps" }
         override fun setLook(id: String) { calls += "look $id" }
+        override fun pickLookColor(nx: Float, ny: Float) { calls += "pick %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
         override fun setLookIntensity(id: String, percent: Int) { calls += "k $id" }
         override fun editLook(params: dev.zremote.camera.LookParams?) { calls += "edit leak ${params?.leakType} ${params?.leakFlipX} ${(params?.leakSeed ?: 0) > 0}" }
         override fun saveLookAs(params: dev.zremote.camera.LookParams) { calls += "save look" }
@@ -792,6 +793,32 @@ class ScreensTest {
         Thread.sleep(400); compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_recette.png")
         assertEquals(listOf("look cross", "edit leak 2 false false", "edit leak 0 true false", "edit leak 0 false true"), rec.calls)
+    }
+
+    /** Couleur partielle : la recette commence par la couleur gardée ; toucher l'image la choisit (pas de mise au point). */
+    @Test
+    fun looksCouleurPartielle() {
+        val rec = Recorder()
+        val p = dev.zremote.camera.Looks.builtIn("pcol")!!.params
+        val ui = connected(UiLevel.ADVANCED).copy(frame = LookImaging.render(frameBitmap(), p, 1f).asImageBitmap(), original = frame(),
+            looks = dev.zremote.app.ui.LookState(current = "pcol"))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").performTouchInput {
+            click(Offset(width * 0.25f, height * 0.5f))
+        }
+        assertEquals(listOf("pick 0.25 0.50"), rec.calls)
+        compose.onNodeWithContentDescription("Looks").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Recette").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("pick-hint").assertExists()
+        compose.onNodeWithText("Touchez l'image sur la couleur à garder.").assertExists()
+        // La section « Couleur partielle » précède la couleur générale
+        val partial = compose.onNodeWithText("COULEUR PARTIELLE").fetchSemanticsNode().positionInRoot.y
+        val color = compose.onNodeWithText("COULEUR").fetchSemanticsNode().positionInRoot.y
+        assertTrue("ordre des sections", partial < color)
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_couleur_partielle.png")
     }
 
     /** Ambiance d'une photo : look tiré d'une référence chaude, rendu sur la visée ; la carte de fin en crée un autre. */

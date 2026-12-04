@@ -440,7 +440,7 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
     val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, ui.looks) {
         val b = base ?: return@produceState
         val st = ui.looks
-        val p = if (picked == st.current) st.params else st.look(picked).params
+        val p = if (picked == st.current) st.params else st.base(picked)
         value = if (p.neutral) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, st.k(picked) / 100f).asImageBitmap() }.getOrNull()
         }

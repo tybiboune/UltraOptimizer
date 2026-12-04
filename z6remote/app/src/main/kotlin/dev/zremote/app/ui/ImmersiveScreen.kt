@@ -173,6 +173,8 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                             onTap = { x, y ->
                                 when {
                                     overlayMenu -> menu = false
+                                    // Couleur partielle : toucher l'image choisit la couleur gardée (recette ouverte ou non)
+                                    ui.looks.active && ui.looks.params.pcA > 0f -> actions.pickLookColor(x, y)
                                     overlayLooks -> { looksOpen = false; recipe = false }
                                     handling.touch == TouchMode.FOCUS -> actions.focusAt(x, y)
                                     handling.touch == TouchMode.FOCUS_SHOT -> if (video) actions.focusAt(x, y) else actions.focusAndCapture(x, y)

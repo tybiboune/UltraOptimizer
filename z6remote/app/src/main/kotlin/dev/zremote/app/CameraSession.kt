@@ -107,6 +107,9 @@ class CameraSession(private val app: Application) {
                     line.split('\t').takeIf { it.size == 3 }?.let { (id, name, p) -> Look(id, Txt(name, name), Txt("", ""), LookCodec.decode(p), custom = true) }
                 } ?: emptyList(),
                 keepOriginal = prefs.getBoolean("lookOriginal", true),
+                pick = prefs.getString("lookPick", null)?.split(',')?.mapNotNull { e ->
+                    e.split('=').takeIf { it.size == 2 }?.let { (id, h) -> h.toFloatOrNull()?.let { id to it } }
+                }?.toMap() ?: emptyMap(),
             ),
         ),
     )
@@ -125,6 +128,7 @@ class CameraSession(private val app: Application) {
             putString("favorites", s.handling.favorites?.joinToString(","))
             putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
             putString("lookK", s.looks.intensity.entries.joinToString(",") { "${it.key}=${it.value}" })
+            putString("lookPick", s.looks.pick.entries.joinToString(",") { "${it.key}=${it.value}" })
             putString("lookCustom", s.looks.custom.joinToString("\n") { "${it.id}\t${it.name.fr.replace('\t', ' ')}\t${LookCodec.encode(it.params)}" })
         }
         transfers.auto = s.autoTransfer
