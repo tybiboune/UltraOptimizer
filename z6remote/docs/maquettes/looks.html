@@ -233,7 +233,15 @@ const IC={
    définition). Dans l'appli : un shader GPU sur la visée ; en pleine définition, le même calcul sur le JPEG rapatrié. */
 const D={lift:[0,0,0],gam:[1,1,1],gain:[1,1,1],con:0,sat:1,temp:0,tint:0,fade:0,shoulder:0,shT:[.5,.5,.5],shA:0,hiT:[.5,.5,.5],hiA:0,
   grain:0,gsize:1.5,vig:0,vigR:.45,halo:0,leak:0,leakT:0,leakFx:0,leakFy:0,leakS:0,frame:0,mono:0,monoW:[.299,.587,.114],
-  mix:[1,0,0, 0,1,0, 0,0,1]};
+  mix:[1,0,0, 0,1,0, 0,0,1],
+  // couleur par teinte (8 plages), densité, retenue des couleurs vives, clarté, lueur, miniature, film périmé,
+  // couleur partielle, grain plus marqué dans les ombres
+  hH:[0,0,0,0,0,0,0,0],hS:[0,0,0,0,0,0,0,0],hL:[0,0,0,0,0,0,0,0],dens:0,densB:0,comp:0,clar:0,glow:0,glowT:.6,
+  tilt:0,tiltY:.5,mottle:0,motT:[.5,.5,.5],pcA:0,pcH:0,gsh:0};
+/* Plages de teinte : nom, couleur d'affichage, indice ; HV(...) construit un tableau de 8 valeurs à partir de paires */
+const HB=[['Rouge','#e0403a'],['Orange','#ec8a2e'],['Jaune','#e8d23a'],['Vert','#4fb04a'],['Cyan','#3ac0c8'],['Bleu','#3a6ee0'],['Violet','#8a4ad8'],['Magenta','#d84aa8']];
+const HI={r:0,o:1,j:2,v:3,c:4,b:5,vi:6,m:7};
+const HV=o=>{const a=[0,0,0,0,0,0,0,0];Object.entries(o).forEach(([k,v])=>a[HI[k]]=v);return a;};
 const LEAKS=['Coin chaud','Bord de pellicule','Rayures','Prisme','Fin de rouleau','Halo double','Rayon','Reflet bleu','Taches','Voile magenta'];
 const TONES={froid:[.32,.45,.62],sarcelle:[.2,.52,.55],vert:[.38,.58,.4],chaud:[.7,.55,.38],orange:[.78,.52,.3],magenta:[.62,.4,.6],neutre:[.5,.5,.5]};
 let LOOKS=[
@@ -251,6 +259,47 @@ let LOOKS=[
  {id:'ir',n:'Infrarouge',d:'Fausses couleurs infrarouges : végétation rouge, ciel profond.',p:{mix:[0,1,0, 1,0,0, 0,0,1],sat:1.2,con:.3}},
  {id:'bleach',n:'Sans blanchiment',d:'Désaturé et très contrasté, argent conservé : drame, métal.',p:{sat:.45,con:.75,grain:.03}},
  {id:'retro',n:'Rétro 70',d:'Tirage jauni des années 70 : délavé, chaud, doux.',p:{fade:.1,gain:[1,.95,.75],lift:[.05,.03,0],sat:.8,temp:.2,con:.1,grain:.04,vig:.3}},
+ // Inspirés des simulations et filtres décrits dans docs/recherche/fujifilm-looks.md (noms et réglages propres)
+ {id:'negn',n:'Négatif neutre',d:'Négatif de studio : contraste très bas, dégradés doux, couleurs justes et sourdes.',
+  p:{con:-.25,sat:.82,shoulder:.45,fade:.02,hH:HV({c:.4,o:.3}),hS:HV({j:-.15,v:-.1})}},
+ {id:'negp',n:'Négatif portrait',d:'Négatif plus tenu : ombres présentes même en lumière plate, hautes lumières détaillées.',
+  p:{con:.1,sat:.9,shoulder:.35,hH:HV({c:.4,o:.3}),hS:HV({j:-.1})}},
+ {id:'negc',n:'Négatif grand public',d:'Pellicule couleur courante : ombres cyan-vert, hautes lumières magenta, rouges francs, contraste couleur par couleur.',
+  p:{con:.35,sat:.92,fade:.04,shT:TONES.vert,shA:.45,hiT:TONES.magenta,hiA:.22,hS:HV({r:.25,j:-.25,v:-.2,b:-.25,vi:-.2}),hL:HV({j:-.25,v:-.35,b:-.2,vi:-.25}),hH:HV({r:.15,v:.25}),dens:.3,grain:.03}},
+ {id:'nost',n:'Nostalgie couleur',d:'Photo couleur des années 70 : hautes lumières ambrées, ombres chaudes, verts et ciels adoucis.',
+  p:{con:-.05,sat:1.12,temp:.06,hiT:TONES.chaud,hiA:.5,shT:[.6,.5,.4],shA:.25,shoulder:.3,hS:HV({v:-.3,c:-.3,b:-.15}),hL:HV({o:.1}),grain:.03}},
+ {id:'reala',n:'Réaliste',d:'Couleurs fidèles mais retenues : plus un sujet est vif, plus sa couleur est contenue ; ombres profondes, bleus nets.',
+  p:{comp:.7,sat:1.12,con:.25,lift:[-.01,-.01,-.01],hS:HV({b:.15}),hL:HV({b:-.1}),hH:HV({vi:.2,j:-.15})}},
+ {id:'dpdouce',n:'Diapo douce',d:'Diapositive tendre : couleurs pleines, peaux douces, passage des ombres aux lumières en souplesse.',
+  p:{sat:1.12,con:.12,shoulder:.45,hS:HV({j:-.15,o:-.15,v:.12,b:.12}),hH:HV({c:.3})}},
+ {id:'forte',n:'Diapo intense',d:'Plus saturée que la diapo vive mais douce : couchers de soleil, fleurs, automne.',
+  p:{sat:1.6,con:.3,shoulder:.55,dens:.55,densB:.35,hS:HV({r:.1,m:.1}),vig:.12}},
+ {id:'cinen',n:'Ciné neutre',d:'Pellicule cinéma : tonalité très plate, couleurs sourdes, beaucoup de détail dans les ombres.',
+  p:{con:-.3,sat:.72,shoulder:.6,fade:.02,hS:HV({v:-.3,m:-.3,vi:-.3}),shT:TONES.sarcelle,shA:.12}},
+ {id:'nbp',n:'N&B portrait',d:'Noir et blanc fin, filtre vert : peaux claires et lisses, grain plus présent dans les ombres.',
+  p:{mono:1,monoW:[.22,.68,.1],con:.25,shoulder:.2,grain:.045,gsize:1.6,gsh:1}},
+ {id:'perv',n:'Périmé vert',d:'Pellicule périmée : voile vert irrégulier, couleurs fanées, noirs bouchés de vert, grain.',
+  p:{fade:.08,lift:[0,.1,.05],gain:[.9,1,.9],sat:.66,con:-.08,temp:-.08,tint:-.6,mottle:.45,motT:TONES.vert,grain:.07,gsize:1.8,vig:.25}},
+ {id:'perr',n:'Périmé rouge',d:'Pellicule périmée : dominante magenta-rouge, contraste écrasé, taches de voile.',
+  p:{fade:.09,lift:[.1,.02,.05],gain:[1,.84,.86],sat:.75,con:-.12,temp:.18,tint:.3,mottle:.45,motT:TONES.magenta,grain:.07,gsize:1.8,vig:.3}},
+ {id:'pern',n:'Périmé neutre',d:'Pellicule périmée sans dominante : délavée, voile irrégulier, grain marqué.',
+  p:{fade:.12,sat:.6,con:-.15,shoulder:.3,mottle:.4,grain:.08,gsize:1.8,vig:.25}},
+ {id:'glow',n:'Lueur douce',d:'Les hautes lumières diffusent en douceur, comme un filtre de diffusion devant l\'objectif.',
+  p:{glow:.6,glowT:.6,con:-.05,shoulder:.25,sat:.95}},
+ {id:'flou',n:'Flou artistique',d:'Image adoucie dans son ensemble, avec un halo lumineux : portrait rêveur.',
+  p:{glow:.55,glowT:.25,clar:-.6,con:-.1,sat:.9,fade:.03}},
+ {id:'pcol',n:'Couleur partielle',d:'Tout passe en noir et blanc sauf une teinte, réglable dans la recette (rouge par défaut).',
+  p:{pcA:1,pcH:0,con:.15}},
+ {id:'mini',n:'Miniature',d:'Effet maquette : haut et bas flous, couleurs vives, comme un décentrement extrême.',
+  p:{tilt:.85,tiltY:.55,sat:1.35,con:.25}},
+ {id:'pop',n:'Pop',d:'Couleurs saturées et contraste fort : graphique, publicité, street coloré.',
+  p:{sat:1.65,con:.55,dens:.2}},
+ {id:'hikey',n:'Clair lumineux',d:'Image claire et peu contrastée : mode, intérieur lumineux, peaux douces.',
+  p:{lift:[.08,.08,.08],gam:[.78,.78,.8],con:-.2,sat:.85,shoulder:.4}},
+ {id:'lokey',n:'Sombre dramatique',d:'Image sombre et contrastée : clair-obscur, scène de nuit.',
+  p:{gain:[.82,.82,.84],gam:[1.3,1.3,1.28],con:.45,sat:.9,vig:.35}},
+ {id:'dyn',n:'Ton dynamique',d:'Détail local poussé et couleurs riches, à la façon d\'un HDR.',
+  p:{clar:1,sat:1.25,con:.15,shoulder:.3,vig:.2}},
 ];
 const S={or:'land',lite:0,look:'chrome',k:{},open:false,split:-1,hold:false,rec:false,edit:null,saveMode:0,camSync:true,
   asp:1.5,src:null,stats:null,shots:[],nCustom:0,nAmb:0};
@@ -267,7 +316,15 @@ const FS=`precision highp float;varying vec2 v;
 uniform sampler2D img;uniform vec2 res;uniform float time,k,split,lite,frame,mono;
 uniform mat3 mixm;uniform vec3 monoW,lift,gam,gain,shT,hiT,xs,xo;uniform float leakT,leakFx,leakFy,leakS;
 uniform float con,sat,temp,tint,fade,shoulder,shA,hiA,grain,gsize,vig,vigR,halo,leak;
+/* Couleur par teinte (8 plages : rouge, orange, jaune, vert, cyan, bleu, violet, magenta) : décalage de teinte,
+   saturation et luminosité propres à chaque plage, comme les simulations qui ont une courbe par couleur. */
+uniform float hH[8],hS[8],hL[8],hueOn;
+uniform float dens,densB,comp,clar,glow,glowT,tilt,tiltY,mottle,pcA,pcH,gsh;uniform vec3 motT;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
+ vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
+vec3 hsv2rgb(vec3 c){vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.);return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y);}
+float hdist(float a,float b){float d=abs(a-b);return min(d,1.-d);}
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
@@ -339,8 +396,7 @@ vec3 leakL(vec2 p,float t,float r){
  float x=p.x+.18*(fbm(vec2(p.y*1.2,1.)+o)-.5);
  return mix(m1,m2,p.y)*smoothstep(.45+.35*R(7.),0.,x)*(.6+.5*fbm(q*1.5+o))*.85*(1.+.4*R(8.));
 }
-vec3 look(vec2 uv){
- vec3 c=texture2D(img,uv).rgb;
+vec3 look(vec3 c){
  float Y=luma(c);vec3 q=vec3(Y,(c.b-Y)*.564,(c.r-Y)*.713)*xs+xo;
  c=vec3(q.x+1.403*q.z,q.x-.344*q.y-.714*q.z,q.x+1.773*q.y);
  c*=vec3(1.+temp*.12+tint*.03,1.-tint*.06,1.-temp*.12+tint*.03);
@@ -352,24 +408,50 @@ vec3 look(vec2 uv){
  c=c*(1.+shoulder)/(1.+shoulder*c);
  float l=luma(c);
  c=mix(vec3(l),c,sat);
+ // Retenue des couleurs vives : plus une couleur est saturée, plus elle est contenue
+ if(comp>0.){float s=length(c-l);c=l+(c-l)/(1.+comp*s*2.5);}
+ if(hueOn>.5||dens>0.||densB>0.){
+  vec3 h=rgb2hsv(clamp(c,0.,1.));float amt=smoothstep(0.,.25,h.y);
+  if(hueOn>.5){float W=0.,dh=0.,ds=0.,dl=0.;
+   for(int i=0;i<8;i++){float ctr=i==0?0.:i==1?.0833:i==2?.1667:i==3?.3333:i==4?.5:i==5?.6111:i==6?.75:.8889;
+    float w=exp(-pow(hdist(h.x,ctr)/.06,2.));W+=w;dh+=w*hH[i];ds+=w*hS[i];dl+=w*hL[i];}
+   W=max(W,1e-3);h.x=fract(h.x+dh/W*.08*amt);h.y=clamp(h.y*(1.+ds/W*amt),0.,1.);h.z*=1.+dl/W*.35*amt;}
+  // Densité : les couleurs très saturées s'assombrissent (plus de modelé, moins d'aplats) ; version bleus seuls
+  h.z*=1.-dens*.3*smoothstep(.25,.9,h.y)-densB*.3*exp(-pow(hdist(h.x,.61)/.07,2.))*smoothstep(.1,.6,h.y);
+  c=hsv2rgb(h);l=luma(c);}
  float ws=1.-smoothstep(0.,.55,l),wh=smoothstep(.45,1.,l);
  c+=(shT-.5)*shA*ws*.7+(hiT-.5)*hiA*wh*.7;
  return mix(vec3(fade),vec3(1.),clamp(c,0.,1.));
 }
+/* Moyenne autour de uv sur deux anneaux de 8 points (rayon r en hauteur d'image) */
+vec3 ring(vec2 uv,float r){vec3 s=texture2D(img,uv).rgb;float ax=res.y/res.x;
+ for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a)*ax,sin(a));s+=texture2D(img,uv+d*r).rgb+texture2D(img,uv+d.yx*vec2(ax,1./ax)*r*.5).rgb;}
+ return s/17.;}
 void main(){
  vec2 uv=v;vec3 o=texture2D(img,uv).rgb;
  if(split>=0.&&uv.x<split){gl_FragColor=vec4(o,1.);return;}
  vec2 suv=uv;float inF=1.;
  if(frame>.5&&frame<1.5){vec2 lo=vec2(.045,.15),hi=vec2(.955,.955);
   if(uv.x<lo.x||uv.y<lo.y||uv.x>hi.x||uv.y>hi.y)inF=0.;suv=(uv-lo)/(hi-lo);}
- vec3 c=look(suv);
+ vec3 src=texture2D(img,suv).rgb;
+ // Miniature : flou croissant au-dessus et au-dessous d'une bande nette
+ if(lite<.5&&tilt>0.){float r=tilt*.016*smoothstep(.05,.38,abs(suv.y-tiltY));if(r>.0004)src=ring(suv,r);}
+ vec3 c=look(src);
  if(lite<.5){
+  // Clarté : contraste local des tons moyens (négatif : adoucit)
+  if(clar!=0.){float yb=luma(ring(suv,.014)),y0=luma(src);c+=(y0-yb)*clar*1.8*(1.-abs(y0*2.-1.)*.6);}
+  // Lueur : les hautes lumières diffusent largement, en blanc (seuil glowT)
+  if(glow>0.){vec3 g=max(ring(suv,.025)-glowT,0.)*.5+max(ring(suv,.06)-glowT,0.)*.5;c=1.-(1.-c)*(1.-clamp(g/(1.-glowT)*glow*1.4,0.,1.));}
+  // Film périmé : voile irrégulier teinté, fixe sur l'image
+  if(mottle>0.){float n=fbm(suv*vec2(res.x/res.y,1.)*2.2+vec2(13.,7.))-.5;c+=n*mottle*.5*mix(vec3(1.),motT*2.,.7);}
   if(halo>0.){vec3 b=vec3(0.);for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 d=vec2(cos(a)*res.y/res.x,sin(a))*.025;b+=max(texture2D(img,suv+d).rgb-.7,0.);}
    c+=b/12.*halo*vec3(2.6,1.1,.6)*2.;}
   if(leak>0.){vec2 lp=suv;if(leakFx>.5)lp.x=1.-lp.x;if(leakFy>.5)lp.y=1.-lp.y;vec3 L=clamp(leakL(lp,leakT,res.x/res.y)*leak,0.,1.);float m=max(L.r,max(L.g,L.b));
    c=1.-(1.-c)*(1.-L);c=mix(c,c*L/max(m,.001),m*.5);}  // la lumière parasite voile aussi les autres couches : teinte vers sa couleur
-  if(grain>0.){vec2 g=floor(suv*res/gsize);float n=hash(g+fract(time*7.31)*vec2(37.,91.))-.5;float l=luma(c);c+=n*grain*2.*(.35+l*(1.-l)*2.6);}
+  if(grain>0.){vec2 g=floor(suv*res/gsize);float n=hash(g+fract(time*7.31)*vec2(37.,91.))-.5;float l=luma(c);c+=n*grain*2.*mix(.35+l*(1.-l)*2.6,.25+1.15*(1.-l),gsh);}
  }
+ // Couleur partielle : seule la teinte choisie (dans l'original) garde sa couleur
+ if(pcA>0.){vec3 hs=rgb2hsv(o);float keep=exp(-pow(hdist(hs.x,pcH)/.05,2.))*smoothstep(.12,.3,hs.y);c=mix(c,vec3(luma(c)),pcA*(1.-keep));}
  if(vig>0.){float d=length((suv-.5)*vec2(1.,res.y/res.x*1.2))*1.6;c*=1.-vig*smoothstep(vigR,vigR+.6,d);}
  c=mix(o,clamp(c,0.,1.),k);
  if(frame>.5&&frame<1.5)c=mix(c,mix(o,vec3(.95,.94,.9),k),1.-inF);
@@ -387,7 +469,7 @@ function makeRenderer(canvas){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
   const U={};const u=n=>U[n]??(U[n]=gl.getUniformLocation(pr,n));
-  const set=(n,x)=>{if(Array.isArray(x)){x.length===9?gl.uniformMatrix3fv(u(n),false,[x[0],x[3],x[6],x[1],x[4],x[7],x[2],x[5],x[8]]):x.length===3?gl.uniform3fv(u(n),x):gl.uniform2fv(u(n),x);}else gl.uniform1f(u(n),x);};
+  const set=(n,x)=>{if(Array.isArray(x)){x.length===8?gl.uniform1fv(u(n),x):x.length===9?gl.uniformMatrix3fv(u(n),false,[x[0],x[3],x[6],x[1],x[4],x[7],x[2],x[5],x[8]]):x.length===3?gl.uniform3fv(u(n),x):gl.uniform2fv(u(n),x);}else gl.uniform1f(u(n),x);};
   return {
     canvas,
     setImage(src){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);},
@@ -395,8 +477,10 @@ function makeRenderer(canvas){
       gl.viewport(0,0,canvas.width,canvas.height);
       set('res',[canvas.width,canvas.height]);set('time',o.time||0);set('k',o.k??1);set('split',o.split??-1);set('lite',o.lite?1:0);
       set('mixm',p.mix);set('xs',p.xs||[1,1,1]);set('xo',p.xo||[0,0,0]);
-      ['monoW','lift','gam','gain','shT','hiT'].forEach(n=>set(n,p[n]));
-      ['con','sat','temp','tint','fade','shoulder','shA','hiA','grain','gsize','vig','vigR','halo','leak','leakT','leakFx','leakFy','leakS','frame','mono'].forEach(n=>set(n,+p[n]));
+      ['monoW','lift','gam','gain','shT','hiT','motT','hH','hS','hL'].forEach(n=>set(n,p[n]));
+      set('hueOn',[...p.hH,...p.hS,...p.hL].some(x=>x)?1:0);
+      ['con','sat','temp','tint','fade','shoulder','shA','hiA','grain','gsize','vig','vigR','halo','leak','leakT','leakFx','leakFy','leakS','frame','mono',
+       'dens','densB','comp','clar','glow','glowT','tilt','tiltY','mottle','pcA','pcH','gsh'].forEach(n=>set(n,+p[n]));
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }};
 }
@@ -617,6 +701,11 @@ const SL=[
  ['tint','Teinte (vert · magenta)',-1,1,.05,v=>(v>0?'+':'')+Math.round(v*100)],
  ['sat','Saturation',0,2,.05,v=>Math.round(v*100)+' %'],
  ['mono','Noir et blanc',0,1,.05,v=>Math.round(v*100)+' %'],
+ ['comp','Retenue des couleurs vives',0,1,.05,v=>Math.round(v*100)],
+ ['dens','Densité des couleurs',0,1,.05,v=>Math.round(v*100)],
+ ['densB','Densité des bleus',0,1,.05,v=>Math.round(v*100)],
+ ['Couleur par teinte'],
+ ['@hue'],
  ['Tonalité'],
  ['con','Contraste',-.5,1,.05,v=>(v>0?'+':'')+Math.round(v*100)],
  ['fade','Noirs délavés',0,.3,.01,v=>Math.round(v*100)],
@@ -627,11 +716,22 @@ const SL=[
  ['Matière'],
  ['grain','Grain',0,.15,.005,v=>Math.round(v*1000)/10],
  ['gsize','Taille du grain',1,3,.1,v=>v.toFixed(1)],
+ ['gsh','Grain plus marqué dans les ombres',0,1,.05,v=>Math.round(v*100)],
+ ['clar','Clarté',-1,1,.05,v=>(v>0?'+':'')+Math.round(v*100)],
  ['halo','Halo (halation)',0,.6,.02,v=>Math.round(v*100)],
+ ['glow','Lueur',0,1,.05,v=>Math.round(v*100)],
+ ['glowT','Seuil de la lueur',.1,.9,.05,v=>Math.round(v*100)],
+ ['mottle','Voile de pellicule périmée',0,1,.05,v=>Math.round(v*100),'motT'],
  ['Optique'],
  ['vig','Vignettage',0,1,.05,v=>Math.round(v*100)],
+ ['tilt','Miniature (flou haut et bas)',0,1,.05,v=>Math.round(v*100)],
+ ['tiltY','Hauteur de la zone nette',.2,.8,.01,v=>Math.round(v*100)+' %'],
  ['leak','Fuite de lumière',0,1,.05,v=>Math.round(v*100)],
+ ['Couleur partielle'],
+ ['pcA','Noir et blanc autour',0,1,.05,v=>Math.round(v*100)+' %'],
+ ['pcH','Teinte gardée',0,1,.01,v=>{const C=[0,.0833,.1667,.3333,.5,.6111,.75,.8889,1];let b=0;C.forEach((c,i)=>{if(Math.abs(v-c)<Math.abs(v-C[b]))b=i;});return HB[b%8][0];}],
 ];
+const HK=[['hH','Teinte',v=>(v>0?'+':'')+Math.round(v*29)+'°'],['hS','Saturation',v=>(v>0?'+':'')+Math.round(v*100)],['hL','Luminosité',v=>(v>0?'+':'')+Math.round(v*100)]];
 function openRecipe(fresh){
   const l=look(S.look);
   if(!S.edit)S.edit=fresh?Object.assign({},D):params(l);
@@ -643,6 +743,10 @@ function renderRecipe(){
   let h=`<h3><button data-x="back">${IC.back}</button><span>${S.fresh?'Nouveau look':l.n}${S.fresh?'':' · recette'}</span></h3>`;
   if(!S.fresh)h+=`<p>${l.d}</p>`;
   SL.forEach(s=>{
+    if(s[0]==='@hue'){const b=S.hb||0;
+      h+='<div class="sw">'+HB.map(([n,c],i)=>`<button title="${n}" data-hb="${i}" style="background:${c}" class="${i===b?'on':''}"></button>`).join('')+'</div>';
+      HK.forEach(([k,lab,f])=>h+=`<div class="row"><label>${HB[b][0]} · ${lab}</label><output id="o_${k}">${f(e[k][b])}</output><input type="range" min="-1" max="1" step=".05" value="${e[k][b]}" data-hk="${k}"></div>`);
+      return;}
     if(s.length===1){h+=`<h4>${s[0]}</h4>`;return;}
     const [k,lab,mi,ma,st,f,tone]=s;
     h+=`<div class="row"><label>${lab}</label><output id="o_${k}">${f(+e[k])}</output><input type="range" min="${mi}" max="${ma}" step="${st}" value="${e[k]}" data-k="${k}"></div>`;
@@ -657,8 +761,12 @@ function renderRecipe(){
   h+=`<div class="rbtns"><button data-x="reset">Rétablir</button><button class="y" data-x="saveas">${S.fresh?'Créer ce look':'Enregistrer comme nouveau'}</button></div>`;
   r.innerHTML=h;
   const fill=inp=>inp.style.setProperty('--p',(inp.value-inp.min)/(inp.max-inp.min));
-  r.querySelectorAll('input[type=range]').forEach(inp=>{fill(inp);inp.oninput=()=>{fill(inp);const k=inp.dataset.k;e[k]=+inp.value;const s=SL.find(x=>x[0]===k);$('o_'+k).textContent=s[5](+inp.value);chipUpd();};});
-  r.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{e[b.dataset.t]=TONES[b.dataset.c];const a=b.dataset.t==='shT'?'shA':'hiA';if(!e[a])e[a]=.4;renderRecipe();});
+  r.querySelectorAll('input[type=range]').forEach(inp=>{fill(inp);inp.oninput=()=>{fill(inp);
+    if(inp.dataset.hk){const k=inp.dataset.hk,b=S.hb||0;e[k]=e[k].slice();e[k][b]=+inp.value;$('o_'+k).textContent=HK.find(x=>x[0]===k)[2](+inp.value);chipUpd();return;}
+    const k=inp.dataset.k;e[k]=+inp.value;const s=SL.find(x=>x[0]===k);$('o_'+k).textContent=s[5](+inp.value);chipUpd();};});
+  r.querySelectorAll('[data-hb]').forEach(b=>b.onclick=()=>{S.hb=+b.dataset.hb;const st=r.scrollTop;renderRecipe();r.scrollTop=st;});
+  const AMT={shT:'shA',hiT:'hiA',motT:'mottle'};
+  r.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{e[b.dataset.t]=TONES[b.dataset.c];const a=AMT[b.dataset.t];if(!e[a])e[a]=.4;const st=r.scrollTop;renderRecipe();r.scrollTop=st;});
   r.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{e.frame=+b.dataset.f;renderRecipe();});
   // Fuites : chaque vignette montre l'image avec ce type de fuite, miroirs compris
   thumb.setImage(S.src);
