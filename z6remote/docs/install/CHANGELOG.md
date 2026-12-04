@@ -1,0 +1,202 @@
+# ZRemote 0.15.0
+
+- **Troisième niveau de réglage** dans le menu rapide : quand une valeur demande à être précisée, ses sous-réglages
+  apparaissent sous les choix, sur des échelles fines à crans (toucher ou glisser, vibration à chaque cran, envoi au
+  lâcher). **ISO auto** en marche : sa **plage**, du minimum (sensibilité de base) au maximum (plafond), deux bornes sur
+  une même échelle qui ne se croisent pas, et sa **vitesse minimale** (jusqu'à « Auto », selon la focale) ; la tuile
+  affiche la plage (100–6400). **Flash** en service : la correction de l'éclair (en tiers d'IL). **Balance des blancs
+  Kelvin** : la température. Un sous-réglage n'apparaît que si le boîtier l'annonce (codes libgphoto2, hypothèse H25 à
+  valider sur Z6 III). Lecteurs d'écran : cran suivant / précédent pour chaque borne.
+- **Looks** (bouton LOOK) : quatorze rendus façon pellicule (Chrome doux, Diapo vive, Argentique 400, Toy cam,
+  Croisé, Ciné sarcelle, Instantané, N&B grain, N&B doux, Sépia, Infrarouge, Sans blanchiment, Rétro 70), **appliqués
+  en direct à la visée** par le téléphone. Carrousel dont chaque vignette montre la visée avec le look, intensité de
+  0 à 100 %, **avant · après** en rideau à faire glisser, appui long sur l'image pour revoir l'original.
+  - **Double enregistrement** : l'original reste sur la carte ; le téléphone rapatrie le JPEG, le rend au look en
+    pleine définition (EXIF recopié) et l'enregistre dans l'album ZRemote, avec l'original ou seul. RAW seul : rendu
+    depuis l'aperçu du NEF.
+  - **Recette** : température, teinte, saturation, noir et blanc, contraste, noirs délavés, hautes lumières douces,
+    virage des ombres et des hautes lumières, grain, halo, vignettage, **dix fuites de lumière** (miroirs, variante
+    tirée au sort), cadre instantané ou bord de film ; « Enregistrer comme nouveau » crée un look personnel, retenu
+    d'une séance à l'autre.
+  - **Relecture** : changer de look après coup et enregistrer cette version.
+  - **Ambiance d'une photo** (fin du carrousel) : choisir une image du téléphone ; ses couleurs et son contraste
+    deviennent un look « Ambiance n », appliqué à la visée et aux photos comme les autres, retenu d'une séance à l'autre.
+
+- **Écran de prise de vue unique** : l'image d'abord, immobile et de taille constante ; fond noir neutre, commandes
+  en texte et en voiles translucides.
+- **La roue de réglages, le panneau à paliers et la molette fantôme sont retirés.** À leur place :
+  - toucher une valeur de la lecture (mode, ouverture, vitesse, ISO, correction), à tous les niveaux d'interface, ouvre
+    sa **réglette** : une piste continue de toutes les valeurs qui glisse sous un repère central ; on la fait glisser,
+    ou on touche une valeur. Posée sur l'image, elle se referme seule après 3 s. En bout de lecture, l'échelle du
+    **posemètre** (±3 IL) ;
+  - **menu rapide** en tuiles illustrées, sur cinq pages (favoris, mise au point, exposition, image, aides) : un toucher
+    déplie les choix, un second passe à la valeur suivante, un appui long épingle la tuile dans les **favoris, retenus
+    d'une séance à l'autre**. Quand l'image laisse une zone noire
+    (téléphone en portrait et image en paysage, ou l'inverse), le menu s'y installe à demeure ; sinon le bouton **i**
+    le pose en voile au bas de l'image ;
+  - **DISP** : image seule, standard, complet (grille des tiers et histogramme) ;
+  - après 3 s sans toucher, les inscriptions posées sur l'image s'atténuent.
+- Déclencheur : rafale et retardateur se choisissent dans le menu (Déclenchement) et se lisent sur le bouton ; les
+  glissements du déclencheur sont retirés. L'appui maintenu reste la mi-course (mise au point).
+- Outils (séquences, préréglages, transfert, diagnostic, niveau d'interface) : une page entière, ouverte depuis le menu.
+- **Réglages du boîtier en tuiles** (niveau Avancé) : mesure, ISO auto, D-Lighting, flash, qualité, Picture Control,
+  zone d'image, stabilisation, silencieux, FOCUS zoom ; au niveau Pro, les réglages fins de l'autofocus (priorités
+  AF-C et AF-S, activation AF, Lock-on, AF faible lumière, illuminateur, vitesse et suivi AF vidéo). Une tuile
+  n'apparaît que si le boîtier annonce le réglage. **Codes et valeurs repris des reflex Nikon récents, non encore
+  vérifiés sur Z6 III** : une valeur inconnue s'affiche par son numéro.
+- **Réglages de l'application** : grille (tiers, 4 × 4, diagonales), toucher de l'image (mise au point, mise au point
+  + photo, arrêt), **déclenchement à la voix** (« photo ») avec un mode selfie : 3 bips et 3 vibrations, puis la vue.
+  La voix demande l'autorisation du micro et la reconnaissance vocale du téléphone.
+
+# ZRemote 0.14.0
+
+- **Roue de bord**, la moins envahissante possible : seul un arc dépasse, au-dessus des commandes (portrait) ou
+  contre le rail (paysage). Plus de voile ni de couronne sur l'image, qui reste entière et utilisable (mise au point,
+  molette fantôme) roue ouverte.
+- **On la tourne au doigt** : glisser le long de l'arc fait défiler les réglages sous le repère ambre, cran par cran
+  (vibration), avec élan, butées élastiques et retour magnétique sur un cran. Le moyeu, sous le repère, nomme
+  l'élément choisi ; le toucher l'ouvre. Toucher un élément de l'arc y amène la roue, puis l'ouvre.
+- Bague d'un réglage : tourner change la valeur, envoyée quand la roue s'arrête. Retour par le bouton du moyeu ; la
+  roue retrouve l'élément d'où l'on vient.
+- **Tout est animé** : la roue sort de son bord en tournant, chaque couronne s'ouvre en grandissant depuis le centre
+  de la roue, le moyeu fait défiler son texte avec elle ; bouton Roue (pastille et icône qui pivote), valeurs de la
+  lecture qui glissent en place à chaque changement.
+- Lecteurs d'écran : actions « Élément suivant / précédent » (ou cran suivant / précédent) sur le moyeu.
+
+# ZRemote 0.13.0
+
+- **Roue de réglages** (bouton au pouce, appui long sur l'image, ou toucher d'une valeur de la lecture) : tous les
+  réglages courants en couronne autour d'un centre transparent, l'image reste visible (sous elle en portrait, à
+  côté en paysage). Scènes, mode, ouverture, vitesse, ISO, correction, balance des blancs, AF (mode, zone, sujet,
+  AF-ON), aides visuelles, prise de vue (retardateur, rafale, Photo · Vidéo en Pro), « Plus » pour le panneau
+  complet. Chaque réglage s'ouvre en bague : tourner le doigt le long de la roue fait défiler les valeurs, cran par
+  cran (vibration), envoi au lâcher ; toucher une valeur la choisit. Le déclencheur reste utilisable roue ouverte.
+- Lecture de l'exposition discrète (texte, sans pastille), sous l'image ; la pastille, la réglette et la bascule
+  Photo · Vidéo de la 0.12 laissent la place à la roue.
+- Scènes (Auto, Portrait, Paysage…) de retour à tous les niveaux : dans la roue, et dans les outils en Avancé et Pro
+  (elles n'étaient proposées qu'en Simple).
+- Correctif : glisser l'image (molette fantôme, panneau) déplaçait aussi le point AF. La mise au point ne part plus
+  que d'un appui bref et immobile ; un appui sur un bouton posé sur l'image ne la déclenche plus.
+
+# ZRemote 0.12.0
+
+Plein écran repensé pour agir vite sans quitter l'image :
+- **Molette fantôme** : glisser l'image de côté règle le paramètre choisi, cran par cran (vibration), valeur en
+  grand au centre pendant le geste, envoyée au lâcher ; en Simple, la correction d'exposition.
+- **Pastille d'exposition à cases** (mode, ouverture, vitesse, ISO, correction) : toucher une case la confie à la
+  molette fantôme et ouvre une réglette compacte juste au-dessus, refermée seule après 3 s.
+- **Déclencheur expert** : appui maintenu = mi-course (mise au point), déclenchement au relâcher ; glisser vers le
+  haut = rafale jusqu'à l'arrêt (200 vues au plus) ; vers la gauche = retardateur 10 s ; gestes affichés pendant
+  l'appui. Pendant une séquence, il l'arrête ; pastille de séquence sur l'image.
+- **Dernière photo** à côté du déclencheur : relecture plein écran de l'aperçu grand format du boîtier, pincer pour
+  agrandir (×4), double appui, glisser vers le bas pour revenir.
+- **Photo · Vidéo** (Pro) : en vidéo, le déclencheur lance et arrête l'enregistrement.
+- Commandes fixes : déclencheur, dernière photo et mode ne bougent plus quand le panneau s'ouvre (bande basse en
+  portrait, rail droit en paysage) ; en portrait l'image reste en haut, immobile.
+- Le niveau d'interface passe en fin de palier Expert : les onglets du panneau indiquent la profondeur, le niveau
+  filtre le contenu. Rappel « Tournez le téléphone » une fois par lancement, 3 s.
+
+# ZRemote 0.11.1
+
+- Correctif : plantage à la fermeture vive du panneau de réglages en plein écran (le ressort de l'animation
+  rendait la hauteur du panneau négative).
+
+# ZRemote 0.11.0
+
+- Visée plein écran (bouton aux quatre coins sur l'image ; choix retenu) : l'image bord à bord, barres système
+  masquées, et seulement l'état, la batterie, la lecture de l'exposition et le déclencheur au pouce.
+- Réglages tirés du bas (glisser vers le haut sur l'image ou la lecture d'exposition, ou appui), en trois paliers :
+  - **Essentiel** : groupe d'exposition et molette (scènes en mode Simple) ; l'image remonte au-dessus du panneau
+    et reste entière ;
+  - **Plus** : aides visuelles, mise au point détaillée ;
+  - **Expert** : galerie, niveau d'interface, pause, sortie, puis tous les outils (retardateur, timelapse,
+    bracketing, pose longue, presets, outils Pro).
+  Onglets pour sauter d'un palier à l'autre, retour arrière pour refermer. En paysage, panneau sur le côté droit,
+  l'image se range à gauche ; en portrait, rappel bref « Tournez le téléphone ».
+
+# ZRemote 0.10.0
+
+- Connexion Wi-Fi refaite sur le modèle de l'appli Nikon (SnapBridge) :
+  - assistant en trois écrans avec progression : préparer le boîtier (chemins de menus en pastilles, aperçu de
+    l'écran du boîtier à laisser affiché), choisir son réseau (recherche lancée d'office, boîtier choisi
+    automatiquement s'il est seul), saisir sa clé ;
+  - boîtier retenu : carte « Votre boîtier » et reconnexion d'un appui, clé mémorisée chiffrée (Keystore Android) ;
+    « Autre boîtier », « Oublier » ;
+  - en cas d'échec : cause et vérifications courantes (veille, clé, autorisation Android, distance).
+
+# ZRemote 0.9.1
+
+- Veille du boîtier : la liaison n'est plus abandonnée. Passé les essais rapides, l'appli attend le réveil sans limite
+  (un essai toutes les 5 s, sans fenêtre système de recherche Wi-Fi tant que le boîtier n'émet pas) et reprend seule ;
+  la visée indique « Boîtier en veille » et rappelle comment l'éviter (réglage c3, délai de mise en veille).
+- Groupe d'exposition : libellé et valeur centrés dans la case active (marges régulières dans la pilule).
+
+# ZRemote 0.9.0
+
+- Nouveau design « instrument expressif » (Material 3 Expressive) :
+  - visée en tête sur un fond d'ambiance tiré de l'image, commandes posées dessus en **verre dépoli**
+    (flou réel sous Android 12 et plus, voile sombre avant) ;
+  - exposition en groupe de boutons connectés : la case active devient une pilule ambre et pilote la molette ;
+  - molette de réglage : valeur en grand, voisines de part et d'autre, défilement au glisser avec vibration à
+    chaque cran, réglage au lâcher ; flèches pour un cran ;
+  - suggestion d'exposition tirée de l'histogramme (hautes lumières brûlées, ombres bouchées), appliquée d'un toucher ;
+  - barre d'outils flottante (galerie, niveau Simple/Avancé/Pro en menu, outils) et déclencheur festonné
+    qui s'arrondit à l'appui (rouge pendant l'enregistrement vidéo) ;
+  - une seule police variable embarquée, Roboto Flex (OFL) : étroite pour les valeurs, large pour les titres.
+- Écran de connexion : grand titre, choix en tuiles (câble USB-C, Wi-Fi direct, démo), Wi-Fi guidé dans une feuille arrondie.
+
+# ZRemote 0.8.0
+
+- Connexion Wi-Fi guidée selon le manuel du Z6III : marche à suivre en 4 étapes sur le boîtier
+  (profil « Connexion directe à l'ordinateur »), dépliée à la première utilisation.
+- Recherche du réseau du boîtier : un appui liste les réseaux proches (boîtiers probables en tête), un autre le choisit.
+- Mode routeur (boîtier sur le réseau du lieu) rangé dans « Options avancées » ; réglage mémorisé.
+- Pilotage par câble USB : boîtier Nikon branché détecté automatiquement (y compris à l'ouverture de
+  l'application), proposition de bascule ; une fois acceptée, toutes les commandes passent par le câble
+  (PTP sur USB : visée plus fluide, transferts plus rapides). Débranchement : retour à l'écran de connexion.
+- Indicateur « Liaison USB » dans la barre d'état.
+
+# ZRemote 0.7.0
+
+- Nouveau design : fonds graphite étagés, ambre réservé à l'action principale et à l'état actif,
+  chiffres à chasse fixe pour les valeurs d'exposition, jeu d'icônes dessiné propre à l'application.
+- Écran de connexion : marque (diaphragme), marche à suivre illustrée, erreur dans un encadré, démo en alternative.
+- Visée : barre d'état avec jauge de batterie et bouton Quitter en icône, déclencheur animé à l'appui,
+  Galerie et Outils en pastilles avec badge des transferts, pastille AF attachée sous l'image.
+- Mode Simple : lecture de l'exposition façon écran de contrôle (une colonne par réglage), scènes illustrées.
+- Galerie : en-tête à icônes, vignettes arrondies, sélection cochée.
+- Correction : le message « Liaison perdue, reconnexion en cours… » n'est plus tronqué.
+- Icône de l'application assortie à la nouvelle marque.
+
+# ZRemote 0.6.1
+
+- Correction : fermeture possible au lancement (une fois sur quelques-unes, selon le téléphone). Une tâche de fond
+  de la session démarrait avant que l'état qu'elle surveille soit créé.
+
+# ZRemote 0.6.0
+
+- Mise au point : bouton ◎ sous la visée et panneau illustré — sujet immobile (AF-S), en mouvement (AF-C) ou manuel (MF),
+  zone AF (point unique, zone large, suivi 3D, suivi du sujet, zone automatique…), détection du sujet (personnes, animaux,
+  oiseaux, véhicules, avions), « Faire le point maintenant », mise au point manuelle motorisée avec peaking.
+- La zone AF du boîtier est dessinée sur la visée et suit le sujet en AF-C.
+- Les scènes du mode Simple règlent aussi la mise au point ; nouvelle scène Animaux.
+- Galerie : suppression de fichiers (appui long pour en sélectionner plusieurs, confirmation).
+- Mode démo : la balle est un sujet de test (plus lente) ; la netteté de l'image suit la mise au point.
+- Le panneau de mise au point s'ouvre à mi-hauteur : la visée reste visible pendant le réglage.
+- Vérifié sur émulateur Android 14 avec l'APK signée : démo, panneau de mise au point, suivi AF-C de la balle.
+- Codes Nikon de mise au point à confirmer sur le boîtier (hypothèses H23-H24, docs/focus).
+
+# ZRemote 0.5.1
+
+- Correction : fermeture immédiate au lancement (version release). R8 en mode strict retirait le constructeur
+  de la base de WorkManager (utilisée par le widget), instanciée par réflexion au démarrage.
+- Correction : fermeture possible au démarrage d'une connexion (service de premier plan arrêté avant d'être déclaré).
+- Correction : mode démo — création du boîtier simulé hors du fil principal (plus de blocage), écoute en IPv4.
+- Nouveau : après un plantage, écran de secours au lancement suivant, avec le rapport à partager.
+- Vérifié sur émulateur Android 14 avec l'APK signée : démarrage, mode démo, visée, niveau Pro, déclenchement, galerie.
+
+# ZRemote 0.5.0
+
+- Distribution directe en APK signée, sans Play Store ; mises à jour par-dessus (Outils › Diagnostic › Rechercher une mise à jour).
+- Mode démo : un Z6 III simulé dans l'application pour tout essayer sans boîtier.
+- Toutes les fonctions des phases 1 à 4 : visée, mise au point par toucher, PASM et scènes, aides visuelles, timelapse, bracketing, pose B, presets, galerie et transferts, vidéo, LUT, empilement, séquenceur, studio (XMP, FTP/SMB), plusieurs boîtiers, widget, tuile, interface en français et en anglais.

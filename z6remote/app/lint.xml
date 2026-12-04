@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- commons-net embarque un gestionnaire « tout accepter » (TrustManagerUtils.getAcceptAllTrustManager)
+         que ZRemote n'utilise pas : FtpUploader impose le magasin du système et la vérification du nom d'hôte. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore path="**/commons-net-*.jar" />
+    </issue>
+</lint>

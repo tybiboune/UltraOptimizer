@@ -1,0 +1,362 @@
+package dev.zremote.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.zremote.app.LookImaging
+import dev.zremote.app.R
+import dev.zremote.camera.LookParams
+import dev.zremote.camera.Looks
+import dev.zremote.camera.Rgb
+import dev.zremote.camera.Tones
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private val PanelShape = RoundedCornerShape(5.dp)
+private fun veil(docked: Boolean) = if (docked) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.55f)
+
+/**
+ * Vignettes calculées sur l'image de visée (sans look), une par recette ; renouvelées au plus toutes les 1,5 s
+ * pendant que la visée défile.
+ */
+@Composable
+internal fun rememberLookThumbs(source: ImageBitmap?, items: List<Triple<String, LookParams, Float>>, width: Int = 120): Map<String, ImageBitmap> {
+    val src by rememberUpdatedState(source)
+    var map by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
+    val tick = remember(source) { if (source == null) -1L else System.currentTimeMillis() / 1_500 }
+    LaunchedEffect(items, tick) {
+        val s = src ?: return@LaunchedEffect
+        map = withContext(Dispatchers.Default) {
+            runCatching {
+                val small = LookImaging.thumb(s.asAndroidBitmap(), LookParams(), 1f, width)
+                items.associate { (id, p, k) -> id to LookImaging.render(small, p, k).asImageBitmap() }
+            }.getOrDefault(emptyMap())
+        }
+    }
+    return map
+}
+
+/** Nom affiché du look en cours : « Chrome doux (modifié) 80 % ». */
+@Composable
+internal fun lookLabel(st: LookState): String =
+    st.look().name.toString() + (if (st.edit != null) " (" + stringResource(R.string.look_modified) + ")" else "") + (if (st.k() < 100) " ${st.k()} %" else "")
+
+/** Pastille du look en cours, posée dans la barre du haut : un toucher ouvre les looks. */
+@Composable
+internal fun LookChip(st: LookState, onClick: () -> Unit) {
+    val label = lookLabel(st)
+    Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 6.dp)
+        .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(ZIcons.Look, null, Modifier.size(14.dp), tint = Amber)
+        Text(label, Modifier.padding(start = 4.dp).widthIn(max = 180.dp), color = Amber, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Panneau des looks : carrousel (chaque vignette montre la visée avec le look), intensité, et trois actions :
+ * avant · après (rideau sur la visée), recette, ce que garde le téléphone.
+ */
+@Composable
+internal fun LooksPanel(
+    ui: CameraUi, actions: CameraActions, docked: Boolean, compare: Boolean, onCompare: () -> Unit, onRecipe: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val st = ui.looks
+    val thumbs = rememberLookThumbs(ui.original ?: ui.frame, st.all.map { Triple(it.id, if (it.id == st.current) st.params else it.params, 1f) })
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.all.indexOfFirst { it.id == st.current } - 1).coerceAtLeast(0))   // le look en cours, avec son voisin de gauche
+    Column(modifier.fillMaxWidth().clip(PanelShape).background(veil(docked)).padding(8.dp).testTag("looks"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(st.all, key = { it.id }) { l ->
+                LookCard(l.name.toString(), thumbs[l.id], l.id == st.current) { actions.setLook(l.id) }
+            }
+            item(key = "ambiance") { AddCard("◐", stringResource(R.string.look_ambiance), actions::pickAmbiance) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.look_intensity).uppercase(), style = CapsLabel, color = Color.White.copy(alpha = 0.7f))
+            ThinSlider(st.k().toFloat(), { actions.setLookIntensity(st.current, (it / 5).roundToInt() * 5) }, Modifier.weight(1f).padding(horizontal = 8.dp).height(32.dp).testTag("look_k"),
+                enabled = st.current != Looks.NATURAL, valueRange = 0f..100f)
+            Text("${st.k()} %", Modifier.widthIn(min = 44.dp), style = MaterialTheme.typography.labelLarge.copy(fontFamily = ValueFont), color = Color.White)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(stringResource(R.string.look_compare), compare, Modifier.weight(1f), enabled = ui.original != null, onClick = onCompare)
+            PanelButton(stringResource(R.string.look_recipe), false, Modifier.weight(1f), onClick = onRecipe)
+            PanelButton(stringResource(if (st.keepOriginal) R.string.look_keep_both else R.string.look_keep_look), false, Modifier.weight(1f)) {
+                actions.setKeepOriginal(!st.keepOriginal)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LookCard(name: String, thumb: ImageBitmap?, selected: Boolean, onClick: () -> Unit) {
+    Column(Modifier.width(76.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick)
+        .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = name; this.selected = selected },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(4.dp)).background(Graphite.high)
+            .border(if (selected) 2.dp else 0.dp, if (selected) Amber else Color.Transparent, RoundedCornerShape(4.dp))) {
+            thumb?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1.5f), contentScale = ContentScale.Crop) }
+        }
+        Text(name, Modifier.padding(top = 3.dp), color = if (selected) Amber else Color.White.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Fin du carrousel : création d'un look (ambiance copiée d'une photo du téléphone). */
+@Composable
+private fun AddCard(symbol: String, label: String, onClick: () -> Unit) {
+    Column(Modifier.width(76.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick).testTag("look_ambiance")
+        .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(4.dp)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center) {
+            Text(symbol, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleLarge)
+        }
+        Text(label, Modifier.padding(top = 3.dp), color = Color.White.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PanelButton(text: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(modifier.heightIn(min = 40.dp).clip(PanelShape).background(Color.White.copy(alpha = if (enabled) 0.08f else 0.03f))
+        .border(if (on) 1.5.dp else 0.dp, if (on) Amber else Color.Transparent, PanelShape)
+        .clickable(enabled = enabled, onClick = onClick).semantics { role = Role.Button; selected = on }.padding(horizontal = 6.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center) {
+        Text(text, color = when { !enabled -> Color.White.copy(alpha = 0.35f); on -> Amber; else -> Color.White.copy(alpha = 0.85f) },
+            style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Curseur discret : trait de 2 dp (ambre jusqu'à la valeur) et petit bouton rond, pour garder la place à l'image.
+ * Toucher ou glisser pour régler ; réglable aussi par l'accessibilité.
+ */
+@Composable
+private fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+                       valueRange: ClosedFloatingPointRange<Float> = 0f..1f) {
+    val active = if (enabled) Amber else Color.White.copy(alpha = 0.3f)
+    val change by rememberUpdatedState(onChange)
+    val start = valueRange.start; val span = valueRange.endInclusive - start
+    val f = if (span > 0f) ((value - start) / span).coerceIn(0f, 1f) else 0f
+    fun at(x: Float, width: Int, pad: Float) = start + span * ((x - pad) / (width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    Canvas(modifier
+        .semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange), valueRange)
+            if (enabled) setProgress { change(it.coerceIn(valueRange)); true } else disabled()
+        }
+        .pointerInput(enabled, valueRange) {
+            if (enabled) detectTapGestures { change(at(it.x, size.width, 6.dp.toPx())) }
+        }
+        .pointerInput(enabled, valueRange) {
+            if (enabled) detectHorizontalDragGestures { c, _ -> c.consume(); change(at(c.position.x, size.width, 6.dp.toPx())) }
+        }) {
+        val pad = 6.dp.toPx(); val y = size.height / 2; val stroke = 2.dp.toPx()
+        val x = pad + (size.width - 2 * pad) * f
+        drawLine(Color.White.copy(alpha = 0.2f), Offset(pad, y), Offset(size.width - pad, y), stroke)
+        drawLine(active, Offset(pad, y), Offset(x, y), stroke)
+        drawCircle(active, 6.dp.toPx(), Offset(x, y))
+    }
+}
+
+private fun pct(v: Float) = "${(v * 100).roundToInt()}"
+private fun signed(v: Float) = (if (v > 0.004f) "+" else "") + pct(v)
+
+/**
+ * Recette du look en cours, réglée en direct sur la visée : couleur, tonalité, virage, matière, optique (dont les dix
+ * fuites de lumière, leurs miroirs et leurs variantes tirées au sort), cadre. Enregistrer crée un look personnel.
+ */
+@Composable
+internal fun LookRecipe(ui: CameraUi, actions: CameraActions, docked: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val st = ui.looks
+    val look = st.look()
+    val p = st.params
+    fun edit(np: LookParams) = actions.editLook(np)
+    Column(modifier.fillMaxWidth().clip(PanelShape).background(veil(docked)).padding(horizontal = 10.dp, vertical = 6.dp).testTag("recipe"),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClose).semantics { role = Role.Button; contentDescription = "‹" }, contentAlignment = Alignment.Center) {
+                Icon(ZIcons.Back, stringResource(R.string.close), Modifier.size(18.dp), tint = Color.White)
+            }
+            Text(stringResource(R.string.look_recipe_title, lookLabel(st)), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val desc = when {
+            look.params.ref != null -> stringResource(R.string.look_ambiance_desc)
+            look.custom -> stringResource(R.string.look_custom_desc)
+            else -> look.description.toString()
+        }
+        Text(desc, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+
+        Section(R.string.rec_color)
+        RecSlider(R.string.rec_temp, p.temp, -1f..1f, ::signed) { edit(p.copy(temp = it)) }
+        RecSlider(R.string.rec_tint, p.tint, -1f..1f, ::signed) { edit(p.copy(tint = it)) }
+        RecSlider(R.string.rec_sat, p.sat, 0f..2f, { pct(it) + " %" }) { edit(p.copy(sat = it)) }
+        RecSlider(R.string.rec_mono, p.mono, 0f..1f, { pct(it) + " %" }) { edit(p.copy(mono = it)) }
+        Section(R.string.rec_tone)
+        RecSlider(R.string.rec_con, p.con, -.5f..1f, ::signed) { edit(p.copy(con = it)) }
+        RecSlider(R.string.rec_fade, p.fade, 0f..0.3f, ::pct) { edit(p.copy(fade = it)) }
+        RecSlider(R.string.rec_shoulder, p.shoulder, 0f..1f, ::pct) { edit(p.copy(shoulder = it)) }
+        Section(R.string.rec_toning)
+        RecSlider(R.string.rec_shadows, p.shA, 0f..1f, ::pct) { edit(p.copy(shA = it)) }
+        ToneRow(p.shT) { edit(p.copy(shT = it, shA = if (p.shA > 0f) p.shA else .4f)) }
+        RecSlider(R.string.rec_highlights, p.hiA, 0f..1f, ::pct) { edit(p.copy(hiA = it)) }
+        ToneRow(p.hiT) { edit(p.copy(hiT = it, hiA = if (p.hiA > 0f) p.hiA else .4f)) }
+        Section(R.string.rec_texture)
+        RecSlider(R.string.rec_grain, p.grain, 0f..0.15f, { "${(it * 1000).roundToInt() / 10f}" }) { edit(p.copy(grain = it)) }
+        RecSlider(R.string.rec_gsize, p.gsize, 1f..3f, { "%.1f".format(java.util.Locale.ROOT, it) }) { edit(p.copy(gsize = it)) }
+        RecSlider(R.string.rec_halo, p.halo, 0f..0.6f, ::pct) { edit(p.copy(halo = it)) }
+        Section(R.string.rec_optics)
+        RecSlider(R.string.rec_vig, p.vig, 0f..1f, ::pct) { edit(p.copy(vig = it)) }
+        RecSlider(R.string.rec_leak, p.leak, 0f..1f, ::pct) { edit(p.copy(leak = it)) }
+        LeakPicker(ui, p) { edit(if (it.leak > 0f) it else it.copy(leak = .55f)) }
+        Section(R.string.rec_frame)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(R.string.rec_frame_none, R.string.rec_frame_instant, R.string.rec_frame_film).forEachIndexed { i, s ->
+                PanelButton(stringResource(s), p.frame == i, Modifier.weight(1f)) { edit(p.copy(frame = i)) }
+            }
+        }
+        Row(Modifier.padding(top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(stringResource(R.string.rec_reset), false, Modifier.weight(1f), enabled = st.edit != null) { actions.editLook(null) }
+            PanelButton(stringResource(R.string.rec_save_new), true, Modifier.weight(1f)) { actions.saveLookAs(p) }
+        }
+        if (look.custom) PanelButton(stringResource(R.string.rec_delete), false, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { actions.deleteLook(look.id); onClose() }
+    }
+}
+
+@Composable
+private fun Section(title: Int) {
+    Text(stringResource(title).uppercase(), Modifier.padding(top = 10.dp, bottom = 2.dp), style = CapsLabel, color = Amber.copy(alpha = 0.9f))
+}
+
+@Composable
+private fun RecSlider(label: Int, value: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String, onChange: (Float) -> Unit) {
+    val name = stringResource(label)
+    Column {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            Text(format(value), style = MaterialTheme.typography.labelMedium.copy(fontFamily = ValueFont), color = Color.White)
+        }
+        ThinSlider(value.coerceIn(range.start, range.endInclusive), onChange, Modifier.fillMaxWidth().height(20.dp).semantics { contentDescription = name },
+            valueRange = range)
+    }
+}
+
+@Composable
+private fun ToneRow(current: Rgb, onPick: (Rgb) -> Unit) {
+    Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tones.ALL.forEach { t ->
+            val on = t == current
+            val c = Color(t.r, t.g, t.b)
+            val label = stringResource(R.string.rec_tone_pick, "#%02X%02X%02X".format((t.r * 255).toInt(), (t.g * 255).toInt(), (t.b * 255).toInt()))
+            Box(Modifier.size(28.dp).clip(CircleShape).background(c).border(if (on) 2.dp else 1.dp, if (on) Amber else Color.White.copy(alpha = 0.3f), CircleShape)
+                .clickable { onPick(t) }.semantics { role = Role.Button; contentDescription = label; selected = on })
+        }
+    }
+}
+
+/** Les dix fuites de lumière (vignettes sur la visée), miroirs, variante tirée au sort. */
+@Composable
+private fun LeakPicker(ui: CameraUi, p: LookParams, onChange: (LookParams) -> Unit) {
+    val thumbs = rememberLookThumbs(ui.original ?: ui.frame,
+        Looks.LEAKS.indices.map { i -> Triple("$i", p.copy(leakType = i, leak = maxOf(.7f, p.leak), grain = 0f), 1f) }, width = 96)
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Looks.LEAKS.indices.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEach { i ->
+                    val name = Looks.LEAKS[i].toString()
+                    val on = p.leakType == i
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(3.dp)).clickable { onChange(p.copy(leakType = i)) }
+                        .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = name; selected = on },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(3.dp)).background(Graphite.high)
+                            .border(if (on) 2.dp else 0.dp, if (on) Amber else Color.Transparent, RoundedCornerShape(3.dp))) {
+                            thumbs["$i"]?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1.5f), contentScale = ContentScale.Crop) }
+                        }
+                        Text(name, color = if (on) Amber else Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(stringResource(R.string.rec_flip_h), p.leakFlipX, Modifier.weight(1f)) { onChange(p.copy(leakFlipX = !p.leakFlipX)) }
+            PanelButton(stringResource(R.string.rec_flip_v), p.leakFlipY, Modifier.weight(1f)) { onChange(p.copy(leakFlipY = !p.leakFlipY)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(if (p.leakSeed > 0) stringResource(R.string.rec_random_n, p.leakSeed) else stringResource(R.string.rec_random), p.leakSeed > 0, Modifier.weight(1f)) {
+                onChange(p.copy(leakSeed = 1 + kotlin.random.Random.nextInt(9_998)))
+            }
+            if (p.leakSeed > 0) PanelButton(stringResource(R.string.rec_origin), false, Modifier.weight(1f)) { onChange(p.copy(leakSeed = 0)) }
+        }
+    }
+}
+
+/** Relecture : rangée de looks pour changer après coup, et l'enregistrement de la version choisie. */
+@Composable
+internal fun ReviewLooks(st: LookState, source: ImageBitmap?, picked: String, onPick: (String) -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
+    val thumbs = rememberLookThumbs(source, st.all.map { Triple(it.id, if (it.id == st.current) st.params else it.params, 1f) })
+    Column(modifier.fillMaxWidth().clip(PanelShape).background(Color.Black.copy(alpha = 0.55f)).padding(8.dp).testTag("review_looks"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.look_review_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(st.all, key = { it.id }) { l -> LookCard(l.name.toString(), thumbs[l.id], l.id == picked) { onPick(l.id) } }
+        }
+        PanelButton(stringResource(R.string.look_review_save), true, Modifier.fillMaxWidth(), enabled = picked != Looks.NATURAL, onClick = onSave)
+    }
+}

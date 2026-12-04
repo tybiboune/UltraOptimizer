@@ -1,0 +1,359 @@
+package dev.zremote.app
+
+import android.app.Application
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import dev.zremote.app.ui.GridKind
+import dev.zremote.app.ui.LookState
+import dev.zremote.camera.Look
+import dev.zremote.camera.LookCodec
+import dev.zremote.camera.Txt
+import dev.zremote.app.ui.Handling
+import dev.zremote.app.ui.TouchMode
+import dev.zremote.app.ui.UiLevel
+import dev.zremote.app.ui.VoiceMode
+import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.CameraController
+import dev.zremote.camera.ControllerState
+import dev.zremote.camera.ReconnectPolicy
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.SequenceRunner
+import dev.zremote.camera.SequenceStatus
+import dev.zremote.camera.TransferManager
+import dev.zremote.camera.TransferState
+import dev.zremote.camera.CameraGroup
+import dev.zremote.camera.CubeLut
+import dev.zremote.camera.PropFormat
+import dev.zremote.ptp.Prop
+import dev.zremote.studio.NamePattern
+import dev.zremote.studio.StudioConfig
+import dev.zremote.studio.StudioSession
+import dev.zremote.studio.UploadQueue
+import dev.zremote.studio.Uploader
+import dev.zremote.sim.FakeCamera
+import dev.zremote.sim.PtpIpSimulator
+import dev.zremote.ptpip.PTPIP_PORT
+import dev.zremote.ptpip.PtpIpClient
+import dev.zremote.ptpip.PtpIpConfig
+import dev.zremote.ptpip.PtpTransport
+import dev.zremote.ptpip.PtpUsbClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.net.SocketFactory
+import java.io.IOException
+
+/** Support de la liaison en cours. */
+enum class Link { WIFI, USB, DEMO }
+
+data class Settings(
+    val ssid: String,
+    val host: String,
+    val level: UiLevel,
+    val autoTransfer: AutoTransfer,
+    val histogram: Boolean,
+    val peaking: PeakingLevel?,
+    val zebra: Boolean,
+    val falseColor: Boolean = false,
+    val lutOn: Boolean = false,
+    /** Boîtier joint via le routeur du lieu (mode infrastructure) plutôt qu'en connexion directe. */
+    val routerMode: Boolean = false,
+    val handling: Handling = Handling(),
+    val looks: LookState = LookState(),
+)
+
+/**
+ * Session de prise de vue au niveau de l'application : elle survit aux écrans et à leur
+ * recréation ; le service de premier plan la maintient en vie écran éteint.
+ */
+class CameraSession(private val app: Application) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val prefs = app.getSharedPreferences("zremote", 0)
+    private val wifi = WifiConnector(app)
+    /** Clé Wi-Fi de la session ; retenue chiffrée par [keys] pour la reconnexion d'un appui. */
+    @Volatile private var passphrase = ""
+    private val keys = WifiKeys(app)
+
+    val settings = MutableStateFlow(
+        Settings(
+            ssid = prefs.getString("ssid", "") ?: "",
+            host = prefs.getString("host", "192.168.1.1") ?: "192.168.1.1",
+            level = enumPref("level", UiLevel.SIMPLE),
+            autoTransfer = enumPref("autoTransfer", AutoTransfer.OFF),
+            histogram = prefs.getBoolean("histogram", false),
+            peaking = prefs.getString("peaking", null)?.let { runCatching { PeakingLevel.valueOf(it) }.getOrNull() },
+            zebra = prefs.getBoolean("zebra", false),
+            falseColor = prefs.getBoolean("falseColor", false),
+            // Avant 0.8.0 : SSID vide et adresse modifiée = mode routeur
+            routerMode = prefs.getBoolean("routerMode",
+                prefs.getString("ssid", "").isNullOrBlank() && (prefs.getString("host", "192.168.1.1") ?: "192.168.1.1") != "192.168.1.1"),
+            handling = Handling(
+                grid = enumPref("grid", GridKind.OFF), touch = enumPref("touch", TouchMode.FOCUS), voice = enumPref("voice", VoiceMode.OFF),
+                favorites = prefs.getString("favorites", null)?.split(',')?.filter { it.isNotBlank() },
+            ),
+            looks = LookState(
+                current = prefs.getString("look", null) ?: LookState().current,
+                intensity = prefs.getString("lookK", null)?.split(',')?.mapNotNull { e ->
+                    e.split('=').takeIf { it.size == 2 }?.let { (id, k) -> k.toIntOrNull()?.let { id to it.coerceIn(0, 100) } }
+                }?.toMap() ?: emptyMap(),
+                custom = prefs.getString("lookCustom", null)?.lines()?.mapNotNull { line ->
+                    line.split('\t').takeIf { it.size == 3 }?.let { (id, name, p) -> Look(id, Txt(name, name), Txt("", ""), LookCodec.decode(p), custom = true) }
+                } ?: emptyList(),
+                keepOriginal = prefs.getBoolean("lookOriginal", true),
+            ),
+        ),
+    )
+
+    private inline fun <reified E : Enum<E>> enumPref(key: String, def: E): E =
+        prefs.getString(key, null)?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: def
+
+    fun updateSettings(f: (Settings) -> Settings) {
+        val s = settings.updateAndGet(f)
+        prefs.edit {
+            putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
+            putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
+            putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
+            putBoolean("routerMode", s.routerMode); remove("immersive")
+            putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
+            putString("favorites", s.handling.favorites?.joinToString(","))
+            putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
+            putString("lookK", s.looks.intensity.entries.joinToString(",") { "${it.key}=${it.value}" })
+            putString("lookCustom", s.looks.custom.joinToString("\n") { "${it.id}\t${it.name.fr.replace('\t', ' ')}\t${LookCodec.encode(it.params)}" })
+        }
+        transfers.auto = s.autoTransfer
+    }
+
+    private fun MutableStateFlow<Settings>.updateAndGet(f: (Settings) -> Settings): Settings { update(f); return value }
+
+    /** GUID stable : si l'appairage Nikon repose sur l'identité de l'initiateur, il doit survivre aux redémarrages. */
+    private val guid: ByteArray by lazy {
+        prefs.getString("guid", null)?.let { h -> ByteArray(16) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
+            ?: PtpIpConfig.randomGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
+    }
+
+    /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
+    val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000))
+    val runner = SequenceRunner(scope)
+    val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
+    val presets = PresetStore(app)
+    private val gallerySink = transfers.sink
+
+    // --- Studio ---
+
+    data class StudioState(val session: StudioSession, val uploads: UploadQueue?, val baseline: Set<Int>)
+
+    val studio = MutableStateFlow<StudioState?>(null)
+
+    /** Démarre une séance studio : les fichiers vont dans Téléchargements/ZRemote/<séance>, renommés et enrichis. */
+    suspend fun startStudio(config: StudioConfig, upload: Uploader?) {
+        val storage = MediaStoreStorage(app, "Download/ZRemote/${NamePattern.sanitize(config.session)}")
+        val uploads = upload?.let { UploadQueue(scope, it, storage) }
+        val session = StudioSession(storage, config, uploads, settingsSnapshot = ::settingsSummary)
+        val baseline = runCatching { controller.objectHandles().toSet() }.getOrDefault(emptySet())
+        studio.value = StudioState(session, uploads, baseline)
+        transfers.sink = session
+        transfers.auto = config.formats
+    }
+
+    /** Rapprochement avec la carte : rattrape les vues dont l'événement a été perdu. */
+    suspend fun reconcileStudio(): Int {
+        val st = studio.value ?: return 0
+        return st.session.reconcile(controller, transfers, st.baseline)
+    }
+
+    fun stopStudio() {
+        studio.value = null
+        transfers.sink = gallerySink
+        transfers.auto = settings.value.autoTransfer
+    }
+
+    private fun settingsSummary(): String {
+        val p = controller.properties.value
+        return listOfNotNull(Prop.F_NUMBER, controller.shutterCode, Prop.EXPOSURE_INDEX, Prop.EXPOSURE_BIAS_COMPENSATION)
+            .mapNotNull { code -> p[code]?.let { PropFormat.format(code, it.current) } }.joinToString(" · ")
+    }
+
+    // --- Plusieurs boîtiers (mode routeur) ---
+
+    data class ExtraCamera(val host: String, val controller: CameraController)
+
+    val extras = MutableStateFlow<List<ExtraCamera>>(emptyList())
+
+    fun addExtraCamera(host: String) {
+        val h = host.trim()
+        if (h.isEmpty() || extras.value.any { it.host == h }) return
+        val ctl = CameraController(scope, {
+            PtpIpClient(PtpIpConfig(h, PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000)).also { c ->
+                try { c.connect() } catch (t: Throwable) { c.close(); throw t }
+            }
+        })
+        ctl.connect()
+        extras.update { it + ExtraCamera(h, ctl) }
+    }
+
+    suspend fun removeExtraCamera(host: String) {
+        extras.value.firstOrNull { it.host == host }?.controller?.disconnect()
+        extras.update { l -> l.filterNot { it.host == host } }
+    }
+
+    fun group(): CameraGroup = CameraGroup(
+        listOf((controller.state.value as? ControllerState.Connected)?.info?.model.orEmpty().ifEmpty { app.getString(R.string.camera_main) } to controller) +
+            extras.value.map { it.host to it.controller },
+    )
+
+    // --- Aperçu étalonné ---
+
+    val lut = MutableStateFlow<CubeLut?>(null)
+
+    // --- Mode démo : boîtier simulé dans l'application, sur l'interface locale ---
+
+    @Volatile private var demo: PtpIpSimulator? = null
+    val demoActive get() = demo != null
+
+    private val demoStarting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Démarre un Z6 III simulé (127.0.0.1, port libre) et s'y connecte : découverte sans boîtier.
+     * Hors du fil principal : le simulateur génère ses photos de démonstration à la création.
+     */
+    fun startDemo() {
+        if (controller.state.value is ControllerState.Connected || !demoStarting.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                demo?.close()
+                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
+                usbDevice = null; link.value = Link.DEMO
+                controller.connect()
+            } finally {
+                demoStarting.set(false)
+            }
+        }
+    }
+
+    /** Un appareil est relié (ou en cours de connexion) ou une tâche longue tourne. */
+    val serviceNeeded =
+        combine(controller.state, runner.status, transfers.items) { st, rs, items ->
+            st is ControllerState.Connected || st is ControllerState.Reconnecting || st is ControllerState.Connecting ||
+                rs is SequenceStatus.Running || items.any { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
+        }
+
+    // --- Liaison par câble USB ---
+
+    /** Boîtiers branchés en USB (mode MTP/PTP). */
+    val usb = UsbCameraLink(app)
+    /** Boîtier USB utilisé pour la session en cours, ou null (Wi-Fi ou démo). */
+    @Volatile private var usbDevice: android.hardware.usb.UsbDevice? = null
+    val link = MutableStateFlow(Link.WIFI)
+
+    /**
+     * Bascule sur le câble : la liaison en cours (Wi-Fi ou démo) est fermée, puis la session reprend
+     * par USB — mêmes commandes, latence et débit bien meilleurs. Renvoie false si l'accès est refusé.
+     */
+    suspend fun connectUsb(device: android.hardware.usb.UsbDevice): Boolean {
+        if (!usb.requestPermission(device)) return false
+        controller.disconnect()
+        wifi.release()
+        demo?.close(); demo = null
+        usbDevice = device
+        link.value = Link.USB
+        controller.connect()
+        return true
+    }
+
+    /** Câble débranché pendant la session : on s'arrête proprement plutôt que de retenter en boucle. */
+    private suspend fun onUsbDetached() {
+        if (usbDevice == null) return
+        usbDevice = null
+        controller.disconnect()
+        link.value = Link.WIFI
+    }
+
+    private suspend fun openClient(): PtpTransport {
+        usbDevice?.let { d ->
+            val client = PtpUsbClient(usb.open(d), readTimeoutMs = 10_000)
+            client.connect()
+            return client
+        }
+        demo?.let { sim ->
+            val client = PtpIpClient(PtpIpConfig("127.0.0.1", sim.port, guid, "ZRemote Android", readTimeoutMs = 10_000))
+            try { client.connect() } catch (t: Throwable) { client.close(); throw t }
+            return client
+        }
+        val s = settings.value
+        val direct = !s.routerMode && s.ssid.isNotBlank()
+        val standby = (controller.state.value as? ControllerState.Reconnecting)?.standby == true
+        if (direct && standby && wifi.visible(s.ssid) == false) throw IOException("${s.ssid} hors de portée (boîtier en veille)")
+        val factory = if (!direct) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
+        val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
+        try {
+            client.connect()
+        } catch (t: Throwable) {
+            client.close(); throw t
+        }
+        return client
+    }
+
+    /** Réseaux Wi-Fi visibles par le téléphone (pour retrouver celui du boîtier). */
+    suspend fun nearbyNetworks(): List<String> = wifi.nearbyNetworks()
+
+    fun connect(ssid: String, host: String, pass: String, routerMode: Boolean = false) {
+        demo?.close(); demo = null
+        usbDevice = null; link.value = Link.WIFI
+        val net = ssid.trim()
+        // Clé vide : celle retenue pour ce boîtier (reconnexion d'un appui)
+        passphrase = if (routerMode) "" else pass.ifEmpty { keys.get(net).orEmpty() }
+        if (!routerMode && pass.isNotEmpty()) keys.put(net, pass)
+        updateSettings { it.copy(ssid = net, host = host.trim(), routerMode = routerMode) }
+        controller.connect()
+    }
+
+    /** Une clé est-elle retenue pour ce réseau ? */
+    fun hasKey(ssid: String) = keys.has(ssid)
+
+    /** Oublie le boîtier en Wi-Fi direct : réseau et clé ; l'assistant repart du début. */
+    fun forgetCamera() {
+        keys.remove(settings.value.ssid)
+        updateSettings { it.copy(ssid = "") }
+    }
+
+    suspend fun disconnect() {
+        runner.cancel()
+        extras.value.forEach { it.controller.disconnect() }
+        extras.value = emptyList()
+        controller.disconnect()
+        wifi.release()
+        demo?.close()
+        demo = null
+        usbDevice = null
+        link.value = Link.WIFI
+    }
+
+    // En dernier : les tâches lancées ici tournent sur d'autres fils et lisent des propriétés
+    // déclarées plus haut, qui doivent déjà être initialisées (sinon NullPointerException au démarrage).
+    init {
+        // Widget d'écran d'accueil tenu à jour (modèle, batterie)
+        scope.launch {
+            combine(controller.state, controller.properties) { st, p -> (st as? ControllerState.Connected)?.info?.model to p[Prop.BATTERY_LEVEL]?.current }
+                .distinctUntilChanged().collect { runCatching { ShutterWidget().updateAll(app) } }
+        }
+        // Service de premier plan tant qu'un appareil est relié ou qu'une tâche longue tourne.
+        // La session ne fait que le démarrer : c'est le service qui s'arrête lui-même, après s'être
+        // déclaré au premier plan (un arrêt avant startForeground() ferme l'application).
+        // Débranchement du boîtier utilisé : fin de session propre
+        scope.launch {
+            usb.attached.collect { d -> if (d == null) onUsbDetached() }
+        }
+        scope.launch {
+            serviceNeeded.distinctUntilChanged().collect { needed ->
+                if (needed) runCatching { ContextCompat.startForegroundService(app, Intent(app, SessionService::class.java)) }
+            }
+        }
+    }
+}

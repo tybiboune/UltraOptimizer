@@ -1,0 +1,298 @@
+package dev.zremote.app.ui
+
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.BracketPlan
+import dev.zremote.camera.ControllerState
+import dev.zremote.camera.Histogram
+import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.Look
+import dev.zremote.camera.LookParams
+import dev.zremote.camera.Looks
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.AfArea
+import dev.zremote.camera.AfFrame
+import dev.zremote.camera.AfServo
+import dev.zremote.camera.AfSubject
+import dev.zremote.camera.FocusStackPlan
+import dev.zremote.camera.Preset
+import dev.zremote.camera.Script
+import dev.zremote.camera.Scene
+import dev.zremote.camera.SequenceStatus
+import dev.zremote.camera.TransferItem
+import dev.zremote.ptp.DevicePropDesc
+import dev.zremote.ptp.ObjectInfo
+import dev.zremote.ptp.PtpValue
+
+/** Niveau d'interface : Simple (scènes), Avancé (PASM, aides, séquences), Pro (vidéo, studio, automatismes). */
+enum class UiLevel { SIMPLE, ADVANCED, PRO;
+    val advanced get() = this != SIMPLE
+    val label get() = when (this) { SIMPLE -> dev.zremote.app.R.string.level_simple; ADVANCED -> dev.zremote.app.R.string.level_advanced; PRO -> dev.zremote.app.R.string.level_pro }
+}
+
+enum class FocusState { PENDING, OK, FAILED }
+
+data class FocusMark(val nx: Float, val ny: Float, val state: FocusState, val id: Long)
+
+/** Aides visuelles superposées à la visée. */
+data class Assists(
+    val histogram: Boolean = false,
+    val peaking: PeakingLevel? = null,
+    val zebra: Boolean = false,
+    val falseColor: Boolean = false,
+    val lut: Boolean = false,
+) {
+    val any get() = histogram || peaking != null || zebra || falseColor || lut
+}
+
+/** Grille de composition posée sur la visée. */
+enum class GridKind { OFF, THIRDS, FOUR, DIAGONALS }
+
+/** Ce que fait un toucher sur la visée. */
+enum class TouchMode { FOCUS, FOCUS_SHOT, OFF }
+
+/** Déclenchement à la voix ; [SELFIE] : départ différé de 3 s, annoncé par trois bips et trois vibrations. */
+enum class VoiceMode { OFF, ON, SELFIE }
+
+/** Réglages de prise en main, propres à l'application et retenus d'une séance à l'autre. */
+data class Handling(
+    val grid: GridKind = GridKind.OFF,
+    val touch: TouchMode = TouchMode.FOCUS,
+    val voice: VoiceMode = VoiceMode.OFF,
+    /** Tuiles épinglées du menu rapide, dans l'ordre ; null : le choix par défaut. */
+    val favorites: List<String>? = null,
+)
+
+/**
+ * Looks : celui de la visée, l'intensité de chacun, les looks personnels, et ce que le téléphone garde d'une prise.
+ * L'original reste toujours sur la carte ; la version au look est calculée par le téléphone.
+ */
+data class LookState(
+    val current: String = Looks.NATURAL,
+    /** Intensité par look, en % (100 par défaut). */
+    val intensity: Map<String, Int> = emptyMap(),
+    val custom: List<Look> = emptyList(),
+    /** Téléphone : version au look et original (sinon le look seul). */
+    val keepOriginal: Boolean = true,
+    /** Recette du look en cours retouchée et pas encore enregistrée, ou null (non retenue d'une séance à l'autre). */
+    val edit: LookParams? = null,
+) {
+    val all: List<Look> get() = Looks.BUILT_IN + custom
+    fun look(id: String = current): Look = all.firstOrNull { it.id == id } ?: Looks.BUILT_IN[0]
+    fun k(id: String = current): Int = intensity[id] ?: 100
+    /** Recette appliquée à la visée et aux prises. */
+    val params: LookParams get() = edit ?: look().params
+    /** Un look agit sur l'image (sinon la visée et les prises restent telles quelles). */
+    val active: Boolean get() = !params.neutral && k() > 0
+}
+
+/** Séance studio en cours. */
+data class StudioUi(
+    val session: String,
+    val files: Int,
+    val lastFile: String?,
+    val uploadTarget: String?,
+    val uploadsDone: Int = 0,
+    val uploadsPending: Int = 0,
+    val uploadsFailed: Int = 0,
+)
+
+/** Diagnostic : version, sessions, plantages. */
+data class DiagnosticUi(
+    val version: String = "", val sessions: Int = 0, val crashes: Int = 0, val crashFreeRate: Double = 100.0, val reports: Int = 0,
+    /** Résultat de la dernière vérification de mise à jour (texte) et lien de l'APK si une version plus récente existe. */
+    val update: String? = null, val updateUrl: String? = null, val checkingUpdate: Boolean = false,
+)
+
+/** Boîtier Nikon repéré en Bluetooth LE. */
+data class BleDeviceUi(val address: String, val name: String?, val rssi: Int, val payload: String?)
+
+data class BleUi(val scanning: Boolean = false, val devices: List<BleDeviceUi>? = null, val gatt: String? = null)
+
+/** Boîtier supplémentaire (mode routeur). */
+data class ExtraCameraUi(val host: String, val status: String, val connected: Boolean)
+
+enum class UploadKind { NONE, FTP, SMB }
+
+/** Formulaire de séance studio (les mots de passe ne sont jamais enregistrés). */
+data class StudioForm(
+    val session: String = "Seance",
+    val pattern: String = "{session}_{n:0000}",
+    val creator: String = "",
+    val copyright: String = "",
+    val keywords: String = "",
+    val formats: AutoTransfer = AutoTransfer.ALL,
+    val upload: UploadKind = UploadKind.NONE,
+    val host: String = "",
+    val port: String = "",
+    val user: String = "",
+    val password: String = "",
+    val path: String = "",
+)
+
+data class CameraUi(
+    val status: ControllerState = ControllerState.Idle,
+    val properties: Map<Int, DevicePropDesc> = emptyMap(),
+    val shutterCode: Int? = null,
+    val frame: ImageBitmap? = null,
+    val overlay: ImageBitmap? = null,
+    val histogram: Histogram? = null,
+    /** Suggestion d'exposition tirée de l'image (−1 baisser, +1 monter), ou null. */
+    val exposureHint: Int? = null,
+    val assists: Assists = Assists(),
+    val handling: Handling = Handling(),
+    val fps: Double = 0.0,
+    val liveViewOn: Boolean = true,
+    val level: UiLevel = UiLevel.SIMPLE,
+    val focus: FocusMark? = null,
+    /** Zone AF rapportée par le boîtier avec la dernière image de visée. */
+    val af: AfFrame? = null,
+    /** Mode démo (simulateur intégré). */
+    val demo: Boolean = false,
+    /** Liaison par câble USB (sinon Wi-Fi ou démo). */
+    val usb: Boolean = false,
+    val lastCaptureMs: Long? = null,
+    /** Vignette de la dernière prise (relecture d'un appui). */
+    val lastShot: ImageBitmap? = null,
+    /** Looks ; [original] : la visée sans look (avant · après, appui long), quand un look agit. */
+    val looks: LookState = LookState(),
+    val original: ImageBitmap? = null,
+    /** Prises en cours de rendu au look. */
+    val lookBusy: Int = 0,
+    val capturing: Boolean = false,
+    val sequence: SequenceStatus = SequenceStatus.Idle,
+    val presets: List<Preset> = emptyList(),
+    val autoTransfer: AutoTransfer = AutoTransfer.OFF,
+    val pendingTransfers: Int = 0,
+    val recordingSince: Long? = null,
+    val studio: StudioUi? = null,
+    val extras: List<ExtraCameraUi> = emptyList(),
+    val lutName: String? = null,
+    val diagnostic: DiagnosticUi = DiagnosticUi(),
+    val ble: BleUi = BleUi(),
+) {
+    val connected get() = status is ControllerState.Connected
+    val sequenceRunning get() = sequence is SequenceStatus.Running
+}
+
+data class ConnectUi(
+    val ssid: String,
+    val host: String,
+    val connecting: Boolean,
+    val error: String?,
+    /** Boîtier branché en USB, pilotable par le câble (nom), ou null. */
+    val usbCamera: String? = null,
+    val routerMode: Boolean = false,
+    /** Réseaux Wi-Fi à proximité (null : pas encore cherchés). */
+    val nearby: List<NearbyNetwork>? = null,
+    val scanning: Boolean = false,
+    /** Clé Wi-Fi retenue pour [ssid] : reconnexion d'un appui. */
+    val savedKey: Boolean = false,
+)
+
+/** Réseau Wi-Fi vu par le téléphone ; [likelyCamera] si son nom ressemble à celui d'un boîtier Nikon. */
+data class NearbyNetwork(val ssid: String, val likelyCamera: Boolean) {
+    companion object {
+        private val CAMERA = Regex("(?i)nikon|\\bz[ _]?[0-9]|^z[_0-9]")
+        fun of(ssid: String) = NearbyNetwork(ssid, CAMERA.containsMatchIn(ssid))
+        /** Boîtiers probables en tête, puis ordre alphabétique ; sans doublon ni nom vide. */
+        fun sorted(ssids: List<String>) = ssids.filter { it.isNotBlank() }.distinct().map(::of)
+            .sortedWith(compareByDescending<NearbyNetwork> { it.likelyCamera }.thenBy { it.ssid.lowercase() })
+    }
+}
+
+data class GalleryUi(
+    val handles: List<Int>? = null,
+    val error: String? = null,
+    val transfers: List<TransferItem> = emptyList(),
+    val autoTransfer: AutoTransfer = AutoTransfer.OFF,
+)
+
+interface CameraActions {
+    fun capture()
+    /** Déclenchement sans nouvelle mise au point (après une mi-course). */
+    fun capture(autofocus: Boolean) { capture() }
+    /** Rafale : prises enchaînées jusqu'à l'arrêt ([cancelSequence]). */
+    fun startBurst() {}
+    /** Aperçu grand format de la dernière prise, ou null. */
+    suspend fun lastShotPreview(): ImageBitmap? = null
+    fun focusAt(nx: Float, ny: Float)
+    fun step(code: Int, delta: Int)
+    fun set(code: Int, value: PtpValue)
+    fun applyScene(scene: Scene)
+    fun setLevel(level: UiLevel)
+    fun toggleLiveView()
+    fun disconnect()
+    fun setAssists(assists: Assists) {}
+    fun setHandling(handling: Handling) {}
+    /** Toucher « mise au point + photo » : le point à l'endroit touché, puis la vue. */
+    fun focusAndCapture(nx: Float, ny: Float) { focusAt(nx, ny); capture() }
+    // Looks
+    fun setLook(id: String) {}
+    fun setLookIntensity(id: String, percent: Int) {}
+    /** Recette retouchée en direct (null : revenir à celle du look). */
+    fun editLook(params: LookParams?) {}
+    /** Crée un look personnel à partir de [params] et le choisit. */
+    fun saveLookAs(params: LookParams) {}
+    fun deleteLook(id: String) {}
+    /** Ambiance d'une photo : choisir une image du téléphone, dont les couleurs et le contraste deviennent un look. */
+    fun pickAmbiance() {}
+    fun setKeepOriginal(keep: Boolean) {}
+    /** Relecture : enregistre la dernière prise avec le look [id]. */
+    fun saveShotWithLook(id: String) {}
+    fun openGallery() {}
+    fun startSelfTimer(seconds: Int) {}
+    fun startInterval(plan: IntervalPlan) {}
+    fun startBracket(plan: BracketPlan) {}
+    fun startLongExposure(seconds: Int) {}
+    fun cancelSequence() {}
+    fun dismissSequence() {}
+    fun savePreset(name: String) {}
+    fun applyPreset(preset: Preset) {}
+    fun deletePreset(name: String) {}
+    fun importPresets() {}
+    fun exportPresets() {}
+    fun setAutoTransfer(mode: AutoTransfer) {}
+    // Pro
+    fun toggleRecording() {}
+    fun importLut() {}
+    fun startFocusStack(plan: FocusStackPlan) {}
+    fun startScript(script: Script) {}
+    fun importScript() {}
+    fun exportScript(script: Script) {}
+    fun startStudio(form: StudioForm) {}
+    fun stopStudio() {}
+    fun reconcileStudio() {}
+    fun retryUploads() {}
+    fun backupConfig() {}
+    fun restoreConfig() {}
+    fun addCamera(host: String) {}
+    fun removeCamera(host: String) {}
+    fun captureAll() {}
+    // Finition
+    fun shareDiagnostic() {}
+    fun clearDiagnostic() {}
+    fun sendFeedback() {}
+    fun scanBle() {}
+    fun checkUpdate() {}
+    fun openUrl(url: String) {}
+    fun exploreBle(address: String) {}
+    // Mise au point
+    fun setServo(servo: AfServo) {}
+    fun setAfArea(area: AfArea) {}
+    fun setSubject(subject: AfSubject) {}
+    fun autofocusNow() {}
+    fun manualFocus(steps: Int) {}
+}
+
+interface GalleryActions {
+    fun back()
+    fun refresh()
+    fun download(handle: Int)
+    fun setAutoTransfer(mode: AutoTransfer)
+    fun clearFinished()
+    suspend fun thumbnail(handle: Int): ImageBitmap?
+    suspend fun info(handle: Int): ObjectInfo?
+    /** Supprime des fichiers de la carte (après confirmation). */
+    fun delete(handles: List<Int>) {}
+}

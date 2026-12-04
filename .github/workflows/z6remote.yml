@@ -1,0 +1,38 @@
+name: z6remote
+
+on:
+  push:
+    paths: ["z6remote/**", ".github/workflows/z6remote.yml"]
+  pull_request:
+    paths: ["z6remote/**", ".github/workflows/z6remote.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Maven Central répond parfois 429 (trop de requêtes) aux exécuteurs GitHub : miroir Google de Central en premier
+    env:
+      ZREMOTE_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+    defaults:
+      run:
+        working-directory: z6remote
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Samba (test d'envoi SMB contre un vrai serveur)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq samba > /dev/null
+      - name: Plateforme Android 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Compilation, tests, lint
+        run: ./gradlew build -Proborazzi.test.record=true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rapports
+          path: |
+            z6remote/**/build/reports/
+            z6remote/app/build/outputs/apk/debug/*.apk
+            z6remote/app/build/outputs/roborazzi/

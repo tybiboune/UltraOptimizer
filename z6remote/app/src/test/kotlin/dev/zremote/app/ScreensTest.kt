@@ -1,0 +1,944 @@
+package dev.zremote.app
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.zremote.app.ui.CameraActions
+import dev.zremote.app.ui.CameraScreen
+import dev.zremote.app.ui.CameraUi
+import dev.zremote.app.ui.ConnectScreen
+import dev.zremote.app.ui.ConnectUi
+import dev.zremote.app.ui.NearbyNetwork
+import dev.zremote.app.ui.UsbOfferDialog
+import dev.zremote.app.ui.WifiRequest
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import dev.zremote.app.ui.FocusMark
+import dev.zremote.app.ui.FocusState
+import dev.zremote.app.ui.UiLevel
+import dev.zremote.app.ui.ZRemoteTheme
+import dev.zremote.camera.ControllerState
+import dev.zremote.camera.Scene
+import dev.zremote.ptp.DataType
+import dev.zremote.ptp.DevicePropDesc
+import dev.zremote.ptp.NikonProp
+import dev.zremote.ptp.Prop
+import dev.zremote.ptp.PropForm
+import dev.zremote.ptp.PtpValue
+import dev.zremote.sim.FakeCamera
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import dev.zremote.app.ui.Assists
+import dev.zremote.app.ui.GalleryActions
+import dev.zremote.app.ui.GalleryScreen
+import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.ToolsContent
+import dev.zremote.camera.AutoTransfer
+import dev.zremote.camera.BracketPlan
+import dev.zremote.camera.ImageAnalysis
+import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.Preset
+import dev.zremote.camera.PresetValue
+import dev.zremote.camera.SequenceStatus
+import dev.zremote.camera.TransferItem
+import dev.zremote.camera.TransferState
+import dev.zremote.ptp.ObjectFormat
+import dev.zremote.ptp.ObjectInfo
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.longClick
+import dev.zremote.app.ui.ExtraCameraUi
+import dev.zremote.app.ui.GridKind
+import dev.zremote.app.ui.Handling
+import dev.zremote.app.ui.TouchMode
+import dev.zremote.app.ui.VoiceMode
+import dev.zremote.app.ui.StudioForm
+import dev.zremote.app.ui.StudioUi
+import dev.zremote.camera.AfArea
+import dev.zremote.camera.AfFrame
+import dev.zremote.camera.AfServo
+import dev.zremote.camera.AfSubject
+import dev.zremote.camera.FalseColor
+import dev.zremote.camera.FocusStackPlan
+import dev.zremote.camera.Script
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Rendu et interactions des écrans, sans appareil ni émulateur. Captures dans build/outputs/roborazzi. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "fr-rFR-w411dp-h891dp-xxhdpi")
+class ScreensTest {
+    @get:Rule val compose = createComposeRule()
+
+    private class Recorder : CameraActions {
+        val calls = mutableListOf<String>()
+        override fun capture() { calls += "capture" }
+        override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
+        override fun startBurst() { calls += "burst" }
+        override fun startSelfTimer(seconds: Int) { calls += "timer $seconds" }
+        var preview: ImageBitmap? = null
+        override suspend fun lastShotPreview(): ImageBitmap? = preview
+        override fun focusAndCapture(nx: Float, ny: Float) { calls += "focus+photo %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
+        override fun focusAt(nx: Float, ny: Float) { calls += "focus %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
+        override fun step(code: Int, delta: Int) { calls += "step 0x%04X $delta".format(code) }
+        override fun set(code: Int, value: PtpValue) { calls += "set 0x%04X $value".format(code) }
+        override fun applyScene(scene: Scene) { calls += "scene ${scene.id}" }
+        override fun setLevel(level: UiLevel) { calls += "level $level" }
+        override fun setHandling(handling: Handling) { calls += "handling ${handling.grid} ${handling.touch} ${handling.favorites?.last()}" }
+        override fun toggleLiveView() { calls += "liveview" }
+        override fun disconnect() { calls += "disconnect" }
+        override fun setAssists(assists: Assists) { calls += "assists $assists" }
+        override fun openGallery() { calls += "gallery" }
+        override fun startInterval(plan: IntervalPlan) { calls += "interval $plan" }
+        override fun startBracket(plan: BracketPlan) { calls += "bracket $plan" }
+        override fun cancelSequence() { calls += "cancel" }
+        override fun toggleRecording() { calls += "rec" }
+        override fun startFocusStack(plan: FocusStackPlan) { calls += "stack $plan" }
+        override fun startScript(script: Script) { calls += "script ${script.name}" }
+        override fun startStudio(form: StudioForm) { calls += "studio ${form.session} ${form.upload} ${form.host} ${form.password}" }
+        override fun stopStudio() { calls += "studio stop" }
+        override fun addCamera(host: String) { calls += "add $host" }
+        override fun captureAll() { calls += "all" }
+        override fun setServo(servo: AfServo) { calls += "servo $servo" }
+        override fun setAfArea(area: AfArea) { calls += "area $area" }
+        override fun setSubject(subject: AfSubject) { calls += "subject $subject" }
+        override fun autofocusNow() { calls += "af-on" }
+        override fun manualFocus(steps: Int) { calls += "mf $steps" }
+        override fun setLook(id: String) { calls += "look $id" }
+        override fun setLookIntensity(id: String, percent: Int) { calls += "k $id" }
+        override fun editLook(params: dev.zremote.camera.LookParams?) { calls += "edit leak ${params?.leakType} ${params?.leakFlipX} ${(params?.leakSeed ?: 0) > 0}" }
+        override fun saveLookAs(params: dev.zremote.camera.LookParams) { calls += "save look" }
+        override fun pickAmbiance() { calls += "ambiance" }
+        override fun setKeepOriginal(keep: Boolean) { calls += "keep $keep" }
+        override fun saveShotWithLook(id: String) { calls += "shot look $id" }
+    }
+
+    private class FakeGallery(val thumb: ImageBitmap) : GalleryActions {
+        val calls = mutableListOf<String>()
+        override fun back() { calls += "back" }
+        override fun refresh() { calls += "refresh" }
+        override fun download(handle: Int) { calls += "download $handle" }
+        override fun setAutoTransfer(mode: AutoTransfer) { calls += "auto $mode" }
+        override fun clearFinished() { calls += "clear" }
+        override fun delete(handles: List<Int>) { calls += "delete $handles" }
+        override suspend fun thumbnail(handle: Int) = thumb
+        override suspend fun info(handle: Int) = ObjectInfo(0x00010001, if (handle % 2 == 0) ObjectFormat.JPEG else ObjectFormat.UNDEFINED,
+            compressedSize = 9_876_543, imageWidth = 6048, imageHeight = 4032,
+            filename = "DSC_%04d.%s".format(handle, if (handle % 2 == 0) "JPG" else "NEF"), captureDate = "20261201T101530")
+    }
+
+    /** Propriétés telles que les expose le simulateur (même source que les tests du cœur). */
+    private val props: Map<Int, DevicePropDesc> = FakeCamera().let { cam ->
+        listOf(Prop.BATTERY_LEVEL, Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_INDEX,
+            Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE,
+            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION,
+            Prop.EXPOSURE_METERING_MODE, Prop.COMPRESSION_SETTING, NikonProp.ISO_AUTO, NikonProp.ACTIVE_D_LIGHTING, NikonProp.ACTIVE_PIC_CTRL,
+            NikonProp.CAPTURE_AREA_CROP, NikonProp.VIBRATION_REDUCTION, NikonProp.SILENT_PHOTOGRAPHY, NikonProp.AFC_PRIORITY, NikonProp.AFS_PRIORITY,
+            NikonProp.AF_ACTIVATION, NikonProp.AF_LOCK_ON, NikonProp.LOW_LIGHT_AF, NikonProp.LV_ZOOM_RATIO,
+            NikonProp.ISO_AUTO_HI_LIMIT, NikonProp.ISO_AUTO_SHUTTER_TIME, NikonProp.WB_COLOR_TEMPERATURE)
+            .associateWith { code -> DevicePropDesc.decode(cam.handle(0x1002, listOf(1), null).let { cam.handle(0x1014, listOf(code), null) }.data!!) }
+    }
+
+    private fun frame() = frameBitmap().asImageBitmap()
+
+    private fun frameBitmap() = Bitmap.createBitmap(640, 426, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b)
+        c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 426f, 0xFF46699A.toInt(), 0xFFC8AA78.toInt(), Shader.TileMode.CLAMP) })
+        c.drawRect(0f, 300f, 640f, 426f, Paint().apply { color = 0xFF3C5A3C.toInt() })
+        c.drawCircle(420f, 200f, 30f, Paint().apply { color = 0xFFE65A3C.toInt() })
+        c.drawRect(60f, 40f, 160f, 90f, Paint().apply { color = 0xFFFFFFFF.toInt() }) // zone écrêtée (zébras)
+    }
+
+    private fun connected(level: UiLevel, focus: FocusMark? = null) = CameraUi(
+        status = ControllerState.Connected(FakeCamera().deviceInfo(), 1), properties = props, shutterCode = NikonProp.SHUTTER_SPEED,
+        frame = frame(), fps = 24.0, level = level, focus = focus, lastCaptureMs = 84,
+    )
+
+    /** Boîtier connu, échec : carte de reconnexion, cause, aide dépliable, clé à corriger. */
+    @Test
+    fun connexion() {
+        val sent = mutableListOf<WifiRequest>()
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, "appareil injoignable (connect timed out)",
+            savedKey = true), { sent += it }) } }
+        compose.onNodeWithText("Votre boîtier").assertExists()
+        compose.onNodeWithText("Clé retenue").assertExists()
+        compose.onNodeWithText("Un Z6 III simulé", substring = true).assertExists() // présentation de la démo intacte
+        compose.onNodeWithText("Ça ne se connecte pas ?").performScrollTo().performClick()
+        compose.onNodeWithText("La clé est saisie à l'identique", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion.png")
+        compose.onNodeWithText("Se reconnecter").performScrollTo().performClick()
+        assertEquals(listOf(WifiRequest("Z6III_1234567", "192.168.1.1", "", false)), sent) // clé vide : la clé retenue
+    }
+
+    /** Boîtier connu, clé retenue : reconnexion d'un appui ; « Autre boîtier » relance l'assistant. */
+    @Test
+    fun connexionConnue() {
+        var forgot = 0
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("Z6III_1234567", "192.168.1.1", false, null, savedKey = true), { },
+            onForget = { forgot++ }) } }
+        compose.onNodeWithText("Clé de chiffrement").assertDoesNotExist()            // rien à saisir
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_connue.png")
+        compose.onNodeWithText("Oublier").performScrollTo().performClick()
+        assertEquals(1, forgot)
+        compose.onNodeWithText("Autre boîtier").performScrollTo().performClick()
+        compose.onNodeWithText("Étape 1 sur 3", ignoreCase = true).assertExists()
+    }
+
+    /** Première connexion : une étape par écran — boîtier, réseau (trouvé et choisi d'office), clé. */
+    @Test
+    fun connexionGuidee() {
+        val sent = mutableListOf<WifiRequest>()
+        var scans = 0
+        val nearby = NearbyNetwork.sorted(listOf("Livebox-12", "Z6III_4021337", "", "Livebox-12"))
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.1.1", false, null, nearby = nearby), { sent += it }, onScan = { scans++ }) } }
+        compose.onNodeWithText("Créer un profil").assertExists()
+        compose.onNodeWithText("Choisissez « Connexion directe à l'ordinateur »").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_guidee.png")
+        assertEquals(0, scans)
+        compose.onNodeWithText("Le boîtier affiche son réseau").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, scans)                                         // recherche lancée d'office
+        compose.onNodeWithText("Étape 2 sur 3", ignoreCase = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_reseau.png")
+        compose.onNodeWithText("Continuer").performScrollTo().assertIsEnabled().performClick() // seul boîtier : choisi d'office
+        val key = compose.onNode(hasSetTextAction() and hasText("Clé de chiffrement"))
+        key.performTextReplacement("cle12345")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_cle.png")
+        compose.onNodeWithText("Connecter").performScrollTo().performClick()
+        assertEquals(listOf(WifiRequest("Z6III_4021337", "192.168.1.1", "cle12345", false)), sent)
+        // Le boîtier probable passe en tête, doublons et noms vides écartés
+        assertEquals(listOf("Z6III_4021337", "Livebox-12"), nearby.map { it.ssid })
+        assertEquals(listOf(true, false), nearby.map { it.likelyCamera })
+    }
+
+    /** Mode routeur : ni SSID ni clé, seulement l'adresse du boîtier. */
+    @Test
+    fun connexionRouteur() {
+        val sent = mutableListOf<WifiRequest>()
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.0.42", false, null, routerMode = true), { sent += it }) } }
+        compose.onNodeWithText("Clé de chiffrement").assertDoesNotExist()
+        compose.onNodeWithText("Connecter").performScrollTo().performClick()
+        assertEquals(listOf(WifiRequest("", "192.168.0.42", "", true)), sent)
+    }
+
+    /** Câble branché : la carte USB passe en tête de l'écran de connexion. */
+    @Test
+    fun connexionUsb() {
+        var usb = 0
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.1.1", false, null, usbCamera = "Z6III"), { }, onUsb = { usb++ }) } }
+        compose.onNodeWithText("Z6III détecté sur le câble USB").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_usb.png")
+        compose.onNodeWithText("Piloter par câble").performClick()
+        assertEquals(1, usb)
+    }
+
+    @Test
+    fun propositionUsb() {
+        val calls = mutableListOf<String>()
+        compose.setContent { ZRemoteTheme { UsbOfferDialog("Z6III", { calls += "ok" }, { calls += "later" }) } }
+        compose.onNodeWithText("Z6III", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/proposition_usb.png")
+        compose.onNodeWithText("Piloter par câble").performClick()
+        assertEquals(listOf("ok"), calls)
+    }
+
+    @Test
+    fun cameraSimple() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
+        compose.onNodeWithContentDescription("Ouverture : f/4").assertExists()          // lecture de l'exposition, sous l'image
+        compose.onNodeWithContentDescription("Zone AF", substring = true).assertDoesNotExist()   // réservé au niveau Avancé
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_simple.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        compose.onNodeWithContentDescription("Scènes").performClick()       // tuile du menu rapide : ses choix se déplient
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Portrait").performClick()
+        compose.onNodeWithContentDescription("Outils").performClick()       // page Outils : le niveau d'interface y est
+        compose.waitForIdle()
+        compose.onNodeWithText("Simple").performClick()
+        compose.onNodeWithText("Avancé").performClick()
+        assertEquals(listOf("capture", "scene portrait", "level ADVANCED"), rec.calls)
+    }
+
+    @Test
+    fun cameraAvance() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED, FocusMark(0.66f, 0.47f, FocusState.OK, 1)), rec) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_avance.png")
+        compose.onNodeWithText("ISO ISO 100").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").performTouchInput {
+            click(Offset(width * 0.25f, height * 0.5f))
+        }
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()   // la lecture : ouvre la réglette
+        compose.waitForIdle()
+        compose.onNodeWithText("f/5.6").performClick()             // valeur voisine sur la réglette
+        compose.onNodeWithTag("ruler").performCustomAccessibilityActionWithLabel("Cran suivant")
+        compose.onNodeWithContentDescription("Vitesse : 1/125").performClick()   // autre valeur : la réglette change de réglage
+        compose.waitForIdle()
+        compose.onNodeWithText("1/250").performClick()
+        assertTrue(rec.calls[0], rec.calls[0] == "focus 0.25 0.50")
+        assertEquals("set 0x5007 560", rec.calls[1])
+        assertEquals("step 0x5007 1", rec.calls[2])
+        assertEquals("set 0xD100 ${(1L shl 16) or 250}", rec.calls[3])
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_avance_vitesse.png")
+    }
+
+    @Test
+    fun aidesVisuellesEtSequence() {
+        val rec = Recorder()
+        val bmp = frameBitmap()
+        val px = IntArray(640 * 426).also { bmp.getPixels(it, 0, 640, 0, 0, 640, 426) }
+        val overlay = ImageAnalysis.overlay(px, 640, 426, peaking = PeakingLevel.MEDIUM, zebraThreshold = 245)!!
+        val ui = connected(UiLevel.ADVANCED).copy(
+            histogram = ImageAnalysis.histogram(px),
+            overlay = Bitmap.createBitmap(overlay, 640, 426, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            assists = Assists(histogram = true, peaking = PeakingLevel.MEDIUM, zebra = true),
+            sequence = SequenceStatus.Running("Timelapse", "Vue 120/2881 · suivante à 22:14:05", 120, 2881),
+        )
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Histogramme").assertExists()
+        compose.onNodeWithText("Arrêter").performClick()     // pastille de séquence, sur la visée
+        compose.onNodeWithContentDescription("Aides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Peaking : Moyen").performClick()   // tuile : ses niveaux se déplient
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Fort").performClick()
+        assertEquals(listOf("cancel", "assists ${Assists(true, PeakingLevel.HIGH, true)}"), rec.calls)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_aides_timelapse.png")
+    }
+
+    @Test
+    fun outilsAvance() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED).copy(
+            presets = listOf(Preset("Paysage perso", listOf(PresetValue(Prop.F_NUMBER, 800), PresetValue(Prop.EXPOSURE_INDEX, 100)))),
+        ), rec) {} } } }
+        compose.onNodeWithText("Intervalle (s)").performTextReplacement("5")
+        compose.onNodeWithText("Vues (0 = ∞)").performTextReplacement("2881")
+        compose.onNodeWithText("Durée : 4 h 00 min · vidéo de 115.2 s à 25 i/s").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_avance.png")
+        compose.onNodeWithText("Démarrer le timelapse").performClick()
+        compose.onNode(hasText("5") and !hasSetTextAction()).performScrollTo().performClick()  // puce « 5 vues »
+        compose.onNodeWithText("Lancer 5 vues").performScrollTo().performClick()
+        compose.onNodeWithText("f/8 · ISO 100").performScrollTo().assertExists()
+        assertEquals("interval ${IntervalPlan(5_000, 2881)}", rec.calls[0])
+        assertEquals("bracket ${BracketPlan(5, 1.0)}", rec.calls[1])
+    }
+
+    @Test
+    fun outilsSimple() {
+        compose.setContent { ZRemoteTheme { ToolsContent(connected(UiLevel.SIMPLE), Recorder()) {} } }
+        compose.onNodeWithText("Démarrer le timelapse").assertExists()
+        compose.onNodeWithText("Bracketing d'exposition (HDR)").assertDoesNotExist()
+        compose.onNodeWithText("Pose B (s, option)").assertDoesNotExist()
+    }
+
+    @Test
+    fun galerie() {
+        val g = FakeGallery(frame())
+        val ui = GalleryUi(
+            handles = (20 downTo 9).toList(),
+            transfers = listOf(
+                TransferItem(20, "DSC_0020.JPG", 2_000_000, 1_200_000, TransferState.RUNNING),
+                TransferItem(18, "DSC_0018.JPG", 3_100_000, 3_100_000, TransferState.DONE),
+                TransferItem(17, "DSC_0017.NEF", 25_000_000, 0, TransferState.FAILED, "délai dépassé"),
+            ),
+            autoTransfer = AutoTransfer.JPEG,
+        )
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie.png")
+        compose.onNodeWithContentDescription("Photo 19").performClick()
+        compose.onNodeWithText("6048 × 4032 · 9.4 Mo").assertExists()
+        compose.onNodeWithText("01/12/2026 10:15:30").assertExists()
+        compose.onNodeWithText("Télécharger").performClick()
+        compose.onNodeWithText("Tout").performClick()
+        assertEquals(listOf("download 19", "auto ALL"), g.calls)
+    }
+
+    @Test
+    fun viseeAvecZoneAfDuBoitier() {
+        val rec = Recorder()
+        val c = props.getValue(NikonProp.STILL_FOCUS_MODE).copy(current = PtpValue.Num(1))
+        val ui = connected(UiLevel.SIMPLE).copy(properties = props + (NikonProp.STILL_FOCUS_MODE to c), af = AfFrame(0.66f, 0.47f, 0.1f, 0.15f, false), demo = true)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Démo", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_af.png")
+        compose.onNodeWithContentDescription("Mode AF", substring = true).performClick()   // mise au point : tuile du menu rapide
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("AF-S").performClick()
+        assertEquals(listOf("servo SINGLE"), rec.calls)
+    }
+
+    @Test
+    fun galerieSelectionEtSuppression() {
+        val g = FakeGallery(frame())
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList()), g) } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Photo 19").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Photo 18").performClick() // en mode sélection, un simple toucher ajoute
+        compose.onNodeWithText("2 sélectionnés").assertExists()
+        compose.onNodeWithText("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer 2 fichiers ?").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_suppression.png")
+        compose.onAllNodesWithText("Supprimer").onLast().performClick()
+        assertEquals(listOf("delete [19, 18]"), g.calls)
+        compose.onNodeWithText("Galerie du boîtier").assertExists() // sélection vidée
+        // Suppression depuis la fiche d'une photo
+        compose.onNodeWithContentDescription("Photo 12").performClick()
+        compose.onNodeWithText("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer 1 fichier ?").assertExists()
+        compose.onNodeWithText("Annuler").performClick()
+        assertEquals(1, g.calls.size)
+    }
+
+    @Test
+    fun cameraPro() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(
+            recordingSince = System.currentTimeMillis() - 83_000,
+            assists = Assists(falseColor = true),
+            frame = Bitmap.createBitmap(FalseColor.apply(IntArray(640 * 426).also { frameBitmap().getPixels(it, 0, 640, 0, 0, 640, 426) }), 640, 426, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            studio = StudioUi("Catalogue", 137, "Catalogue_0137.jpg", "ftp://nas:21/clients", 130, 7, 0),
+        )
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("REC 01:23").assertExists()
+        compose.onNodeWithText("Studio « Catalogue » : 137 fichiers · envoi 130/137").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_pro.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()                // en vidéo : arrête l'enregistrement
+        compose.onNodeWithContentDescription("Aides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Fausses coul. : Marche").performClick()    // tuile bascule
+        assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
+    }
+
+    @Test
+    fun outilsPro() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(extras = listOf(ExtraCameraUi("192.168.1.42", "Z8", true)))
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Lancer l'empilement").performScrollTo().performClick()
+        compose.onAllNodesWithText("Lancer")[1].performScrollTo().performClick() // modèle « Orage »
+        compose.onNodeWithText("Séance").performScrollTo().performTextReplacement("Catalogue")
+        compose.onNodeWithText("FTP").performScrollTo().performClick()
+        compose.onNodeWithText("Serveur").performScrollTo().performTextReplacement("nas.local")
+        compose.onNodeWithText("Mot de passe").performScrollTo().performTextReplacement("s3cret")
+        compose.onNodeWithText("Ouvrir la séance").performScrollTo().performClick()
+        compose.onNodeWithText("Déclencher les 2 boîtiers").performScrollTo().performClick()
+        assertEquals("stack ${FocusStackPlan(20, 150, settleMs = 300)}", rec.calls[0])
+        assertEquals("script Orage", rec.calls[1])
+        assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[2])
+        assertEquals("all", rec.calls[3])
+        compose.onNodeWithText("Empilement de mises au point").performScrollTo()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_pro.png")
+    }
+
+    @Test
+    fun studioOuvert() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(studio = StudioUi("Catalogue", 12, "Catalogue_0012.jpg", "smb://nas:445/Photos/", 10, 0, 2))
+        compose.setContent { ZRemoteTheme { Surface { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Envoi vers smb://nas:445/Photos/ — faits : 10, en cours : 0, en échec : 2").performScrollTo().assertExists()
+        compose.onNodeWithText("Renvoyer").assertExists()
+        compose.onNodeWithText("Clore").performScrollTo().performClick()
+        assertEquals(listOf("studio stop"), rec.calls)
+    }
+
+    @Test
+    @Config(qualifiers = "fr-rFR-w1280dp-h800dp-xhdpi")
+    fun tablette() {
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), Recorder()) } }
+        compose.onNodeWithContentDescription("Déclencher").assertExists()
+        compose.onNodeWithContentDescription("Visée : toucher pour faire la mise au point").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/tablette.png")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
+    fun interfaceEnAnglais() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
+        compose.onNodeWithContentDescription("Exposure").assertExists()             // pages du menu rapide
+        compose.onNodeWithContentDescription("Display: standard").assertExists()
+        compose.onNodeWithContentDescription("Scenes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Landscape").assertExists()            // scène traduite par le cœur
+        compose.onNodeWithContentDescription("Shutter").performClick()
+        assertEquals(listOf("capture"), rec.calls)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_en.png")
+    }
+
+    @Test
+    fun reconnexion() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.SIMPLE).copy(status = ControllerState.Reconnecting(2, 8, null), frame = null)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Reconnexion 2/8…").assertExists()
+        compose.onNodeWithText("24 i/s").assertDoesNotExist() // pas de cadence sans image
+        compose.onNodeWithText("Démarrage de la visée…").assertDoesNotExist() // pas de texte sous le bandeau
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        assertTrue(rec.calls.isEmpty()) // déclencheur inactif pendant la reconnexion
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/reconnexion.png")
+    }
+
+    /** Quitter demande confirmation : un appui malheureux ne coupe pas la séance. */
+    @Test
+    fun deconnexionConfirmee() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Quitter").performClick()
+        compose.onNodeWithText("Se déconnecter du boîtier ?").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/deconnexion.png")
+        compose.onNodeWithText("Annuler").performClick()
+        assertTrue(rec.calls.isEmpty())
+        compose.onNodeWithContentDescription("Quitter").performClick()
+        compose.onNodeWithText("Déconnecter").performClick()
+        assertEquals(listOf("disconnect"), rec.calls)
+    }
+
+    /**
+     * Plein écran, téléphone en portrait : l'image en haut ; dessous, la lecture de l'exposition, sa réglette, et le menu
+     * rapide installé à demeure dans la zone noire. DISP : image seule, standard, complet. Outils : page entière.
+     */
+    @Test
+    fun pleinEcran() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithTag("ruler").assertDoesNotExist()                              // aucune réglette ouverte
+        compose.onNodeWithContentDescription("Réglages rapides").assertDoesNotExist()    // menu à demeure : pas de bouton i
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran.png")
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("ruler").assertIsDisplayed().performCustomAccessibilityActionWithLabel("Cran suivant")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_reglette.png")
+        compose.onNodeWithContentDescription("Mise au point").performClick()             // page du menu
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Zone AF : Point unique").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_zone_af.png")
+        compose.onNodeWithContentDescription("Suivi 3D").performClick()
+        // DISP : complet, puis image seule (tout s'efface sauf le déclencheur), puis retour au standard
+        compose.onNodeWithContentDescription("Affichage : standard").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_complet.png")
+        compose.onNodeWithContentDescription("Affichage : complet, grille et histogramme").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Vitesse : 1/125").assertDoesNotExist()
+        compose.onNodeWithTag("menu").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Déclencher").assertIsDisplayed()           // toujours au même endroit
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_image_seule.png")
+        compose.onNodeWithContentDescription("Affichage : image seule").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Outils").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("tools").assertIsDisplayed()
+        compose.onNodeWithText("Retardateur").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_outils.png")
+        compose.onNodeWithContentDescription("Fermer").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("tools").assertDoesNotExist()
+        assertEquals(listOf("step 0x5007 1", "area TRACKING_3D"), rec.calls)
+    }
+
+    /** Réglette : glisser fait défiler les valeurs, l'envoi part au lâcher ; retoucher la valeur la referme. */
+    @Test
+    fun pleinEcranReglette() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()
+        compose.waitForIdle()
+        val ruler = compose.onNodeWithTag("ruler")
+        ruler.performTouchInput { down(Offset(width - 20f, height / 2f)); repeat(8) { moveBy(Offset(-40f, 0f)) }; up() }
+        compose.waitForIdle()
+        assertEquals(1, rec.calls.size)
+        assertTrue(rec.calls.single(), rec.calls.single().startsWith("set 0x5007 "))    // ouverture, plusieurs crans d'un coup
+        compose.onAllNodesWithContentDescription("Ouverture : f/4").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("ruler").assertDoesNotExist()
+    }
+
+    /** Menu rapide : second toucher = valeur suivante ; choix illustrés ; bascules ; le déclenchement choisi arme le déclencheur. */
+    @Test
+    fun pleinEcranMenu() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Mode AF : AF-S").performClick()            // premier toucher : les choix
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("AF-C").assertIsDisplayed()
+        assertTrue(rec.calls.isEmpty())
+        compose.onNodeWithContentDescription("Mode AF : AF-S").performClick()            // second toucher : valeur suivante
+        compose.onNodeWithContentDescription("Scènes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Portrait").performClick()
+        compose.onNodeWithContentDescription("Aides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").performClick()
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Déclenchement : Vue par vue").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Rafale").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        compose.onNodeWithContentDescription("Retardateur 10 s").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Déclenchement : Retardateur 10 s").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_menu.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        assertEquals(listOf("servo CONTINUOUS", "scene portrait", "assists ${Assists(zebra = true)}", "burst", "timer 10"), rec.calls)
+    }
+
+    /**
+     * Réglages du boîtier en tuiles : seuls ceux qu'il annonce ; un choix part en réglage de propriété ; la grille est un
+     * réglage de l'application, retenu d'une séance à l'autre.
+     */
+    @Test
+    fun menuReglagesDuBoitier() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Flash", substring = true).assertDoesNotExist()     // le boîtier ne l'annonce pas
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Mesure : Matricielle").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_exposition.png")
+        compose.onNodeWithContentDescription("Spot").performClick()
+        compose.onNodeWithContentDescription("Image").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Qualité : RAW").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_image.png")
+        compose.onNodeWithContentDescription("RAW + JPEG fin").performClick()
+        compose.onNodeWithContentDescription("Mise au point").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Priorité AF-C", substring = true).assertDoesNotExist()   // réglage fin : niveau Pro
+        compose.onNodeWithContentDescription("Aides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Grille : Arrêt").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Diagonales").performClick()
+        assertEquals(listOf("set 0x500B 4", "set 0x5004 12", "handling DIAGONALS FOCUS null"), rec.calls)
+    }
+
+    /**
+     * Troisième niveau : ISO auto en marche, sa plage (de la sensibilité réglée au plafond, deux bornes sur une même
+     * échelle) et sa vitesse minimale ; balance « K », sa température. Rien de tout cela tant que le réglage est à l'arrêt.
+     */
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun menuTroisiemeNiveau() {
+        val rec = Recorder()
+        fun with(vararg pairs: Pair<Int, Long>) = props.toMutableMap().apply { pairs.forEach { (c, v) -> put(c, getValue(c).copy(current = PtpValue.Num(v))) } }
+        var ui by mutableStateOf(connected(UiLevel.ADVANCED))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("ISO auto : Arrêt").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Plage ISO", substring = true).assertDoesNotExist()   // à l'arrêt : rien à préciser
+        ui = connected(UiLevel.ADVANCED).copy(properties = with(NikonProp.ISO_AUTO to 1, Prop.WHITE_BALANCE to 0x8012))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Plage ISO : 100 – 6400").assertIsDisplayed()
+        val range = compose.onNodeWithContentDescription("Plage ISO : ", substring = true)
+        compose.onNodeWithContentDescription("Vitesse minimale : 1/60").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_iso_auto.png")
+        range.performCustomAccessibilityActionWithLabel("Minimum : cran suivant")             // 100 → 200
+        range.performCustomAccessibilityActionWithLabel("Maximum : cran précédent")           // 6400 → 5000
+        compose.onNodeWithTag("scale_isoRange", useUnmergedTree = true).performTouchInput { down(centerRight - Offset(4f, 0f)); up() }  // borne la plus proche : le plafond
+        range.assertContentDescriptionEquals("Plage ISO : 200 – 102400")                       // l'aperçu suit le doigt
+        compose.onNodeWithContentDescription("Vitesse minimale : 1/60").performCustomAccessibilityActionWithLabel("Vitesse minimale : cran suivant")
+        compose.onNodeWithContentDescription("Image").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Balance des blancs", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Température : 5000 K").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_wb_kelvin.png")
+        assertEquals(listOf("set 0x500F 200", "set 0xD183 15", "set 0xD183 26", "set 0xD164 19"), rec.calls)
+    }
+
+    /** Niveau Pro : réglages fins de l'autofocus ; toucher « MAP + photo » : un toucher fait le point puis déclenche. */
+    @Test
+    fun menuProEtToucherPhoto() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(handling = Handling(grid = GridKind.FOUR, touch = TouchMode.FOCUS_SHOT, voice = VoiceMode.OFF))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Mise au point").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Priorité AF-C : Déclenchement").assertExists()
+        compose.onNodeWithContentDescription("Lock-on : 3 normal").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_pro_mise_au_point.png")
+        compose.onNodeWithContentDescription("Visée", substring = true).performTouchInput { click(Offset(width * 0.5f, height * 0.5f)) }
+        assertEquals(listOf("focus+photo 0.50 0.50"), rec.calls)
+    }
+
+    /** Visée : appui bref = mise au point ; appui long ou glissement = rien. */
+    @Test
+    fun pleinEcranToucherStrict() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        val image = compose.onNodeWithContentDescription("Visée", substring = true)
+        image.performTouchInput { swipeRight(startX = left + 20f, endX = right - 20f, durationMillis = 250) }
+        image.performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue(rec.calls.isEmpty())
+        image.performClick()
+        assertEquals(1, rec.calls.size)
+        assertTrue(rec.calls[0], rec.calls[0].startsWith("focus "))
+    }
+
+    /** Déclencheur : appui bref, mi-course puis relâcher ; un doigt qui quitte le bouton ne déclenche rien. */
+    @Test
+    fun pleinEcranDeclencheur() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        val shutter = compose.onNodeWithContentDescription("Déclencher")
+        shutter.performClick()
+        shutter.performTouchInput { longClick(durationMillis = 900) }
+        shutter.performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f, durationMillis = 150) }
+        shutter.performTouchInput { swipeLeft(startX = centerX, endX = centerX - 300f, durationMillis = 150) }
+        compose.waitForIdle()
+        assertEquals(listOf("capture", "af-on", "capture sans af"), rec.calls)
+    }
+
+    /** Rafale en cours : le déclencheur devient « Arrêter », la pastille de séquence s'affiche. */
+    @Test
+    fun pleinEcranRafale() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(sequence = SequenceStatus.Running("Rafale", "Vues : 12", 12))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Rafale · Vues : 12").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_rafale.png")
+        compose.onNodeWithContentDescription("Arrêter la séquence").performClick()
+        assertEquals(listOf("cancel"), rec.calls)
+    }
+
+    /** Visée avec le look Toy cam : l'image rendue au look, l'original gardé pour l'avant · après. */
+    private fun withToyCam(level: UiLevel = UiLevel.ADVANCED): dev.zremote.app.ui.CameraUi {
+        val toy = dev.zremote.camera.Looks.builtIn("toy")!!.params
+        return connected(level).copy(frame = LookImaging.render(frameBitmap(), toy, 1f).asImageBitmap(), original = frame(),
+            looks = dev.zremote.app.ui.LookState(current = "toy"))
+    }
+
+    /** Looks : panneau (carrousel, intensité), avant · après sur la visée, recette avec les fuites, miroirs et tirage. */
+    @Test
+    fun looksPanneauRideauRecette() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(withToyCam(), rec) } }
+        compose.onNodeWithContentDescription("Looks").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Croisé").performClick()
+        compose.onNodeWithText("Avant · après").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("curtain").assertExists()
+        compose.onNodeWithText("ORIGINAL").assertExists()
+        Thread.sleep(400); compose.waitForIdle()   // vignettes calculées hors du fil principal
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_panneau.png")
+        compose.onNodeWithText("Recette").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("recipe").assertExists()
+        compose.onNodeWithContentDescription("Rayures").performScrollTo().performClick()
+        compose.onNodeWithText("↔ Miroir horizontal").performScrollTo().performClick()
+        compose.onNodeWithText("⚄ Aléatoire").performScrollTo().performClick()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_recette.png")
+        assertEquals(listOf("look cross", "edit leak 2 false false", "edit leak 0 true false", "edit leak 0 false true"), rec.calls)
+    }
+
+    /** Ambiance d'une photo : look tiré d'une référence chaude, rendu sur la visée ; la carte de fin en crée un autre. */
+    @Test
+    fun looksAmbiance() {
+        val rec = Recorder()
+        val warm = IntArray(64 * 16) { i -> val v = (i % 64) * 4; (0xFF shl 24) or (minOf(255, v + 50) shl 16) or (v shl 8) or (v * 5 / 10) }
+        val ref = dev.zremote.camera.LookStats.of(warm, 64, 16)
+        val p = dev.zremote.camera.LookParams(grain = .02f, ref = ref)
+        val look = dev.zremote.camera.Look("a1", dev.zremote.camera.Txt("Ambiance 1", "Ambiance 1"), dev.zremote.camera.Txt("", ""), p, custom = true)
+        val ui = connected(UiLevel.ADVANCED).copy(frame = LookImaging.render(frameBitmap(), p, 1f).asImageBitmap(), original = frame(),
+            looks = dev.zremote.app.ui.LookState(current = "a1", custom = listOf(look)))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("Looks").performClick()
+        compose.waitForIdle()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_ambiance.png")
+        compose.onNodeWithTag("look_ambiance").performClick()
+        compose.onNodeWithText("Recette").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Couleurs et contraste copiés d'une photo de référence.").assertExists()
+        assertEquals(listOf("ambiance"), rec.calls)
+    }
+
+    /** Looks en paysage : panneau en voile au bas de l'image, pastille du look dans la barre du haut. */
+    @Test
+    @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
+    fun looksPaysage() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(withToyCam(), rec) } }
+        compose.onNodeWithContentDescription("Toy cam").performClick()   // la pastille ouvre les looks
+        compose.waitForIdle()
+        compose.onNodeWithTag("looks").assertExists()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_paysage.png")
+        compose.onNodeWithText("Look + original").performClick()
+        assertEquals(listOf("keep false"), rec.calls)
+    }
+
+    /** Relecture : changer de look après coup et enregistrer cette version. */
+    @Test
+    fun looksRelecture() {
+        val rec = Recorder().apply { preview = frame() }
+        compose.setContent { ZRemoteTheme { CameraScreen(withToyCam().copy(lastShot = frame()), rec) } }
+        compose.onNodeWithContentDescription("Dernière photo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("review_looks").assertExists()
+        compose.onAllNodesWithContentDescription("Diapo vive").onLast().performClick()
+        Thread.sleep(400); compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_relecture.png")
+        compose.onNodeWithText("Enregistrer cette version").performClick()
+        assertEquals(listOf("shot look diapo"), rec.calls)
+    }
+
+    /** Dernière photo : vignette au pouce, relecture plein écran de l'aperçu grand format. */
+    @Test
+    fun pleinEcranRelecture() {
+        val rec = Recorder().apply { preview = frame() }
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(lastShot = frame()), rec) } }
+        compose.onNodeWithContentDescription("Dernière photo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Fermer").assertIsDisplayed()
+        compose.onNodeWithText("Chargement de l'aperçu…").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_relecture.png")
+        compose.onAllNodesWithContentDescription("Galerie").onLast().performClick()     // celle de la relecture
+        assertEquals(listOf("gallery"), rec.calls)
+    }
+
+    /**
+     * Téléphone en paysage, image en paysage : l'image occupe tout ; le bouton i pose le menu rapide en voile au bas de
+     * l'image (favoris d'abord, appui long pour épingler) ; toucher l'image le referme ; le déclencheur reste utilisable.
+     */
+    @Test
+    @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
+    fun pleinEcranPaysage() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithTag("menu").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        compose.onNodeWithContentDescription("Réglages rapides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").assertDoesNotExist()      // favoris seuls
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_menu.png")
+        compose.onNodeWithContentDescription("Aides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").performTouchInput { longClick() }   // épingle
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Favoris").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Zébras : Arrêt").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Déclencher").performClick()                // utilisable menu ouvert
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Visée", substring = true).performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Ouverture : f/4").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("ruler").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_paysage_reglette.png")
+        assertEquals(listOf("capture", "handling OFF FOCUS zebra", "capture"), rec.calls)   // l'épingle est enregistrée
+    }
+
+    /** Image verticale (boîtier tourné), cadrage 2:3. */
+    private fun verticalFrame() = Bitmap.createBitmap(426, 640, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b)
+        c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 640f, 0xFF46699A.toInt(), 0xFFC8AA78.toInt(), Shader.TileMode.CLAMP) })
+        c.drawRect(0f, 470f, 426f, 640f, Paint().apply { color = 0xFF3C5A3C.toInt() })
+        c.drawCircle(220f, 300f, 30f, Paint().apply { color = 0xFFE65A3C.toInt() })
+    }.asImageBitmap()
+
+    /** Téléphone en paysage, image verticale : l'image se range à gauche, le menu rapide occupe la zone noire à demeure. */
+    @Test
+    @Config(qualifiers = "fr-rFR-w891dp-h411dp-xxhdpi")
+    fun paysageImageVerticale() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(frame = verticalFrame()), rec) } }
+        compose.onNodeWithContentDescription("Réglages rapides").assertDoesNotExist()
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Mode AF : AF-S").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/paysage_image_verticale.png")
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        assertEquals(listOf("capture"), rec.calls)
+    }
+
+    /** Téléphone en portrait, image verticale : l'image occupe presque tout ; menu rapide en voile, à la demande. */
+    @Test
+    fun portraitImageVerticale() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(frame = verticalFrame()), rec) } }
+        compose.onNodeWithTag("menu").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/portrait_image_verticale.png")
+        compose.onNodeWithContentDescription("Réglages rapides").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("AF-ON").performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/portrait_image_verticale_menu.png")
+        assertEquals(listOf("af-on"), rec.calls)
+    }
+
+    @Test
+    fun veille() {
+        val ui = connected(UiLevel.SIMPLE).copy(status = ControllerState.Reconnecting(9, 8, null, standby = true), frame = null)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, Recorder()) } }
+        compose.onNodeWithText("Boîtier en veille").assertExists()
+        compose.onNodeWithText("Boîtier en veille ? Appuyez à mi-course sur son déclencheur : la liaison reprendra d'elle-même.").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/veille.png")
+    }
+}

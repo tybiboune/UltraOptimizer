@@ -1,0 +1,227 @@
+package dev.zremote.app.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import dev.zremote.app.R
+import dev.zremote.camera.TransferItem
+import dev.zremote.camera.TransferState
+import dev.zremote.ptp.ObjectFormat
+import dev.zremote.ptp.ObjectInfo
+import java.util.Locale
+
+/** Galerie des cartes du boîtier : vignettes chargées à la demande, transferts et leur progression. */
+@Composable
+fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
+    var selected by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Sélection multiple (appui long) ; les fichiers disparus de la carte en sortent d'eux-mêmes
+    var selection by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    val present = ui.handles.orEmpty().toSet()
+    val chosen = selection.filter { it in present }
+    var confirm by rememberSaveable { mutableStateOf<List<Int>?>(null) }
+    BackHandler { if (chosen.isNotEmpty()) selection = emptyList() else actions.back() }
+    fun toggle(h: Int) { selection = if (h in chosen) chosen - h else chosen + h }
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (chosen.isEmpty()) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = actions::back) { Icon(ZIcons.Back, stringResource(R.string.gallery_back)) }
+                    Text(stringResource(R.string.gallery_title), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() }) {
+                        Text(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all))
+                    }
+                    TextButton(onClick = { confirm = chosen }) {
+                        Icon(ZIcons.Delete, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.gallery_delete), Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(stringResource(R.string.auto_transfer), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
+            }
+            if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
+            when {
+                ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                ui.handles == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                ui.handles.isEmpty() -> Text(stringResource(R.string.gallery_empty), Modifier.padding(16.dp))
+                else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(top = 12.dp, bottom = 4.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall)
+                            if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(ui.handles, key = { it }) { h ->
+                        Thumb(h, actions, h in chosen, onLongClick = { toggle(h) }) { if (chosen.isEmpty()) selected = h else toggle(h) }
+                    }
+                }
+            }
+        }
+    }
+    selected?.let { h -> DetailDialog(h, actions, onDelete = { confirm = listOf(h) }, onDismiss = { selected = null }) }
+    confirm?.let { targets ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size)) },
+            text = { Text(stringResource(R.string.delete_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = { actions.delete(targets); selection = emptyList(); confirm = null }) {
+                    Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel_action)) } },
+        )
+    }
+}
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
+    val photoDescription = stringResource(R.string.photo_description, handle)
+    val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
+    val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
+    Box(
+        Modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(if (checked) Modifier.border(2.5.dp, Amber, MaterialTheme.shapes.small) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { contentDescription = photoDescription; selected = checked },
+    ) {
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (checked) 0.7f else 1f) }
+        if (checked) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).background(Amber, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(ZIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        info?.let { i ->
+            val tag = i.filename.substringAfterLast('.', "").uppercase()
+            Text(tag, Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                color = if (i.format == ObjectFormat.JPEG) Color.White else Amber, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun DetailDialog(handle: Int, actions: GalleryActions, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
+    val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(info?.filename ?: "…") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                image?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1.5f), contentScale = ContentScale.Fit) }
+                info?.let { i ->
+                    Text("${i.imageWidth} × ${i.imageHeight} · ${sizeText(i.compressedSize)}", style = MaterialTheme.typography.bodySmall)
+                    Text(formatDate(i.captureDate, locale), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { actions.download(handle); onDismiss() }) { Text(stringResource(R.string.download)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onDismiss(); onDelete() }) { Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun TransferList(items: List<TransferItem>, onClear: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val active = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
+            Text(if (active > 0) stringResource(R.string.transfers_active, active) else stringResource(R.string.transfers), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = onClear) { Text(stringResource(R.string.clear_finished)) }
+        }
+        items.take(4).forEach { t ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    when (t.state) {
+                        TransferState.QUEUED -> stringResource(R.string.transfer_queued)
+                        TransferState.RUNNING -> "${(t.fraction * 100).toInt()} %"
+                        TransferState.DONE -> "✓ ${sizeText(t.size)}"
+                        TransferState.FAILED -> stringResource(R.string.transfer_failed)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (t.state == TransferState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (t.state == TransferState.RUNNING) LinearProgressIndicator(progress = { t.fraction }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Taille lisible dans la langue de l'interface (Mo/Ko/o ou MB/KB/B). */
+@Composable
+fun sizeText(bytes: Long): String = when {
+    bytes >= 1 shl 20 -> stringResource(R.string.size_mb, String.format(Locale.ROOT, "%.1f", bytes / 1048576.0))
+    bytes >= 1 shl 10 -> stringResource(R.string.size_kb, (bytes / 1024).toInt())
+    else -> stringResource(R.string.size_b, bytes.toInt())
+}
+
+/** Date PTP « AAAAMMJJThhmmss » au format court de la langue (01/12/2026 10:15:30, 12/1/26 10:15:30 AM…). */
+fun formatDate(ptp: String, locale: Locale): String {
+    val d = runCatching { java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT).parse(ptp.take(15)) }.getOrNull() ?: return ptp
+    return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM, locale).format(d)
+}

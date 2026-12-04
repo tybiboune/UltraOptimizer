@@ -1,0 +1,174 @@
+package dev.zremote.app
+
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zremote.app.ui.CameraScreen
+import dev.zremote.app.ui.ConnectScreen
+import dev.zremote.app.ui.GalleryScreen
+import dev.zremote.app.ui.ZRemoteTheme
+import dev.zremote.app.ui.UsbOfferDialog
+import dev.zremote.camera.ControllerState
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Après un plantage : écran de secours minimal (rapport partageable) avant toute initialisation lourde
+        if ((application as ZRemoteApp).crashReporter.hasUnacknowledgedCrash()) {
+            startActivity(android.content.Intent(this, CrashReportActivity::class.java))
+            finish()
+            return
+        }
+        enableEdgeToEdge()
+        handleUsbIntent(intent)
+        setContent { ZRemoteTheme { App(vm) } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleUsbIntent(intent)
+    }
+
+    /** Ouverture par le branchement d'un boîtier : la proposition de pilotage par câble s'affiche. */
+    private fun handleUsbIntent(intent: android.content.Intent?) {
+        if (intent?.action != android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) return
+        androidx.core.content.IntentCompat.getParcelableExtra(intent, android.hardware.usb.UsbManager.EXTRA_DEVICE, android.hardware.usb.UsbDevice::class.java)
+            ?.let(vm::onUsbAttached)
+    }
+
+    /** Boutons de volume = déclencheur, quand un appareil est connecté. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if ((keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) && vm.isConnected) {
+            if (event.repeatCount == 0) vm.capture()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}
+
+/** Bluetooth LE : SCAN/CONNECT (Android 12+), localisation avant. */
+private val blePermissionList: Array<String> =
+    if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+/** Accès au Wi-Fi alentour : appareils à proximité (Android 13+), localisation avant. */
+private val wifiPermissionList: List<String> =
+    if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+    else listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** Permissions demandées à la connexion : Wi-Fi du boîtier (connexion directe) et notification du service (Android 13+). */
+private fun permissionsFor(direct: Boolean): Array<String> = buildList {
+    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    if (direct) addAll(wifiPermissionList)
+}.toTypedArray()
+
+@Composable
+private fun App(vm: AppViewModel) {
+    val state by vm.controller.state.collectAsStateWithLifecycle()
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+
+    // Boîtier branché en USB : proposition de bascule, quel que soit l'écran
+    val usbOffer by vm.usbOffer.collectAsStateWithLifecycle()
+    usbOffer?.let { name -> UsbOfferDialog(name, onAccept = vm::acceptUsb, onDismiss = vm::declineUsb) }
+
+    // Import / export (presets, scénarios, LUT, sauvegardes) via le sélecteur de fichiers du système
+    val pendingExport = remember { mutableStateOf<FileRequest.Export?>(null) }
+    val shareTitle = stringResource(R.string.share_title)
+    val blePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) vm.scanBleGranted()
+    }
+    val pendingImport = remember { mutableStateOf<ImportKind?>(null) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val e = pendingExport.value
+        if (uri != null && e != null) runCatching { context.contentResolver.openOutputStream(uri)!!.use { it.write(e.content.toByteArray()) } }
+        pendingExport.value = null
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val kind = pendingImport.value
+        if (uri != null && kind != null) {
+            runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.onSuccess { vm.onImported(kind, it) }
+        }
+        pendingImport.value = null
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.onAmbianceImage(uri) }
+    LaunchedEffect(Unit) {
+        vm.fileRequests.collect { r ->
+            when (r) {
+                is FileRequest.Export -> { pendingExport.value = r; exporter.launch(r.fileName) }
+                is FileRequest.Import -> { pendingImport.value = r.kind; importer.launch(arrayOf("*/*")) }
+                FileRequest.PickImage -> imagePicker.launch("image/*")
+                is FileRequest.Share -> context.startActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, r.subject).putExtra(android.content.Intent.EXTRA_TEXT, r.text),
+                    shareTitle))
+                FileRequest.BlePermissions -> blePermissions.launch(blePermissionList)
+                is FileRequest.OpenUrl -> context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, r.url.toUri()))
+            }
+        }
+    }
+
+    if ((state is ControllerState.Connected || state is ControllerState.Reconnecting) && screen == Screen.GALLERY) {
+        val ui by vm.galleryUi.collectAsStateWithLifecycle()
+        GalleryScreen(ui, vm, snackbar)
+    } else if (state is ControllerState.Connected || state is ControllerState.Reconnecting) {
+        val ui by vm.cameraUi.collectAsStateWithLifecycle()
+        val view = LocalView.current
+        DisposableEffect(Unit) {
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = false }
+        }
+        LifecycleResumeEffect(Unit) {
+            vm.setLiveViewVisible(true)
+            onPauseOrDispose { vm.setLiveViewVisible(false) }
+        }
+        CameraScreen(ui, vm, snackbar)
+    } else {
+        val ui by vm.connectUi.collectAsStateWithLifecycle()
+        val passphrase = rememberTextFieldState()
+        // Action en attente (connexion ou recherche), exécutée une fois la demande de permission répondue.
+        val pending = remember { mutableStateOf<(() -> Unit)?>(null) }
+        val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            pending.value?.invoke()
+            pending.value = null
+        }
+        fun withPermissions(perms: Array<String>, action: () -> Unit) {
+            val missing = perms.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) action() else { pending.value = action; permissions.launch(missing.toTypedArray()) }
+        }
+        ConnectScreen(ui,
+            onConnect = { r -> withPermissions(permissionsFor(!r.routerMode)) { vm.connect(r) } },
+            onDemo = vm::startDemo,
+            onUsb = vm::acceptUsb,
+            onScan = { withPermissions(wifiPermissionList.toTypedArray(), vm::scanWifi) },
+            onForget = vm::forgetCamera,
+            passphrase = passphrase)
+    }
+}
