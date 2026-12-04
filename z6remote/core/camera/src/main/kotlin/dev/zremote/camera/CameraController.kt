@@ -423,6 +423,16 @@ class CameraController(
     /** Aperçu grand format d'une prise, pour la relecture. */
     suspend fun preview(handle: Int): ByteArray = cam().largeThumbnail(handle)
 
+    private val metaCache = java.util.concurrent.ConcurrentHashMap<Int, ShotMeta>()
+
+    /** Réglages de prise et zone AF d'un fichier, lus dans son EXIF (début du fichier seulement) ; mis en cache. */
+    suspend fun shotMeta(handle: Int): ShotMeta? {
+        metaCache[handle]?.let { return it }
+        val size = objectInfo(handle).compressedSize
+        val bytes = cam().head(handle, minOf(size, EXIF_HEAD.toLong()).toInt()) ?: return null
+        return ExifReader.read(bytes)?.also { metaCache[handle] = it }
+    }
+
     suspend fun download(handle: Int, out: java.io.OutputStream, progress: (Long) -> Unit = {}) {
         val info = objectInfo(handle)
         cam().download(handle, info.compressedSize, out, progress = progress)
@@ -503,3 +513,6 @@ class CameraController(
         ) + CameraSettings.CODES
     }
 }
+
+/** Octets lus en tête de fichier pour l'EXIF : le segment APP1 d'un JPEG (64 Ko au plus), les IFD et le MakerNote d'un NEF. */
+private const val EXIF_HEAD = 256 * 1024

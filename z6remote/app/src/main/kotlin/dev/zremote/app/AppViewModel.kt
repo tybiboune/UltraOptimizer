@@ -135,6 +135,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val galleryHandles = MutableStateFlow<List<Int>?>(null)
     private val galleryError = MutableStateFlow<String?>(null)
     private val thumbs = LruCache<Int, ImageBitmap>(200)
+    private val previews = LruCache<Int, ImageBitmap>(6)
 
     // --- Câble USB : proposition de bascule quand un boîtier est branché ---
 
@@ -236,7 +237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 when (n) {
                     is CameraNotice.Warning -> _messages.tryEmit(n.message)
                     is CameraNotice.ObjectRemoved -> {
-                        galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle)
+                        galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle); previews.remove(n.handle)
                         local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
                     }
                     is CameraNotice.ObjectAdded -> {
@@ -820,7 +821,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         launchAction(str(R.string.act_delete)) {
             val r = if (targets.isEmpty()) DeleteReport(emptyList(), emptyMap()) else controller.deleteObjects(targets)
             galleryHandles.update { it?.minus(r.deleted.toSet()) }
-            r.deleted.forEach { thumbs.remove(it) }
+            r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
             val parts = buildList {
                 if (r.deleted.isNotEmpty()) add(plural(R.plurals.deleted_files, r.deleted.size, r.deleted.size))
                 if (r.failed.isNotEmpty()) add(plural(R.plurals.delete_failed, r.failed.size, r.failed.size, r.failed.values.distinct().joinToString(", ")))
@@ -842,6 +843,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val bytes = controller.thumbnail(handle)
         withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
     }.getOrNull()?.also { thumbs.put(handle, it) }
+
+    override suspend fun preview(handle: Int): ImageBitmap? = previews[handle] ?: runCatching {
+        val bytes = controller.preview(handle)
+        withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    }.getOrNull()?.also { previews.put(handle, it) } ?: thumbnail(handle)
+
+    override suspend fun shot(handle: Int): dev.zremote.camera.ShotMeta? = runCatching { controller.shotMeta(handle) }.getOrNull()
 
     override suspend fun info(handle: Int): ObjectInfo? = runCatching { controller.objectInfo(handle) }.getOrNull()
 

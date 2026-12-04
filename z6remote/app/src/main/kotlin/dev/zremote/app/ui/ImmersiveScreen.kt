@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -133,7 +132,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val quiet by animateFloatAsState(if (idle && !overlayMenu && !overlayLooks && rulerDesc == null) 0.4f else 1f, tween(400), label = "quiet")
         val menuWidth = when { !landscape -> minOf(maxWidth, 560.dp) - 12.dp; docked -> side - 16.dp; else -> minOf(imgW, 560.dp) - 12.dp }
         val columns = (menuWidth / TileWidth).toInt().coerceIn(3, 6)
-        val tiles = menuTiles(ui, actions, video, onVideo = { videoMode = it }, drive = drive, onDrive = { drive = it }, onTools = { tools = true })
+        val tiles = menuTiles(ui, actions, video, onVideo = { videoMode = it }, drive = drive, onDrive = { drive = it }, onTools = { tools = true }, onStarted = { menu = false })
         BackHandler(enabled = overlayMenu || rulerDesc != null || panel) {
             when { recipe -> recipe = false; looksOpen -> looksOpen = false; overlayMenu -> menu = false; else -> ruler = null }
         }
@@ -281,11 +280,9 @@ private fun ToolsPage(ui: CameraUi, actions: CameraActions, onClose: () -> Unit)
                     GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
                     GlassIcon(ZIcons.Close, stringResource(R.string.close), onClose)
                 }
-                Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.ui_level), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    LevelButton(ui.level, actions::setLevel)
+                ZSection(stringResource(R.string.ui_level), Modifier.padding(horizontal = 12.dp)) {
+                    ZChoices(UiLevel.entries.map { l -> MenuOption(stringResource(l.label), l == ui.level) { if (l != ui.level) actions.setLevel(l) } }, columns = 3)
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.08f))
                 ToolsContent(ui, actions, scroll = false, onStarted = onClose)
                 Spacer(Modifier.height(32.dp))
             }

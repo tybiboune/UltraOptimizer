@@ -65,6 +65,11 @@ object ZIcons {
         circle(9f, 7f, 2f); circle(15f, 12f, 2f); circle(8f, 17f, 2f)
     }
 
+    /** Télécharger : flèche vers un plateau. */
+    val Download = icon("download") {
+        moveTo(12f, 4f); lineTo(12f, 15f); moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f); moveTo(5f, 19.5f); lineTo(19f, 19.5f)
+    }
+
     val Back = icon("back") { moveTo(14.5f, 5.5f); lineTo(8f, 12f); lineTo(14.5f, 18.5f) }
 
     val Refresh = icon("refresh") {

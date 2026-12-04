@@ -299,6 +299,10 @@ interface GalleryActions {
     fun clearFinished()
     suspend fun thumbnail(handle: Int): ImageBitmap?
     suspend fun info(handle: Int): ObjectInfo?
+    /** Aperçu grand format pour la visionneuse ; à défaut, la vignette. */
+    suspend fun preview(handle: Int): ImageBitmap? = thumbnail(handle)
+    /** Réglages de prise et zone AF lus dans l'EXIF du fichier, ou null. */
+    suspend fun shot(handle: Int): dev.zremote.camera.ShotMeta? = null
     /** Supprime des fichiers de la carte (après confirmation). */
     fun delete(handles: List<Int>) {}
 }

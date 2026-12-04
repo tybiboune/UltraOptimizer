@@ -403,32 +403,9 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectS
     }
 }
 
-/** Bouton partagé du niveau d'interface (Simple, Avancé, Pro) : libellé et menu. */
-@Composable
-internal fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Surface(onClick = { open = true }, shape = CircleShape, color = Graphite.highest, modifier = Modifier.height(48.dp)) {
-            Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(level.label), style = MaterialTheme.typography.labelLarge)
-                Icon(ZIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(20.dp))
-            }
-        }
-        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = Graphite.high) {
-            UiLevel.entries.forEach { l ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(l.label), style = MaterialTheme.typography.titleSmall, color = if (l == level) Amber else MaterialTheme.colorScheme.onSurface) },
-                    onClick = { open = false; if (l != level) onPick(l) },
-                    leadingIcon = { if (l == level) Icon(ZIcons.Check, null, tint = Amber) else Spacer(Modifier.size(24.dp)) },
-                )
-            }
-        }
-    }
-}
-
 /** Histogramme de luminance (blanc) et des trois couches, part écrêtée en rouge. */
 @Composable
-private fun HistogramView(h: Histogram, modifier: Modifier) {
+internal fun HistogramView(h: Histogram, modifier: Modifier) {
     val histDescription = stringResource(R.string.histogram)
     Glass(modifier, shape = RoundedCornerShape(2.dp), veil = 0.3f) {
         Column(Modifier.padding(2.dp)) {

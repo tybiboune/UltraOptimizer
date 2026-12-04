@@ -153,11 +153,14 @@ class FakeCamera(
         val no = fileNo++
         val handles = mutableListOf<Int>()
         val thumb = jpeg(160, 106)
+        // Réglages et zone AF dans l'EXIF, comme sur le boîtier (la zone se déplace d'une vue à l'autre)
+        val exif = ExifBuilder.Shot(af = intArrayOf(6048, 4032, 1500 + (no * 700) % 3000, 1300 + (no * 400) % 1400, 560, 560))
         if (rawPlusJpeg) {
-            val raw = ByteArray(2 * 1024 * 1024) { (it * 31 + no).toByte() }
+            val head = ExifBuilder.tiff(exif)
+            val raw = ByteArray(2 * 1024 * 1024) { if (it < head.size) head[it] else (it * 31 + no).toByte() }
             handles += add(ObjectFormat.UNDEFINED, "DSC_%04d.NEF".format(no), raw, thumb, 6048, 4032)
         }
-        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), jpeg(1200, 800), thumb, 1200, 800)
+        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), ExifBuilder.jpeg(jpeg(1200, 800), exif), thumb, 1200, 800)
         return handles
     }
 

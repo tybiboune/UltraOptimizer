@@ -180,6 +180,10 @@ class NikonCamera(val client: PtpTransport) {
         else try { client.call(NikonOp.GET_LARGE_THUMB, handle).data.takeIf { it.isNotEmpty() } ?: thumbnail(handle) }
         catch (_: dev.zremote.ptpip.PtpResponseException) { thumbnail(handle) }
 
+    /** Les [length] premiers octets d'un fichier (GetPartialObject), pour en lire l'EXIF ; null si le boîtier ne sait pas. */
+    suspend fun head(handle: Int, length: Int): ByteArray? =
+        if (!supports(Op.GET_PARTIAL_OBJECT) || length <= 0) null else client.call(Op.GET_PARTIAL_OBJECT, handle, 0, length).data
+
     /** Supprime un fichier de la carte (DeleteObject standard, format 0 = tout format). */
     suspend fun deleteObject(handle: Int) {
         requireOp(Op.DELETE_OBJECT)

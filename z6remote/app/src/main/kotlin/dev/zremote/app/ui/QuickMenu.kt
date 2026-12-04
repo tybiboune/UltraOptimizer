@@ -106,6 +106,10 @@ internal class MenuTile(
     val minor: Boolean = false,
     /** Troisième niveau : ce qui précise la valeur choisie (plage de l'ISO auto, correction flash, température…). */
     val subs: List<MenuSub> = emptyList(),
+    /** Action de départ, sous les choix (lancer un timelapse, un bracketing…). */
+    val start: MenuOption? = null,
+    /** Intitulé complet, dans le détail (la tuile garde [label], court). */
+    val title: String? = null,
     val action: (() -> Unit)? = null,
 )
 
@@ -133,7 +137,7 @@ private val PAGES = listOf("fav" to R.string.menu_fav, "af" to R.string.menu_foc
 @Composable
 internal fun menuTiles(
     ui: CameraUi, actions: CameraActions, video: Boolean, onVideo: (Boolean) -> Unit,
-    drive: Drive, onDrive: (Drive) -> Unit, onTools: () -> Unit,
+    drive: Drive, onDrive: (Drive) -> Unit, onTools: () -> Unit, onStarted: () -> Unit = {},
 ): List<MenuTile> {
     val props = ui.properties
     val advanced = ui.level.advanced
@@ -144,7 +148,6 @@ internal fun menuTiles(
     val onLabel = stringResource(R.string.menu_on)
     val tiles = mutableListOf<MenuTile>()
     val h = ui.handling
-    val inTools = stringResource(R.string.menu_in_tools)
     val rangeLabel = stringResource(R.string.menu_iso_range)
     val rangeHint = stringResource(R.string.menu_iso_range_hint)
     /** Sous-réglage à une borne : ses valeurs en crans. */
@@ -243,7 +246,8 @@ internal fun menuTiles(
             MenuOption(touchLabels.getValue(t).first, t == h.touch, hint = touchLabels.getValue(t).second, glyph = touchGlyph(t)) { actions.setHandling(h.copy(touch = t)) }
         })
     tiles += settings("af")
-    if (pro) tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), null, glyph = ShiftGlyph, enabled = on, hint = inTools, minor = true, action = onTools)
+    val tools = toolTiles(ui, actions, onStarted).associateBy { it.key }
+    tools["shift"]?.let { tiles += it }
 
     // Exposition
     tiles += MenuTile("scenes", "exp", stringResource(R.string.wheel_scenes), null, vector = ZIcons.SceneAuto, enabled = on, cycle = false,
@@ -267,7 +271,8 @@ internal fun menuTiles(
         options = VoiceMode.entries.map { v ->
             MenuOption(voiceLabels.getValue(v).first, v == h.voice, hint = voiceLabels.getValue(v).second, glyph = voiceGlyph(v)) { actions.setHandling(h.copy(voice = v)) }
         })
-    if (advanced) tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), null, glyph = BracketGlyph, enabled = on, hint = inTools, action = onTools)
+    // Séquences : réglées et lancées ici même, comme dans la page Outils
+    listOf("tl", "brk", "long").forEach { k -> tools[k]?.let { tiles += it } }
     tiles += MenuTile("tools", "exp", stringResource(R.string.tools), null, vector = ZIcons.Tools, hint = stringResource(R.string.menu_tools_hint), action = onTools)
 
     // Image
@@ -384,22 +389,7 @@ internal fun QuickMenu(
         }
     }
     val detail: @Composable () -> Unit = {
-        if (current != null) Column(Modifier.animateContentSize(spring(stiffness = 600f)), verticalArrangement = gap) {
-            val hint = current.options.firstOrNull { it.selected }?.hint ?: current.hint
-            Text(
-                buildString { append(current.label); current.value?.let { append(" · $it") }; hint?.let { append(" — $it") } },
-                Modifier.fillMaxWidth().clip(shape).background(if (docked) veil else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 5.dp),
-                style = CapsLabel.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = Color.White.copy(alpha = 0.9f),
-            )
-            current.options.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
-                    row.forEach { o -> OptionCell(o, current.enabled, if (docked) veil else Color.Black.copy(alpha = 0.6f), shape) }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            // Troisième niveau : ce qui précise la valeur choisie
-            current.subs.forEach { sub -> key(sub.key) { SubScale(sub, if (docked) veil else Color.Black.copy(alpha = 0.6f), shape) } }
-        }
+        if (current != null) TileDetail(current, columns, if (docked) veil else Color.Black.copy(alpha = 0.6f))
     }
     val grid: @Composable () -> Unit = {
         Column(verticalArrangement = gap) {
@@ -448,8 +438,49 @@ internal fun QuickMenu(
     }
 }
 
+/**
+ * Détail d'une tuile : intitulé, valeur et aide ; choix ; sous-réglages (troisième niveau) ; action de départ.
+ * Le même dans le menu rapide et dans la page Outils.
+ */
 @Composable
-private fun RowScope.OptionCell(o: MenuOption, tileEnabled: Boolean, veil: Color, shape: RoundedCornerShape) {
+internal fun TileDetail(t: MenuTile, columns: Int, veil: Color, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(5.dp)
+    val gap = Arrangement.spacedBy(5.dp)
+    Column(modifier.animateContentSize(spring(stiffness = 600f)), verticalArrangement = gap) {
+        val hint = t.options.firstOrNull { it.selected }?.hint ?: t.hint
+        Text(
+            buildString { append(t.title ?: t.label); t.value?.let { append(" · $it") }; hint?.let { append(" — $it") } },
+            Modifier.fillMaxWidth().clip(shape).background(veil).padding(horizontal = 8.dp, vertical = 5.dp),
+            style = CapsLabel.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = Color.White.copy(alpha = 0.9f),
+        )
+        t.options.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+                row.forEach { o -> OptionCell(o, t.enabled, veil, shape) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        // Troisième niveau : ce qui précise la valeur choisie
+        t.subs.forEach { sub -> key(sub.key) { SubScale(sub, veil, shape) } }
+        t.start?.let { o -> StartCell(o, t.enabled, veil, shape) }
+    }
+}
+
+/** Action de départ : pleine largeur, ambre quand elle est possible. */
+@Composable
+internal fun StartCell(o: MenuOption, tileEnabled: Boolean, veil: Color, shape: RoundedCornerShape) {
+    val usable = o.enabled && tileEnabled
+    Box(
+        Modifier.fillMaxWidth().height(46.dp).clip(shape).background(if (usable) Amber else veil)
+            .clickable(enabled = usable, role = Role.Button, onClick = o.run).alpha(if (usable) 1f else 0.45f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(o.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (usable) Color.Black else Color.White,
+            style = CapsLabel.copy(fontSize = 13.sp, lineHeight = 15.sp, letterSpacing = 0.02.sp))
+    }
+}
+
+@Composable
+internal fun RowScope.OptionCell(o: MenuOption, tileEnabled: Boolean, veil: Color, shape: RoundedCornerShape) {
     val usable = o.enabled && tileEnabled
     val tint = if (o.selected) Amber else Color.White.copy(alpha = 0.88f)
     val plain = o.glyph == null && o.vector == null
@@ -475,7 +506,7 @@ private fun RowScope.OptionCell(o: MenuOption, tileEnabled: Boolean, veil: Color
  * Les deux bornes d'une plage ne se croisent pas. Accessibilité : cran suivant / précédent pour chaque borne.
  */
 @Composable
-private fun SubScale(sub: MenuSub, veil: Color, shape: RoundedCornerShape) {
+internal fun SubScale(sub: MenuSub, veil: Color, shape: RoundedCornerShape) {
     var preview by remember(sub.key, sub.thumbs) { mutableStateOf(sub.thumbs) }
     val latest by rememberUpdatedState(sub)
     val haptic = LocalHapticFeedback.current
@@ -621,7 +652,7 @@ private val SunGlyph: Glyph = { c ->
 }
 
 /** Une vue, des vues empilées (rafale), une horloge (retardateur). */
-private fun driveGlyph(d: Drive): Glyph = { c ->
+internal fun driveGlyph(d: Drive): Glyph = { c ->
     when {
         d == Drive.BURST -> { frame(c, 3f, 10f, 12f, 8.5f); seg(c, 6.5f, 7f, 18f, 7f); seg(c, 18f, 7f, 18f, 15f); seg(c, 9.5f, 4f, 21f, 4f); seg(c, 21f, 4f, 21f, 12f) }
         d.timer > 0 -> { ring(c, 12f, 13.5f, 7f); seg(c, 12f, 13.5f, 12f, 9.5f); seg(c, 10f, 3.5f, 14f, 3.5f) }
@@ -694,13 +725,24 @@ private fun voiceGlyph(v: VoiceMode): Glyph = { c ->
     }
 }
 
-private val BracketGlyph: Glyph = { c ->
+internal val BracketGlyph: Glyph = { c ->
     frame(c.copy(alpha = c.alpha * 0.3f), 3f, 8f, 5f, 8f, fill = true); frame(c.copy(alpha = c.alpha * 0.6f), 9.5f, 8f, 5f, 8f, fill = true)
     frame(c, 16f, 8f, 5f, 8f, fill = true)
 }
 
 /** Plans de netteté successifs, du proche au lointain. */
-private val ShiftGlyph: Glyph = { c -> seg(c, 4f, 18f, 20f, 18f); seg(c, 6f, 14f, 18f, 14f); seg(c, 8f, 10f, 16f, 10f); seg(c, 10f, 6f, 14f, 6f) }
+internal val ShiftGlyph: Glyph = { c -> seg(c, 4f, 18f, 20f, 18f); seg(c, 6f, 14f, 18f, 14f); seg(c, 8f, 10f, 16f, 10f); seg(c, 10f, 6f, 14f, 6f) }
+
+/** Cadran et aiguille, vues espacées dessous : prises à intervalle régulier. */
+internal val TimelapseGlyph: Glyph = { c ->
+    ring(c, 12f, 10f, 6.5f); seg(c, 12f, 10f, 12f, 6.5f); seg(c, 12f, 10f, 14.5f, 11.5f)
+    dot(c, 5f, 20f, 1.3f); dot(c, 9.7f, 20f, 1.3f); dot(c, 14.3f, 20f, 1.3f); dot(c, 19f, 20f, 1.3f)
+}
+
+/** Croissant de lune et étoiles : pose longue de nuit. */
+internal val LongGlyph: Glyph = { c ->
+    arc(c, 40f, 260f, 4f, 4f, 15f, 15f); dot(c, 17.5f, 6f, 1.1f); dot(c, 20f, 10.5f, 0.9f); seg(c, 11.5f, 11.5f, 11.5f, 8f); seg(c, 11.5f, 11.5f, 14f, 13f)
+}
 
 /** Pictogramme d'un réglage du boîtier ([dev.zremote.camera.CameraSettings]), par sa clé. */
 private fun settingGlyph(key: String): Glyph = { c ->

@@ -1,5 +1,15 @@
 # Version suivante (en cours)
 
+- **Outils uniformisés** : bracketing, timelapse, pose longue et empilement se règlent et se lancent dans le menu
+  rapide même (choix, crans, bouton de départ ambre), sans page à part. La page Outils reprend les mêmes cellules
+  (séquences, scènes, niveau d'interface, préréglages, studio, transfert, diagnostic) : plus de formulaires de l'ancien style.
+- **Galerie** : pincer la grille agrandit ou réduit les vignettes (1 à 8 par rangée ; aussi par actions d'accessibilité).
+- **Visionneuse plein écran** : toucher une photo l'ouvre ; glisser passe à la voisine, pincer agrandit jusqu'à ×8 et
+  déplace, double appui ×1 ↔ ×2,5. Comme en visée, DISP fait passer les informations de image seule → essentielles
+  (mode, vitesse, ouverture, ISO, correction) → complètes (focale, objectif, mesure, flash, fichier, histogramme) ;
+  AF superpose la zone de mise au point enregistrée par le boîtier. Photos en portrait redressées (orientation EXIF).
+  - EXIF lu en tête du fichier (256 Ko au plus, GetPartialObject), JPEG comme NEF ; zone AF tirée du MakerNote
+    Nikon (AFInfo2, hypothèse H26 à confirmer sur Z6 III). Le simulateur écrit le même EXIF.
 - **Looks : 34 rendus** au lieu de 14 : vingt nouveaux, inspirés des simulations de film décrites dans
   `docs/recherche/fujifilm-looks.md` (noms et réglages propres) : Négatif neutre, Négatif portrait, Négatif grand
   public, Nostalgie couleur, Réaliste, Diapo douce, Diapo intense, Ciné neutre, N&B portrait, Périmé vert / rouge /
