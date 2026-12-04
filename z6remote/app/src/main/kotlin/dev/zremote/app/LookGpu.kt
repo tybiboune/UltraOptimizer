@@ -1,5 +1,6 @@
 package dev.zremote.app
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -17,6 +18,7 @@ import dev.zremote.camera.LookParams
 import dev.zremote.camera.LookRenderer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.ShortBuffer
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.math.min
@@ -195,7 +197,7 @@ object LookGpu {
             val bb = ByteBuffer.allocateDirect(n * n * n * 4 * 2).order(ByteOrder.nativeOrder())
             val sb = bb.asShortBuffer()
             for (i in 0 until n * n * n) {
-                sb.put(Half.toHalf(d[i * 3])); sb.put(Half.toHalf(d[i * 3 + 1])); sb.put(Half.toHalf(d[i * 3 + 2])); sb.put(Half.toHalf(1f))
+                sb.putHalf(d[i * 3]); sb.putHalf(d[i * 3 + 1]); sb.putHalf(d[i * 3 + 2]); sb.putHalf(1f)
             }
             bb.position(0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, tex[1])
@@ -210,7 +212,7 @@ object LookGpu {
         private fun upload2d(t: Int, m: FloatArray, w: Int, h: Int, ch: Int) {
             val bb = ByteBuffer.allocateDirect(w * h * 8).order(ByteOrder.nativeOrder())
             val sb = bb.asShortBuffer()
-            for (i in 0 until w * h) for (c in 0..3) sb.put(Half.toHalf(if (c < ch) m[i * ch + c] else 0f))
+            for (i in 0 until w * h) for (c in 0..3) sb.putHalf(if (c < ch) m[i * ch + c] else 0f)
             bb.position(0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t); params2d(false)
             GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, w, h, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, bb)
@@ -259,6 +261,10 @@ object LookGpu {
             return p
         }
     }
+
+    /** Valeur en demi-flottant (bits IEEE 754 binary16), pour les textures RGBA16F. */
+    @SuppressLint("HalfFloat")
+    private fun ShortBuffer.putHalf(f: Float) { put(Half.toHalf(f)) }
 
     /** Triangle couvrant toute la cible, sans attribut. */
     private const val VS = """#version 300 es
