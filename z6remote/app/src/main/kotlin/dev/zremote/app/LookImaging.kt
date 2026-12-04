@@ -91,14 +91,15 @@ object LookImaging {
         var bmp = (try { decode(if (p.frame == 1) 2 else 1) } catch (e: OutOfMemoryError) { decode(if (p.frame == 1) 4 else 2) })
             ?: throw IOException("JPEG")
         val w = bmp.width; val h = bmp.height
-        // Version réduite de l'image entière : halo (hautes lumières floutées) et mesure d'ambiance
+        // Version réduite de l'image entière : cartes floues (halo, lueur, clarté, miniature) et mesure d'ambiance
         val sw = min(w, 640); val sh = (h * sw / w).coerceAtLeast(1)
-        val spx = if (p.halo > 0f || p.ref != null) {
+        val blurs = p.halo > 0f || p.glow > 0f || p.clar != 0f || p.tilt > 0f
+        val spx = if (blurs || p.ref != null) {
             val small = bmp.scale(sw, sh)
             IntArray(sw * sh).also { small.getPixels(it, 0, sw, 0, 0, sw, sh); if (small !== bmp) small.recycle() }
         } else null
         val r = renderer(p, if (p.ref != null && spx != null) LookStats.of(spx, sw, sh) else null)
-        val halo = if (p.halo > 0f && spx != null) r.haloMap(spx, sw, sh) else null
+        val maps = if (blurs && spx != null) r.maps(spx, sw, sh) else null
         val fx = r.effects(w, h)
         // Bandes de 256 lignes, chacune découpée en quatre morceaux calculés en parallèle
         val band = 256
@@ -110,7 +111,7 @@ object LookImaging {
             val parts = 4
             IntStream.range(0, parts).parallel().forEach { i ->
                 val a = n * i / parts; val b = n * (i + 1) / parts
-                if (b > a) r.applyRows(buf, w, h, y + a, b - a, a * w, fx, halo, k, 0, grainScale(w))
+                if (b > a) r.applyRows(buf, w, h, y + a, b - a, a * w, fx, maps, k, 0, grainScale(w))
             }
             bmp.setPixels(buf, 0, w, 0, y, w, n)
             y += n

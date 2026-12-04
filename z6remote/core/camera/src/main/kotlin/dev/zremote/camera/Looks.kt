@@ -19,8 +19,10 @@ data class Rgb(val r: Float, val g: Float, val b: Float) {
 /**
  * Recette d'un look : réglages d'une chaîne de rendu unique, la même pour la visée, les vignettes et la pleine
  * définition (portage de la maquette docs/maquettes/looks.html).
- * Couleur : température, teinte, mélangeur, noir et blanc, lift/gamma/gain, contraste, épaule, saturation, virage, noirs délavés.
- * Matière et optique : halo, fuite de lumière, grain, vignettage, cadre.
+ * Couleur : température, teinte, mélangeur, noir et blanc, lift/gamma/gain, contraste, épaule, saturation, retenue des
+ * couleurs vives, couleur par teinte, densité, virage, noirs délavés.
+ * Matière et optique : halo, lueur, clarté, voile de pellicule périmée, fuite de lumière, grain, vignettage, miniature,
+ * couleur partielle, cadre.
  */
 data class LookParams(
     val lift: Rgb = Rgb(0f, 0f, 0f), val gam: Rgb = Rgb(1f, 1f, 1f), val gain: Rgb = Rgb(1f, 1f, 1f),
@@ -37,9 +39,98 @@ data class LookParams(
     val mix: List<Float>? = null,
     /** Ambiance d'une photo de référence : l'image est ramenée à ses moyennes et écarts (Y, Cb, Cr) ; null : sans. */
     val ref: LookStats? = null,
+    /**
+     * Couleur par teinte, 8 plages ([HueBands]) : décalage de teinte (−1..1 = ±29°), saturation et luminosité (−1..1),
+     * comme les simulations qui ont une courbe propre à chaque couleur.
+     */
+    val hH: List<Float> = HueBands.ZERO, val hS: List<Float> = HueBands.ZERO, val hL: List<Float> = HueBands.ZERO,
+    /** Densité : les couleurs très saturées s'assombrissent (toutes, puis les bleus seuls). */
+    val dens: Float = 0f, val densB: Float = 0f,
+    /** Retenue des couleurs vives : plus une couleur est saturée, plus elle est contenue. */
+    val comp: Float = 0f,
+    /** Clarté : contraste local des tons moyens (négatif : adoucit). */
+    val clar: Float = 0f,
+    /** Lueur : les hautes lumières au-dessus du seuil [glowT] diffusent largement, en blanc. */
+    val glow: Float = 0f, val glowT: Float = .6f,
+    /** Miniature : flou croissant au-dessus et au-dessous d'une bande nette centrée sur [tiltY] (fraction depuis le haut). */
+    val tilt: Float = 0f, val tiltY: Float = .5f,
+    /** Voile irrégulier de pellicule périmée, teinté [motT]. */
+    val mottle: Float = 0f, val motT: Rgb = Tones.NEUTRAL,
+    /** Couleur partielle : noir et blanc ([pcA]) sauf la teinte [pcH] (0..1), à ± [pcW] tour près. */
+    val pcA: Float = 0f, val pcH: Float = 0f, val pcW: Float = .08f,
+    /** Grain plus marqué dans les ombres (0 : surtout les tons moyens ; 1 : comme un film N&B). */
+    val gsh: Float = 0f,
 ) {
     /** La chaîne ne change rien (look « Naturel »). */
     val neutral get() = this == LookParams()
+
+    /** Couleur par teinte utilisée. */
+    val hueOn get() = hH.any { it != 0f } || hS.any { it != 0f } || hL.any { it != 0f }
+
+    /** Type du look : fixe l'ordre des réglages de la recette ([LookKinds]). */
+    val kind get() = LookKinds.of(this)
+}
+
+/** Les 8 plages de teinte : centres (fraction de tour) rouge, orange, jaune, vert, cyan, bleu, violet, magenta. */
+object HueBands {
+    val CENTERS = floatArrayOf(0f, .0833f, .1667f, .3333f, .5f, .6111f, .75f, .8889f)
+    val ZERO: List<Float> = List(8) { 0f }
+    /** Couleur d'affichage de chaque plage (ARGB). */
+    val SWATCH = intArrayOf(0xFFE0403A.toInt(), 0xFFEC8A2E.toInt(), 0xFFE8D23A.toInt(), 0xFF4FB04A.toInt(), 0xFF3AC0C8.toInt(), 0xFF3A6EE0.toInt(), 0xFF8A4AD8.toInt(), 0xFFD84AA8.toInt())
+    const val RED = 0; const val ORANGE = 1; const val YELLOW = 2; const val GREEN = 3; const val CYAN = 4; const val BLUE = 5; const val PURPLE = 6; const val MAGENTA = 7
+
+    /** Tableau de 8 valeurs à partir de paires (plage, valeur). */
+    fun of(vararg v: Pair<Int, Float>): List<Float> = FloatArray(8).also { a -> v.forEach { (i, x) -> a[i] = x } }.toList()
+
+    /** Plage la plus proche d'une teinte (0..1). */
+    fun nearest(h: Float): Int {
+        var best = 0; var bd = 2f
+        CENTERS.forEachIndexed { i, c -> val d = hdist(h, c); if (d < bd) { bd = d; best = i } }
+        return best
+    }
+
+    internal fun hdist(a: Float, b: Float): Float { val d = abs(a - b); return min(d, 1f - d) }
+}
+
+/** Types de look, déduits de la recette d'origine. */
+enum class LookKind { PARTIAL, MINI, MONO, TONED, EXPIRED, LEAK, LIGHT, DETAIL, TONE, COLOR }
+
+/**
+ * Ordre de la recette selon le type de look : sections dans l'ordre (les réglages qui font le look en tête), réglages
+ * mis en premier dans leur section, sections masquées (sans effet pour ce type). Sections : color, hue, tone, toning,
+ * texture, optics, partial. Clés des réglages : noms des champs de [LookParams].
+ */
+object LookKinds {
+    class Spec(val order: List<String>, val lead: List<String>, val hide: Set<String> = emptySet())
+
+    val SPECS: Map<LookKind, Spec> = mapOf(
+        LookKind.PARTIAL to Spec(listOf("partial", "tone", "color", "texture", "optics", "toning", "hue"), listOf("pcH", "pcW", "pcA")),
+        LookKind.MINI to Spec(listOf("optics", "color", "tone", "texture", "toning", "hue", "partial"), listOf("tilt", "tiltY", "sat", "con")),
+        LookKind.MONO to Spec(listOf("tone", "texture", "toning", "optics", "color", "partial"), listOf("con", "grain", "gsh", "gsize", "mono"), setOf("hue")),
+        LookKind.TONED to Spec(listOf("toning", "tone", "texture", "optics", "color", "partial"), listOf("shA", "hiA", "con"), setOf("hue")),
+        LookKind.EXPIRED to Spec(listOf("texture", "color", "tone", "toning", "optics", "hue", "partial"), listOf("mottle", "grain", "gsize", "tint", "temp", "fade")),
+        LookKind.LEAK to Spec(listOf("optics", "texture", "color", "tone", "toning", "hue", "partial"), listOf("leak", "vig", "halo", "grain")),
+        LookKind.LIGHT to Spec(listOf("texture", "tone", "color", "toning", "optics", "hue", "partial"), listOf("glow", "glowT", "clar", "halo")),
+        LookKind.DETAIL to Spec(listOf("texture", "color", "tone", "toning", "optics", "hue", "partial"), listOf("clar", "grain")),
+        LookKind.TONE to Spec(listOf("tone", "toning", "color", "texture", "optics", "hue", "partial"), listOf("con", "fade", "shoulder")),
+        LookKind.COLOR to Spec(listOf("color", "hue", "tone", "toning", "texture", "optics", "partial"), listOf("sat", "temp", "tint", "comp", "dens")),
+    )
+
+    fun of(p: LookParams): LookKind {
+        fun same(c: Rgb) = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) < .05f
+        return when {
+            p.pcA > 0f -> LookKind.PARTIAL
+            p.tilt > 0f -> LookKind.MINI
+            p.mono >= .5f -> if (p.shA >= .5f) LookKind.TONED else LookKind.MONO
+            p.mottle > 0f -> LookKind.EXPIRED
+            p.leak > 0f -> LookKind.LEAK
+            p.glow > 0f || p.halo >= .2f -> LookKind.LIGHT
+            p.clar >= .5f -> LookKind.DETAIL
+            // tonalité : courbe ou noirs relevés identiques sur les trois couches (sinon travail de couleur, ex. croisé)
+            (same(p.gam) && abs(p.gam.r - 1f) > .15f) || (same(p.lift) && p.lift.r >= .06f) -> LookKind.TONE
+            else -> LookKind.COLOR
+        }
+    }
 }
 
 /**
@@ -95,6 +186,9 @@ object Tones {
 data class Look(val id: String, val name: Txt, val description: Txt, val params: LookParams, val custom: Boolean = false)
 
 object Looks {
+    private const val RED = HueBands.RED; private const val ORANGE = HueBands.ORANGE; private const val YELLOW = HueBands.YELLOW
+    private const val GREEN = HueBands.GREEN; private const val CYAN = HueBands.CYAN; private const val BLUE = HueBands.BLUE
+    private const val PURPLE = HueBands.PURPLE; private const val MAGENTA = HueBands.MAGENTA
     const val NATURAL = "nat"
 
     /** Les dix fuites de lumière, dans l'ordre de [LookParams.leakType]. */
@@ -132,9 +226,52 @@ object Looks {
             LookParams(sat = .45f, con = .75f, grain = .03f)),
         Look("retro", Txt("Rétro 70", "Retro 70s"), Txt("Tirage jauni des années 70 : délavé, chaud, doux.", "Yellowed 1970s print: faded, warm, soft."),
             LookParams(fade = .1f, gain = Rgb(1f, .95f, .75f), lift = Rgb(.05f, .03f, 0f), sat = .8f, temp = .2f, con = .1f, grain = .04f, vig = .3f)),
+        // Inspirés des simulations et filtres décrits dans docs/recherche/fujifilm-looks.md (noms et réglages propres)
+        Look("negn", Txt("Négatif neutre", "Neutral negative"), Txt("Négatif de studio : contraste très bas, dégradés doux, couleurs justes et sourdes.", "Studio negative: very low contrast, soft gradations, accurate muted colours."),
+            LookParams(con = -.25f, sat = .82f, shoulder = .45f, fade = .02f, hH = hb(CYAN to .4f, ORANGE to .3f), hS = hb(YELLOW to -.15f, GREEN to -.1f))),
+        Look("negp", Txt("Négatif portrait", "Portrait negative"), Txt("Négatif plus tenu : ombres présentes même en lumière plate, hautes lumières détaillées.", "Firmer negative: shadows hold even in flat light, detailed highlights."),
+            LookParams(con = .1f, sat = .9f, shoulder = .35f, hH = hb(CYAN to .4f, ORANGE to .3f), hS = hb(YELLOW to -.1f))),
+        Look("negc", Txt("Négatif grand public", "Consumer negative"), Txt("Pellicule couleur courante : ombres cyan-vert, hautes lumières magenta, rouges francs, contraste couleur par couleur.", "Everyday colour film: cyan-green shadows, magenta highlights, clean reds, contrast colour by colour."),
+            LookParams(con = .35f, sat = .92f, fade = .04f, shT = Tones.GREEN, shA = .45f, hiT = Tones.MAGENTA, hiA = .22f, hS = hb(RED to .25f, YELLOW to -.25f, GREEN to -.2f, BLUE to -.25f, PURPLE to -.2f), hL = hb(YELLOW to -.25f, GREEN to -.35f, BLUE to -.2f, PURPLE to -.25f), hH = hb(RED to .15f, GREEN to .25f), dens = .3f, grain = .03f)),
+        Look("nost", Txt("Nostalgie couleur", "Colour nostalgia"), Txt("Photo couleur des années 70 : hautes lumières ambrées, ombres chaudes, verts et ciels adoucis.", "1970s colour photo: amber highlights, warm shadows, softened greens and skies."),
+            LookParams(con = -.05f, sat = 1.12f, temp = .06f, hiT = Tones.WARM, hiA = .5f, shT = Rgb(.6f, .5f, .4f), shA = .25f, shoulder = .3f, hS = hb(GREEN to -.3f, CYAN to -.3f, BLUE to -.15f), hL = hb(ORANGE to .1f), grain = .03f)),
+        Look("reala", Txt("Réaliste", "Realistic"), Txt("Couleurs fidèles mais retenues : plus un sujet est vif, plus sa couleur est contenue ; ombres profondes, bleus nets.", "True but restrained colours: the more vivid a subject, the more its colour is held back; deep shadows, crisp blues."),
+            LookParams(comp = .7f, sat = 1.12f, con = .25f, lift = Rgb(-.01f, -.01f, -.01f), hS = hb(BLUE to .15f), hL = hb(BLUE to -.1f), hH = hb(PURPLE to .2f, YELLOW to -.15f))),
+        Look("dpdouce", Txt("Diapo douce", "Soft slide"), Txt("Diapositive tendre : couleurs pleines, peaux douces, passage des ombres aux lumières en souplesse.", "Gentle slide film: full colours, soft skin, smooth roll-off from shadows to highlights."),
+            LookParams(sat = 1.12f, con = .12f, shoulder = .45f, hS = hb(YELLOW to -.15f, ORANGE to -.15f, GREEN to .12f, BLUE to .12f), hH = hb(CYAN to .3f))),
+        Look("forte", Txt("Diapo intense", "Intense slide"), Txt("Plus saturée que la diapo vive mais douce : couchers de soleil, fleurs, automne.", "More saturated than vivid slide yet soft: sunsets, flowers, autumn."),
+            LookParams(sat = 1.6f, con = .3f, shoulder = .55f, dens = .55f, densB = .35f, hS = hb(RED to .1f, MAGENTA to .1f), vig = .12f)),
+        Look("cinen", Txt("Ciné neutre", "Neutral cinema"), Txt("Pellicule cinéma : tonalité très plate, couleurs sourdes, beaucoup de détail dans les ombres.", "Motion picture film: very flat tones, muted colours, lots of shadow detail."),
+            LookParams(con = -.3f, sat = .72f, shoulder = .6f, fade = .02f, hS = hb(GREEN to -.3f, MAGENTA to -.3f, PURPLE to -.3f), shT = Tones.TEAL, shA = .12f)),
+        Look("nbp", Txt("N&B portrait", "Portrait B&W"), Txt("Noir et blanc fin, filtre vert : peaux claires et lisses, grain plus présent dans les ombres.", "Fine black and white, green filter: light smooth skin, grain stronger in the shadows."),
+            LookParams(mono = 1f, monoW = Rgb(.22f, .68f, .1f), con = .25f, shoulder = .2f, grain = .045f, gsize = 1.6f, gsh = 1f)),
+        Look("perv", Txt("Périmé vert", "Expired green"), Txt("Pellicule périmée : voile vert irrégulier, couleurs fanées, noirs bouchés de vert, grain.", "Expired film: patchy green fog, faded colours, green-filled blacks, grain."),
+            LookParams(fade = .08f, lift = Rgb(0f, .1f, .05f), gain = Rgb(.9f, 1f, .9f), sat = .66f, con = -.08f, temp = -.08f, tint = -.6f, mottle = .45f, motT = Tones.GREEN, grain = .07f, gsize = 1.8f, vig = .25f)),
+        Look("perr", Txt("Périmé rouge", "Expired red"), Txt("Pellicule périmée : dominante magenta-rouge, contraste écrasé, taches de voile.", "Expired film: magenta-red cast, crushed contrast, fog patches."),
+            LookParams(fade = .09f, lift = Rgb(.1f, .02f, .05f), gain = Rgb(1f, .84f, .86f), sat = .75f, con = -.12f, temp = .18f, tint = .3f, mottle = .45f, motT = Tones.MAGENTA, grain = .07f, gsize = 1.8f, vig = .3f)),
+        Look("pern", Txt("Périmé neutre", "Expired neutral"), Txt("Pellicule périmée sans dominante : délavée, voile irrégulier, grain marqué.", "Expired film without a cast: washed out, patchy fog, strong grain."),
+            LookParams(fade = .12f, sat = .6f, con = -.15f, shoulder = .3f, mottle = .4f, grain = .08f, gsize = 1.8f, vig = .25f)),
+        Look("glow", Txt("Lueur douce", "Soft glow"), Txt("Les hautes lumières diffusent en douceur, comme un filtre de diffusion devant l'objectif.", "Highlights bloom gently, like a diffusion filter in front of the lens."),
+            LookParams(glow = .6f, glowT = .6f, con = -.05f, shoulder = .25f, sat = .95f)),
+        Look("flou", Txt("Flou artistique", "Soft focus"), Txt("Image adoucie dans son ensemble, avec un halo lumineux : portrait rêveur.", "Whole picture softened, with a luminous glow: dreamy portrait."),
+            LookParams(glow = .55f, glowT = .25f, clar = -.6f, con = -.1f, sat = .9f, fade = .03f)),
+        Look("pcol", Txt("Couleur partielle", "Colour accent"), Txt("Tout passe en noir et blanc sauf une couleur : touchez l'image sur la couleur à garder (rouge par défaut).", "Everything turns black and white except one colour: tap the picture on the colour to keep (red by default)."),
+            LookParams(pcA = 1f, pcH = 0f, con = .15f)),
+        Look("mini", Txt("Miniature", "Miniature"), Txt("Effet maquette : haut et bas flous, couleurs vives, comme un décentrement extrême.", "Scale-model effect: blurred top and bottom, vivid colours, like an extreme tilt lens."),
+            LookParams(tilt = .85f, tiltY = .55f, sat = 1.35f, con = .25f)),
+        Look("pop", Txt("Pop", "Pop"), Txt("Couleurs saturées et contraste fort : graphique, publicité, street coloré.", "Saturated colours and strong contrast: graphic, advertising, colourful street."),
+            LookParams(sat = 1.65f, con = .55f, dens = .2f)),
+        Look("hikey", Txt("Clair lumineux", "High key"), Txt("Image claire et peu contrastée : mode, intérieur lumineux, peaux douces.", "Bright, low-contrast picture: fashion, airy interiors, soft skin."),
+            LookParams(lift = Rgb(.08f, .08f, .08f), gam = Rgb(.78f, .78f, .8f), con = -.2f, sat = .85f, shoulder = .4f)),
+        Look("lokey", Txt("Sombre dramatique", "Low key"), Txt("Image sombre et contrastée : clair-obscur, scène de nuit.", "Dark, contrasty picture: chiaroscuro, night scene."),
+            LookParams(gain = Rgb(.82f, .82f, .84f), gam = Rgb(1.3f, 1.3f, 1.28f), con = .45f, sat = .9f, vig = .35f)),
+        Look("dyn", Txt("Ton dynamique", "Dynamic tone"), Txt("Détail local poussé et couleurs riches, à la façon d'un HDR.", "Strong local detail and rich colours, HDR style."),
+            LookParams(clar = 1f, sat = 1.25f, con = .15f, shoulder = .3f, vig = .2f)),
     )
 
     fun builtIn(id: String) = BUILT_IN.firstOrNull { it.id == id }
+
+    private fun hb(vararg v: Pair<Int, Float>) = HueBands.of(*v)
 }
 
 /** Enregistrement d'une recette en une ligne « clé=valeur;… » (looks personnels retenus d'une séance à l'autre). */
@@ -148,6 +285,15 @@ object LookCodec {
         add("leakType=${p.leakType}"); add("leakFlipX=${p.leakFlipX}"); add("leakFlipY=${p.leakFlipY}"); add("leakSeed=${p.leakSeed}")
         add("frame=${p.frame}"); f("mono", p.mono); c("monoW", p.monoW); p.mix?.let { add("mix=" + it.joinToString(",")) }
         p.ref?.let { c("refM", it.m); c("refSd", it.sd) }
+        // Réglages ajoutés ensuite : écrits seulement s'ils servent (lignes courtes, anciennes lignes inchangées)
+        val d = LookParams()
+        fun l(k: String, v: List<Float>) { if (v.any { it != 0f }) add("$k=" + v.joinToString(",")) }
+        fun fo(k: String, v: Float, def: Float) { if (v != def) f(k, v) }
+        l("hH", p.hH); l("hS", p.hS); l("hL", p.hL)
+        fo("dens", p.dens, d.dens); fo("densB", p.densB, d.densB); fo("comp", p.comp, d.comp); fo("clar", p.clar, d.clar)
+        fo("glow", p.glow, d.glow); fo("glowT", p.glowT, d.glowT); fo("tilt", p.tilt, d.tilt); fo("tiltY", p.tiltY, d.tiltY)
+        fo("mottle", p.mottle, d.mottle); if (p.motT != d.motT) c("motT", p.motT)
+        fo("pcA", p.pcA, d.pcA); fo("pcH", p.pcH, d.pcH); fo("pcW", p.pcW, d.pcW); fo("gsh", p.gsh, d.gsh)
     }.joinToString(";")
 
     /** Lecture tolérante : une clé inconnue ou illisible garde sa valeur par défaut. */
@@ -158,6 +304,7 @@ object LookCodec {
         fun i(k: String, def: Int) = m[k]?.toIntOrNull() ?: def
         fun b(k: String, def: Boolean) = m[k]?.toBooleanStrictOrNull() ?: def
         fun c(k: String, def: Rgb) = m[k]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 3 }?.let { Rgb(it[0], it[1], it[2]) } ?: def
+        fun l(k: String) = m[k]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 8 } ?: HueBands.ZERO
         return LookParams(
             lift = c("lift", d.lift), gam = c("gam", d.gam), gain = c("gain", d.gain), con = f("con", d.con), sat = f("sat", d.sat),
             temp = f("temp", d.temp), tint = f("tint", d.tint), fade = f("fade", d.fade), shoulder = f("shoulder", d.shoulder),
@@ -167,6 +314,11 @@ object LookCodec {
             leakSeed = i("leakSeed", d.leakSeed), frame = i("frame", d.frame).coerceIn(0, 2), mono = f("mono", d.mono), monoW = c("monoW", d.monoW),
             mix = m["mix"]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 9 },
             ref = if (m.containsKey("refM") && m.containsKey("refSd")) LookStats(c("refM", Rgb(.5f, 0f, 0f)), c("refSd", Rgb(.2f, .05f, .05f))) else null,
+            hH = l("hH"), hS = l("hS"), hL = l("hL"),
+            dens = f("dens", d.dens), densB = f("densB", d.densB), comp = f("comp", d.comp), clar = f("clar", d.clar),
+            glow = f("glow", d.glow), glowT = f("glowT", d.glowT), tilt = f("tilt", d.tilt), tiltY = f("tiltY", d.tiltY),
+            mottle = f("mottle", d.mottle), motT = c("motT", d.motT),
+            pcA = f("pcA", d.pcA), pcH = f("pcH", d.pcH), pcW = f("pcW", d.pcW), gsh = f("gsh", d.gsh),
         )
     }
 }
@@ -191,7 +343,10 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
             }
         }
     }
-    private val n = 33
+    private val hueOn = params.hueOn
+    /** Tampon de [color] : la LUT est calculée sur un seul fil. */
+    private val hsv = FloatArray(3)
+    private val n = LUT_SIZE
     private val lut = FloatArray(n * n * n * 3).also { t ->
         val out = FloatArray(3)
         for (b in 0 until n) for (g in 0 until n) for (r in 0 until n) {
@@ -222,14 +377,45 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
             v = v * (1f + p.shoulder) / (1f + p.shoulder * v)
             c[i] = v
         }
-        val l = c[0] * .299f + c[1] * .587f + c[2] * .114f
+        var l = c[0] * .299f + c[1] * .587f + c[2] * .114f
+        for (i in 0..2) c[i] = mixf(l, c[i], p.sat)
+        if (p.comp > 0f) {
+            // Retenue des couleurs vives : plus une couleur est saturée, plus elle est contenue
+            val s = sqrt((c[0] - l) * (c[0] - l) + (c[1] - l) * (c[1] - l) + (c[2] - l) * (c[2] - l))
+            val f = 1f / (1f + p.comp * s * 2.5f)
+            for (i in 0..2) c[i] = l + (c[i] - l) * f
+        }
+        if (hueOn || p.dens > 0f || p.densB > 0f) {
+            rgbToHsv(clamp01(c[0]), clamp01(c[1]), clamp01(c[2]), hsv)
+            var h = hsv[0]; var s = hsv[1]; var v = hsv[2]
+            val amt = smooth(0f, .25f, s)
+            if (hueOn) {
+                var wt = 0f; var dh = 0f; var ds = 0f; var dl = 0f
+                for (i in 0..7) {
+                    val d = HueBands.hdist(h, HueBands.CENTERS[i]) / .06f
+                    val w = exp(-d * d)
+                    wt += w; dh += w * p.hH[i]; ds += w * p.hS[i]; dl += w * p.hL[i]
+                }
+                wt = max(wt, 1e-3f)
+                h = fract(h + dh / wt * .08f * amt)
+                s = clamp01(s * (1f + ds / wt * amt))
+                v *= 1f + dl / wt * .35f * amt
+            }
+            // Densité : les couleurs très saturées s'assombrissent (plus de modelé, moins d'aplats) ; version bleus seuls
+            val db = HueBands.hdist(h, .61f) / .07f
+            v *= 1f - p.dens * .3f * smooth(.25f, .9f, s) - p.densB * .3f * exp(-db * db) * smooth(.1f, .6f, s)
+            hsvToRgb(h, s, v, c)
+            l = c[0] * .299f + c[1] * .587f + c[2] * .114f
+        }
         val ws = 1f - smooth(0f, .55f, l); val wh = smooth(.45f, 1f, l)
         for (i in 0..2) {
-            var v = mixf(l, c[i], p.sat)
-            v += (p.shT[i] - .5f) * p.shA * ws * .7f + (p.hiT[i] - .5f) * p.hiA * wh * .7f
+            val v = c[i] + (p.shT[i] - .5f) * p.shA * ws * .7f + (p.hiT[i] - .5f) * p.hiA * wh * .7f
             out[i] = mixf(p.fade, 1f, clamp01(v))
         }
     }
+
+    /** LUT 3D de la recette ([LUT_SIZE]³ couleurs r, g, b ; r varie le plus vite) : envoyée telle quelle au GPU. */
+    val lutData: FloatArray get() = lut
 
     private fun lutAt(r: Float, g: Float, b: Float, out: FloatArray) {
         val m = n - 1
@@ -250,49 +436,51 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
         }
     }
 
-    /** Effets dépendant de la position pour une image [w]×[h] : la fuite est calculée sur une grille réduite. */
+    /**
+     * Effets qui ne dépendent que de la position, pour une image [w]×[h] : fuite de lumière et voile de pellicule
+     * périmée, calculés sur des grilles réduites (gardées en cache) puis lissés par interpolation.
+     */
     fun effects(w: Int, h: Int): Effects? {
         val p = params
-        if (p.leak <= 0f) return null
+        if (p.leak <= 0f && p.mottle <= 0f) return null
         val mw = min(w, LEAK_MAP_WIDTH).coerceAtLeast(2)
         val mh = (mw.toLong() * h / w).toInt().coerceAtLeast(2)
-        return Effects(LeakMaps.get(p.leakType, p.leakSeed, p.leakFlipX, p.leakFlipY, mw, mh), mw, mh)
+        val leak = if (p.leak > 0f) LeakMaps.get(p.leakType, p.leakSeed, p.leakFlipX, p.leakFlipY, mw, mh) else null
+        val ow = min(w, MOTTLE_MAP_WIDTH).coerceAtLeast(2)
+        val oh = (ow.toLong() * h / w).toInt().coerceAtLeast(2)
+        val mottle = if (p.mottle > 0f) MottleMaps.get(ow, oh) else null
+        return Effects(leak, mw, mh, mottle, ow, oh)
     }
 
-    class Effects internal constructor(internal val leak: FloatArray, internal val mw: Int, internal val mh: Int)
+    /** Cartes de position : fuite (r, g, b, [mw]×[mh]) et voile (une valeur −0,5..0,5 par point, [ow]×[oh]). */
+    class Effects internal constructor(val leak: FloatArray?, val mw: Int, val mh: Int, val mottle: FloatArray?, val ow: Int, val oh: Int)
 
-    /** Halo : hautes lumières floutées, sur une version réduite de l'image entière ([px] : [w]×[h], toute taille). */
-    fun haloMap(px: IntArray, w: Int, h: Int): Halo? {
-        if (params.halo <= 0f) return null
-        val hw = min(w, 160); val hh = (hw.toLong() * h / w).toInt().coerceAtLeast(1)
-        val m = FloatArray(hw * hh * 3)
-        val cnt = IntArray(hw * hh)
-        val sx = w.toFloat() / hw; val sy = h.toFloat() / hh
-        // Échantillonnage clairsemé (un pixel sur [step]) : assez pour une carte aussi floue
-        val step = max(1, (min(sx, sy) / 2).toInt())
-        var y = 0
-        while (y < h) {
-            val my = min(hh - 1, (y / sy).toInt())
-            var x = 0
-            while (x < w) {
-                val c = px[y * w + x]
-                val mi = my * hw + min(hw - 1, (x / sx).toInt())
-                m[mi * 3] += max(((c shr 16) and 0xFF) / 255f - .7f, 0f)
-                m[mi * 3 + 1] += max(((c shr 8) and 0xFF) / 255f - .7f, 0f)
-                m[mi * 3 + 2] += max((c and 0xFF) / 255f - .7f, 0f)
-                cnt[mi]++
-                x += step
-            }
-            y += step
-        }
-        for (i in cnt.indices) if (cnt[i] > 0) for (c in 0..2) m[i * 3 + c] /= cnt[i]
-        // Flou : rayon 2,5 % de la hauteur (anneau de la maquette), deux passes de boîte
-        val rad = max(1, (hh * .025f).toInt() + 1)
-        repeat(2) { boxBlur(m, hw, hh, rad) }
-        return Halo(m, hw, hh)
+    /**
+     * Cartes floues tirées de l'image entière ([px] : [w]×[h], toute taille, en pratique une version réduite) : halo,
+     * lueur, clarté, miniature. Elles ne servent qu'au calcul CPU ; le GPU floute l'image lui-même (mipmaps).
+     */
+    fun maps(px: IntArray, w: Int, h: Int): Maps? {
+        val p = params
+        if (p.halo <= 0f && p.glow <= 0f && p.clar == 0f && p.tilt <= 0f) return null
+        val halo = if (p.halo > 0f) shrink(px, w, h, 160, .7f).also { blur(it, .025f) } else null
+        val glow = if (p.glow > 0f) shrink(px, w, h, 160, 0f).let { m ->
+            // deux rayons (2,5 % et 6 % de la hauteur), seuillés après flou comme dans le shader
+            val a = Map3(m.map.copyOf(), m.w, m.h).also { blur(it, .025f) }
+            blur(m, .06f)
+            val t = p.glowT
+            for (i in m.map.indices) m.map[i] = max(a.map[i] - t, 0f) * .5f + max(m.map[i] - t, 0f) * .5f
+            m
+        } else null
+        val sharp = if (p.clar != 0f || p.tilt > 0f) shrink(px, w, h, 320, 0f) else null
+        val clar = if (p.clar != 0f && sharp != null) Map3(sharp.map.copyOf(), sharp.w, sharp.h).also { blur(it, .014f) } else null
+        val tilt = if (p.tilt > 0f && sharp != null) sharp.also { blur(it, .016f * p.tilt) } else null
+        return Maps(halo, glow, clar, tilt)
     }
 
-    class Halo internal constructor(internal val map: FloatArray, internal val w: Int, internal val h: Int)
+    /** Carte r, g, b de [w]×[h] points. */
+    class Map3 internal constructor(internal val map: FloatArray, internal val w: Int, internal val h: Int)
+
+    class Maps internal constructor(internal val halo: Map3?, internal val glow: Map3?, internal val clar: Map3?, internal val tilt: Map3?)
 
     /**
      * Applique la chaîne à toute l'image (sur place), bandes en parallèle.
@@ -301,41 +489,71 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
      */
     fun apply(px: IntArray, w: Int, h: Int, k: Float = 1f, time: Int = 0, grainScale: Float = 1f) {
         val fx = effects(w, h)
-        val halo = haloMap(px, w, h)
+        val maps = maps(px, w, h)
         val bands = max(1, min(8, h / 32))
         IntStream.range(0, bands).parallel().forEach { bnd ->
             val y0 = h * bnd / bands; val y1 = h * (bnd + 1) / bands
-            applyRows(px, w, h, y0, y1 - y0, y0 * w, fx, halo, k, time, grainScale)
+            applyRows(px, w, h, y0, y1 - y0, y0 * w, fx, maps, k, time, grainScale)
         }
     }
 
     /**
      * Applique la chaîne aux lignes [y0]..[y0]+[rows] d'une image [w]×[h], lues dans [px] à partir de l'indice [offset]
-     * (bande d'une grande image traitée morceau par morceau).
+     * (bande d'une grande image traitée morceau par morceau). Même ordre que le shader : couleur (LUT), clarté, lueur,
+     * voile, halo, fuite, grain, couleur partielle, vignettage, intensité, cadre.
      */
-    fun applyRows(px: IntArray, w: Int, h: Int, y0: Int, rows: Int, offset: Int, fx: Effects?, halo: Halo?, k: Float, time: Int, grainScale: Float) {
+    fun applyRows(px: IntArray, w: Int, h: Int, y0: Int, rows: Int, offset: Int, fx: Effects?, maps: Maps?, k: Float, time: Int, grainScale: Float) {
         val p = params
-        val out = FloatArray(3); val tmp = FloatArray(3)
+        val out = FloatArray(3); val tmp = FloatArray(3); val hs = FloatArray(3)
         val cell = max(.5f, p.gsize * grainScale)
         val tseed = time * 7919
         val aspect = h.toFloat() / w * 1.2f
         val edge = 585f / w   // bord de film : largeur en pixels d'une visée de 585 px
+        val mot = FloatArray(3).also { m -> for (i in 0..2) m[i] = mixf(1f, p.motT[i] * 2f, .7f) * p.mottle * .5f }
         for (yy in 0 until rows) {
             val y = y0 + yy
             val v = (y + .5f) / h
+            // Miniature : part du flou selon l'écart à la bande nette
+            val tiltF = if (maps?.tilt != null) smooth(.05f, .38f, abs(v - p.tiltY)) else 0f
             for (x in 0 until w) {
                 val idx = offset + yy * w + x
                 val o = px[idx]
                 val sr = ((o shr 16) and 0xFF) / 255f; val sg = ((o shr 8) and 0xFF) / 255f; val sb = (o and 0xFF) / 255f
-                lutAt(sr, sg, sb, out)
-                var r = out[0]; var g = out[1]; var b = out[2]
                 val u = (x + .5f) / w
-                if (halo != null) {
-                    sample(halo.map, halo.w, halo.h, u, v, tmp)
+                var ir = sr; var ig = sg; var ib = sb
+                if (tiltF > 0f) {
+                    val t = maps!!.tilt!!
+                    sample(t.map, t.w, t.h, u, v, tmp)
+                    ir = mixf(sr, tmp[0], tiltF); ig = mixf(sg, tmp[1], tiltF); ib = mixf(sb, tmp[2], tiltF)
+                }
+                lutAt(ir, ig, ib, out)
+                var r = out[0]; var g = out[1]; var b = out[2]
+                if (maps != null) {
+                    maps.clar?.let { m ->
+                        // Clarté : contraste local des tons moyens (négatif : adoucit)
+                        sample(m.map, m.w, m.h, u, v, tmp)
+                        val y0l = ir * .299f + ig * .587f + ib * .114f
+                        val yb = tmp[0] * .299f + tmp[1] * .587f + tmp[2] * .114f
+                        val a = (y0l - yb) * p.clar * 1.8f * (1f - abs(y0l * 2f - 1f) * .6f)
+                        r += a; g += a; b += a
+                    }
+                    maps.glow?.let { m ->
+                        // Lueur : les hautes lumières diffusent largement, en blanc (écran)
+                        sample(m.map, m.w, m.h, u, v, tmp)
+                        val s = p.glow * 1.4f / max(1f - p.glowT, .01f)
+                        r = 1f - (1f - r) * (1f - clamp01(tmp[0] * s)); g = 1f - (1f - g) * (1f - clamp01(tmp[1] * s)); b = 1f - (1f - b) * (1f - clamp01(tmp[2] * s))
+                    }
+                }
+                if (fx?.mottle != null) {
+                    val n = sample1(fx.mottle, fx.ow, fx.oh, u, v)
+                    r += n * mot[0]; g += n * mot[1]; b += n * mot[2]
+                }
+                maps?.halo?.let { m ->
+                    sample(m.map, m.w, m.h, u, v, tmp)
                     val s = p.halo
                     r += tmp[0] * s * 5.2f; g += tmp[1] * s * 2.2f; b += tmp[2] * s * 1.2f
                 }
-                if (fx != null) {
+                if (fx?.leak != null) {
                     sample(fx.leak, fx.mw, fx.mh, u, v, tmp)
                     val lr = clamp01(tmp[0] * p.leak); val lg = clamp01(tmp[1] * p.leak); val lb = clamp01(tmp[2] * p.leak)
                     val m = max(lr, max(lg, lb))
@@ -349,8 +567,16 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
                 if (p.grain > 0f) {
                     val n = grainNoise(x / cell, y / cell, tseed) - .5f
                     val l = clamp01(r * .299f + g * .587f + b * .114f)
-                    val a = n * p.grain * 2f * (.35f + l * (1f - l) * 2.6f)
+                    val a = n * p.grain * 2f * mixf(.35f + l * (1f - l) * 2.6f, .25f + 1.15f * (1f - l), p.gsh)
                     r += a; g += a; b += a
+                }
+                if (p.pcA > 0f) {
+                    // Couleur partielle : seule la teinte choisie (dans l'original) garde sa couleur
+                    rgbToHsv(sr, sg, sb, hs)
+                    val keep = (1f - smooth(p.pcW * .55f, p.pcW, HueBands.hdist(hs[0], p.pcH))) * smooth(.1f, .25f, hs[1])
+                    val l = r * .299f + g * .587f + b * .114f
+                    val t = p.pcA * (1f - keep)
+                    r = mixf(r, l, t); g = mixf(g, l, t); b = mixf(b, l, t)
                 }
                 if (p.vig > 0f) {
                     val dx = u - .5f; val dy = (v - .5f) * aspect
@@ -372,6 +598,73 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
     companion object {
         /** Largeur de la grille de calcul des fuites (lissée ensuite par interpolation). */
         const val LEAK_MAP_WIDTH = 480
+        /** Côté de la LUT 3D. */
+        const val LUT_SIZE = 33
+        /** Largeur de la grille du voile de pellicule périmée. */
+        const val MOTTLE_MAP_WIDTH = 160
+
+        /**
+         * Image réduite à [mw] points de large (moyenne d'un échantillonnage clairsemé : assez pour une carte floue) ;
+         * [threshold] > 0 : seule la part au-dessus du seuil est gardée (hautes lumières du halo).
+         */
+        private fun shrink(px: IntArray, w: Int, h: Int, mw0: Int, threshold: Float): Map3 {
+            val mw = min(w, mw0); val mh = (mw.toLong() * h / w).toInt().coerceAtLeast(1)
+            val m = FloatArray(mw * mh * 3)
+            val cnt = IntArray(mw * mh)
+            val sx = w.toFloat() / mw; val sy = h.toFloat() / mh
+            val step = max(1, (min(sx, sy) / 2).toInt())
+            var y = 0
+            while (y < h) {
+                val my = min(mh - 1, (y / sy).toInt())
+                var x = 0
+                while (x < w) {
+                    val c = px[y * w + x]
+                    val mi = my * mw + min(mw - 1, (x / sx).toInt())
+                    m[mi * 3] += max(((c shr 16) and 0xFF) / 255f - threshold, 0f)
+                    m[mi * 3 + 1] += max(((c shr 8) and 0xFF) / 255f - threshold, 0f)
+                    m[mi * 3 + 2] += max((c and 0xFF) / 255f - threshold, 0f)
+                    cnt[mi]++
+                    x += step
+                }
+                y += step
+            }
+            for (i in cnt.indices) if (cnt[i] > 0) for (c in 0..2) m[i * 3 + c] /= cnt[i]
+            return Map3(m, mw, mh)
+        }
+
+        /** Flou de rayon [frac] (fraction de la hauteur), deux passes de boîte. */
+        private fun blur(m: Map3, frac: Float) {
+            val rad = max(1, (m.h * frac).toInt() + 1)
+            repeat(2) { boxBlur(m.map, m.w, m.h, rad) }
+        }
+
+        private fun sample1(m: FloatArray, w: Int, h: Int, u: Float, v: Float): Float {
+            val fx = (u * w - .5f).coerceIn(0f, w - 1f); val fy = (v * h - .5f).coerceIn(0f, h - 1f)
+            val x0 = min(fx.toInt(), w - 2).coerceAtLeast(0); val y0 = min(fy.toInt(), h - 2).coerceAtLeast(0)
+            val dx = fx - x0; val dy = fy - y0
+            val x1 = min(x0 + 1, w - 1); val y1 = min(y0 + 1, h - 1)
+            val a = m[y0 * w + x0]; val b = m[y0 * w + x1]; val c = m[y1 * w + x0]; val d = m[y1 * w + x1]
+            return (a + (b - a) * dx) + ((c + (d - c) * dx) - (a + (b - a) * dx)) * dy
+        }
+
+        fun rgbToHsv(r: Float, g: Float, b: Float, out: FloatArray) {
+            val mx = max(r, max(g, b)); val mn = min(r, min(g, b)); val d = mx - mn
+            val h = when {
+                d <= 1e-6f -> 0f
+                mx == r -> ((g - b) / d).let { if (it < 0f) it + 6f else it }
+                mx == g -> (b - r) / d + 2f
+                else -> (r - g) / d + 4f
+            } / 6f
+            out[0] = h; out[1] = if (mx <= 1e-6f) 0f else d / mx; out[2] = mx
+        }
+
+        fun hsvToRgb(h: Float, s: Float, v: Float, out: FloatArray) {
+            for (i in 0..2) {
+                val o = when (i) { 0 -> 1f; 1 -> 2f / 3f; else -> 1f / 3f }
+                val k = clamp01(abs(fract(h + o) * 6f - 3f) - 1f)
+                out[i] = v * mixf(1f, k, s)
+            }
+        }
 
         /** Rectangle de l'image dans le cadre instantané (gauche, haut, droite, bas, en fractions) : bord bas plus large. */
         val INSTANT_INSET = floatArrayOf(.045f, .045f, .955f, .85f)
@@ -447,6 +740,26 @@ internal object LeakMaps {
                 val i = (y * w + x) * 3
                 m[i] = out[0]; m[i + 1] = out[1]; m[i + 2] = out[2]
             }
+        }
+        synchronized(cache) { cache[key] = m }
+        return m
+    }
+}
+
+/** Voile de pellicule périmée : bruit fractal fixe sur l'image (−0,5..0,5), une carte par taille, gardée. */
+internal object MottleMaps {
+    private val cache = object : LinkedHashMap<Long, FloatArray>(8, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, FloatArray>?) = size > 8
+    }
+
+    fun get(w: Int, h: Int): FloatArray {
+        val key = w.toLong() shl 32 or h.toLong()
+        synchronized(cache) { cache[key]?.let { return it } }
+        val r = w.toFloat() / h
+        val m = FloatArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val u = (x + .5f) / w; val v = (y + .5f) / h
+            m[y * w + x] = LeakField.fbm(u * r * 2.2f + 13f, v * 2.2f + 7f) - .5f
         }
         synchronized(cache) { cache[key] = m }
         return m
@@ -571,7 +884,7 @@ internal class LeakField(private val type: Int, seed: Int) {
         }
     }
 
-    private companion object {
+    internal companion object {
         fun sq(x: Float) = x * x
         fun mod(x: Float, y: Float) = x - y * floor(x / y)
         fun dist(ax: Float, ay: Float, bx: Float, by: Float) = sqrt(sq(ax - bx) + sq(ay - by))

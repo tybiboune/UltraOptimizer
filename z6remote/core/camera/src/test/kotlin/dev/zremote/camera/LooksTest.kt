@@ -109,9 +109,9 @@ class LooksTest {
     }
 
     @Test
-    fun `quatorze looks, identifiants uniques`() {
-        assertEquals(14, Looks.BUILT_IN.size)
-        assertEquals(14, Looks.BUILT_IN.map { it.id }.toSet().size)
+    fun `trente-quatre looks, identifiants uniques`() {
+        assertEquals(34, Looks.BUILT_IN.size)
+        assertEquals(34, Looks.BUILT_IN.map { it.id }.toSet().size)
         assertTrue(Looks.builtIn(Looks.NATURAL)!!.params.neutral)
         assertEquals(10, Looks.LEAKS.size)
     }
@@ -150,5 +150,74 @@ class LooksTest {
         val out = JpegExif.insert(edited, seg)
         assertTrue(out.contentEquals(byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + exif + app0 + sos))
         assertTrue(JpegExif.segment(out)!!.contentEquals(exif))
+    }
+
+    @Test
+    fun `nouveaux reglages encodes puis relus`() {
+        val p = LookParams(hH = HueBands.of(HueBands.RED to .3f), hS = HueBands.of(HueBands.BLUE to -.5f), hL = HueBands.of(HueBands.GREEN to .2f),
+            dens = .4f, densB = .2f, comp = .5f, clar = -.3f, glow = .6f, glowT = .4f, tilt = .7f, tiltY = .3f, mottle = .5f,
+            motT = Tones.GREEN, pcA = 1f, pcH = .61f, pcW = .12f, gsh = 1f)
+        assertEquals(p, LookCodec.decode(LookCodec.encode(p)))
+        // les anciennes lignes (sans ces clés) restent lisibles avec les valeurs par défaut
+        assertEquals(LookParams(sat = 1.2f), LookCodec.decode("sat=1.2"))
+    }
+
+    @Test
+    fun `couleur partielle garde la teinte choisie`() {
+        val px = intArrayOf(argb(220, 30, 30), argb(30, 60, 220))
+        LookRenderer(Looks.builtIn("pcol")!!.params).apply(px, 2, 1)
+        assertTrue(r(px[0]) - g(px[0]) > 100, "le rouge reste rouge")
+        assertTrue(kotlin.math.abs(r(px[1]) - b(px[1])) <= 3, "le bleu passe en gris")
+        val blue = intArrayOf(argb(220, 30, 30), argb(30, 60, 220))
+        LookRenderer(Looks.builtIn("pcol")!!.params.copy(pcH = .64f)).apply(blue, 2, 1)
+        assertTrue(kotlin.math.abs(r(blue[0]) - g(blue[0])) <= 3, "le rouge passe en gris")
+        assertTrue(b(blue[1]) - r(blue[1]) > 100, "le bleu reste bleu")
+    }
+
+    @Test
+    fun `couleur par teinte agit sur sa plage seulement`() {
+        val out = FloatArray(3); val ref = FloatArray(3)
+        val p = LookParams(hS = HueBands.of(HueBands.GREEN to -1f))
+        LookRenderer(p).color(.2f, .8f, .2f, out)
+        assertTrue(out[1] - out[0] < .1f, "vert désaturé")
+        LookRenderer(p).color(.8f, .2f, .2f, out); LookRenderer(LookParams()).color(.8f, .2f, .2f, ref)
+        for (i in 0..2) assertTrue(kotlin.math.abs(out[i] - ref[i]) < .01f, "rouge intact")
+    }
+
+    @Test
+    fun `densite assombrit les couleurs saturees, pas les gris`() {
+        val out = FloatArray(3)
+        LookRenderer(LookParams(dens = 1f)).color(.9f, .1f, .1f, out)
+        assertTrue(out[0] < .8f)
+        LookRenderer(LookParams(dens = 1f)).color(.5f, .5f, .5f, out)
+        assertTrue(kotlin.math.abs(out[0] - .5f) < .01f)
+    }
+
+    @Test
+    fun `effets de position agissent`() {
+        val w = 96; val h = 64
+        fun scene() = IntArray(w * h) { i -> val x = i % w; val y = i / w; if ((x / 8 + y / 8) % 2 == 0) argb(240, 235, 220) else argb(40, 60, 90) }
+        for (id in listOf("glow", "flou", "mini", "dyn", "perv", "perr", "pern")) {
+            val p = Looks.builtIn(id)!!.params.copy(grain = 0f, vig = 0f)
+            val ref = scene().also { LookRenderer(p.copy(glow = 0f, clar = 0f, tilt = 0f, mottle = 0f)).apply(it, w, h) }
+            val px = scene().also { LookRenderer(p).apply(it, w, h) }
+            assertTrue(px.indices.count { kotlin.math.abs(r(px[it]) - r(ref[it])) > 4 } > w * h / 20, "$id sans effet")
+        }
+    }
+
+    @Test
+    fun `type de look fixe l'ordre de la recette`() {
+        assertEquals(LookKind.PARTIAL, Looks.builtIn("pcol")!!.params.kind)
+        assertEquals(LookKind.MINI, Looks.builtIn("mini")!!.params.kind)
+        assertEquals(LookKind.TONED, Looks.builtIn("sepia")!!.params.kind)
+        assertEquals(LookKind.MONO, Looks.builtIn("nbg")!!.params.kind)
+        assertEquals(LookKind.EXPIRED, Looks.builtIn("perv")!!.params.kind)
+        assertEquals(LookKind.LEAK, Looks.builtIn("toy")!!.params.kind)
+        assertEquals(LookKind.LIGHT, Looks.builtIn("glow")!!.params.kind)
+        assertEquals(LookKind.DETAIL, Looks.builtIn("dyn")!!.params.kind)
+        assertEquals(LookKind.TONE, Looks.builtIn("hikey")!!.params.kind)
+        assertEquals(LookKind.COLOR, Looks.builtIn("cross")!!.params.kind)
+        assertEquals("partial", LookKinds.SPECS.getValue(LookKind.PARTIAL).order.first())
+        Looks.BUILT_IN.forEach { assertNotNull(LookKinds.SPECS[it.params.kind]) }
     }
 }
