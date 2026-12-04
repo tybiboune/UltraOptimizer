@@ -275,15 +275,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Numéro d'image de visée : renouvelle le grain des looks. */
     private var frameNo = 0
 
-    /** Décode l'image de visée et calcule les aides sur une version réduite (320 px de large). */
+    /**
+     * Décode l'image de visée, applique look, fausses couleurs ou LUT, et calcule les aides et l'histogramme sur une
+     * version réduite (320 px de large) : sur le GPU si possible, sinon sur le CPU.
+     */
     private fun decode(jpeg: ByteArray, assists: Assists): Analyzed? {
         val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return null
+        lastLive = bmp
+        val looks = session.settings.value.looks
+        val lut = session.lut.value
+        // GPU : une seule copie de l'image, puis image affichée (look, fausses couleurs ou LUT) en pleine définition,
+        // aides et image de l'histogramme en 320 px ; sinon calcul CPU ci-dessous
+        if (LookGpu.available) {
+            val mode = when {
+                assists.falseColor -> LookGpu.FALSE_COLOR
+                assists.lut && lut != null -> LookGpu.CUBE
+                looks.active -> LookGpu.LOOK
+                else -> LookGpu.NONE
+            }
+            val g = runCatching {
+                LookImaging.live(bmp, looks.params, looks.k() / 100f, frameNo, mode, if (mode == LookGpu.CUBE) lut else null,
+                    assists.peaking?.threshold, if (assists.zebra) 245 else null)
+            }.getOrNull()
+            if (g != null) {
+                if (mode == LookGpu.LOOK) frameNo++
+                val f = g.frame
+                return Analyzed((f ?: bmp).asImageBitmap(), g.overlay?.asImageBitmap(), ImageAnalysis.histogram(g.small),
+                    original = if (mode == LookGpu.LOOK && f != null) bmp.asImageBitmap() else null)
+            }
+        }
         val w = 320
         val h = (bmp.height * w / bmp.width).coerceAtLeast(1)
         val small = bmp.scale(w, h)
         val px = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
         // Fausses couleurs ou LUT : remplacent l'image affichée ; histogramme et calques restent calculés sur l'image réelle
-        val lut = session.lut.value
         val shown = when {
             assists.falseColor -> FalseColor.apply(px)
             assists.lut && lut != null -> lut.apply(px)
@@ -294,8 +319,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val ov = if (assists.peaking == null && !assists.zebra) null else ImageAnalysis.overlay(px, w, h, peaking = assists.peaking, zebraThreshold = if (assists.zebra) 245 else null)
             ?.let { Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() }
         // Look : rendu sur l'image de visée entière ; l'original reste disponible (avant · après, appui long)
-        val looks = session.settings.value.looks
-        lastLive = bmp
         val look = if (shown == null && looks.active) runCatching { LookImaging.render(bmp, looks.params, looks.k() / 100f, frameNo++) }.getOrNull() else null
         return Analyzed((shown ?: look ?: bmp).asImageBitmap(), ov, hist, original = if (look != null) bmp.asImageBitmap() else null)
     }

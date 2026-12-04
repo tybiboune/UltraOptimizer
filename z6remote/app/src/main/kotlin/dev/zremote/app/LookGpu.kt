@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Half
 import android.util.Log
+import dev.zremote.camera.CubeLut
 import dev.zremote.camera.LookParams
 import dev.zremote.camera.LookRenderer
 import java.nio.ByteBuffer
@@ -51,7 +52,8 @@ object LookGpu {
         if (!e.fits(w, h)) return@onGl null
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        e.draw(src, r, k, time, grainScale) { y, n, strip ->
+        e.uploadSource(src)
+        e.draw(w, h, r, LOOK, null, k, time, grainScale) { y, n, strip ->
             strip.position(0); strip.limit(w * n * 4)
             buf.position(y * w * 4); buf.put(strip)
         }
@@ -65,7 +67,8 @@ object LookGpu {
         val w = bmp.width; val h = bmp.height
         if (!e.fits(w, h)) return@onGl false
         val row = IntArray(w * min(h, STRIP))
-        e.draw(bmp, r, k, time, grainScale) { y, n, strip ->
+        e.uploadSource(bmp)
+        e.draw(w, h, r, LOOK, null, k, time, grainScale) { y, n, strip ->
             strip.position(0)
             for (i in 0 until w * n) {
                 val rr = strip.get().toInt() and 0xFF; val gg = strip.get().toInt() and 0xFF; val bb = strip.get().toInt() and 0xFF; strip.get()
@@ -75,6 +78,52 @@ object LookGpu {
         }
         true
     } ?: false
+
+    /** Résultat d'une image de visée calculée sur le GPU. */
+    class Live(
+        /** Image affichée (look, fausses couleurs ou LUT), null : l'image d'origine telle quelle. */
+        val frame: Bitmap?,
+        /** Calque des aides (peaking, zébras) en [aw]×[ah], null si aucune. */
+        val overlay: Bitmap?,
+        /** Image réduite à [aw]×[ah] (ARGB) : histogramme. */
+        val small: IntArray, val aw: Int, val ah: Int,
+    )
+
+    /**
+     * Image de visée complète en un passage : une seule copie de [src] vers le GPU, puis l'image affichée en pleine
+     * définition ([mode] : [NONE], [LOOK] avec [look], [FALSE_COLOR], [CUBE] avec [cube]) et, à [aw] px de large, l'image
+     * réduite de l'histogramme et le calque des aides ([peaking] : seuil de Sobel ; [zebra] : seuil de luminance 0..255).
+     */
+    fun live(src: Bitmap, mode: Int, look: LookRenderer?, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
+             peaking: Int?, zebra: Int?, aw: Int = 320): Live? = onGl { e ->
+        val w = src.width; val h = src.height
+        if (!e.fits(w, h) || (cube != null && !e.cubeFits(cube))) return@onGl null
+        e.uploadSource(src)
+        val frame = if (mode == NONE) null else {
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+            e.draw(w, h, look, mode, cube, k, time, grainScale) { y, n, strip ->
+                strip.position(0); strip.limit(w * n * 4)
+                buf.position(y * w * 4); buf.put(strip)
+            }
+            buf.position(0)
+            out.copyPixelsFromBuffer(buf)
+            out
+        }
+        val ah = (h.toLong() * aw / w).toInt().coerceAtLeast(1)
+        val (small, over) = e.analyze(w, h, aw, ah, peaking, zebra)
+        val px = IntArray(aw * ah)
+        small.position(0)
+        for (i in px.indices) {
+            val r = small.get().toInt() and 0xFF; val g = small.get().toInt() and 0xFF; val b = small.get().toInt() and 0xFF; small.get()
+            px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        val overlay = over?.let { o -> Bitmap.createBitmap(aw, ah, Bitmap.Config.ARGB_8888).also { o.position(0); it.copyPixelsFromBuffer(o) } }
+        Live(frame, overlay, px, aw, ah)
+    }
+
+    /** Modes de l'image affichée par [live]. */
+    const val NONE = -1; const val LOOK = 0; const val FALSE_COLOR = 1; const val CUBE = 2
 
     private fun <T> onGl(block: (Engine) -> T?): T? {
         if (disabled) return null
@@ -98,10 +147,16 @@ object LookGpu {
         private val context: EGLContext
         private val surface: EGLSurface
         private val program: Int
+        /** Passe réduite : image de l'histogramme et calque des aides (deux sorties). */
+        private val analysis: Int
         private val maxTex: Int
+        private val max3d: Int
         private val loc = HashMap<String, Int>()
-        private val tex = IntArray(5)   // image, LUT, fuite, voile, cible
-        private val fbo = IntArray(1)
+        private val tex = IntArray(8)   // image, LUT du look, fuite, voile, cible, LUT .cube, réduite, calque
+        private val fbo = IntArray(2)
+        private var anW = 0; private var anH = 0
+        private var anSmall: ByteBuffer? = null; private var anOver: ByteBuffer? = null
+        private var cubeOf: CubeLut? = null
         private var srcW = 0; private var srcH = 0
         private var dstW = 0; private var dstH = 0
         private var lutOf: LookRenderer? = null
@@ -122,9 +177,11 @@ object LookGpu {
             surface = EGL14.eglCreatePbufferSurface(display, cfgs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
             check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent" }
             program = link(VS, FS)
+            analysis = link(VS, FSA)
             maxTex = IntArray(1).also { GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
+            max3d = IntArray(1).also { GLES30.glGetIntegerv(GLES30.GL_MAX_3D_TEXTURE_SIZE, it, 0) }[0]
             GLES30.glGenTextures(tex.size, tex, 0)
-            GLES30.glGenFramebuffers(1, fbo, 0)
+            GLES30.glGenFramebuffers(fbo.size, fbo, 0)
             GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
             GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
             // Textures vides par défaut (fuite, voile) : le shader les lit même inutilisées
@@ -136,18 +193,28 @@ object LookGpu {
 
         fun fits(w: Int, h: Int) = w in 1..maxTex && h in 1..maxTex
 
-        fun draw(src: Bitmap, r: LookRenderer, k: Float, time: Int, grainScale: Float, sink: (y: Int, n: Int, strip: ByteBuffer) -> Unit) {
-            val w = src.width; val h = src.height
-            val p = r.params
+        /** LUT .cube jusqu'à 129³ (au-delà : trop lourde, calcul CPU). */
+        fun cubeFits(c: CubeLut) = c.size <= min(129, max3d)
+
+        /**
+         * Rend l'image déjà envoyée ([uploadSource], [w]×[h]) par bandes : look ([r]), fausses couleurs ou LUT .cube
+         * ([cube]) selon [mode] ; chaque bande lue est passée à [sink].
+         */
+        fun draw(w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float, sink: (y: Int, n: Int, strip: ByteBuffer) -> Unit) {
             GLES30.glUseProgram(program)
-            uploadSource(src)
-            uploadLut(r)
-            val fx = r.effects(w, h)
-            fx?.leak?.let { if (it !== leakOf) { upload2d(tex[2], it, fx.mw, fx.mh, 3); leakOf = it } }
-            fx?.mottle?.let { if (it !== motOf) { upload2d(tex[3], it, fx.ow, fx.oh, 1); motOf = it } }
-            bind(0, GLES30.GL_TEXTURE_2D, tex[0], "img"); bind(1, GLES30.GL_TEXTURE_3D, tex[1], "lut")
-            bind(2, GLES30.GL_TEXTURE_2D, tex[2], "leakM"); bind(3, GLES30.GL_TEXTURE_2D, tex[3], "motM")
-            uniforms(p, w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null)
+            val fx = if (mode == LOOK && r != null) {
+                uploadLut(r)
+                r.effects(w, h)?.also { fx ->
+                    fx.leak?.let { if (it !== leakOf) { upload2d(tex[2], it, fx.mw, fx.mh, 3); leakOf = it } }
+                    fx.mottle?.let { if (it !== motOf) { upload2d(tex[3], it, fx.ow, fx.oh, 1); motOf = it } }
+                }
+            } else null
+            if (mode == CUBE && cube != null) uploadCube(cube)
+            bind(program, 0, GLES30.GL_TEXTURE_2D, tex[0], "img"); bind(program, 1, GLES30.GL_TEXTURE_3D, tex[1], "lut")
+            bind(program, 2, GLES30.GL_TEXTURE_2D, tex[2], "leakM"); bind(program, 3, GLES30.GL_TEXTURE_2D, tex[3], "motM")
+            bind(program, 4, GLES30.GL_TEXTURE_3D, tex[5], "cube")
+            GLES30.glUniform1i(u(program, "mode"), mode)
+            uniforms(r?.params ?: dev.zremote.camera.LookParams(), w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null)
             // Cible : une bande de STRIP lignes au plus, réutilisée
             val sh = min(h, STRIP)
             if (w != dstW || sh != dstH) {
@@ -165,7 +232,7 @@ object LookGpu {
             while (y < h) {
                 val n = min(sh, h - y)
                 GLES30.glViewport(0, 0, w, n)
-                GLES30.glUniform1f(u("y0"), y.toFloat())
+                GLES30.glUniform1f(u(program, "y0"), y.toFloat())
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
                 buf.clear()
                 GLES30.glReadPixels(0, 0, w, n, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
@@ -177,7 +244,76 @@ object LookGpu {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         }
 
-        private fun uploadSource(src: Bitmap) {
+        /**
+         * Passe réduite à [aw]×[ah] sur l'image envoyée ([w]×[h]) : image réduite (histogramme) et, si demandé, calque
+         * des aides. Rend les deux tampons RGBA lus (le second null sans aide).
+         */
+        fun analyze(w: Int, h: Int, aw: Int, ah: Int, peaking: Int?, zebra: Int?): Pair<ByteBuffer, ByteBuffer?> {
+            if (aw != anW || ah != anH) {
+                for (t in intArrayOf(tex[6], tex[7])) {
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t); params2d(false)
+                    GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, aw, ah, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                }
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[1])
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[6], 0)
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT1, GLES30.GL_TEXTURE_2D, tex[7], 0)
+                GLES30.glDrawBuffers(2, intArrayOf(GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_COLOR_ATTACHMENT1), 0)
+                check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) { "FBO analyse" }
+                anW = aw; anH = ah
+                anSmall = ByteBuffer.allocateDirect(aw * ah * 4).order(ByteOrder.nativeOrder())
+                anOver = ByteBuffer.allocateDirect(aw * ah * 4).order(ByteOrder.nativeOrder())
+            }
+            GLES30.glUseProgram(analysis)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[1])
+            GLES30.glViewport(0, 0, aw, ah)
+            bind(analysis, 0, GLES30.GL_TEXTURE_2D, tex[0], "img")
+            GLES30.glUniform2f(u(analysis, "ares"), aw.toFloat(), ah.toFloat())
+            // Niveau de mipmap ≈ réduction de la largeur d'origine à aw (moyenne, comme une mise à l'échelle)
+            GLES30.glUniform1f(u(analysis, "lod"), maxOf(0f, (Math.log(w.toDouble() / aw) / Math.log(2.0)).toFloat()))
+            GLES30.glUniform1f(u(analysis, "peakT"), (peaking ?: -1).toFloat())
+            GLES30.glUniform1f(u(analysis, "zebT"), (zebra ?: -1).toFloat())
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            val small = anSmall!!; small.clear()
+            GLES30.glReadBuffer(GLES30.GL_COLOR_ATTACHMENT0)
+            GLES30.glReadPixels(0, 0, aw, ah, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, small)
+            val over = if (peaking != null || zebra != null) anOver!!.also { o ->
+                o.clear()
+                GLES30.glReadBuffer(GLES30.GL_COLOR_ATTACHMENT1)
+                GLES30.glReadPixels(0, 0, aw, ah, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, o)
+            } else null
+            GLES30.glReadBuffer(GLES30.GL_COLOR_ATTACHMENT0)
+            val err = GLES30.glGetError()
+            check(err == GLES30.GL_NO_ERROR) { "GL $err" }
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            return small to over
+        }
+
+        /** LUT .cube de visée en texture 3D (gardée tant que la LUT ne change pas). */
+        private fun uploadCube(c: CubeLut) {
+            if (c === cubeOf) return
+            val n = c.size
+            val d = c.values
+            val bb = ByteBuffer.allocateDirect(n * n * n * 4 * 2).order(ByteOrder.nativeOrder())
+            val sb = bb.asShortBuffer()
+            for (i in 0 until n * n * n) { sb.putHalf(d[i * 3]); sb.putHalf(d[i * 3 + 1]); sb.putHalf(d[i * 3 + 2]); sb.putHalf(1f) }
+            bb.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, tex[5])
+            params3d()
+            GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, n, n, n, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, bb)
+            GLES30.glUseProgram(program)
+            GLES30.glUniform3f(u(program, "dmin"), c.domainMinOf(0), c.domainMinOf(1), c.domainMinOf(2))
+            GLES30.glUniform3f(u(program, "dmax"), c.domainMaxOf(0), c.domainMaxOf(1), c.domainMaxOf(2))
+            GLES30.glUniform1f(u(program, "cubeN"), n.toFloat())
+            cubeOf = c
+        }
+
+        private fun params3d() {
+            for ((k, v) in listOf(GLES30.GL_TEXTURE_MIN_FILTER to GLES30.GL_LINEAR, GLES30.GL_TEXTURE_MAG_FILTER to GLES30.GL_LINEAR,
+                GLES30.GL_TEXTURE_WRAP_S to GLES30.GL_CLAMP_TO_EDGE, GLES30.GL_TEXTURE_WRAP_T to GLES30.GL_CLAMP_TO_EDGE, GLES30.GL_TEXTURE_WRAP_R to GLES30.GL_CLAMP_TO_EDGE))
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, k, v)
+        }
+
+        fun uploadSource(src: Bitmap) {
             val b = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
             if (b.width != srcW || b.height != srcH) {
@@ -201,9 +337,7 @@ object LookGpu {
             }
             bb.position(0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, tex[1])
-            for ((k, v) in listOf(GLES30.GL_TEXTURE_MIN_FILTER to GLES30.GL_LINEAR, GLES30.GL_TEXTURE_MAG_FILTER to GLES30.GL_LINEAR,
-                GLES30.GL_TEXTURE_WRAP_S to GLES30.GL_CLAMP_TO_EDGE, GLES30.GL_TEXTURE_WRAP_T to GLES30.GL_CLAMP_TO_EDGE, GLES30.GL_TEXTURE_WRAP_R to GLES30.GL_CLAMP_TO_EDGE))
-                GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, k, v)
+            params3d()
             GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, n, n, n, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, bb)
             lutOf = r
         }
@@ -225,21 +359,21 @@ object LookGpu {
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         }
 
-        private fun bind(unit: Int, target: Int, t: Int, name: String) {
+        private fun bind(prog: Int, unit: Int, target: Int, t: Int, name: String) {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
             GLES30.glBindTexture(target, t)
-            GLES30.glUniform1i(u(name), unit)
+            GLES30.glUniform1i(u(prog, name), unit)
         }
 
-        private fun u(name: String) = loc.getOrPut(name) { GLES30.glGetUniformLocation(program, name) }
+        private fun u(prog: Int, name: String) = loc.getOrPut("$prog:$name") { GLES30.glGetUniformLocation(prog, name) }
 
         private fun uniforms(p: LookParams, w: Int, h: Int, k: Float, time: Int, grainScale: Float, leak: Boolean, mottle: Boolean) {
-            fun f(n: String, v: Float) = GLES30.glUniform1f(u(n), v)
-            GLES30.glUniform2f(u("res"), w.toFloat(), h.toFloat())
-            f("k", k); f("cell", maxOf(.5f, p.gsize * grainScale)); GLES30.glUniform1i(u("seed"), time * 7919)
+            fun f(n: String, v: Float) = GLES30.glUniform1f(u(program, n), v)
+            GLES30.glUniform2f(u(program, "res"), w.toFloat(), h.toFloat())
+            f("k", k); f("cell", maxOf(.5f, p.gsize * grainScale)); GLES30.glUniform1i(u(program, "seed"), time * 7919)
             f("grain", p.grain); f("gsh", p.gsh); f("vig", p.vig); f("vigR", p.vigR); f("halo", p.halo)
             f("leak", if (leak) p.leak else 0f); f("mottle", if (mottle) p.mottle else 0f)
-            GLES30.glUniform3f(u("motT"), p.motT.r, p.motT.g, p.motT.b)
+            GLES30.glUniform3f(u(program, "motT"), p.motT.r, p.motT.g, p.motT.b)
             f("clar", p.clar); f("glow", p.glow); f("glowT", p.glowT); f("tilt", p.tilt); f("tiltY", p.tiltY)
             f("pcA", p.pcA); f("pcH", p.pcH); f("pcW", p.pcW); f("frame2", if (p.frame == 2) 1f else 0f); f("edge", 585f / w)
         }
@@ -266,6 +400,30 @@ object LookGpu {
     @SuppressLint("HalfFloat")
     private fun ShortBuffer.putHalf(f: Float) { put(Half.toHalf(f)) }
 
+    /**
+     * Passe réduite des aides (ImageAnalysis) : sortie 0 = image réduite (histogramme), sortie 1 = calque : zébras
+     * (hachures sombres au-dessus de [zebT]) et focus peaking (Sobel sur la luminance 0..255, seuil [peakT]) ;
+     * seuil négatif : aide éteinte.
+     */
+    private const val FSA = """#version 300 es
+precision highp float;
+uniform sampler2D img;uniform vec2 ares;uniform float lod,peakT,zebT;
+layout(location=0) out vec4 small;layout(location=1) out vec4 over;
+float L(ivec2 p){p=clamp(p,ivec2(0),ivec2(ares)-1);vec3 c=textureLod(img,(vec2(p)+.5)/ares,lod).rgb;
+ vec3 q=floor(c*255.+.5);return floor((q.r*299.+q.g*587.+q.b*114.)/1000.);}
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy);
+ small=vec4(textureLod(img,(vec2(p)+.5)/ares,lod).rgb,1.);
+ vec4 o=vec4(0.);
+ // p.y : rangée du Bitmap (le tampon lu commence par la rangée 0), comme le calcul CPU
+ if(zebT>=0.&&L(p)>=zebT&&((p.x+p.y)/4)%2==0)o=vec4(0.,0.,0.,180./255.);
+ if(peakT>=0.&&p.x>0&&p.y>0&&p.x<int(ares.x)-1&&p.y<int(ares.y)-1){
+  float gx=(L(p+ivec2(1,-1))+2.*L(p+ivec2(1,0))+L(p+ivec2(1,1)))-(L(p+ivec2(-1,-1))+2.*L(p+ivec2(-1,0))+L(p+ivec2(-1,1)));
+  float gy=(L(p+ivec2(-1,1))+2.*L(p+ivec2(0,1))+L(p+ivec2(1,1)))-(L(p+ivec2(-1,-1))+2.*L(p+ivec2(0,-1))+L(p+ivec2(1,-1)));
+  if(abs(gx)+abs(gy)>=peakT)o=vec4(1.,59./255.,48./255.,1.);}
+ over=o;
+}"""
+
     /** Triangle couvrant toute la cible, sans attribut. */
     private const val VS = """#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}"""
@@ -276,11 +434,19 @@ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Posit
      */
     private const val FS = """#version 300 es
 precision highp float;precision highp int;precision highp sampler3D;
-uniform sampler2D img,leakM,motM;uniform sampler3D lut;
+uniform sampler2D img,leakM,motM;uniform sampler3D lut,cube;uniform int mode;uniform vec3 dmin,dmax;uniform float cubeN;
 uniform vec2 res;uniform float y0,k,cell,grain,gsh,vig,vigR,halo,leak,mottle,clar,glow,glowT,tilt,tiltY,pcA,pcH,pcW,frame2,edge;
 uniform vec3 motT;uniform int seed;
 out vec4 frag;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+/* Luminance entière 0..255, comme ImageAnalysis.luma */
+float luma8(vec3 c){vec3 q=floor(c*255.+.5);return floor((q.r*299.+q.g*587.+q.b*114.)/1000.);}
+/* Fausses couleurs (FalseColor) : repères colorés selon la luminance en % IRE, le reste en gris atténué */
+vec3 falseColor(vec3 c){float l=luma8(c),ire=l*100./255.;
+ if(ire<2.5)return vec3(126.,43.,201.)/255.;if(ire<10.)return vec3(30.,91.,255.)/255.;
+ if(ire>=38.&&ire<48.)return vec3(60.,194.,74.)/255.;if(ire>=52.&&ire<58.)return vec3(255.,127.,176.)/255.;
+ if(ire>=93.&&ire<99.)return vec3(255.,210.,30.)/255.;if(ire>=99.)return vec3(255.,42.,42.)/255.;
+ return vec3(floor(l/2.)+40.)/255.;}
 vec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
  vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
 float hdist(float a,float b){float d=abs(a-b);return min(d,1.-d);}
@@ -297,6 +463,8 @@ void main(){
  vec2 px=vec2(floor(gl_FragCoord.x),y0+floor(gl_FragCoord.y));
  vec2 uv=(px+.5)/res;
  vec3 o=textureLod(img,uv,0.).rgb,src=o;
+ if(mode==1){frag=vec4(falseColor(o),1.);return;}
+ if(mode==2){vec3 t=clamp((o-dmin)/(dmax-dmin),0.,1.);frag=vec4(clamp(texture(cube,t*((cubeN-1.)/cubeN)+.5/cubeN).rgb,0.,1.),1.);return;}
  // Miniature : flou croissant au-dessus et au-dessous d'une bande nette
  if(tilt>0.){float r=tilt*.016*smoothstep(.05,.38,abs(uv.y-tiltY));if(r>.0004)src=ring(uv,r);}
  vec3 c=texture(lut,clamp(src,0.,1.)*(32./33.)+.5/33.).rgb;

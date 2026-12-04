@@ -15,6 +15,9 @@
 - **Looks calculés sur le GPU** (OpenGL ES 3.0) : visée, vignettes, relecture et pleine définition (par bandes de
   512 lignes). La partie couleur est une LUT 3D en texture, les flous (miniature, clarté, lueur, halo) sont lus dans
   les mipmaps de l'image. Le calcul CPU reste le secours (GPU absent, image trop grande) et la référence des tests.
+- **Aides de visée sur le GPU** : chaque image de visée n'est copiée qu'une fois vers le GPU. Les fausses couleurs et
+  la LUT .cube (jusqu'à 129³) s'affichent désormais en **pleine définition de visée** (avant : 320 px). Focus
+  peaking, zébras et image de l'histogramme sont calculés sur le GPU en 320 px, avec les mêmes seuils qu'avant.
 
 # ZRemote 0.15.0
 

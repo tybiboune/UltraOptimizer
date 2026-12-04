@@ -36,6 +36,11 @@ class CubeLut(val title: String, val size: Int, private val data: FloatArray, pr
         require(data.size == size * size * size * 3) { Tr.t("lut.incomplete") }
     }
 
+    /** Valeurs r, g, b, r variant le plus vite (envoyées telles quelles au GPU). */
+    val values: FloatArray get() = data
+    fun domainMinOf(c: Int) = domainMin[c]
+    fun domainMaxOf(c: Int) = domainMax[c]
+
     private fun at(r: Int, g: Int, b: Int, c: Int) = data[((b * size + g) * size + r) * 3 + c]
 
     /** Applique la LUT à un pixel ARGB (alpha conservé). */

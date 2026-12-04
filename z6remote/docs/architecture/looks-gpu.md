@@ -51,6 +51,16 @@ JPEG de visée (Wi-Fi/USB, ~30 i/s)
   le budget d'une image (33 ms), mesuré en continu.
 - Précision : textures RGBA8 en entrée/sortie, `highp` dans les shaders, LUT en RGBA16F si disponible.
 
+## État (4 décembre 2026)
+
+- Fait : `LookGpu` (contexte EGL hors écran, fil dédié) calcule looks, vignettes, relecture, pleine définition par
+  bandes, et les aides de visée (fausses couleurs, LUT .cube, focus peaking, zébras, image réduite de l'histogramme)
+  en une passe par image. La LUT du look est cuite sur le CPU (33³, seulement quand la recette change) puis envoyée
+  en texture 3D ; fuite et voile sont des cartes calculées une fois.
+- Reste : affichage direct dans une `SurfaceView` (supprimer la relecture `glReadPixels` et la copie vers
+  `ImageBitmap`), décodage matériel (`HardwareBuffer`), vignettes en atlas, cuisson de la LUT sur le GPU, test
+  instrumenté GPU = CPU sur appareil.
+
 ## Étapes
 
 1. **Visionneuse GL** : `SurfaceView` + fil GL, texture de visée, LUT 3D cuite sur GPU (couleur seule) ; mesure du

@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.provider.MediaStore
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import dev.zremote.camera.CubeLut
 import dev.zremote.camera.JpegExif
 import dev.zremote.camera.LookParams
 import dev.zremote.camera.LookRenderer
@@ -61,6 +62,18 @@ object LookImaging {
         renderer(p, if (p.ref != null) LookStats.of(px, w, h) else null).apply(px, w, h, k, time, grainScale(w))
         val out = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return if (p.frame == 1) instant(src, out, k).also { out.recycle() } else out
+    }
+
+    /**
+     * Image de visée sur le GPU ([LookGpu.live]) : image affichée selon [mode] (look [p] à l'intensité [k], fausses
+     * couleurs, LUT [cube]), image réduite de l'histogramme et calque des aides. null : pas de GPU, calcul CPU.
+     */
+    fun live(src: Bitmap, p: LookParams, k: Float, time: Int, mode: Int, cube: CubeLut?, peaking: Int?, zebra: Int?): LookGpu.Live? {
+        val r = if (mode == LookGpu.LOOK) renderer(p, if (p.ref != null) stats(src) else null) else null
+        val g = LookGpu.live(src, mode, r, cube, k, time, grainScale(src.width), peaking, zebra) ?: return null
+        val f = g.frame
+        if (mode != LookGpu.LOOK || p.frame != 1 || f == null) return g
+        return LookGpu.Live(instant(src, f, k).also { f.recycle() }, g.overlay, g.small, g.aw, g.ah)
     }
 
     /** Vignette : [src] réduite à [width] px de large, puis rendue. */
