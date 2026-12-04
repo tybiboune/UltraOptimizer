@@ -196,7 +196,7 @@ class LooksTest {
     @Test
     fun `effets de position agissent`() {
         val w = 96; val h = 64
-        fun scene() = IntArray(w * h) { i -> val x = i % w; val y = i / w; if ((x / 8 + y / 8) % 2 == 0) argb(240, 235, 220) else argb(40, 60, 90) }
+        fun scene() = IntArray(w * h) { i -> val x = i % w; val y = i / w; if ((x / 16 + y / 16) % 2 == 0) argb(240, 235, 220) else argb(40, 60, 90) }
         for (id in listOf("glow", "flou", "mini", "dyn", "perv", "perr", "pern")) {
             val p = Looks.builtIn(id)!!.params.copy(grain = 0f, vig = 0f)
             val ref = scene().also { LookRenderer(p.copy(glow = 0f, clar = 0f, tilt = 0f, mottle = 0f)).apply(it, w, h) }

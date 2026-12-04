@@ -22,6 +22,7 @@ import kotlin.math.min
 /**
  * Rendu des looks sur des images Android : visée (à chaque image), vignettes du carrousel, et pleine définition
  * (JPEG rapatrié du boîtier, traité par bandes pour tenir en mémoire, EXIF de l'original recopié).
+ * Calcul sur le GPU ([LookGpu]) dès qu'il est disponible, sinon sur le CPU ([LookRenderer]).
  */
 object LookImaging {
     private val renderers = object : LinkedHashMap<Pair<LookParams, LookStats?>, LookRenderer>(16, .75f, true) {
@@ -52,6 +53,10 @@ object LookImaging {
     /** Version au look de [src] (laissée intacte), intensité [k] de 0 à 1 ; [time] renouvelle le grain. */
     fun render(src: Bitmap, p: LookParams, k: Float, time: Int = 0): Bitmap {
         val w = src.width; val h = src.height
+        // GPU d'abord (visée, vignettes, relecture) ; le CPU reste le secours et la référence des tests
+        if (LookGpu.available) LookGpu.render(src, renderer(p, if (p.ref != null) stats(src) else null), k, time, grainScale(w))?.let { out ->
+            return if (p.frame == 1) instant(src, out, k).also { out.recycle() } else out
+        }
         val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
         renderer(p, if (p.ref != null) LookStats.of(px, w, h) else null).apply(px, w, h, k, time, grainScale(w))
         val out = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
@@ -99,6 +104,11 @@ object LookImaging {
             IntArray(sw * sh).also { small.getPixels(it, 0, sw, 0, 0, sw, sh); if (small !== bmp) small.recycle() }
         } else null
         val r = renderer(p, if (p.ref != null && spx != null) LookStats.of(spx, sw, sh) else null)
+        if (LookGpu.renderInPlace(bmp, r, k, 0, grainScale(w))) {
+            if (p.frame == 1) bmp = instant(null, bmp, k).also { bmp.recycle() }
+            val out = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, quality, it); bmp.recycle() }.toByteArray()
+            return JpegExif.segment(jpeg)?.let { JpegExif.insert(out, it) } ?: out
+        }
         val maps = if (blurs && spx != null) r.maps(spx, sw, sh) else null
         val fx = r.effects(w, h)
         // Bandes de 256 lignes, chacune découpée en quatre morceaux calculés en parallèle
