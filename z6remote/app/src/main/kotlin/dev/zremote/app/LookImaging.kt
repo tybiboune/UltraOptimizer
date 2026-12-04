@@ -73,7 +73,7 @@ object LookImaging {
         val g = LookGpu.live(src, mode, r, cube, k, time, grainScale(src.width), peaking, zebra) ?: return null
         val f = g.frame
         if (mode != LookGpu.LOOK || p.frame != 1 || f == null) return g
-        return LookGpu.Live(instant(src, f, k).also { f.recycle() }, g.overlay, g.small, g.aw, g.ah)
+        return LookGpu.Live(instant(src, f, k).also { f.recycle() }, g.overlay, g.small, g.aw, g.ah, g.displayed)
     }
 
     /** Vignette : [src] réduite à [width] px de large, puis rendue. */

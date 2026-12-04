@@ -57,9 +57,10 @@ JPEG de visée (Wi-Fi/USB, ~30 i/s)
   bandes, et les aides de visée (fausses couleurs, LUT .cube, focus peaking, zébras, image réduite de l'histogramme)
   en une passe par image. La LUT du look est cuite sur le CPU (33³, seulement quand la recette change) puis envoyée
   en texture 3D ; fuite et voile sont des cartes calculées une fois.
-- Reste : affichage direct dans une `SurfaceView` (supprimer la relecture `glReadPixels` et la copie vers
-  `ImageBitmap`), décodage matériel (`HardwareBuffer`), vignettes en atlas, cuisson de la LUT sur le GPU, test
-  instrumenté GPU = CPU sur appareil.
+- Fait aussi : visée dessinée directement dans une `TextureView` (surface EGL du même contexte), rideau et appui long
+  dans le shader ; seule une version de 320 px est relue (verre, histogramme, aides).
+- Reste : décodage matériel (`HardwareBuffer`), vignettes en atlas, cuisson de la LUT sur le GPU, test instrumenté
+  GPU = CPU sur appareil.
 
 ## Étapes
 

@@ -1,5 +1,6 @@
 package dev.zremote.app.ui
 
+import dev.zremote.app.LookGpu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -251,6 +252,8 @@ internal fun LiveViewPanel(
 ) {
     val frame = ui.frame
     val original = ui.original
+    // Visée dessinée directement par le GPU (TextureView) ; sinon images Compose (tests, GPU absent)
+    val direct = LookGpu.available
     var holding by remember { mutableStateOf(false) }               // appui long : l'original tant que le doigt reste
     var split by rememberSaveable { mutableFloatStateOf(0.5f) }
     var widthPx by remember { mutableIntStateOf(1) }
@@ -286,12 +289,16 @@ internal fun LiveViewPanel(
             },
     ) {
         if (frame != null) {
-            Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            if (direct) {
+                GlLiveView(Modifier.fillMaxSize())
+                val curtain = when { original == null -> -1f; holding -> 2f; compare -> split; else -> -1f }
+                SideEffect { LookGpu.view(curtain) }
+            } else Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
             if (original != null && (holding || compare)) {
                 if (!holding) {
-                    // Rideau : l'original à gauche du trait, le look à droite ; le trait se fait glisser
-                    Image(original, null, Modifier.fillMaxSize().drawWithContent {
+                    // Rideau : l'original à gauche du trait, le look à droite ; le trait se fait glisser (GPU : dans le shader)
+                    if (!direct) Image(original, null, Modifier.fillMaxSize().drawWithContent {
                         clipRect(right = size.width * split) { this@drawWithContent.drawContent() }
                     }, contentScale = ContentScale.FillBounds)
                     Box(Modifier.fillMaxHeight().width(44.dp)
@@ -453,4 +460,23 @@ fun exposureHint(h: Histogram?): Int? = when {
     h.clippedHigh > 0.04f -> -1
     h.clippedLow > 0.15f && h.clippedHigh < 0.005f -> +1
     else -> null
+}
+
+/**
+ * Surface de visée où le GPU dessine directement ([LookGpu.attach]) : pas de relecture ni de copie en image Compose,
+ * rendu à la taille de l'écran (téléphone ou tablette).
+ */
+@Composable
+private fun GlLiveView(modifier: Modifier) {
+    androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+        android.view.TextureView(ctx).apply {
+            isOpaque = true
+            surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) = LookGpu.attach(st, w, h)
+                override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) = LookGpu.resize(w, h)
+                override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean { LookGpu.detach(st); return true }
+                override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+            }
+        }
+    }, modifier = modifier.testTag("gl-live"))
 }

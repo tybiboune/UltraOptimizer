@@ -18,6 +18,10 @@
 - **Aides de visée sur le GPU** : chaque image de visée n'est copiée qu'une fois vers le GPU. Les fausses couleurs et
   la LUT .cube (jusqu'à 129³) s'affichent désormais en **pleine définition de visée** (avant : 320 px). Focus
   peaking, zébras et image de l'histogramme sont calculés sur le GPU en 320 px, avec les mêmes seuils qu'avant.
+- **Visée dessinée directement par le GPU** (TextureView) à la taille de l'écran, téléphone ou tablette : plus de
+  relecture de l'image ni de copie vers l'interface à chaque image. Rideau avant · après, appui long (original) et
+  cadre instantané sont calculés dans le shader ; seule une version de 320 px est relue (verre dépoli, histogramme,
+  aides). Sans GPU, l'affichage par images reste en secours.
 
 # ZRemote 0.15.0
 

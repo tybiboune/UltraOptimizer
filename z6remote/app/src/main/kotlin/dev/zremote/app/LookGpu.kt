@@ -2,6 +2,7 @@ package dev.zremote.app
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Half
 import android.util.Log
+import androidx.compose.runtime.mutableStateOf
 import dev.zremote.camera.CubeLut
 import dev.zremote.camera.LookParams
 import dev.zremote.camera.LookRenderer
@@ -22,44 +24,54 @@ import java.nio.ByteOrder
 import java.nio.ShortBuffer
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 
 /**
- * Rendu des looks sur le GPU (OpenGL ES 3.0, contexte hors écran sur un fil dédié) : le shader de la maquette
- * docs/maquettes/looks.html, la partie couleur lue dans la LUT 3D de [LookRenderer] (texture 3D, calculée seulement
- * quand la recette change), les flous (miniature, clarté, lueur, halo) lus dans les mipmaps de l'image, fuite et voile
- * dans des textures calculées une fois. Grain : même tirage entier que le calcul CPU.
- * Pleine définition : rendu par bandes de [STRIP] lignes. Si le GPU manque (tests, contexte refusé, image plus grande
- * que les textures permises), les fonctions rendent null / false et l'appelant calcule sur le CPU.
+ * Rendu des looks et des aides de visée sur le GPU (OpenGL ES 3.0, un contexte sur un fil dédié) : le shader de la
+ * maquette docs/maquettes/looks.html, la partie couleur lue dans la LUT 3D de [LookRenderer] (texture 3D, calculée
+ * seulement quand la recette change), les flous (miniature, clarté, lueur, halo) lus dans les mipmaps de l'image,
+ * fuite et voile dans des textures calculées une fois. Grain : même tirage entier que le calcul CPU.
+ *
+ * Visée : l'image est dessinée **directement dans la surface d'affichage** ([attach], une TextureView), à la taille
+ * de l'écran, avec le rideau avant · après et l'appui long ([view]) ; rien n'est relu, sauf une version de 320 px
+ * (verre, histogramme, aides). Pleine définition : rendu hors écran par bandes de [STRIP] lignes.
+ * Si le GPU manque (tests, contexte refusé, image plus grande que les textures permises), les fonctions rendent
+ * null / false et l'appelant calcule sur le CPU.
  */
 object LookGpu {
     private const val TAG = "LookGpu"
     private const val STRIP = 512
+
+    /** Modes de l'image affichée par [live]. */
+    const val NONE = -1; const val LOOK = 0; const val FALSE_COLOR = 1; const val CUBE = 2
 
     /** Temps du dernier rendu GPU (ms), pour mesure. */
     @Volatile var lastMs = 0f
         private set
 
     @Volatile private var disabled = Build.FINGERPRINT == "robolectric" || Build.FINGERPRINT.isNullOrEmpty()
+    /** Disponibilité lue par l'interface (état Compose : la visée repasse en image ordinaire si le GPU tombe). */
+    private val ok = mutableStateOf(!disabled)
     private val gl by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "zremote-gl").apply { isDaemon = true } } }
     private var engine: Engine? = null
 
-    val available get() = !disabled
+    val available get() = ok.value
+
+    /** Une surface d'affichage est attachée : la visée y est dessinée directement. */
+    @Volatile var displaying = false
+        private set
+
+    /** Rideau : part gauche montrée sans look (−1 : aucun ; ≥ 1 : l'original entier, appui long). */
+    @Volatile private var split = -1f
+    private val redrawPending = AtomicBoolean(false)
 
     /** Version au look de [src] (laissée intacte), ou null si le GPU ne peut pas la calculer. */
     fun render(src: Bitmap, r: LookRenderer, k: Float, time: Int, grainScale: Float): Bitmap? = onGl { e ->
         val w = src.width; val h = src.height
         if (!e.fits(w, h)) return@onGl null
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        e.uploadSource(src)
-        e.draw(w, h, r, LOOK, null, k, time, grainScale) { y, n, strip ->
-            strip.position(0); strip.limit(w * n * 4)
-            buf.position(y * w * 4); buf.put(strip)
-        }
-        buf.position(0)
-        out.copyPixelsFromBuffer(buf)
-        out
+        e.uploadSource(src, Engine.WORK)
+        e.readBitmap(Engine.WORK, w, h, r, LOOK, null, k, time, grainScale)
     }
 
     /** Applique le look à [bmp] (modifiable) sur place, bande par bande ; false si le GPU ne peut pas. */
@@ -67,8 +79,8 @@ object LookGpu {
         val w = bmp.width; val h = bmp.height
         if (!e.fits(w, h)) return@onGl false
         val row = IntArray(w * min(h, STRIP))
-        e.uploadSource(bmp)
-        e.draw(w, h, r, LOOK, null, k, time, grainScale) { y, n, strip ->
+        e.uploadSource(bmp, Engine.WORK)
+        e.draw(Engine.WORK, w, h, r, LOOK, null, k, time, grainScale) { y, n, strip ->
             strip.position(0)
             for (i in 0 until w * n) {
                 val rr = strip.get().toInt() and 0xFF; val gg = strip.get().toInt() and 0xFF; val bb = strip.get().toInt() and 0xFF; strip.get()
@@ -81,37 +93,39 @@ object LookGpu {
 
     /** Résultat d'une image de visée calculée sur le GPU. */
     class Live(
-        /** Image affichée (look, fausses couleurs ou LUT), null : l'image d'origine telle quelle. */
+        /**
+         * Image affichée (look, fausses couleurs ou LUT), null : l'image d'origine telle quelle. Quand la visée est
+         * dessinée directement ([displayed]), c'est une version réduite (verre dépoli, secours).
+         */
         val frame: Bitmap?,
         /** Calque des aides (peaking, zébras) en [aw]×[ah], null si aucune. */
         val overlay: Bitmap?,
         /** Image réduite à [aw]×[ah] (ARGB) : histogramme. */
         val small: IntArray, val aw: Int, val ah: Int,
+        /** L'image a été dessinée dans la surface d'affichage. */
+        val displayed: Boolean = false,
     )
 
     /**
-     * Image de visée complète en un passage : une seule copie de [src] vers le GPU, puis l'image affichée en pleine
-     * définition ([mode] : [NONE], [LOOK] avec [look], [FALSE_COLOR], [CUBE] avec [cube]) et, à [aw] px de large, l'image
-     * réduite de l'histogramme et le calque des aides ([peaking] : seuil de Sobel ; [zebra] : seuil de luminance 0..255).
+     * Image de visée complète en un passage : une seule copie de [src] vers le GPU, puis l'image affichée ([mode] :
+     * [NONE], [LOOK] avec [look], [FALSE_COLOR], [CUBE] avec [cube]) dessinée dans la surface d'affichage si elle est
+     * attachée (sinon relue en pleine définition) et, à [aw] px de large, l'image réduite de l'histogramme et le calque
+     * des aides ([peaking] : seuil de Sobel ; [zebra] : seuil de luminance 0..255).
      */
     fun live(src: Bitmap, mode: Int, look: LookRenderer?, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
              peaking: Int?, zebra: Int?, aw: Int = 320): Live? = onGl { e ->
         val w = src.width; val h = src.height
         if (!e.fits(w, h) || (cube != null && !e.cubeFits(cube))) return@onGl null
-        e.uploadSource(src)
-        val frame = if (mode == NONE) null else {
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            e.draw(w, h, look, mode, cube, k, time, grainScale) { y, n, strip ->
-                strip.position(0); strip.limit(w * n * 4)
-                buf.position(y * w * 4); buf.put(strip)
-            }
-            buf.position(0)
-            out.copyPixelsFromBuffer(buf)
-            out
-        }
+        e.uploadSource(src, Engine.LIVE)
         val ah = (h.toLong() * aw / w).toInt().coerceAtLeast(1)
-        val (small, over) = e.analyze(w, h, aw, ah, peaking, zebra)
+        e.scene = Engine.Scene(mode, look, cube, k, time, grainScale / w)
+        val displayed = e.drawWindow()
+        val frame = when {
+            mode == NONE -> null
+            displayed -> e.readBitmap(Engine.LIVE, aw, ah, look, mode, cube, k, time, grainScale * aw / w)
+            else -> e.readBitmap(Engine.LIVE, w, h, look, mode, cube, k, time, grainScale)
+        }
+        val (small, over) = e.analyze(Engine.LIVE, w, aw, ah, peaking, zebra)
         val px = IntArray(aw * ah)
         small.position(0)
         for (i in px.indices) {
@@ -119,11 +133,33 @@ object LookGpu {
             px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
         }
         val overlay = over?.let { o -> Bitmap.createBitmap(aw, ah, Bitmap.Config.ARGB_8888).also { o.position(0); it.copyPixelsFromBuffer(o) } }
-        Live(frame, overlay, px, aw, ah)
+        Live(frame, overlay, px, aw, ah, displayed)
     }
 
-    /** Modes de l'image affichée par [live]. */
-    const val NONE = -1; const val LOOK = 0; const val FALSE_COLOR = 1; const val CUBE = 2
+    /** Surface d'affichage de la visée ([w]×[h] pixels) : la visée y est désormais dessinée. */
+    fun attach(st: SurfaceTexture, w: Int, h: Int) {
+        onGl { e -> e.attach(st, w, h); e.drawWindow() }
+        displaying = !disabled
+    }
+
+    fun resize(w: Int, h: Int) { onGl { e -> e.resize(w, h); e.drawWindow() } }
+
+    /** Surface détruite : à appeler avant de la rendre (la visée repasse par des images relues). */
+    fun detach(st: SurfaceTexture) {
+        displaying = false
+        onGl { e -> e.detach(st) }
+    }
+
+    /** Rideau avant · après ([s] : part gauche sans look, −1 : aucun, ≥ 1 : original entier) ; redessine aussitôt. */
+    fun view(s: Float) {
+        if (s == split) return
+        split = s
+        if (disabled || !displaying) return
+        if (redrawPending.compareAndSet(false, true)) gl.execute {
+            redrawPending.set(false)
+            try { engine?.drawWindow() } catch (t: Throwable) { fail(t) }
+        }
+    }
 
     private fun <T> onGl(block: (Engine) -> T?): T? {
         if (disabled) return null
@@ -134,34 +170,49 @@ object LookGpu {
                 block(e).also { lastMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6f }
             }).get()
         } catch (t: Throwable) {
-            // Pas de GPU utilisable : tout repasse par le CPU, définitivement pour cette séance
-            Log.w(TAG, "GPU indisponible, calcul CPU", t)
-            disabled = true
+            fail(t)
             null
         }
     }
 
+    /** Pas de GPU utilisable : tout repasse par le CPU, définitivement pour cette séance. */
+    private fun fail(t: Throwable) {
+        Log.w(TAG, "GPU indisponible, calcul CPU", t)
+        disabled = true
+        displaying = false
+        ok.value = false
+    }
+
     /** État OpenGL, utilisé seulement sur le fil GL. */
     private class Engine {
+        /** Dernière image de visée et réglages : redessinée telle quelle quand le rideau ou la surface change. */
+        class Scene(val mode: Int, val look: LookRenderer?, val cube: CubeLut?, val k: Float, val time: Int, val grainPerPx: Float)
+
         private val display: EGLDisplay
+        private val config: EGLConfig
         private val context: EGLContext
         private val surface: EGLSurface
+        private var window: EGLSurface = EGL14.EGL_NO_SURFACE
+        private var windowOf: SurfaceTexture? = null
+        private var winW = 0; private var winH = 0
+        var scene: Scene? = null
         private val program: Int
         /** Passe réduite : image de l'histogramme et calque des aides (deux sorties). */
         private val analysis: Int
         private val maxTex: Int
         private val max3d: Int
         private val loc = HashMap<String, Int>()
-        private val tex = IntArray(8)   // image, LUT du look, fuite, voile, cible, LUT .cube, réduite, calque
+        // image de travail, LUT du look, fuite, voile, cible, LUT .cube, réduite, calque, image de visée
+        private val tex = IntArray(9)
         private val fbo = IntArray(2)
+        private val srcW = IntArray(2); private val srcH = IntArray(2)
+        private var dstW = 0; private var dstH = 0
         private var anW = 0; private var anH = 0
         private var anSmall: ByteBuffer? = null; private var anOver: ByteBuffer? = null
-        private var cubeOf: CubeLut? = null
-        private var srcW = 0; private var srcH = 0
-        private var dstW = 0; private var dstH = 0
         private var lutOf: LookRenderer? = null
         private var leakOf: FloatArray? = null
         private var motOf: FloatArray? = null
+        private var cubeOf: CubeLut? = null
         private var strip: ByteBuffer? = null
 
         init {
@@ -169,12 +220,13 @@ object LookGpu {
             val ver = IntArray(2)
             check(EGL14.eglInitialize(display, ver, 0, ver, 1)) { "eglInitialize" }
             val cfgs = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
-            val attr = intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+            val attr = intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT or EGL14.EGL_WINDOW_BIT,
                 EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_NONE)
             check(EGL14.eglChooseConfig(display, attr, 0, cfgs, 0, 1, n, 0) && n[0] > 0) { "eglChooseConfig" }
-            context = EGL14.eglCreateContext(display, cfgs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+            config = cfgs[0]!!
+            context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
             check(context != EGL14.EGL_NO_CONTEXT) { "eglCreateContext" }
-            surface = EGL14.eglCreatePbufferSurface(display, cfgs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+            surface = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
             check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent" }
             program = link(VS, FS)
             analysis = link(VS, FSA)
@@ -196,11 +248,28 @@ object LookGpu {
         /** LUT .cube jusqu'à 129³ (au-delà : trop lourde, calcul CPU). */
         fun cubeFits(c: CubeLut) = c.size <= min(129, max3d)
 
+        private fun texOf(slot: Int) = if (slot == LIVE) tex[8] else tex[0]
+
+        /** Envoie [src] dans l'emplacement [slot] ([WORK] : vignettes et pleine définition ; [LIVE] : visée), mipmaps comprises. */
+        fun uploadSource(src: Bitmap, slot: Int) {
+            val b = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texOf(slot))
+            if (b.width != srcW[slot] || b.height != srcH[slot]) {
+                params2d(true)
+                GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, b, 0)
+                srcW[slot] = b.width; srcH[slot] = b.height
+            } else GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, b)
+            // Pyramide de flous : miniature, clarté, lueur et halo y lisent leurs moyennes
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            if (b !== src) b.recycle()
+        }
+
         /**
-         * Rend l'image déjà envoyée ([uploadSource], [w]×[h]) par bandes : look ([r]), fausses couleurs ou LUT .cube
-         * ([cube]) selon [mode] ; chaque bande lue est passée à [sink].
+         * Prépare le programme principal pour une cible de [w]×[h] pixels lisant l'image de [slot] : textures, LUT,
+         * uniformes. [split] : rideau ; [flip] : cible d'affichage (origine en bas) ; [instant] : cadre instantané dessiné.
          */
-        fun draw(w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float, sink: (y: Int, n: Int, strip: ByteBuffer) -> Unit) {
+        private fun setup(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
+                          split: Float, flip: Boolean, instant: Boolean) {
             GLES30.glUseProgram(program)
             val fx = if (mode == LOOK && r != null) {
                 uploadLut(r)
@@ -210,11 +279,39 @@ object LookGpu {
                 }
             } else null
             if (mode == CUBE && cube != null) uploadCube(cube)
-            bind(program, 0, GLES30.GL_TEXTURE_2D, tex[0], "img"); bind(program, 1, GLES30.GL_TEXTURE_3D, tex[1], "lut")
+            GLES30.glUseProgram(program)
+            bind(program, 0, GLES30.GL_TEXTURE_2D, texOf(slot), "img"); bind(program, 1, GLES30.GL_TEXTURE_3D, tex[1], "lut")
             bind(program, 2, GLES30.GL_TEXTURE_2D, tex[2], "leakM"); bind(program, 3, GLES30.GL_TEXTURE_2D, tex[3], "motM")
             bind(program, 4, GLES30.GL_TEXTURE_3D, tex[5], "cube")
             GLES30.glUniform1i(u(program, "mode"), mode)
-            uniforms(r?.params ?: dev.zremote.camera.LookParams(), w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null)
+            GLES30.glUniform2f(u(program, "tres"), srcW[slot].toFloat(), srcH[slot].toFloat())
+            GLES30.glUniform1f(u(program, "split"), split)
+            GLES30.glUniform1f(u(program, "flipY"), if (flip) 1f else 0f)
+            GLES30.glUniform1f(u(program, "frame1"), if (instant) 1f else 0f)
+            GLES30.glUniform1f(u(program, "y0"), 0f)
+            uniforms(r?.params ?: LookParams(), w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null)
+        }
+
+        /** Rend l'image de [slot] à [w]×[h] et la relit en Bitmap. */
+        fun readBitmap(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float): Bitmap {
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+            draw(slot, w, h, r, mode, cube, k, time, grainScale) { y, n, strip ->
+                strip.position(0); strip.limit(w * n * 4)
+                buf.position(y * w * 4); buf.put(strip)
+            }
+            buf.position(0)
+            out.copyPixelsFromBuffer(buf)
+            return out
+        }
+
+        /**
+         * Rend l'image de [slot] à [w]×[h] par bandes, hors écran : look ([r]), fausses couleurs ou LUT .cube ([cube])
+         * selon [mode] ; chaque bande lue est passée à [sink].
+         */
+        fun draw(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
+                 sink: (y: Int, n: Int, strip: ByteBuffer) -> Unit) {
+            setup(slot, w, h, r, mode, cube, k, time, grainScale, -1f, flip = false, instant = false)
             // Cible : une bande de STRIP lignes au plus, réutilisée
             val sh = min(h, STRIP)
             if (w != dstW || sh != dstH) {
@@ -244,11 +341,45 @@ object LookGpu {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         }
 
+        fun attach(st: SurfaceTexture, w: Int, h: Int) {
+            detach(windowOf)
+            window = EGL14.eglCreateWindowSurface(display, config, st, intArrayOf(EGL14.EGL_NONE), 0)
+            check(window != EGL14.EGL_NO_SURFACE) { "eglCreateWindowSurface" }
+            windowOf = st; winW = w; winH = h
+        }
+
+        fun resize(w: Int, h: Int) { winW = w; winH = h }
+
+        fun detach(st: SurfaceTexture?) {
+            if (st == null || st !== windowOf) return
+            EGL14.eglMakeCurrent(display, surface, surface, context)
+            EGL14.eglDestroySurface(display, window)
+            window = EGL14.EGL_NO_SURFACE; windowOf = null
+        }
+
+        /** Dessine la dernière image de visée dans la surface d'affichage ; false s'il n'y en a pas. */
+        fun drawWindow(): Boolean {
+            val s = scene ?: return false
+            if (window == EGL14.EGL_NO_SURFACE || winW <= 0 || winH <= 0 || srcW[LIVE] == 0) return false
+            check(EGL14.eglMakeCurrent(display, window, window, context)) { "eglMakeCurrent fenêtre" }
+            try {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                setup(LIVE, winW, winH, s.look, s.mode, s.cube, s.k, s.time, s.grainPerPx * winW, split,
+                    flip = true, instant = s.mode == LOOK && s.look?.params?.frame == 1)
+                GLES30.glViewport(0, 0, winW, winH)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+                check(EGL14.eglSwapBuffers(display, window)) { "eglSwapBuffers" }
+            } finally {
+                EGL14.eglMakeCurrent(display, surface, surface, context)
+            }
+            return true
+        }
+
         /**
-         * Passe réduite à [aw]×[ah] sur l'image envoyée ([w]×[h]) : image réduite (histogramme) et, si demandé, calque
-         * des aides. Rend les deux tampons RGBA lus (le second null sans aide).
+         * Passe réduite à [aw]×[ah] sur l'image de [slot] (largeur [w]) : image réduite (histogramme) et, si demandé,
+         * calque des aides. Rend les deux tampons RGBA lus (le second null sans aide).
          */
-        fun analyze(w: Int, h: Int, aw: Int, ah: Int, peaking: Int?, zebra: Int?): Pair<ByteBuffer, ByteBuffer?> {
+        fun analyze(slot: Int, w: Int, aw: Int, ah: Int, peaking: Int?, zebra: Int?): Pair<ByteBuffer, ByteBuffer?> {
             if (aw != anW || ah != anH) {
                 for (t in intArrayOf(tex[6], tex[7])) {
                     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t); params2d(false)
@@ -266,7 +397,7 @@ object LookGpu {
             GLES30.glUseProgram(analysis)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[1])
             GLES30.glViewport(0, 0, aw, ah)
-            bind(analysis, 0, GLES30.GL_TEXTURE_2D, tex[0], "img")
+            bind(analysis, 0, GLES30.GL_TEXTURE_2D, texOf(slot), "img")
             GLES30.glUniform2f(u(analysis, "ares"), aw.toFloat(), ah.toFloat())
             // Niveau de mipmap ≈ réduction de la largeur d'origine à aw (moyenne, comme une mise à l'échelle)
             GLES30.glUniform1f(u(analysis, "lod"), maxOf(0f, (Math.log(w.toDouble() / aw) / Math.log(2.0)).toFloat()))
@@ -311,19 +442,6 @@ object LookGpu {
             for ((k, v) in listOf(GLES30.GL_TEXTURE_MIN_FILTER to GLES30.GL_LINEAR, GLES30.GL_TEXTURE_MAG_FILTER to GLES30.GL_LINEAR,
                 GLES30.GL_TEXTURE_WRAP_S to GLES30.GL_CLAMP_TO_EDGE, GLES30.GL_TEXTURE_WRAP_T to GLES30.GL_CLAMP_TO_EDGE, GLES30.GL_TEXTURE_WRAP_R to GLES30.GL_CLAMP_TO_EDGE))
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, k, v)
-        }
-
-        fun uploadSource(src: Bitmap) {
-            val b = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
-            if (b.width != srcW || b.height != srcH) {
-                params2d(true)
-                GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, b, 0)
-                srcW = b.width; srcH = b.height
-            } else GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, b)
-            // Pyramide de flous : miniature, clarté, lueur et halo y lisent leurs moyennes
-            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
-            if (b !== src) b.recycle()
         }
 
         private fun uploadLut(r: LookRenderer) {
@@ -394,6 +512,11 @@ object LookGpu {
             check(ok != 0) { "programme : " + GLES30.glGetProgramInfoLog(p) }
             return p
         }
+
+        companion object {
+            /** Emplacements d'image source : travail (vignettes, pleine définition) et visée (redessinée à la demande). */
+            const val WORK = 0; const val LIVE = 1
+        }
     }
 
     /** Valeur en demi-flottant (bits IEEE 754 binary16), pour les textures RGBA16F. */
@@ -430,12 +553,14 @@ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Posit
 
     /**
      * Shader de la maquette, partie position (la partie couleur est dans la LUT). Coordonnées : uv.y compté depuis le
-     * haut de l'image (rangée 0 du Bitmap), comme le calcul CPU ; [y0] : première ligne de la bande rendue.
+     * haut de l'image (rangée 0 du Bitmap), comme le calcul CPU ; [y0] : première ligne de la bande rendue ; [flipY] :
+     * cible d'affichage (origine en bas) ; [res] : taille de la cible, [tres] : taille de l'image lue (niveaux de flou).
+     * [split] : rideau (à gauche, l'original ; ≥ 1 : original entier) ; [frame1] : cadre instantané dessiné ici.
      */
     private const val FS = """#version 300 es
 precision highp float;precision highp int;precision highp sampler3D;
 uniform sampler2D img,leakM,motM;uniform sampler3D lut,cube;uniform int mode;uniform vec3 dmin,dmax;uniform float cubeN;
-uniform vec2 res;uniform float y0,k,cell,grain,gsh,vig,vigR,halo,leak,mottle,clar,glow,glowT,tilt,tiltY,pcA,pcH,pcW,frame2,edge;
+uniform vec2 res,tres;uniform float y0,flipY,split,frame1,k,cell,grain,gsh,vig,vigR,halo,leak,mottle,clar,glow,glowT,tilt,tiltY,pcA,pcH,pcW,frame2,edge;
 uniform vec3 motT;uniform int seed;
 out vec4 frag;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
@@ -455,35 +580,44 @@ float ihash(int x,int y,int s){uint h=uint(x)*374761393u+uint(y)*668265263u+uint
 float gnoise(vec2 p){vec2 i=floor(p),f=p-i;ivec2 c=ivec2(i);f=f*f*(3.-2.*f);
  return mix(mix(ihash(c.x,c.y,seed),ihash(c.x+1,c.y,seed),f.x),mix(ihash(c.x,c.y+1,seed),ihash(c.x+1,c.y+1,seed),f.x),f.y);}
 /* Moyenne autour de uv sur deux anneaux de 8 points (rayon r en hauteur d'image), lue dans la pyramide de mipmaps */
-vec3 ring(vec2 uv,float r){float lod=max(0.,log2(r*res.y*.4));vec3 s=textureLod(img,uv,lod).rgb;float ax=res.y/res.x;
+vec3 ring(vec2 uv,float r){float lod=max(0.,log2(r*tres.y*.4));vec3 s=textureLod(img,uv,lod).rgb;float ax=res.y/res.x;
  for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a)*ax,sin(a));
   s+=textureLod(img,uv+d*r,lod).rgb+textureLod(img,uv+d.yx*vec2(ax,1./ax)*r*.5,lod).rgb;}
  return s/17.;}
 void main(){
- vec2 px=vec2(floor(gl_FragCoord.x),y0+floor(gl_FragCoord.y));
+ vec2 fc=floor(gl_FragCoord.xy);
+ vec2 px=vec2(fc.x,flipY>.5?res.y-1.-fc.y:y0+fc.y);
  vec2 uv=(px+.5)/res;
- vec3 o=textureLod(img,uv,0.).rgb,src=o;
+ vec3 o=texture(img,uv).rgb;
+ // Sans look, rideau (l'original à gauche) ou appui long : l'image telle quelle
+ if(mode<0||(split>=0.&&uv.x<split)){frag=vec4(o,1.);return;}
  if(mode==1){frag=vec4(falseColor(o),1.);return;}
  if(mode==2){vec3 t=clamp((o-dmin)/(dmax-dmin),0.,1.);frag=vec4(clamp(texture(cube,t*((cubeN-1.)/cubeN)+.5/cubeN).rgb,0.,1.),1.);return;}
+ // Cadre instantané (visée) : l'image au look réduite dans le tirage, bord bas plus large
+ vec2 suv=uv;float inF=1.;
+ if(frame1>.5){vec2 lo=vec2(.045),hi=vec2(.955,.85);
+  inF=step(lo.x,uv.x)*step(uv.x,hi.x)*step(lo.y,uv.y)*step(uv.y,hi.y);suv=clamp((uv-lo)/(hi-lo),0.,1.);}
+ vec3 so=frame1>.5?texture(img,suv).rgb:o,src=so;
  // Miniature : flou croissant au-dessus et au-dessous d'une bande nette
- if(tilt>0.){float r=tilt*.016*smoothstep(.05,.38,abs(uv.y-tiltY));if(r>.0004)src=ring(uv,r);}
+ if(tilt>0.){float r=tilt*.016*smoothstep(.05,.38,abs(suv.y-tiltY));if(r>.0004)src=ring(suv,r);}
  vec3 c=texture(lut,clamp(src,0.,1.)*(32./33.)+.5/33.).rgb;
  // Clarté : contraste local des tons moyens (négatif : adoucit)
- if(clar!=0.){float yb=luma(ring(uv,.014)),yo=luma(src);c+=(yo-yb)*clar*1.8*(1.-abs(yo*2.-1.)*.6);}
+ if(clar!=0.){float yb=luma(ring(suv,.014)),yo=luma(src);c+=(yo-yb)*clar*1.8*(1.-abs(yo*2.-1.)*.6);}
  // Lueur : les hautes lumières diffusent largement, en blanc (seuil glowT)
- if(glow>0.){vec3 g=max(ring(uv,.025)-glowT,0.)*.5+max(ring(uv,.06)-glowT,0.)*.5;c=1.-(1.-c)*(1.-clamp(g/max(1.-glowT,.01)*glow*1.4,0.,1.));}
+ if(glow>0.){vec3 g=max(ring(suv,.025)-glowT,0.)*.5+max(ring(suv,.06)-glowT,0.)*.5;c=1.-(1.-c)*(1.-clamp(g/max(1.-glowT,.01)*glow*1.4,0.,1.));}
  // Film périmé : voile irrégulier teinté, fixe sur l'image
- if(mottle>0.)c+=texture(motM,uv).r*mottle*.5*mix(vec3(1.),motT*2.,.7);
- if(halo>0.){float lod=max(0.,log2(.025*res.y*.25));vec3 b=vec3(0.);
-  for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 d=vec2(cos(a)*res.y/res.x,sin(a))*.025;b+=max(textureLod(img,uv+d,lod).rgb-.7,0.);}
+ if(mottle>0.)c+=texture(motM,suv).r*mottle*.5*mix(vec3(1.),motT*2.,.7);
+ if(halo>0.){float lod=max(0.,log2(.025*tres.y*.25));vec3 b=vec3(0.);
+  for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 d=vec2(cos(a)*res.y/res.x,sin(a))*.025;b+=max(textureLod(img,suv+d,lod).rgb-.7,0.);}
   c+=b/12.*halo*vec3(5.2,2.2,1.2);}
- if(leak>0.){vec3 L=clamp(texture(leakM,uv).rgb*leak,0.,1.);float m=max(L.r,max(L.g,L.b));
+ if(leak>0.){vec3 L=clamp(texture(leakM,suv).rgb*leak,0.,1.);float m=max(L.r,max(L.g,L.b));
   c=1.-(1.-c)*(1.-L);c=mix(c,c*L/max(m,.001),m*.5);}  // la lumière parasite voile aussi les autres couches
  if(grain>0.){float n=gnoise(px/cell)-.5;float l=clamp(luma(c),0.,1.);c+=n*grain*2.*mix(.35+l*(1.-l)*2.6,.25+1.15*(1.-l),gsh);}
  // Couleur partielle : seule la teinte choisie (dans l'original) garde sa couleur
- if(pcA>0.){vec3 hs=rgb2hsv(o);float keep=(1.-smoothstep(pcW*.55,pcW,hdist(hs.x,pcH)))*smoothstep(.1,.25,hs.y);c=mix(c,vec3(luma(c)),pcA*(1.-keep));}
- if(vig>0.){float d=length((uv-.5)*vec2(1.,res.y/res.x*1.2))*1.6;c*=1.-vig*smoothstep(vigR,vigR+.6,d);}
- c=mix(o,clamp(c,0.,1.),k);
+ if(pcA>0.){vec3 hs=rgb2hsv(so);float keep=(1.-smoothstep(pcW*.55,pcW,hdist(hs.x,pcH)))*smoothstep(.1,.25,hs.y);c=mix(c,vec3(luma(c)),pcA*(1.-keep));}
+ if(vig>0.){float d=length((suv-.5)*vec2(1.,res.y/res.x*1.2))*1.6;c*=1.-vig*smoothstep(vigR,vigR+.6,d);}
+ c=mix(so,clamp(c,0.,1.),k);
+ if(frame1>.5)c=mix(mix(o,vec3(.95,.94,.9),k),c,inF);
  if(frame2>.5){vec2 e=min(px+.5,res-px-.5);c=mix(c,vec3(.02),(1.-smoothstep(4.,9.,min(e.x,e.y)*edge))*k);}
  frag=vec4(c,1.);
 }"""
