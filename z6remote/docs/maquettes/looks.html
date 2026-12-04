@@ -30,6 +30,9 @@ a{color:var(--amber)}
 #gl{inset:0;width:100%;height:100%;display:block}
 .af{width:44px;height:44px;margin:-22px 0 0 -22px;border:1.5px solid #fff;border-radius:3px;pointer-events:none;opacity:0;transition:border-color .15s,opacity .3s}
 .af.on{opacity:1}.af.ok{border-color:var(--ok)}
+/* Pipette (couleur partielle) : pastille de la couleur touchée */
+.pip{position:absolute;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.5);pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .25s,transform .25s}
+.pip.on{opacity:1;transform:none}
 .tag{top:36px;padding:2px 7px;border-radius:3px;background:rgba(0,0,0,.5);font-size:10px;font-weight:700;letter-spacing:.08em;color:#fff;pointer-events:none;opacity:0;transition:opacity .15s}
 .tag.on{opacity:1}
 #tagL{left:8px}#tagR{right:8px;color:var(--amber)}
@@ -183,6 +186,7 @@ a{color:var(--amber)}
     <div class="lv" id="lv">
       <canvas id="gl"></canvas>
       <div class="af" id="af"></div>
+      <div class="pip" id="pip"></div>
       <div class="cur" id="cur"><i>⇔</i></div>
       <div class="tag" id="tagL">ORIGINAL</div>
       <div class="tag" id="tagR"></div>
@@ -237,7 +241,7 @@ const D={lift:[0,0,0],gam:[1,1,1],gain:[1,1,1],con:0,sat:1,temp:0,tint:0,fade:0,
   // couleur par teinte (8 plages), densité, retenue des couleurs vives, clarté, lueur, miniature, film périmé,
   // couleur partielle, grain plus marqué dans les ombres
   hH:[0,0,0,0,0,0,0,0],hS:[0,0,0,0,0,0,0,0],hL:[0,0,0,0,0,0,0,0],dens:0,densB:0,comp:0,clar:0,glow:0,glowT:.6,
-  tilt:0,tiltY:.5,mottle:0,motT:[.5,.5,.5],pcA:0,pcH:0,gsh:0};
+  tilt:0,tiltY:.5,mottle:0,motT:[.5,.5,.5],pcA:0,pcH:0,pcW:.08,gsh:0};
 /* Plages de teinte : nom, couleur d'affichage, indice ; HV(...) construit un tableau de 8 valeurs à partir de paires */
 const HB=[['Rouge','#e0403a'],['Orange','#ec8a2e'],['Jaune','#e8d23a'],['Vert','#4fb04a'],['Cyan','#3ac0c8'],['Bleu','#3a6ee0'],['Violet','#8a4ad8'],['Magenta','#d84aa8']];
 const HI={r:0,o:1,j:2,v:3,c:4,b:5,vi:6,m:7};
@@ -288,7 +292,7 @@ let LOOKS=[
   p:{glow:.6,glowT:.6,con:-.05,shoulder:.25,sat:.95}},
  {id:'flou',n:'Flou artistique',d:'Image adoucie dans son ensemble, avec un halo lumineux : portrait rêveur.',
   p:{glow:.55,glowT:.25,clar:-.6,con:-.1,sat:.9,fade:.03}},
- {id:'pcol',n:'Couleur partielle',d:'Tout passe en noir et blanc sauf une teinte, réglable dans la recette (rouge par défaut).',
+ {id:'pcol',n:'Couleur partielle',d:'Tout passe en noir et blanc sauf une couleur : touchez l\'image sur la couleur à garder (rouge par défaut).',
   p:{pcA:1,pcH:0,con:.15}},
  {id:'mini',n:'Miniature',d:'Effet maquette : haut et bas flous, couleurs vives, comme un décentrement extrême.',
   p:{tilt:.85,tiltY:.55,sat:1.35,con:.25}},
@@ -301,7 +305,7 @@ let LOOKS=[
  {id:'dyn',n:'Ton dynamique',d:'Détail local poussé et couleurs riches, à la façon d\'un HDR.',
   p:{clar:1,sat:1.25,con:.15,shoulder:.3,vig:.2}},
 ];
-const S={or:'land',lite:0,look:'chrome',k:{},open:false,split:-1,hold:false,rec:false,edit:null,saveMode:0,camSync:true,
+const S={pip:{},or:'land',lite:0,look:'chrome',k:{},open:false,split:-1,hold:false,rec:false,edit:null,saveMode:0,camSync:true,
   asp:1.5,src:null,stats:null,shots:[],nCustom:0,nAmb:0};
 const look=id=>LOOKS.find(l=>l.id===id);
 const params=(l,extra)=>{const p=Object.assign({},D,l.p,extra||{});
@@ -319,7 +323,7 @@ uniform float con,sat,temp,tint,fade,shoulder,shA,hiA,grain,gsize,vig,vigR,halo,
 /* Couleur par teinte (8 plages : rouge, orange, jaune, vert, cyan, bleu, violet, magenta) : décalage de teinte,
    saturation et luminosité propres à chaque plage, comme les simulations qui ont une courbe par couleur. */
 uniform float hH[8],hS[8],hL[8],hueOn;
-uniform float dens,densB,comp,clar,glow,glowT,tilt,tiltY,mottle,pcA,pcH,gsh;uniform vec3 motT;
+uniform float dens,densB,comp,clar,glow,glowT,tilt,tiltY,mottle,pcA,pcH,pcW,gsh;uniform vec3 motT;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
 vec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
  vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
@@ -451,7 +455,7 @@ void main(){
   if(grain>0.){vec2 g=floor(suv*res/gsize);float n=hash(g+fract(time*7.31)*vec2(37.,91.))-.5;float l=luma(c);c+=n*grain*2.*mix(.35+l*(1.-l)*2.6,.25+1.15*(1.-l),gsh);}
  }
  // Couleur partielle : seule la teinte choisie (dans l'original) garde sa couleur
- if(pcA>0.){vec3 hs=rgb2hsv(o);float keep=exp(-pow(hdist(hs.x,pcH)/.05,2.))*smoothstep(.12,.3,hs.y);c=mix(c,vec3(luma(c)),pcA*(1.-keep));}
+ if(pcA>0.){vec3 hs=rgb2hsv(o);float keep=(1.-smoothstep(pcW*.55,pcW,hdist(hs.x,pcH)))*smoothstep(.1,.25,hs.y);c=mix(c,vec3(luma(c)),pcA*(1.-keep));}
  if(vig>0.){float d=length((suv-.5)*vec2(1.,res.y/res.x*1.2))*1.6;c*=1.-vig*smoothstep(vigR,vigR+.6,d);}
  c=mix(o,clamp(c,0.,1.),k);
  if(frame>.5&&frame<1.5)c=mix(c,mix(o,vec3(.95,.94,.9),k),1.-inF);
@@ -480,7 +484,7 @@ function makeRenderer(canvas){
       ['monoW','lift','gam','gain','shT','hiT','motT','hH','hS','hL'].forEach(n=>set(n,p[n]));
       set('hueOn',[...p.hH,...p.hS,...p.hL].some(x=>x)?1:0);
       ['con','sat','temp','tint','fade','shoulder','shA','hiA','grain','gsize','vig','vigR','halo','leak','leakT','leakFx','leakFy','leakS','frame','mono',
-       'dens','densB','comp','clar','glow','glowT','tilt','tiltY','mottle','pcA','pcH','gsh'].forEach(n=>set(n,+p[n]));
+       'dens','densB','comp','clar','glow','glowT','tilt','tiltY','mottle','pcA','pcH','pcW','gsh'].forEach(n=>set(n,+p[n]));
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }};
 }
@@ -600,7 +604,8 @@ function lastBtn(){
 let t0=performance.now(),frames=0,fps=0;
 /* Cadence de la visée du boîtier : le grain ne change qu'avec une nouvelle image, comme dans l'appli */
 const LV_FPS=30;
-function curParams(){return S.edit?Object.assign({},S.edit):params(look(S.look));}
+/* S.pip[look] : couleur gardée choisie au doigt sur l'image (couleur partielle), comme l'intensité, par look */
+function curParams(){return S.edit?Object.assign({},S.edit):params(look(S.look),S.pip[S.look]);}
 function render(){
   if(!live||!S.src)return;
   const p=curParams(),k=S.hold?0:kOf(S.look)/100;
@@ -659,11 +664,29 @@ $('kIn').addEventListener('input',e=>{const v=+e.target.value;S.k[S.look]=v;rule
   lv.addEventListener('pointerup',e=>{if(!down)return;down=false;clearTimeout(timer);
     if(S.hold){S.hold=false;chrome();return;}
     if(S.split>=0||moved)return;
+    if(+curParams().pcA>0){pipette(...pos(e));return;} // couleur partielle : toucher = choisir la couleur gardée
     if(S.open&&!G.land){} // portrait : le panneau ne couvre pas l'image
     else if(S.open){togglePanel(false);return;}
     const [x,y]=pos(e),af=$('af');af.className='af on';af.style.left=x*100+'%';af.style.top=y*100+'%';
     setTimeout(()=>af.classList.add('ok'),350);setTimeout(()=>af.className='af',1500);});
 })();
+
+/* Pipette : couleur moyenne (5×5 px) de l'original sous le doigt ; une couleur trop neutre (gris, blanc, noir) n'a pas
+   de teinte à garder. Avec la recette ouverte, la valeur va dans la recette ; sinon elle est retenue pour ce look. */
+function pipette(x,y){
+  const src=S.src,c=document.createElement('canvas');c.width=5;c.height=5;
+  const sx=Math.max(0,Math.min(src.width-5,Math.round(x*src.width)-2)),sy=Math.max(0,Math.min(src.height-5,Math.round(y*src.height)-2));
+  c.getContext('2d').drawImage(src,sx,sy,5,5,0,0,5,5);const d=c.getContext('2d').getImageData(0,0,5,5).data;
+  let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}r/=25*255;g/=25*255;b/=25*255;
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx>0?(mx-mn)/mx:0;
+  const p=$('pip');p.style.left=x*100+'%';p.style.top=y*100+'%';p.style.background=`rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`;
+  p.classList.remove('on');void p.offsetWidth;p.classList.add('on');clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),1400);
+  if(sat<.15||mx<.08){toast('Couleur trop neutre : touchez une zone colorée');return;}
+  const dd=mx-mn;let h=mx===r?((g-b)/dd)%6:mx===g?(b-r)/dd+2:(r-g)/dd+4;h=((h/6)%1+1)%1;
+  if(S.edit){S.edit.pcH=h;if(S.rec){const st=$('rec').scrollTop;renderRecipe();$('rec').scrollTop=st;}}
+  else S.pip[S.look]=Object.assign({},S.pip[S.look],{pcH:h});
+  chipUpd();toast('Couleur gardée : <span style="display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;background:'+p.style.background+'"></span> ± '+Math.round(+curParams().pcW*360)+'° (tolérance dans la recette)');
+}
 
 /* ---------- panneau, recette, chrome ---------- */
 function togglePanel(on){S.open=on??!S.open;if(!S.open){S.split=-1;closeRecipe();}renderChrome();}
@@ -729,12 +752,13 @@ const SL=[
  ['leak','Fuite de lumière',0,1,.05,v=>Math.round(v*100)],
  ['Couleur partielle'],
  ['pcA','Noir et blanc autour',0,1,.05,v=>Math.round(v*100)+' %'],
+ ['pcW','Tolérance',.02,.25,.01,v=>'± '+Math.round(v*360)+'°'],
  ['pcH','Teinte gardée',0,1,.01,v=>{const C=[0,.0833,.1667,.3333,.5,.6111,.75,.8889,1];let b=0;C.forEach((c,i)=>{if(Math.abs(v-c)<Math.abs(v-C[b]))b=i;});return HB[b%8][0];}],
 ];
 const HK=[['hH','Teinte',v=>(v>0?'+':'')+Math.round(v*29)+'°'],['hS','Saturation',v=>(v>0?'+':'')+Math.round(v*100)],['hL','Luminosité',v=>(v>0?'+':'')+Math.round(v*100)]];
 function openRecipe(fresh){
   const l=look(S.look);
-  if(!S.edit)S.edit=fresh?Object.assign({},D):params(l);
+  if(!S.edit)S.edit=fresh?Object.assign({},D):params(l,S.pip[S.look]);
   S.rec=true;S.open=true;S.fresh=!!fresh;renderRecipe();renderChrome();
 }
 function closeRecipe(){S.rec=false;$('rec').classList.remove('open');}
