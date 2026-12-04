@@ -135,7 +135,7 @@ internal fun DemoHint(ui: CameraUi) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { show = false }) { Text(stringResource(R.string.ok), color = Amber) }
+            ZButton(stringResource(R.string.ok), { show = false }, Modifier.padding(6.dp))
         }
     }
 }
@@ -181,14 +181,8 @@ internal fun TopBar(ui: CameraUi, actions: CameraActions, extra: (@Composable ()
             Icon(ZIcons.Power, null, Modifier.size(16.dp), tint = Color.White)
         }
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        text = { Text(stringResource(R.string.disconnect_confirm)) },
-        confirmButton = { TextButton(onClick = { confirm = false; actions.disconnect() }) { Text(stringResource(R.string.disconnect_action), color = ErrorRed) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel_action)) } },
-        containerColor = Graphite.high,
-        shape = RoundedCornerShape(10.dp),
-    )
+    if (confirm) ZConfirm(stringResource(R.string.disconnect_confirm), stringResource(R.string.disconnect_action), { confirm = false; actions.disconnect() },
+        { confirm = false }, stringResource(R.string.cancel_action), danger = true)
 }
 
 @Composable

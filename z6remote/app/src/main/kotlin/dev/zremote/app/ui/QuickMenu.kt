@@ -128,10 +128,10 @@ private val PAGES = listOf("fav" to R.string.menu_fav, "af" to R.string.menu_foc
 
 /**
  * Contenu du menu rapide, filtré par le niveau d'interface :
- *  Simple — mode AF, AF immédiat, toucher, scènes, déclenchement, voix, grille, outils ;
+ *  Simple — mode AF, AF immédiat, toucher, scènes, déclenchement, voix, grille, timelapse, bracketing, outils ;
  *  Avancé — + zone AF, détection, mise au point manuelle, réglages courants du boîtier (mesure, qualité, ISO auto…),
- *    balance des blancs, bracketing, aides ;
- *  Pro — + réglages fins de l'autofocus, fausses couleurs, LUT, Photo · Vidéo, décalage de mise au point.
+ *    balance des blancs, pose longue, empilement de mises au point, aides ;
+ *  Pro — + réglages fins de l'autofocus, fausses couleurs, LUT, Photo · Vidéo.
  * Un réglage du boîtier n'a sa tuile que si le boîtier l'annonce ([CameraSettings]).
  */
 @Composable

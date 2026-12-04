@@ -1,6 +1,8 @@
 package dev.zremote.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,17 +55,23 @@ internal fun ZSection(title: String, modifier: Modifier = Modifier, content: @Co
     }
 }
 
-/** Bouton du menu : cellule voilée ; [primary] l'emplit d'ambre (ce qui lance), [danger] le texte en rouge. */
+/**
+ * Bouton du menu : cellule voilée ; [primary] l'emplit d'ambre (ce qui lance), [danger] le texte en rouge, [quiet] sans voile
+ * (action secondaire), [busy] un indicateur d'attente avant l'intitulé.
+ */
 @Composable
-internal fun ZButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, primary: Boolean = false, danger: Boolean = false) {
-    val filled = primary && enabled
+internal fun ZButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, primary: Boolean = false, danger: Boolean = false,
+    busy: Boolean = false, quiet: Boolean = false) {
+    val filled = primary && (enabled || busy)
     Row(
-        modifier.heightIn(min = 44.dp).clip(ZShape).background(if (filled) Amber else ZVeil)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).alpha(if (enabled) 1f else 0.4f).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.heightIn(min = 44.dp).clip(ZShape).background(if (filled) Amber else if (quiet) Color.Transparent else ZVeil)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).alpha(if (enabled || busy) 1f else 0.4f).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(end = 10.dp).size(16.dp), strokeWidth = 2.dp,
+            color = if (filled) Color.Black else Amber)
         Text(label, textAlign = TextAlign.Center, maxLines = 2,
-            color = when { filled -> Color.Black; danger -> ErrorRed; else -> Color.White.copy(alpha = 0.9f) },
+            color = when { filled -> Color.Black; danger -> ErrorRed; quiet -> Color.White.copy(alpha = 0.6f); else -> Color.White.copy(alpha = 0.9f) },
             style = CapsLabel.copy(fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold))
     }
 }
@@ -106,10 +114,35 @@ private fun zFieldColors() = OutlinedTextFieldDefaults.colors(
 /** Saisie libre (nom, serveur…), aux couleurs du menu. */
 @Composable
 internal fun ZField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text) =
-    OutlinedTextField(value, onChange, modifier, label = { Text(label) }, singleLine = true, shape = ZShape, colors = zFieldColors(),
+    OutlinedTextField(value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = ZShape, colors = zFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard))
 
 /** Mot de passe : jamais conservé hors de son état. */
 @Composable
-internal fun ZSecureField(label: String, state: TextFieldState, modifier: Modifier = Modifier) =
-    OutlinedSecureTextField(state, modifier, label = { Text(label) }, shape = ZShape, colors = zFieldColors())
+internal fun ZSecureField(label: String, state: TextFieldState, modifier: Modifier = Modifier, hint: String? = null) =
+    OutlinedSecureTextField(state, modifier.fillMaxWidth(), label = { Text(label) }, shape = ZShape, colors = zFieldColors(),
+        supportingText = hint?.let { { Text(it) } })
+
+/**
+ * Confirmation aux couleurs du menu : titre, texte, deux boutons (refus à gauche, action à droite).
+ * [danger] : action destructrice (texte rouge) ; sinon l'action est ambre.
+ */
+@Composable
+internal fun ZConfirm(
+    title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
+    dismiss: String, danger: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    text: @Composable ColumnScope.() -> Unit = {},
+) = androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+    Column(
+        Modifier.fillMaxWidth().clip(ZShape).background(Color(0xFF141414)).border(1.dp, Color.White.copy(alpha = 0.1f), ZShape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(26.dp), tint = Amber) }
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        text()
+        ZButtons {
+            ZButton(dismiss, onDismiss, Modifier.weight(1f))
+            ZButton(confirm, onConfirm, Modifier.weight(1f), primary = !danger, danger = danger)
+        }
+    }
+}

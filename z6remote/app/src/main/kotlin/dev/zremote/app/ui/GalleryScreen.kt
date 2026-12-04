@@ -103,16 +103,12 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                     IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Amber.copy(alpha = 0.14f)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = Color.White) }
                     Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() }) {
-                        Text(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all))
-                    }
-                    TextButton(onClick = { confirm = chosen }) {
-                        Icon(ZIcons.Delete, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
-                        Text(stringResource(R.string.gallery_delete), Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.error)
-                    }
+                    ZButton(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all),
+                        { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() })
+                    ZButton(stringResource(R.string.gallery_delete), { confirm = chosen }, Modifier.padding(start = 5.dp, end = 4.dp), danger = true)
                 }
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -154,17 +150,10 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     }
     }
     confirm?.let { targets ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size)) },
-            text = { Text(stringResource(R.string.delete_confirm_text)) },
-            confirmButton = {
-                TextButton(onClick = { actions.delete(targets); selection = emptyList(); confirm = null }) {
-                    Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel_action)) } },
-        )
+        ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size), stringResource(R.string.gallery_delete),
+            { actions.delete(targets); selection = emptyList(); confirm = null }, { confirm = null }, stringResource(R.string.cancel_action), danger = true) {
+            ZNote(stringResource(R.string.delete_confirm_text))
+        }
     }
 }
 
@@ -198,7 +187,7 @@ private fun TransferList(items: List<TransferItem>, onClear: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val active = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
             Text(if (active > 0) stringResource(R.string.transfers_active, active) else stringResource(R.string.transfers), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = onClear) { Text(stringResource(R.string.clear_finished)) }
+            ZButton(stringResource(R.string.clear_finished), onClear)
         }
         items.take(4).forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically) {

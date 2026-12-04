@@ -220,4 +220,17 @@ class LooksTest {
         assertEquals("partial", LookKinds.SPECS.getValue(LookKind.PARTIAL).order.first())
         Looks.BUILT_IN.forEach { assertNotNull(LookKinds.SPECS[it.params.kind]) }
     }
+
+    @Test
+    fun `flou artistique vraiment adouci, miniature floue hors de la bande nette`() {
+        val w = 320; val h = 214
+        fun checker() = IntArray(w * h) { i -> if (((i % w) / 4 + (i / w) / 4) % 2 == 0) 0xFF202020.toInt() else 0xFFE0E0E0.toInt() }
+        fun contrast(px: IntArray, y: Int) = (0 until w - 1).sumOf { x -> kotlin.math.abs(((px[y * w + x] shr 8) and 0xFF) - ((px[y * w + x + 1] shr 8) and 0xFF)).toDouble() } / w
+        val base = contrast(checker(), h / 2)
+        val soft = checker().also { LookRenderer(LookParams(clar = -.6f)).apply(it, w, h) }
+        assertTrue(contrast(soft, h / 2) < base * .5, "flou artistique : ${contrast(soft, h / 2)} / $base")
+        val mini = checker().also { LookRenderer(LookParams(tilt = .85f, tiltY = .5f)).apply(it, w, h) }
+        assertTrue(contrast(mini, 6) < base * .3, "miniature, haut : ${contrast(mini, 6)} / $base")
+        assertTrue(contrast(mini, h / 2) > base * .8, "miniature, bande nette : ${contrast(mini, h / 2)} / $base")
+    }
 }

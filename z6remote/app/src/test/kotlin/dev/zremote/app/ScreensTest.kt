@@ -64,6 +64,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.isHeading
 import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryScreen
@@ -379,7 +380,8 @@ class ScreensTest {
     fun outilsSimple() {
         compose.setContent { ZRemoteTheme { ToolsContent(connected(UiLevel.SIMPLE), Recorder()) {} } }
         compose.onNodeWithText("Démarrer le timelapse").assertExists()
-        compose.onNodeWithText("Bracketing d'exposition (HDR)", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Bracketing d'exposition (HDR)", substring = true).performScrollTo().assertExists()   // à tous les niveaux
+        compose.onNodeWithText("Pose longue", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Pose B", substring = true).assertDoesNotExist()
     }
 
@@ -880,8 +882,8 @@ class ScreensTest {
         compose.onNodeWithTag("pick-hint").assertExists()
         compose.onNodeWithText("Touchez l'image sur la couleur à garder.").assertExists()
         // La section « Couleur partielle » précède la couleur générale
-        val partial = compose.onNodeWithText("COULEUR PARTIELLE").fetchSemanticsNode().positionInRoot.y
-        val color = compose.onNodeWithText("COULEUR").fetchSemanticsNode().positionInRoot.y
+        val partial = compose.onNode(hasText("Couleur partielle") and isHeading()).fetchSemanticsNode().positionInRoot.y
+        val color = compose.onNode(hasText("Couleur") and isHeading()).fetchSemanticsNode().positionInRoot.y
         assertTrue("ordre des sections", partial < color)
         Thread.sleep(400); compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_couleur_partielle.png")

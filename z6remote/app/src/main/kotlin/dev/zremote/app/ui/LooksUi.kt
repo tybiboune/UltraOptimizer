@@ -54,10 +54,13 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import dev.zremote.app.LookImaging
 import dev.zremote.app.R
 import dev.zremote.camera.LookParams
@@ -178,12 +181,13 @@ private fun AddCard(symbol: String, label: String, onClick: () -> Unit) {
 
 @Composable
 private fun PanelButton(text: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 40.dp).clip(PanelShape).background(Color.White.copy(alpha = if (enabled) 0.08f else 0.03f))
+    Box(modifier.heightIn(min = 44.dp).clip(PanelShape).background(Color.White.copy(alpha = if (enabled) 0.08f else 0.03f))
         .border(if (on) 1.5.dp else 0.dp, if (on) Amber else Color.Transparent, PanelShape)
         .clickable(enabled = enabled, onClick = onClick).semantics { role = Role.Button; selected = on }.padding(horizontal = 6.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = when { !enabled -> Color.White.copy(alpha = 0.35f); on -> Amber; else -> Color.White.copy(alpha = 0.85f) },
-            style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            style = CapsLabel.copy(fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold), maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -366,18 +370,18 @@ private fun HueBandEditor(p: LookParams, edit: (LookParams) -> Unit) {
 
 @Composable
 private fun Section(title: Int) {
-    Text(stringResource(title).uppercase(), Modifier.padding(top = 10.dp, bottom = 2.dp), style = CapsLabel, color = Amber.copy(alpha = 0.9f))
+    Text(stringResource(title), Modifier.padding(start = 2.dp, top = 10.dp, bottom = 1.dp).semantics { heading() }, style = CapsLabel.copy(fontSize = 11.sp, letterSpacing = 0.06.sp),
+        color = Color.White.copy(alpha = 0.55f))
 }
 
 @Composable
 private fun RecSlider(label: Int, value: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String, onChange: (Float) -> Unit) {
     val name = stringResource(label)
-    Column {
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-            Text(format(value), style = MaterialTheme.typography.labelMedium.copy(fontFamily = ValueFont), color = Color.White)
-        }
-        ThinSlider(value.coerceIn(range.start, range.endInclusive), onChange, Modifier.fillMaxWidth().height(20.dp).semantics { contentDescription = name },
+    // Comme un sous-réglage du menu : cellule voilée, « Nom · valeur », trait fin et bouton ambre (réglage continu)
+    Column(Modifier.fillMaxWidth().padding(top = 3.dp).clip(PanelShape).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Text("$name · ${format(value)}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = CapsLabel.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = Color.White.copy(alpha = 0.85f))
+        ThinSlider(value.coerceIn(range.start, range.endInclusive), onChange, Modifier.fillMaxWidth().height(26.dp).semantics { contentDescription = name },
             valueRange = range)
     }
 }

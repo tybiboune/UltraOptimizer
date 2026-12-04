@@ -38,13 +38,12 @@ private fun ev(e: Double) = when (e) { 1.0 / 3 -> "⅓"; 2.0 / 3 -> "⅔"; else 
 
 /**
  * Séquences, en tuiles du menu rapide : réglées par crans (sous-réglages) et lancées par l'action de départ, sans
- * quitter la visée. Les mêmes tuiles composent la page Outils. Retardateur, timelapse pour tous ; bracketing et pose
- * longue en mode Avancé ; empilement de mises au point en Pro. [onStarted] : après un lancement.
+ * quitter la visée. Les mêmes tuiles composent la page Outils. Retardateur, timelapse et bracketing pour tous ; pose
+ * longue et empilement de mises au point dès le mode Avancé. [onStarted] : après un lancement.
  */
 @Composable
 internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit): List<MenuTile> {
     val advanced = ui.level.advanced
-    val pro = ui.level == UiLevel.PRO
     val on = ui.connected
     val canStart = on && !ui.sequenceRunning
     val tiles = mutableListOf<MenuTile>()
@@ -73,8 +72,8 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         ),
         start = MenuOption(stringResource(R.string.timelapse_start), enabled = canStart && error == null) { actions.startInterval(plan); onStarted() })
 
-    if (advanced) {
-        // Bracketing
+    run {
+        // Bracketing (HDR) : à tous les niveaux
         var frames by rememberSaveable { mutableIntStateOf(3) }
         var step by rememberSaveable { mutableDoubleStateOf(1.0) }
         tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), "$frames × ${ev(step)}", glyph = BracketGlyph, enabled = on, cycle = false,
@@ -82,6 +81,9 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             options = listOf(3, 5, 7, 9).map { n -> MenuOption("$n", n == frames) { frames = n } },
             subs = listOf(scale("brk_step", stringResource(R.string.ev_step), EV_STEPS, step, ::ev) { step = it }),
             start = MenuOption(pluralStringResource(R.plurals.bracketing_start, frames, frames), enabled = canStart) { actions.startBracket(BracketPlan(frames, step)); onStarted() })
+    }
+
+    if (advanced) {
 
         // Pose longue
         var long by rememberSaveable { mutableIntStateOf(60) }
@@ -91,7 +93,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             start = MenuOption(stringResource(R.string.expose), enabled = canStart) { actions.startLongExposure(long); onStarted() })
     }
 
-    if (pro) {
+    if (advanced) {
         // Empilement de mises au point
         var frames by rememberSaveable { mutableIntStateOf(20) }
         var step by rememberSaveable { mutableIntStateOf(150) }
@@ -99,7 +101,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         var far by rememberSaveable { mutableStateOf(true) }
         val stack = FocusStackPlan(frames, step, if (far) FocusDirection.TOWARD_INFINITY else FocusDirection.TOWARD_NEAR, settle.toLong())
         val stackError = stack.validate()
-        tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), "$frames", glyph = ShiftGlyph, enabled = on, cycle = false, minor = true,
+        tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), "$frames", glyph = ShiftGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.focus_stack), hint = stackError ?: pluralStringResource(R.plurals.focus_stack_help, frames, frames),
             options = listOf(
                 MenuOption(stringResource(R.string.toward_infinity), far) { far = true },

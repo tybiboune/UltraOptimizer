@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -503,7 +502,7 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ErrorRed))
                 Text("${seq.title} · ${seq.detail}", Modifier.padding(start = 8.dp).weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = actions::cancelSequence) { Text(stringResource(R.string.stop), color = Amber) }
+                ZButton(stringResource(R.string.stop), actions::cancelSequence, Modifier.padding(4.dp), quiet = true)
             }
         }
         is SequenceStatus.Finished -> Glass(shape = CircleShape) {
@@ -511,7 +510,7 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge, color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = actions::dismissSequence) { Text(stringResource(R.string.ok), color = Amber) }
+                ZButton(stringResource(R.string.ok), actions::dismissSequence, Modifier.padding(4.dp), quiet = true)
             }
         }
     }

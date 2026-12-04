@@ -3,6 +3,13 @@
 - **Outils uniformisés** : bracketing, timelapse, pose longue et empilement se règlent et se lancent dans le menu
   rapide même (choix, crans, bouton de départ ambre), sans page à part. La page Outils reprend les mêmes cellules
   (séquences, scènes, niveau d'interface, préréglages, studio, transfert, diagnostic) : plus de formulaires de l'ancien style.
+- **Bracketing à tous les niveaux** (Simple compris), **empilement de mises au point dès le mode Avancé**, en tuiles
+  du menu rapide (plus réglage fin caché).
+- **Partout le même style** : recette des looks (curseurs en cellules « Nom · valeur »), confirmations (suppression,
+  déconnexion, câble USB), barre de sélection et transferts de la galerie, écran de connexion (boutons, champs, mode
+  routeur), pastille de séquence.
+- **Flou corrigé** : « Flou artistique » diffuse vraiment l'image (mélange avec sa version floue, au lieu d'un simple
+  contraste local) ; le flou de « Miniature » est près de trois fois plus fort. GPU et CPU identiques.
 - **Galerie** : pincer la grille agrandit ou réduit les vignettes (1 à 8 par rangée ; aussi par actions d'accessibilité).
 - **Visionneuse plein écran** : toucher une photo l'ouvre ; glisser passe à la voisine, pincer agrandit jusqu'à ×8 et
   déplace, double appui ×1 ↔ ×2,5. Comme en visée, DISP fait passer les informations de image seule → essentielles
