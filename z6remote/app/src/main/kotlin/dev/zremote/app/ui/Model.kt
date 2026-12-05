@@ -196,6 +196,8 @@ data class ConnectUi(
     val scanning: Boolean = false,
     /** Clé Wi-Fi retenue pour [ssid] : reconnexion d'un appui. */
     val savedKey: Boolean = false,
+    /** Journal daté de la dernière tentative (diagnostic). */
+    val log: List<String> = emptyList(),
 )
 
 /** Réseau Wi-Fi vu par le téléphone ; [likelyCamera] si son nom ressemble à celui d'un boîtier Nikon. */

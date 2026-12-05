@@ -79,6 +79,8 @@ fun ConnectScreen(
     onUsb: () -> Unit = {},
     onScan: () -> Unit = {},
     onForget: () -> Unit = {},
+    onShareLog: () -> Unit = {},
+    onRedoPairing: () -> Unit = {},
     passphrase: TextFieldState = rememberTextFieldState(),
 ) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { pad ->
@@ -128,7 +130,7 @@ fun ConnectScreen(
             }
             Spacer(Modifier.height(20.dp))
 
-            WifiPanel(ui, onConnect, onScan, onForget, passphrase)
+            WifiPanel(ui, onConnect, onScan, onForget, passphrase, onShareLog, onRedoPairing)
             Text(stringResource(R.string.demo_hint), Modifier.padding(top = 16.dp, start = 8.dp, end = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -159,7 +161,8 @@ private fun androidx.compose.foundation.layout.RowScope.BentoTile(icon: androidx
  * (préparer le boîtier, choisir son réseau, saisir sa clé). Mode routeur dans les options avancées.
  */
 @Composable
-private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: () -> Unit, onForget: () -> Unit, passphrase: TextFieldState) {
+private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: () -> Unit, onForget: () -> Unit, passphrase: TextFieldState,
+    onShareLog: () -> Unit = {}, onRedoPairing: () -> Unit = {}) {
     var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
     var host by rememberSaveable(ui.host) { mutableStateOf(ui.host) }
     var router by rememberSaveable(ui.routerMode) { mutableStateOf(ui.routerMode) }
@@ -190,7 +193,7 @@ private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: (
                     }
                 }
             }
-            if (ui.error != null && (router || !wizard || step == 2)) ErrorHelp(ui.error)
+            if (ui.error != null && (router || !wizard || step == 2)) ErrorHelp(ui.error, ui.log, onShareLog, onRedoPairing)
             ZButton(stringResource(R.string.connect_advanced), { advanced = !advanced }, Modifier.padding(top = 6.dp), quiet = true)
             AnimatedVisibility(advanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -404,13 +407,13 @@ private fun RouterForm(ui: ConnectUi, host: String, onHost: (String) -> Unit, on
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         ZField(stringResource(R.string.connect_host), host, onHost, Modifier.padding(top = 12.dp), KeyboardType.Uri)
         ZButton(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), onConnect,
-            Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting && host.isNotBlank(), primary = true, busy = ui.connecting)
+            Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting, primary = true, busy = ui.connecting)
     }
 }
 
 /** Échec : la cause, puis les vérifications les plus fréquentes (dépliables). */
 @Composable
-private fun ErrorHelp(error: String) {
+private fun ErrorHelp(error: String, log: List<String> = emptyList(), onShareLog: () -> Unit = {}, onRedoPairing: () -> Unit = {}) {
     var open by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.padding(top = 14.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large) {
         Column(Modifier.padding(12.dp)) {
@@ -434,6 +437,18 @@ private fun ErrorHelp(error: String) {
                             Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
+                }
+            }
+            if (log.isNotEmpty()) {
+                Text(stringResource(R.string.log_title), Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold))
+                Text(log.takeLast(14).joinToString("\n"), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp))
+            }
+            Column(Modifier.padding(top = 10.dp)) {
+                ZButtons {
+                    ZButton(stringResource(R.string.pair_redo), onRedoPairing, Modifier.weight(1f))
+                    ZButton(stringResource(R.string.log_share), onShareLog, Modifier.weight(1f), enabled = log.isNotEmpty())
                 }
             }
         }

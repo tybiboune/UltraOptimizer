@@ -177,9 +177,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val nearby = MutableStateFlow<List<dev.zremote.app.ui.NearbyNetwork>?>(null)
     private val scanning = MutableStateFlow(false)
 
-    val connectUi: StateFlow<ConnectUi> = combine(session.settings, controller.state, usbCamera, nearby, scanning) { s, st, usb, near, scan ->
+    val connectUi: StateFlow<ConnectUi> = combine(combine(session.settings, controller.state, ::Pair), usbCamera, nearby, scanning, session.connectLog) { (s, st), usb, near, scan, log ->
         ConnectUi(s.ssid, s.host, st is ControllerState.Connecting, (st as? ControllerState.Failed)?.cause?.let(::describe), usb,
-            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid))
+            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid), log = log)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ConnectUi(session.settings.value.ssid, session.settings.value.host, false, null))
 
     private val extras = combine(session.runner.status, session.presets.presets, session.transfers.items) { a, b, c -> Triple(a, b, c) }
@@ -781,8 +781,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Diagnostic et Bluetooth ---
 
     override fun shareDiagnostic() {
-        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report()))
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + connectLogText()))
     }
+
+    private fun connectLogText() = session.connectLog.value.takeIf { it.isNotEmpty() }
+        ?.joinToString("\n", "\n\n${str(R.string.log_title)} (${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL})\n").orEmpty()
+
+    /** Journal de connexion seul, depuis l'écran de connexion (échec). */
+    fun shareConnectLog() {
+        val s = session.settings.value
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — ${str(R.string.log_title)}",
+            "${connectUi.value.error.orEmpty()}\nSSID ${s.ssid}, hôte ${s.host}, routeur ${s.routerMode}" + connectLogText()))
+    }
+
+    fun redoPairing() { session.forgetPairing(); _messages.tryEmit(str(R.string.pair_redo_done)) }
 
     override fun clearDiagnostic() { crash.clear(); refreshDiagnostic() }
 

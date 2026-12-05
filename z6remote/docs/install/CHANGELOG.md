@@ -1,5 +1,10 @@
 # Version suivante (en cours)
 
+- **Diagnostic Wi-Fi** : journal daté de chaque étape (réseau obtenu, adresses, annonces mDNS du boîtier, essais PTP/IP,
+  étapes de l'appairage), affiché sous l'échec et partageable ; bouton « Refaire l'appairage ». Le boîtier est cherché en
+  mDNS (`_ptp._tcp`) : adresse réelle et état d'appairage annoncé (`apps=PAIR` / `$DSC`) pris en compte ; en mode routeur,
+  l'adresse IP peut rester vide. Connexion refusée ou sans route réessayée 20 s (90 s après l'appairage, le temps que le
+  boîtier redémarre son Wi-Fi), réseau du boîtier redemandé s'il a été perdu.
 - **Appairage Wi-Fi automatique des Z récents** (Z6 III, d'après libgphoto2 et NikonLink) : à la première connexion
   d'un profil, l'appli ouvre la session, lit le code d'appairage (0x952B, mode appairage 0x9439/9 en secours), l'affiche
   en grand pour comparaison, renvoie l'accord (0x935A), détecte la validation sur le boîtier (DeviceInfoChanged), puis

@@ -53,35 +53,48 @@ object NikonPairing {
         confirmCode: suspend (String) -> Boolean,
         cameraDone: suspend () -> Unit,
         cameraTimeoutMs: Long = CAMERA_TIMEOUT_MS,
+        log: (String) -> Unit = {},
     ): Outcome = coroutineScope {
+        fun hex(b: ByteArray) = b.take(16).joinToString("") { "%02X".format(it) }
         val open = t.transaction(Op.OPEN_SESSION, listOf(1))
+        log("OpenSession → %04X".format(open.code))
         if (!open.isOk && open.code != Resp.SESSION_ALREADY_OPEN) throw PtpResponseException(open.code, Op.OPEN_SESSION)
         var mode = false
         var r = t.transaction(NikonOp.GET_PAIRING_CODE)
+        log("GetPairingCode → %04X %s".format(r.code, hex(r.data)))
         var code = r.takeIf { it.isOk }?.let { parseCode(it.data) }
         if (code == null) {
-            mode = t.transaction(NikonOp.GET_VENDOR_CODES, listOf(MODE_ENTER)).isOk
+            val m = t.transaction(NikonOp.GET_VENDOR_CODES, listOf(MODE_ENTER))
+            mode = m.isOk
+            log("0x9439(9) → %04X".format(m.code))
             if (mode) {
                 r = t.transaction(NikonOp.GET_PAIRING_CODE)
+                log("GetPairingCode → %04X %s".format(r.code, hex(r.data)))
                 code = r.takeIf { it.isOk }?.let { parseCode(it.data) }
             }
         }
         if (code == null) {
+            log("appairage non requis")
             if (mode) runCatching { t.transaction(NikonOp.GET_VENDOR_CODES, listOf(MODE_EXIT)) }
             return@coroutineScope Outcome.NOT_NEEDED
         }
         // Abonnement avant la réponse : l'événement peut suivre de près SetPairingResult
         val confirmed = async(start = CoroutineStart.UNDISPATCHED) { t.events.first { it.code == Evt.DEVICE_INFO_CHANGED } }
+        log("code $code affiché")
         if (!confirmCode(code)) {
+            log("code refusé par l'utilisateur")
             confirmed.cancel()
             runCatching { t.transaction(NikonOp.SET_PAIRING_RESULT, listOf(MISMATCH)) }
             if (mode) runCatching { t.transaction(NikonOp.GET_VENDOR_CODES, listOf(MODE_EXIT)) }
             throw PairingRefusedException()
         }
-        t.call(NikonOp.SET_PAIRING_RESULT, MATCH)
+        val res = t.transaction(NikonOp.SET_PAIRING_RESULT, listOf(MATCH))
+        log("SetPairingResult(2001) → %04X".format(res.code))
+        if (!res.isOk) throw PtpResponseException(res.code, NikonOp.SET_PAIRING_RESULT)
         if (mode) runCatching { t.transaction(NikonOp.GET_VENDOR_CODES, listOf(MODE_EXIT)) }
         val user = async { cameraDone() }
-        withTimeoutOrNull(cameraTimeoutMs) { select { confirmed.onAwait {}; user.onAwait {} } }
+        val how = withTimeoutOrNull(cameraTimeoutMs) { select { confirmed.onAwait { "validé sur le boîtier (0x4008)" }; user.onAwait { "« C'est fait » touché" } } }
+        log(how ?: "délai de validation dépassé")
         confirmed.cancel(); user.cancel()
         Outcome.PAIRED
     }

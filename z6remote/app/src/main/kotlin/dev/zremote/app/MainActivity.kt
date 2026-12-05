@@ -174,6 +174,8 @@ private fun App(vm: AppViewModel) {
             onUsb = vm::acceptUsb,
             onScan = { withPermissions(wifiPermissionList.toTypedArray(), vm::scanWifi) },
             onForget = vm::forgetCamera,
+            onShareLog = vm::shareConnectLog,
+            onRedoPairing = vm::redoPairing,
             passphrase = passphrase)
     }
 }

@@ -70,6 +70,11 @@
     <string name="wifi_help_4">Le téléphone est à quelques mètres du boîtier.</string>
     <string name="wifi_help_5">SnapBridge et les autres applis photo sont fermées : le boîtier n\'accepte qu\'une appli à la fois.</string>
     <string name="wifi_help_6">Refusé après un appairage ailleurs ? Sur le boîtier, supprimez le profil puis recréez-le.</string>
+    <string name="err_no_host">boîtier introuvable sur ce réseau : saisissez son adresse IP</string>
+    <string name="log_title">Journal de connexion</string>
+    <string name="log_share">Partager le journal</string>
+    <string name="pair_redo">Refaire l\'appairage</string>
+    <string name="pair_redo_done">Appairage oublié : il sera redemandé à la prochaine connexion.</string>
     <string name="pair_title">Appairer le boîtier</string>
     <string name="pair_compare">Le boîtier affiche un code. Est-ce le même ?</string>
     <string name="pair_note">Une seule fois pour ce profil de connexion.</string>
@@ -92,7 +97,7 @@
     <string name="connect_likely">boîtier</string>
     <string name="connect_advanced">Options avancées</string>
     <string name="connect_router">Boîtier déjà sur mon réseau Wi-Fi (mode routeur)</string>
-    <string name="connect_router_hint">Utilise le réseau actuel du téléphone : saisissez l\'adresse IP affichée par le boîtier.</string>
+    <string name="connect_router_hint">Utilise le réseau actuel du téléphone. Adresse IP du boîtier : laissez vide pour la trouver automatiquement.</string>
     <string name="connect_failed">Échec : %1$s</string>
     <string name="assist_peaking">Peaking</string>
     <string name="assist_zebra">Zébras</string>

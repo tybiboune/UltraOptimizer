@@ -70,6 +70,11 @@
     <string name="wifi_help_4">The phone is within a few metres of the camera.</string>
     <string name="wifi_help_5">SnapBridge and other camera apps are closed: the camera accepts only one app at a time.</string>
     <string name="wifi_help_6">Refused after a pairing elsewhere? On the camera, delete the profile and create it again.</string>
+    <string name="err_no_host">camera not found on this network: enter its IP address</string>
+    <string name="log_title">Connection log</string>
+    <string name="log_share">Share the log</string>
+    <string name="pair_redo">Pair again</string>
+    <string name="pair_redo_done">Pairing forgotten: it will be requested at the next connection.</string>
     <string name="pair_title">Pair with the camera</string>
     <string name="pair_compare">The camera shows a code. Is it the same?</string>
     <string name="pair_note">Once only for this connection profile.</string>
@@ -92,7 +97,7 @@
     <string name="connect_likely">camera</string>
     <string name="connect_advanced">Advanced options</string>
     <string name="connect_router">Camera already on my Wi-Fi network (router mode)</string>
-    <string name="connect_router_hint">Uses the phone\'s current network: enter the IP address shown by the camera.</string>
+    <string name="connect_router_hint">Uses the phone\'s current network. Camera IP address: leave empty to find it automatically.</string>
     <string name="connect_failed">Failed: %1$s</string>
     <string name="assist_peaking">Peaking</string>
     <string name="assist_zebra">Zebras</string>

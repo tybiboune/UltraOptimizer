@@ -306,36 +306,85 @@ class CameraSession(private val app: Application) {
         val direct = !s.routerMode && s.ssid.isNotBlank()
         val standby = (controller.state.value as? ControllerState.Reconnecting)?.standby == true
         if (direct && standby && wifi.visible(s.ssid) == false) throw IOException("${s.ssid} hors de portée (boîtier en veille)")
-        val factory = if (!direct) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
         val key = "paired:" + (if (direct) s.ssid else s.host.trim())
-        val dial = suspend {
-            val c = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
-            try { c.connect(); c } catch (t: Throwable) {
-                c.close()
-                // Raison 1 : le profil du boîtier est appairé à un autre hôte → appairage à refaire
-                if (t is PtpIpInitFailedException) prefs.edit { remove(key) }
-                throw t
+        log(if (direct) "Wi-Fi direct « ${s.ssid} », hôte ${s.host.trim()}" else "Mode routeur, hôte ${s.host.trim().ifEmpty { "?" }}")
+
+        /** Réseau du boîtier (redemandé s'il a été perdu, p. ex. Wi-Fi du boîtier redémarré) et cible mDNS. */
+        suspend fun route(): Pair<SocketFactory, Pair<String, Int>> {
+            val n = if (direct) {
+                val had = wifi.connected
+                wifi.connect(s.ssid, passphrase.ifEmpty { null }).also { if (!had) log("Wi-Fi obtenu, téléphone ${wifi.localAddresses(it)}") }
+            } else wifi.active()
+            var host = s.host.trim(); var port = PTPIP_PORT
+            n?.let { net ->
+                val found = wifi.discoverPtp(net)
+                if (found.isEmpty()) log("mDNS : aucun service PTP annoncé")
+                found.forEach { log("mDNS : $it") }
+                found.firstOrNull { it.ip != null }?.let { sv ->
+                    if (sv.ip != host) log("adresse annoncée ${sv.ip} utilisée")
+                    host = sv.ip!!; port = sv.port ?: PTPIP_PORT
+                    when (sv.needsPairing) {
+                        true -> if (prefs.getBoolean(key, false)) { log("le boîtier demande un appairage"); prefs.edit { remove(key) } }
+                        false -> prefs.edit { putBoolean(key, true) }
+                        null -> {}
+                    }
+                }
+            }
+            if (host.isEmpty()) throw IOException(app.getString(R.string.err_no_host))
+            return (if (direct) n!!.socketFactory else SocketFactory.getDefault()) to (host to port)
+        }
+
+        /** Connexion PTP/IP ; refus ou absence de route réessayés jusqu'à [deadlineMs] (service pas encore prêt). */
+        suspend fun dial(deadlineMs: Long, pause: Long): PtpIpClient {
+            val end = System.currentTimeMillis() + deadlineMs
+            var n = 0
+            while (true) {
+                n++
+                val (factory, target) = route()
+                val c = PtpIpClient(PtpIpConfig(target.first, target.second, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
+                try {
+                    c.connect(); log("PTP/IP ${target.first}:${target.second} : session d'initialisation acceptée (essai $n)"); return c
+                } catch (e: CancellationException) {
+                    c.close(); throw e
+                } catch (t: Throwable) {
+                    c.close()
+                    log("PTP/IP ${target.first}:${target.second} essai $n : ${t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
+                    // Raison 1 : le profil du boîtier est appairé à un autre hôte → appairage à refaire
+                    if (t is PtpIpInitFailedException) { prefs.edit { remove(key) }; throw t }
+                    val retry = t is java.net.ConnectException || t is java.net.NoRouteToHostException || t is java.net.SocketTimeoutException
+                    if (!retry || System.currentTimeMillis() + pause > end) throw t
+                    delay(pause)
+                }
             }
         }
-        val client = dial()
+
+        val client = dial(if (standby) 0 else 20_000, 2_000)
         if (prefs.getBoolean(key, false)) return client
         val outcome = try {
-            NikonPairing.pair(client, ::askPairingCode, { pairing.value?.done?.await() })
+            NikonPairing.pair(client, ::askPairingCode, { pairing.value?.done?.await() }, log = ::log)
         } catch (t: Throwable) {
+            log("appairage interrompu : ${t.javaClass.simpleName} ${t.message.orEmpty()}")
             client.close(); throw t
         } finally {
             pairing.value = null
         }
         prefs.edit { putBoolean(key, true) }
         if (outcome == NikonPairing.Outcome.NOT_NEEDED) return client
-        // Appairé : fermer sans CloseSession, laisser le boîtier enregistrer, se reconnecter avec le même GUID
+        // Appairé : fermer sans CloseSession ; le boîtier redémarre son Wi-Fi, puis on se reconnecte avec le même GUID
         client.close()
-        var last: Throwable? = null
-        repeat(6) {
-            delay(2_000)
-            try { return dial() } catch (e: CancellationException) { throw e } catch (t: Throwable) { last = t }
-        }
-        throw last ?: IOException("reconnexion après appairage")
+        log("sockets fermés sans CloseSession ; attente du boîtier")
+        delay(3_000)
+        return dial(90_000, 3_000)
+    }
+
+    /** Journal de la dernière connexion (étapes datées), affiché et partageable en cas d'échec. */
+    val connectLog = MutableStateFlow<List<String>>(emptyList())
+    private var logStart = 0L
+
+    private fun log(line: String) {
+        val now = System.currentTimeMillis()
+        if (connectLog.value.isEmpty()) logStart = now
+        connectLog.update { (it + "+%.1f s  %s".format((now - logStart) / 1000.0, line)).takeLast(120) }
     }
 
     /** Demande d'appairage en cours (code à comparer avec celui du boîtier), affichée par l'interface. */
@@ -371,6 +420,7 @@ class CameraSession(private val app: Application) {
         passphrase = if (routerMode) "" else pass.ifEmpty { keys.get(net).orEmpty() }
         if (!routerMode && pass.isNotEmpty()) keys.put(net, pass)
         updateSettings { it.copy(ssid = net, host = host.trim(), routerMode = routerMode) }
+        connectLog.value = emptyList()
         controller.connect()
     }
 

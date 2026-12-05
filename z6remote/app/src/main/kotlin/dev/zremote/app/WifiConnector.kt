@@ -89,6 +89,45 @@ class WifiConnector(private val context: Context) {
     private fun ssidOf(r: ScanResult): String =
         if (Build.VERSION.SDK_INT >= 33) r.wifiSsid?.toString()?.removeSurrounding("\"").orEmpty() else r.SSID.orEmpty()
 
+    /** Réseau Wi-Fi actuel du téléphone (mode routeur). */
+    fun active(): Network? = cm.activeNetwork?.takeIf { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+
+    /** Adresses du téléphone sur [n] (journal de connexion). */
+    fun localAddresses(n: Network): String =
+        cm.getLinkProperties(n)?.linkAddresses?.joinToString(", ") { it.address.hostAddress.orEmpty() }.orEmpty().ifEmpty { "?" }
+
+    /** Le réseau obtenu est-il toujours là ? (le boîtier coupe son Wi-Fi après l'appairage) */
+    val connected: Boolean get() = network != null
+
+    /**
+     * Services PTP/IP annoncés en mDNS sur [n] (adresse, port, état d'appairage) ; liste vide si rien n'a répondu.
+     */
+    suspend fun discoverPtp(n: Network, waitMs: Int = 1_500): List<dev.zremote.ptpip.Mdns.Service> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                java.net.DatagramSocket().use { sock ->
+                    n.bindSocket(sock)
+                    sock.soTimeout = 300
+                    val q = dev.zremote.ptpip.Mdns.query()
+                    val dest = java.net.InetAddress.getByName(dev.zremote.ptpip.Mdns.ADDRESS)
+                    val found = linkedMapOf<String, dev.zremote.ptpip.Mdns.Service>()
+                    val end = System.currentTimeMillis() + waitMs
+                    var sent = 0
+                    val buf = ByteArray(1500)
+                    while (System.currentTimeMillis() < end) {
+                        if (sent < 3) { sock.send(java.net.DatagramPacket(q, q.size, dest, dev.zremote.ptpip.Mdns.PORT)); sent++ }
+                        try {
+                            val pk = java.net.DatagramPacket(buf, buf.size); sock.receive(pk)
+                            dev.zremote.ptpip.Mdns.parse(buf.copyOf(pk.length)).forEach { sv ->
+                                found[sv.instance] = if (sv.ip == null) sv.copy(ip = pk.address.hostAddress) else sv
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {}
+                    }
+                    found.values.toList()
+                }
+            }.getOrDefault(emptyList())
+        }
+
     fun release() {
         callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         callback = null
