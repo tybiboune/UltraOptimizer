@@ -133,7 +133,7 @@ internal fun PhotoViewer(
                 onZoomed = { zoomed = it }, onTap = { chrome = !chrome },
                 versions = versions, preferred = preferred, onPreferred = onPreferred, looks = looks, rendering = rendering > 0,
                 picking = picking && page == pager.currentPage, onPicking = { picking = it },
-                onAdd = { look -> actions.addLook(h, look); onPreferred(look); picking = false })
+                onAdd = { look, params, k -> if (params == null) actions.addLook(h, look) else actions.addLookWith(h, look, params, k); onPreferred(look); picking = false })
         }
         val handle = handles.getOrNull(pager.currentPage) ?: return@Box
         val obj by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
@@ -178,7 +178,7 @@ private fun ViewerPage(
     handle: Int, actions: GalleryActions, active: Boolean, info: Int, showAf: Boolean, chrome: Boolean,
     onZoomed: (Boolean) -> Unit, onTap: () -> Unit,
     versions: Map<String, List<LookVersion>>, preferred: String?, onPreferred: (String?) -> Unit, looks: LookState, rendering: Boolean,
-    picking: Boolean, onPicking: (Boolean) -> Unit, onAdd: (String) -> Unit,
+    picking: Boolean, onPicking: (Boolean) -> Unit, onAdd: (String, dev.zremote.camera.LookParams?, Float) -> Unit,
 ) {
     val thumb by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val full by produceState<ImageBitmap?>(null, handle) { value = actions.preview(handle) }
@@ -193,11 +193,14 @@ private fun ViewerPage(
     var pick by remember(picking) {
         mutableStateOf(looks.current.takeIf { it != Looks.NATURAL && looks.all.any { l -> l.id == it } } ?: looks.all.first { it.id != Looks.NATURAL }.id)
     }
-    val picked by produceState<ImageBitmap?>(null, picking, pick, original, looks) {
+    // Retouches de la recette et de l'intensité, propres à cette photo
+    val edits = remember(picking) { LookEdits() }
+    val pickP = edits.params(looks, pick); val pickK = edits.k(looks, pick)
+    val picked by produceState<ImageBitmap?>(null, picking, pick, original, pickP, pickK) {
         val b = original?.takeIf { picking } ?: run { value = null; return@produceState }
-        val p = if (pick == looks.current) looks.params else looks.base(pick)
-        value = if (p.neutral) null else withContext(Dispatchers.Default) {
-            runCatching { LookImaging.render(b.asAndroidBitmap(), p, looks.k(pick) / 100f).asImageBitmap() }.getOrNull()
+        delay(60) // curseur en mouvement : seul le dernier réglage est rendu
+        value = if (pickP.neutral || pickK <= 0) null else withContext(Dispatchers.Default) {
+            runCatching { LookImaging.render(b.asAndroidBitmap(), pickP, pickK / 100f).asImageBitmap() }.getOrNull()
         }
     }
     var holding by remember { mutableStateOf(false) }
@@ -321,7 +324,8 @@ private fun ViewerPage(
                 color = Color.White.copy(alpha = 0.85f), style = CapsLabel.copy(fontSize = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium))
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            if (picking) LookPicker(looks, thumb ?: original, pick, onPick = { pick = it }, onCancel = { onPicking(false) }, onSave = { onAdd(pick) })
+            if (picking) LookPicker(looks, thumb ?: original, pick, edits, onPick = { pick = it }, onCancel = { onPicking(false) },
+                onSave = { onAdd(pick, if (edits.edited(pick)) pickP else null, pickK / 100f) }, onSaveNew = actions::saveLookAs)
             else {
                 if (info > 0) ShotInfo(meta, obj, full = info == 2, image = image, modifier = Modifier.fillMaxWidth())
                 if (chrome && active && obj != null) VersionStrip(mine, shown, thumb, actions, rendering, onShow = onPreferred, onAdd = { onPicking(true) })
@@ -399,17 +403,21 @@ private fun AddLookCell(rendering: Boolean, onClick: () -> Unit) {
 
 /** Choix du look d'une nouvelle version : vignettes rendues sur la photo, puis annuler ou enregistrer. */
 @Composable
-private fun LookPicker(looks: LookState, source: ImageBitmap?, picked: String, onPick: (String) -> Unit, onCancel: () -> Unit, onSave: () -> Unit) {
+private fun LookPicker(looks: LookState, source: ImageBitmap?, picked: String, edits: LookEdits, onPick: (String) -> Unit, onCancel: () -> Unit,
+                       onSave: () -> Unit, onSaveNew: (dev.zremote.camera.LookParams) -> Unit) {
     val choices = remember(looks) { looks.all.filter { it.id != Looks.NATURAL } }
-    val thumbs = rememberLookThumbs(source, choices.map { Triple(it.id, if (it.id == looks.current) looks.params else looks.base(it.id), 1f) })
+    val thumbs = rememberLookThumbs(source, choices.map { Triple(it.id, edits.params(looks, it.id), 1f) })
+    var adjust by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 8.dp).testTag("look_picker"),
         verticalArrangement = ZGap) {
         ZNote(stringResource(R.string.viewer_hold_original))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(choices, key = { it.id }) { l -> LookCard(l.name.toString(), thumbs[l.id], l.id == picked) { onPick(l.id) } }
         }
+        if (adjust) LookAdjust(looks, picked, edits, source, onSaveNew)
         ZButtons {
             ZButton(stringResource(R.string.cancel_action), onCancel, Modifier.weight(1f))
+            ZButton(stringResource(if (adjust) R.string.look_adjust_hide else R.string.look_adjust), { adjust = !adjust }, Modifier.weight(1f))
             ZButton(stringResource(R.string.look_review_save), onSave, Modifier.weight(1f), primary = true)
         }
     }

@@ -435,13 +435,15 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
     LaunchedEffect(Unit) { image = actions.lastShotPreview(); failed = image == null }
     // Changer de look après coup : le look choisi est rendu sur l'aperçu ; l'enregistrement repart de l'original
     var picked by remember { mutableStateOf(ui.looks.current) }
+    val edits = remember { LookEdits() }
     val base = image ?: ui.lastShot
-    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, ui.looks) {
+    val st = ui.looks
+    val p = edits.params(st, picked); val k = edits.k(st, picked)
+    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, p, k) {
         val b = base ?: return@produceState
-        val st = ui.looks
-        val p = if (picked == st.current) st.params else st.base(picked)
-        value = if (p.neutral) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, st.k(picked) / 100f).asImageBitmap() }.getOrNull()
+        kotlinx.coroutines.delay(60) // curseur en mouvement : seul le dernier réglage est rendu
+        value = if (p.neutral || k <= 0) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, k / 100f).asImageBitmap() }.getOrNull()
         }
     }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -475,8 +477,9 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
                 .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y + pull },
                 contentScale = ContentScale.Fit)
         }
-        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it }, onSave = { actions.saveShotWithLook(picked) },
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp))
+        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it },
+            onSave = { if (edits.edited(picked)) actions.saveShotWithLookAs(picked, p, k / 100f) else actions.saveShotWithLook(picked) },
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp), edits = edits, onSaveNew = actions::saveLookAs)
         if (image == null) {
             Glass(Modifier.align(Alignment.Center).padding(24.dp), shape = CircleShape) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

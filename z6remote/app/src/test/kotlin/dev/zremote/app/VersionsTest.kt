@@ -103,6 +103,12 @@ class VersionsTest {
             vm.deleteVersion(vm.galleryUi.value.versions.getValue(versionKey(original)).first { it.look == "chrome" })
             until("version supprimée") { vm.galleryUi.value.versions[versionKey(original)]?.map { it.look } == listOf("nbd") }
             assertTrue(handle in vm.galleryUi.value.handles!!)
+            // Look retouché dans la galerie (recette et intensité) : nouvelle version, le look de la visée inchangé
+            val looks = vm.cameraUi.value.looks
+            val tuned = looks.base("chrome").copy(mono = 1f, grain = 0.05f)
+            vm.addLookWith(handle, "chrome", tuned, 0.6f)
+            until("version retouchée") { vm.galleryUi.value.versions[versionKey(original)]?.map { it.look }?.toSet() == setOf("nbd", "chrome") }
+            assertEquals(looks.base("chrome"), vm.cameraUi.value.looks.base("chrome"))
         } finally {
             messages.cancel()
             vm.disconnect()

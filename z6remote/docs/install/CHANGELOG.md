@@ -1,5 +1,9 @@
 # Version suivante (en cours)
 
+- **Looks réglables après la prise, en relecture comme dans la galerie** : bouton « Ajuster » sous la rangée de looks —
+  intensité et recette complète (couleur, couleur partielle, teintes, tonalité, virage, matière, optique et fuites de
+  lumière, cadre), aperçu en direct ; l'enregistrement rend la photo en pleine définition avec ces réglages, sans
+  toucher au look de la visée ; « Revenir à l'origine » et « Enregistrer comme nouveau look ».
 - **Pleine définition au zoom dans la visionneuse** : au-delà de ×1,3, la zone visible est décodée depuis le fichier
   complet (JPEG de la carte rapatrié une fois en cache, 8 derniers gardés ; versions au look depuis le téléphone), à la
   définition de l'écran, après chaque geste ; pastille « HD » pendant le chargement. Avant, l'aperçu du boîtier (~1–2 Mpx)

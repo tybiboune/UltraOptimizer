@@ -578,6 +578,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         addLook(lastSource?.handle ?: local.value.lastHandle ?: return, id)
     }
 
+    override fun saveShotWithLookAs(id: String, params: LookParams, k: Float) {
+        addLookWith(lastSource?.handle ?: local.value.lastHandle ?: return, id, params, k)
+    }
+
+    /** Version au look [look] rendue avec une recette retouchée après la prise (le look lui-même ne change pas). */
+    override fun addLookWith(handle: Int, look: String, params: LookParams, k: Float) {
+        val l = session.settings.value.looks.look(look)
+        if (params.neutral || k <= 0f) return
+        launchAction(str(R.string.look_review_save)) {
+            val info = controller.objectInfo(handle)
+            saveLooked(shotSource(handle, info), l, params, k, keepOriginal = false)
+        }
+    }
+
     /** Nouvelle version d'une prise au look [id] (recette retouchée comprise s'il est en cours), rendue depuis l'original. */
     override fun addLook(handle: Int, look: String) {
         val st = session.settings.value.looks

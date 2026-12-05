@@ -272,6 +272,8 @@ interface CameraActions {
     fun pickLookColor(nx: Float, ny: Float) {}
     /** Relecture : enregistre la dernière prise avec le look [id]. */
     fun saveShotWithLook(id: String) {}
+    /** Comme [saveShotWithLook], avec la recette et l'intensité retouchées après la prise. */
+    fun saveShotWithLookAs(id: String, params: LookParams, k: Float) { saveShotWithLook(id) }
     fun openGallery() {}
     fun startSelfTimer(seconds: Int) {}
     fun startInterval(plan: IntervalPlan) {}
@@ -341,6 +343,10 @@ interface GalleryActions {
     suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? = null
     /** Rend la photo [handle] au look [look] en pleine définition et l'ajoute à ses versions. */
     fun addLook(handle: Int, look: String) {}
+    /** Comme [addLook], avec la recette [params] et l'intensité [k] (0..1) retouchées dans la galerie. */
+    fun addLookWith(handle: Int, look: String, params: LookParams, k: Float) { addLook(handle, look) }
+    /** Enregistre une recette retouchée comme nouveau look personnel. */
+    fun saveLookAs(params: LookParams) {}
     /** Efface une version du téléphone (la photo reste sur la carte). */
     fun deleteVersion(version: LookVersion) {}
 }

@@ -1,5 +1,9 @@
 package dev.zremote.app.ui
 
+import dev.zremote.camera.Look
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -251,26 +255,65 @@ internal fun LookRecipe(ui: CameraUi, actions: CameraActions, docked: Boolean, o
         }
         Text(desc, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
 
-        // Ordre selon le type du look (recette d'origine) : les réglages qui font le look d'abord
-        val spec = LookKinds.SPECS.getValue(if (look.params.ref != null) LookKind.COLOR else look.params.kind)
-        val sections = recipeSections(ui, p, ::edit)
-        val order = spec.order + sections.keys.filter { it !in spec.order }
-        order.filter { it !in spec.hide }.forEach { key ->
-            val sec = sections[key] ?: return@forEach
-            Section(sec.title)
-            sec.items.sortedBy { (k, _) -> if (k == "pcHint") -1 else spec.lead.indexOf(k).let { i -> if (i < 0) Int.MAX_VALUE else i } }.forEach { (_, item) -> item() }
-        }
-        Section(R.string.rec_frame)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(R.string.rec_frame_none, R.string.rec_frame_instant, R.string.rec_frame_film).forEachIndexed { i, s ->
-                PanelButton(stringResource(s), p.frame == i, Modifier.weight(1f)) { edit(p.copy(frame = i)) }
-            }
-        }
+        RecipeControls(look, p, ui.original ?: ui.frame, ::edit)
         Row(Modifier.padding(top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PanelButton(stringResource(R.string.rec_reset), false, Modifier.weight(1f), enabled = st.edit != null) { actions.editLook(null) }
             PanelButton(stringResource(R.string.rec_save_new), true, Modifier.weight(1f)) { actions.saveLookAs(p) }
         }
         if (look.custom) PanelButton(stringResource(R.string.rec_delete), false, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { actions.deleteLook(look.id); onClose() }
+    }
+}
+
+/** Réglages de la recette de [look] (valeurs [p]) dans l'ordre de son type ; [source] : vignettes des fuites de lumière. */
+@Composable
+private fun RecipeControls(look: Look, p: LookParams, source: ImageBitmap?, edit: (LookParams) -> Unit) {
+    // Ordre selon le type du look (recette d'origine) : les réglages qui font le look d'abord
+    val spec = LookKinds.SPECS.getValue(if (look.params.ref != null) LookKind.COLOR else look.params.kind)
+    val sections = recipeSections(source, p, edit)
+    val order = spec.order + sections.keys.filter { it !in spec.order }
+    order.filter { it !in spec.hide }.forEach { key ->
+        val sec = sections[key] ?: return@forEach
+        Section(sec.title)
+        sec.items.sortedBy { (k, _) -> if (k == "pcHint") -1 else spec.lead.indexOf(k).let { i -> if (i < 0) Int.MAX_VALUE else i } }.forEach { (_, item) -> item() }
+    }
+    Section(R.string.rec_frame)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(R.string.rec_frame_none, R.string.rec_frame_instant, R.string.rec_frame_film).forEachIndexed { i, s ->
+            PanelButton(stringResource(s), p.frame == i, Modifier.weight(1f)) { edit(p.copy(frame = i)) }
+        }
+    }
+}
+
+/**
+ * Retouches d'un look après la prise (relecture, galerie) : recette et intensité par look, propres à cette image —
+ * le look de la visée n'est pas modifié (sauf « Enregistrer comme nouveau look »).
+ */
+@androidx.compose.runtime.Stable
+internal class LookEdits {
+    var params by mutableStateOf<Map<String, LookParams>>(emptyMap())
+    var ks by mutableStateOf<Map<String, Int>>(emptyMap())
+    fun params(st: LookState, id: String): LookParams = params[id] ?: if (id == st.current) st.params else st.base(id)
+    fun k(st: LookState, id: String): Int = ks[id] ?: st.k(id)
+    fun edited(id: String) = id in params || id in ks
+    fun reset(id: String) { params = params - id; ks = ks - id }
+}
+
+/** Panneau de retouche du look [id] après la prise : intensité, recette complète, retour d'origine, nouveau look. */
+@Composable
+internal fun LookAdjust(st: LookState, id: String, edits: LookEdits, source: ImageBitmap?, onSaveNew: (LookParams) -> Unit,
+                        modifier: Modifier = Modifier) {
+    val look = st.look(id)
+    val p = edits.params(st, id)
+    Column(modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()).testTag("look_adjust"),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        RecSlider(R.string.look_intensity, edits.k(st, id) / 100f, 0f..1f, { pct(it) + " %" }) {
+            edits.ks = edits.ks + (id to ((it * 100) / 5).roundToInt() * 5)
+        }
+        RecipeControls(look, p, source) { edits.params = edits.params + (id to it) }
+        Row(Modifier.padding(top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(stringResource(R.string.rec_reset), false, Modifier.weight(1f), enabled = edits.edited(id)) { edits.reset(id) }
+            PanelButton(stringResource(R.string.rec_save_new), false, Modifier.weight(1f)) { onSaveNew(p) }
+        }
     }
 }
 
@@ -281,7 +324,7 @@ private fun recItem(key: String, content: @Composable () -> Unit): Pair<String, 
 private class RecSection(val title: Int, val items: List<Pair<String, @Composable () -> Unit>>)
 
 /** Toutes les sections de la recette, par clé (voir [LookKinds]) ; l'ordre vient du type de look. */
-private fun recipeSections(ui: CameraUi, p: LookParams, edit: (LookParams) -> Unit): Map<String, RecSection> = mapOf(
+private fun recipeSections(source: ImageBitmap?, p: LookParams, edit: (LookParams) -> Unit): Map<String, RecSection> = mapOf(
     "partial" to RecSection(R.string.rec_partial, listOf(
         recItem("pcHint") { PickHint(p.pcH) },
         recItem("pcH") { RecSlider(R.string.rec_pc_hue, p.pcH, 0f..1f, { "${(it * 360).roundToInt()}°" }) { edit(p.copy(pcH = it)) } },
@@ -332,7 +375,7 @@ private fun recipeSections(ui: CameraUi, p: LookParams, edit: (LookParams) -> Un
         recItem("vig") { RecSlider(R.string.rec_vig, p.vig, 0f..1f, ::pct) { edit(p.copy(vig = it)) } },
         recItem("leak") {
             RecSlider(R.string.rec_leak, p.leak, 0f..1f, ::pct) { edit(p.copy(leak = it)) }
-            LeakPicker(ui, p) { edit(if (it.leak > 0f) it else it.copy(leak = .55f)) }
+            LeakPicker(source, p) { edit(if (it.leak > 0f) it else it.copy(leak = .55f)) }
         },
     )),
 )
@@ -401,8 +444,8 @@ private fun ToneRow(current: Rgb, onPick: (Rgb) -> Unit) {
 
 /** Les dix fuites de lumière (vignettes sur la visée), miroirs, variante tirée au sort. */
 @Composable
-private fun LeakPicker(ui: CameraUi, p: LookParams, onChange: (LookParams) -> Unit) {
-    val thumbs = rememberLookThumbs(ui.original ?: ui.frame,
+private fun LeakPicker(source: ImageBitmap?, p: LookParams, onChange: (LookParams) -> Unit) {
+    val thumbs = rememberLookThumbs(source,
         Looks.LEAKS.indices.map { i -> Triple("$i", p.copy(leakType = i, leak = maxOf(.7f, p.leak), grain = 0f), 1f) }, width = 96)
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Looks.LEAKS.indices.chunked(5).forEach { row ->
@@ -438,14 +481,21 @@ private fun LeakPicker(ui: CameraUi, p: LookParams, onChange: (LookParams) -> Un
 
 /** Relecture : rangée de looks pour changer après coup, et l'enregistrement de la version choisie. */
 @Composable
-internal fun ReviewLooks(st: LookState, source: ImageBitmap?, picked: String, onPick: (String) -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
-    val thumbs = rememberLookThumbs(source, st.all.map { Triple(it.id, if (it.id == st.current) st.params else st.base(it.id), 1f) })
+internal fun ReviewLooks(st: LookState, source: ImageBitmap?, picked: String, onPick: (String) -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier,
+                         edits: LookEdits = remember { LookEdits() }, onSaveNew: (LookParams) -> Unit = {}) {
+    val thumbs = rememberLookThumbs(source, st.all.map { Triple(it.id, edits.params(st, it.id), 1f) })
+    var adjust by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().clip(PanelShape).background(Color.Black.copy(alpha = 0.55f)).padding(8.dp).testTag("review_looks"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.look_review_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(st.all, key = { it.id }) { l -> LookCard(l.name.toString(), thumbs[l.id], l.id == picked) { onPick(l.id) } }
         }
-        PanelButton(stringResource(R.string.look_review_save), true, Modifier.fillMaxWidth(), enabled = picked != Looks.NATURAL, onClick = onSave)
+        if (adjust && picked != Looks.NATURAL) LookAdjust(st, picked, edits, source, onSaveNew)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(stringResource(if (adjust) R.string.look_adjust_hide else R.string.look_adjust), adjust, Modifier.weight(1f),
+                enabled = picked != Looks.NATURAL) { adjust = !adjust }
+            PanelButton(stringResource(R.string.look_review_save), true, Modifier.weight(1f), enabled = picked != Looks.NATURAL, onClick = onSave)
+        }
     }
 }

@@ -425,6 +425,8 @@
     <string name="flash_fired">Flash fired</string>
     <string name="looks">Looks</string>
     <string name="look_intensity">Intensity</string>
+    <string name="look_adjust">Adjust</string>
+    <string name="look_adjust_hide">Hide settings</string>
     <string name="look_compare">Before · after</string>
     <string name="look_recipe">Recipe</string>
     <string name="look_keep_both">Look + original</string>

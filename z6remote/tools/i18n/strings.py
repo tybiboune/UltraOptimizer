@@ -481,6 +481,8 @@ S.update({
 S.update({
  "looks": ("Looks", "Looks"),
  "look_intensity": ("Intensity", "Intensité"),
+ "look_adjust": ("Adjust", "Ajuster"),
+ "look_adjust_hide": ("Hide settings", "Masquer"),
  "look_compare": ("Before · after", "Avant · après"),
  "look_recipe": ("Recipe", "Recette"),
  "look_keep_both": ("Look + original", "Look + original"),
