@@ -95,7 +95,35 @@ object Focus {
 }
 
 /**
- * Zone AF rapportée par l'en-tête de l'image de visée, en coordonnées normalisées (0..1).
+ * Repère de la visée Nikon, lu dans l'en-tête (hypothèse H28, SDK Nikon, gros-boutiste) : taille de l'image entière en
+ * 4..7 — repère de la zone AF et de ChangeAfArea, bien plus grand que le JPEG de visée — puis zone affichée (largeur,
+ * hauteur, centre x, y) en 8..15, plus petite quand la loupe agrandit. Un point touché sur l'écran (0..1 dans la
+ * zone affichée) se traduit ainsi dans le repère du boîtier.
+ */
+data class LvSpace(val w: Int, val h: Int, val dw: Int, val dh: Int, val dcx: Int, val dcy: Int) {
+    /** Point de l'écran (0..1 dans la zone affichée) → coordonnées du boîtier, bornées à l'image entière. */
+    fun toCamera(nx: Float, ny: Float): Pair<Int, Int> =
+        (dcx - dw / 2f + nx * dw).toInt().coerceIn(0, w - 1) to (dcy - dh / 2f + ny * dh).toInt().coerceIn(0, h - 1)
+
+    /** Point du boîtier → 0..1 dans la zone affichée. */
+    fun toScreen(x: Int, y: Int): Pair<Float, Float> = (x - (dcx - dw / 2f)) / dw to (y - (dcy - dh / 2f)) / dh
+
+    companion object {
+        fun parse(header: ByteArray): LvSpace? {
+            if (header.size < 16) return null
+            fun u16(o: Int) = ((header[o].toInt() and 0xFF) shl 8) or (header[o + 1].toInt() and 0xFF)
+            val w = u16(4); val h = u16(6)
+            if (w < 64 || h < 64) return null
+            val dw = u16(8); val dh = u16(10); val dcx = u16(12); val dcy = u16(14)
+            // Zone affichée absente ou incohérente : l'image entière
+            val ok = dw in 16..w && dh in 16..h && dcx - dw / 2 >= -1 && dcx + dw / 2 <= w + 1 && dcy - dh / 2 >= -1 && dcy + dh / 2 <= h + 1
+            return if (ok) LvSpace(w, h, dw, dh, dcx, dcy) else LvSpace(w, h, w, h, w / 2, h / 2)
+        }
+    }
+}
+
+/**
+ * Zone AF rapportée par l'en-tête de l'image de visée, en coordonnées normalisées (0..1) dans la zone affichée.
  *
  * Hypothèse H24, à valider sur Z6 III : en-tête Nikon gros-boutiste, comme sur les reflex
  * (SDK Nikon) — taille de l'image entière en 4..7, zone AF (largeur, hauteur, centre x, y) en 16..23,
@@ -109,7 +137,9 @@ data class AfFrame(val cx: Float, val cy: Float, val w: Float, val h: Float, val
             val ww = u16(4); val wh = u16(6)
             val aw = u16(16); val ah = u16(18); val cx = u16(20); val cy = u16(22)
             if (ww < 64 || wh < 64 || aw == 0 || ah == 0 || aw > ww || ah > wh || cx > ww || cy > wh) return null
-            return AfFrame(cx.toFloat() / ww, cy.toFloat() / wh, aw.toFloat() / ww, ah.toFloat() / wh, header[30].toInt() != 0)
+            val s = LvSpace.parse(header) ?: return null
+            val (x, y) = s.toScreen(cx, cy)
+            return AfFrame(x, y, aw.toFloat() / s.dw, ah.toFloat() / s.dh, header[30].toInt() != 0)
         }
     }
 }

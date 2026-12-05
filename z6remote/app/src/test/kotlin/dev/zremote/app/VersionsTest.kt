@@ -8,6 +8,7 @@ import dev.zremote.app.ui.versionKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.launch
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,7 +44,10 @@ class VersionsTest {
         @Synchronized fun names() = files.values.map { it.first }.sorted()
     }
 
-    private fun until(what: String, ms: Long = 30_000, state: () -> String = { "" }, ok: () -> Boolean) {
+    /** État joint à un délai dépassé : de quoi comprendre un échec en CI. */
+    private var describe: () -> String = { "" }
+
+    private fun until(what: String, ms: Long = 30_000, state: () -> String = describe, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (!ok()) {
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -58,6 +62,9 @@ class VersionsTest {
         val vm = AppViewModel(app)
         val album = FakeAlbum()
         vm.album = album
+        val log = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val messages = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { vm.messages.collect { log += it } }
+        describe = { "album=${album.names()} etat=${vm.cameraUi.value.status} prise=${vm.cameraUi.value.capturing} messages=${log.toList()}" }
         try {
             vm.startDemo()
             until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
@@ -95,6 +102,7 @@ class VersionsTest {
             until("version supprimée") { vm.galleryUi.value.versions[versionKey(original)]?.map { it.look } == listOf("nbd") }
             assertTrue(handle in vm.galleryUi.value.handles!!)
         } finally {
+            messages.cancel()
             vm.disconnect()
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
         }

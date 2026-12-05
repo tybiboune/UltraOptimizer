@@ -149,7 +149,7 @@ class CameraSession(private val app: Application) {
 
     /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
     val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000)).also { c ->
-        scope.launch { c.setHostControl(settings.value.phonePriority) }
+        c.hostControl = settings.value.phonePriority // avant toute connexion : pas de course avec la première session
     }
     val runner = SequenceRunner(scope)
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }

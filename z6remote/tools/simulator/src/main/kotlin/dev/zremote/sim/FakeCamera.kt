@@ -125,6 +125,8 @@ class FakeCamera(
         private set
     /** Résultat des prochaines mises au point. */
     @Volatile var focusSucceeds = true
+    /** Refus du déplacement du collimateur (zone AF automatique sur certains boîtiers). */
+    @Volatile var afAreaRefused = false
     private var afPending = false
     /** Collimateur (coordonnées normalisées) et suivi du sujet en cours (AF-C). */
     var afPoint = 0.5 to 0.5
@@ -225,7 +227,7 @@ class FakeCamera(
             NikonOp.START_LIVE_VIEW -> { liveView = true; SimResult(Resp.OK) }
             NikonOp.END_LIVE_VIEW -> { liveView = false; SimResult(Resp.OK) }
             NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(NikonResp.NOT_LIVE_VIEW)
-            NikonOp.CHANGE_AF_AREA -> if (params.size < 2) SimResult(Resp.INVALID_PARAMETER) else { moveAfPoint(params[0], params[1]); SimResult(Resp.OK) }
+            NikonOp.CHANGE_AF_AREA -> if (params.size < 2) SimResult(Resp.INVALID_PARAMETER) else if (afAreaRefused) SimResult(0xA002) else { moveAfPoint(params[0], params[1]); SimResult(Resp.OK) }
             NikonOp.AF_DRIVE -> if (servo() == SERVO_MF) SimResult(NikonResp.INVALID_STATUS) else { driveAf(); afPending = true; busyPolls = 1; SimResult(Resp.OK) }
             Op.DELETE_OBJECT -> {
                 val h = params.firstOrNull()
@@ -360,7 +362,7 @@ class FakeCamera(
 
     private fun moveAfPoint(x: Int, y: Int) {
         lastAfArea = x to y
-        afPoint = (x.toDouble() / LV_W).coerceIn(0.0, 1.0) to (y.toDouble() / LV_H).coerceIn(0.0, 1.0)
+        afPoint = (x.toDouble() / WHOLE_W).coerceIn(0.0, 1.0) to (y.toDouble() / WHOLE_H).coerceIn(0.0, 1.0)
         // Toucher le sujet en zone de suivi l'accroche ; toucher ailleurs décroche
         tracking = area() in TRACKING_AREAS && onBall(afPoint)
     }
@@ -400,9 +402,11 @@ class FakeCamera(
         fun put(o: Int, v: Int) { b[o] = (v shr 8).toByte(); b[o + 1] = v.toByte() }
         val (bw, bh) = afBox()
         val (cx, cy) = if (area() == AREA_AUTO && !tracking) 0.5 to 0.5 else afPoint
-        put(4, LV_W); put(6, LV_H)
-        put(16, (bw * LV_W).toInt()); put(18, (bh * LV_H).toInt())
-        put(20, (cx * LV_W).toInt()); put(22, (cy * LV_H).toInt())
+        // Comme un boîtier Nikon : JPEG de visée en 0..3, image entière (repère AF) en 4..7, zone affichée en 8..15
+        put(0, LV_W); put(2, LV_H); put(4, WHOLE_W); put(6, WHOLE_H)
+        put(8, WHOLE_W); put(10, WHOLE_H); put(12, WHOLE_W / 2); put(14, WHOLE_H / 2)
+        put(16, (bw * WHOLE_W).toInt()); put(18, (bh * WHOLE_H).toInt())
+        put(20, (cx * WHOLE_W).toInt()); put(22, (cy * WHOLE_H).toInt())
         b[30] = if (driving) 1 else 0
         return b
     }
@@ -433,6 +437,9 @@ class FakeCamera(
         const val STORAGE = 0x00010001
         const val LV_W = 640
         const val LV_H = 426
+        /** Image entière du Z6 III (6048 × 4032) : repère de la zone AF et de ChangeAfArea. */
+        const val WHOLE_W = 6048
+        const val WHOLE_H = 4032
         const val SERVO_S = 0L; const val SERVO_C = 1L; const val SERVO_MF = 3L
         const val AREA_AUTO = 0L; const val AREA_SINGLE = 2L
         /** Zones qui suivent le sujet : automatique, suivi du sujet, suivi 3D. */

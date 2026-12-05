@@ -106,6 +106,7 @@ class FocusTest {
 
     @Test
     fun `AF-S - la mise au point reste ou on l'a faite`() = run { ctl, cam ->
+        ctl.liveView().first() // le toucher se fait sur la visée : son en-tête donne le repère du boîtier
         clock.set(2_000)
         val (bx, by) = ball(2_000)
         assertTrue(ctl.focusAt(bx, by))
@@ -123,6 +124,7 @@ class FocusTest {
 
     @Test
     fun `suivi 3D - toucher le sujet l'accroche, toucher ailleurs le decroche`() = run { ctl, cam ->
+        ctl.liveView().first() // le toucher se fait sur la visée : son en-tête donne le repère du boîtier
         ctl.setServo(AfServo.CONTINUOUS); ctl.setAfArea(AfArea.TRACKING_3D)
         clock.set(1_000)
         val (bx, by) = ball(1_000)
@@ -148,6 +150,24 @@ class FocusTest {
         assertEquals(start - 700, cam.focusPosition)
         assertTrue(ctl.manualFocus(20_000))
         assertFalse(ctl.manualFocus(100)) // butée
+    }
+
+    /** Loupe : la zone affichée est un détail de l'image entière ; un toucher et la zone AF s'y rapportent. */
+    @Test
+    fun `repere de visee - image entiere et loupe`() {
+        fun header(vararg v: Pair<Int, Int>) = ByteArray(64).also { b -> v.forEach { (o, x) -> b[o] = (x shr 8).toByte(); b[o + 1] = x.toByte() } }
+        val full = assertNotNull(LvSpace.parse(header(4 to 6048, 6 to 4032)))   // zone affichée absente : l'image entière
+        assertEquals(3024 to 2016, full.toCamera(0.5f, 0.5f))
+        assertEquals(6047 to 4031, full.toCamera(1f, 1f))
+        // Loupe ×4 centrée sur (4000, 1000) : 1512 × 1008 affichés
+        val h = header(4 to 6048, 6 to 4032, 8 to 1512, 10 to 1008, 12 to 4000, 14 to 1000, 16 to 300, 18 to 300, 20 to 4000, 22 to 1000)
+        val zoom = assertNotNull(LvSpace.parse(h))
+        assertEquals(4000 to 1000, zoom.toCamera(0.5f, 0.5f))
+        assertEquals(3244 to 496, zoom.toCamera(0f, 0f))
+        val af = assertNotNull(AfFrame.parse(h))
+        assertEquals(0.5f, af.cx, 1e-3f); assertEquals(0.5f, af.cy, 1e-3f)
+        assertEquals(300f / 1512, af.w, 1e-3f)
+        assertNull(LvSpace.parse(header(4 to 10, 6 to 10)))
     }
 
     @Test

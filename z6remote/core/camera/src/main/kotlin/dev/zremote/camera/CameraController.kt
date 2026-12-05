@@ -112,16 +112,39 @@ class CameraController(
     /** Taille de la dernière image de visée : repère des coordonnées de mise au point. */
     @Volatile var lastFrameSize: Pair<Int, Int>? = null
         private set
+    /** Repère du boîtier lu dans le dernier en-tête de visée (image entière, zone affichée) : celui de ChangeAfArea. */
+    @Volatile var lastSpace: LvSpace? = null
+        private set
+    @Volatile private var lastHeader: ByteArray? = null
+    @Volatile private var lastFocus: String? = null
 
     /**
      * Priorité des commandes voulue : vrai, le téléphone pilote (le boîtier rend ses réglages modifiables à distance) ;
-     * faux, les commandes du boîtier gardent la main. Appliquée à chaque connexion.
+     * faux, les commandes du boîtier gardent la main. Appliquée à chaque connexion ; [setHostControl] l'applique aussitôt.
      */
     @Volatile var hostControl: Boolean = true
-        private set
     private val _control = MutableStateFlow<Boolean?>(null)
     /** Priorité obtenue du boîtier : vrai = téléphone, faux = boîtier, null = pas de bascule possible (opération absente ou refusée). */
     val control: StateFlow<Boolean?> = _control.asStateFlow()
+
+    /** Rapport technique du boîtier (à partager depuis le diagnostic) : opérations, priorité, réglages figés, repère de visée. */
+    fun report(): String = buildString {
+        fun hex(v: Int) = "%04X".format(v)
+        appendLine("--- Boîtier ---")
+        val st = _state.value
+        appendLine("État : ${st::class.simpleName}")
+        if (st is ControllerState.Connected) {
+            val i = st.info
+            appendLine("${i.manufacturer} ${i.model} ${i.deviceVersion} (ext ${i.vendorExtensionId}/${i.vendorExtensionVersion})")
+            appendLine("Opérations : " + i.operationsSupported.sorted().joinToString(" ") { hex(it) })
+        }
+        appendLine("Priorité : voulue ${if (hostControl) "téléphone" else "boîtier"}, obtenue ${_control.value ?: "aucune"}")
+        val p = _properties.value
+        appendLine("Réglages : ${p.size}, en lecture seule : " + p.values.filter { !it.writable }.map { hex(it.code) }.sorted().joinToString(" "))
+        appendLine("Visée : JPEG ${lastFrameSize?.let { "${it.first}x${it.second}" } ?: "-"}, repère ${lastSpace ?: "-"}")
+        lastHeader?.let { h -> appendLine("En-tête : " + h.take(64).joinToString("") { "%02X".format(it) }) }
+        appendLine("Dernier toucher : ${lastFocus ?: "-"}")
+    }
 
     /** Change la priorité des commandes ; connecté, elle s'applique aussitôt et les réglages sont relus (modifiables ou non). */
     suspend fun setHostControl(on: Boolean) {
@@ -297,9 +320,14 @@ class CameraController(
      */
     suspend fun focusAt(nx: Float, ny: Float): Boolean {
         val cam = cam()
-        val (w, h) = lastFrameSize ?: (640 to 480)
+        // Repère du boîtier (en-tête de visée) ; à défaut, celui du JPEG de visée
+        val space = lastSpace ?: (lastFrameSize ?: (640 to 480)).let { (w, h) -> LvSpace(w, h, w, h, w / 2, h / 2) }
         if (cam.supports(NikonOp.CHANGE_AF_AREA)) {
-            cam.changeAfArea((nx * w).toInt().coerceIn(0, w - 1), (ny * h).toInt().coerceIn(0, h - 1))
+            val (x, y) = space.toCamera(nx, ny)
+            // Un refus (zone AF automatique, boîtier occupé) n'empêche pas l'autofocus
+            val r = runCatching { cam.changeAfArea(x, y) }
+                .fold({ "OK" }, { e -> (e as? PtpResponseException)?.let { "0x%04X".format(it.code) } ?: e.javaClass.simpleName })
+            lastFocus = "(%.3f, %.3f) -> (%d, %d) %s : %s".format(java.util.Locale.ROOT, nx, ny, x, y, space, r)
         }
         // En MF, le toucher ne fait que placer le collimateur (loupe, peaking) : pas d'autofocus
         if (Focus.snapshot(_properties.value).servo == AfServo.MANUAL) return true
@@ -513,6 +541,8 @@ class CameraController(
                             if (!started) { cam.startLiveView(); started = true }
                             val f = cam.liveViewFrame()
                             f.size?.let { lastFrameSize = it }
+                            f.space?.let { lastSpace = it }
+                            lastHeader = f.header
                             send(f)
                         } catch (e: PtpResponseException) {
                             when (e.code) {

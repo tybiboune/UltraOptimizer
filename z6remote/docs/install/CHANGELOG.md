@@ -1,5 +1,11 @@
 # Version suivante (en cours)
 
+- **Toucher pour mettre au point corrigé** (USB et Wi-Fi) : le point touché est traduit dans le repère de l'image entière
+  donné par l'en-tête de visée (≈ 6048×4032 sur Z6 III), loupe comprise, et non plus dans celui du petit JPEG de visée,
+  qui envoyait le collimateur dans le coin supérieur gauche (hypothèse H28). Un refus du déplacement du collimateur
+  (zone AF automatique) n'empêche plus l'autofocus.
+- **Rapport du boîtier** dans le diagnostic partagé : opérations reconnues, priorité obtenue, réglages restés en lecture
+  seule, repère et en-tête de visée, résultat du dernier toucher — de quoi corriger à distance ce qui coince sur le boîtier.
 - **Priorité des commandes au téléphone** (USB et Wi-Fi) : à la connexion, l'application demande au boîtier de lui
   céder la main (opération Nikon ChangeCameraMode, comme les logiciels de pilotage sur ordinateur) ; les réglages qu'il
   gardait en lecture seule deviennent modifiables depuis le téléphone. Il la reprend à la déconnexion. Outils › Priorité

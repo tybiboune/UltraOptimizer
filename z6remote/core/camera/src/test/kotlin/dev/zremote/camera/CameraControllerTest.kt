@@ -170,10 +170,24 @@ class CameraControllerTest {
         ctl.connect(); ctl.awaitConnected()
         ctl.liveView().first() // fixe le repère de coordonnées
         assertTrue(ctl.focusAt(0.5f, 0.25f))
-        assertEquals(320 to 106, sim.camera.lastAfArea)
+        assertEquals(3024 to 1008, sim.camera.lastAfArea) // repère de l'image entière, pas celui du JPEG de visée
         sim.camera.focusSucceeds = false
         assertFalse(ctl.focusAt(1f, 1f))
-        assertEquals(639 to 425, sim.camera.lastAfArea) // bornée à l'image
+        assertEquals(6047 to 4031, sim.camera.lastAfArea) // bornée à l'image
+    }
+
+    @Test
+    fun `toucher - collimateur refuse, autofocus quand meme, rapport`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        ctl.liveView().first()
+        sim.camera.afAreaRefused = true
+        assertTrue(ctl.focusAt(0.5f, 0.5f))
+        val r = ctl.report()
+        assertTrue("0xA002" in r, r)
+        assertTrue("(3024, 2016)" in r, r)
+        assertTrue("90C2" in r, r)
+        assertTrue("obtenue true" in r, r)
+        assertTrue("En-tête : " in r, r)
     }
 
     @Test

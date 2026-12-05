@@ -244,6 +244,9 @@ class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
     /** Largeur et hauteur du JPEG, ou null si illisibles. */
     val size: Pair<Int, Int>? by lazy { JpegInfo.size(jpeg) }
 
+    /** Repère du boîtier (image entière, zone affichée) lu dans l'en-tête (hypothèse H28), null si illisible. */
+    val space: LvSpace? by lazy { LvSpace.parse(header) }
+
     /** Zone AF du boîtier lue dans l'en-tête (hypothèse H24), null si absente ou incohérente. */
     val af: AfFrame? by lazy { AfFrame.parse(header) }
 

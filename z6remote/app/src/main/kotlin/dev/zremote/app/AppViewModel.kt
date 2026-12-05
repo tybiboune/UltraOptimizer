@@ -781,7 +781,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Diagnostic et Bluetooth ---
 
     override fun shareDiagnostic() {
-        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText()))
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report()))
     }
 
     override fun clearDiagnostic() { crash.clear(); refreshDiagnostic() }
