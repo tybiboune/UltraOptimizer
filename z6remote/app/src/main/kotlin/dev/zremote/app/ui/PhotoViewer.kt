@@ -195,6 +195,7 @@ private fun ViewerPage(
     }
     // Retouches de la recette et de l'intensité, propres à cette photo
     val edits = remember(picking) { LookEdits() }
+    var pickNote by remember { mutableStateOf<Int?>(null) }
     val pickP = edits.params(looks, pick); val pickK = edits.k(looks, pick)
     val picked by produceState<ImageBitmap?>(null, picking, pick, original, pickP, pickK) {
         val b = original?.takeIf { picking } ?: run { value = null; return@produceState }
@@ -237,6 +238,15 @@ private fun ViewerPage(
             return Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my))
         }
         val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        // En choisissant un look à couleur partielle, un toucher sur la photo prend la couleur à garder
+        val onTapAt by rememberUpdatedState { o: Offset ->
+            val src = original
+            if (picking && pickP.pcA > 0f && src != null) {
+                val hue = screenToImage(o, screen, fitPx, zoom, pan, rotation)?.let { LookImaging.hueAt(src.asAndroidBitmap(), it.x, it.y) }
+                if (hue != null) edits.params = edits.params + (pick to pickP.copy(pcH = hue))
+                pickNote = if (hue != null) R.string.look_pick_done else R.string.look_pick_neutral
+            } else tap()
+        }
         val wantHd = active && hdSrc != null && zoom > HD_ZOOM
         LaunchedEffect(hdSrc, wantHd, rotation, fitPx, iw) {
             if (!wantHd || hdSrc == null) { hdTile = null; hdLoading = false; return@LaunchedEffect }
@@ -270,7 +280,7 @@ private fun ViewerPage(
                             val hold = launch { delay(viewConfiguration.longPressTimeoutMillis); holding = true }
                             tryAwaitRelease(); hold.cancel(); holding = false
                         }
-                    }, onLongPress = {}, onTap = { tap() }, onDoubleTap = { o ->
+                    }, onLongPress = {}, onTap = { onTapAt(it) }, onDoubleTap = { o ->
                         if (zoom > 1f) { zoom = 1f; pan = Offset.Zero }
                         else {
                             val c = o - Offset(size.width / 2f, size.height / 2f)
@@ -323,6 +333,7 @@ private fun ViewerPage(
                 .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 5.dp),
                 color = Color.White.copy(alpha = 0.85f), style = CapsLabel.copy(fontSize = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium))
         }
+        PickNote(pickNote, { pickNote = null }, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 76.dp))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             if (picking) LookPicker(looks, thumb ?: original, pick, edits, onPick = { pick = it }, onCancel = { onPicking(false) },
                 onSave = { onAdd(pick, if (edits.edited(pick)) pickP else null, pickK / 100f) }, onSaveNew = actions::saveLookAs)
@@ -349,18 +360,28 @@ private class HdTile(val bitmap: ImageBitmap, val area: androidx.compose.ui.geom
  * Zone visible, en fractions de l'image non tournée : l'écran [screen] ramené dans la boîte ajustée [fit] (agrandie de
  * [zoom] autour de son centre, décalée de [pan]), puis la rotation d'affichage ([rotation], sens horaire) défaite.
  */
+/** Point touché à l'écran → fractions de l'image d'origine (zoom, décalage et rotation défaits) ; null hors de l'image. */
+internal fun screenToImage(s: Offset, screen: Size, fit: Size, zoom: Float, pan: Offset, rotation: Int): Offset? {
+    val lx = fit.width / 2 + (s.x - screen.width / 2 - pan.x) / zoom
+    val ly = fit.height / 2 + (s.y - screen.height / 2 - pan.y) / zoom
+    if (fit.width <= 0f || fit.height <= 0f || lx !in 0f..fit.width || ly !in 0f..fit.height) return null
+    return unrotate(lx / fit.width, ly / fit.height, rotation)
+}
+
+/** Fractions (u, v) de l'image affichée, tournée de [rotation] (sens horaire), vers celles de l'image d'origine. */
+private fun unrotate(u: Float, v: Float, rotation: Int): Offset = when ((rotation % 360 + 360) % 360) {
+    90 -> Offset(v, 1 - u)
+    180 -> Offset(1 - u, 1 - v)
+    270 -> Offset(1 - v, u)
+    else -> Offset(u, v)
+}
+
 internal fun hdRegion(screen: Size, fit: Size, zoom: Float, pan: Offset, rotation: Int): androidx.compose.ui.geometry.Rect? {
     fun lx(sx: Float) = (fit.width / 2 + (sx - screen.width / 2 - pan.x) / zoom).coerceIn(0f, fit.width) / fit.width
     fun ly(sy: Float) = (fit.height / 2 + (sy - screen.height / 2 - pan.y) / zoom).coerceIn(0f, fit.height) / fit.height
     val u0 = lx(0f); val u1 = lx(screen.width); val v0 = ly(0f); val v1 = ly(screen.height)
     if (u1 - u0 <= 0f || v1 - v0 <= 0f) return null
-    fun map(u: Float, v: Float): Offset = when ((rotation % 360 + 360) % 360) {
-        90 -> Offset(v, 1 - u)
-        180 -> Offset(1 - u, 1 - v)
-        270 -> Offset(1 - v, u)
-        else -> Offset(u, v)
-    }
-    val a = map(u0, v0); val b = map(u1, v1)
+    val a = unrotate(u0, v0, rotation); val b = unrotate(u1, v1, rotation)
     return androidx.compose.ui.geometry.Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
 }
 

@@ -1,5 +1,8 @@
 # Version suivante (en cours)
 
+- **Pipette de la couleur partielle dans la galerie et en relecture** : avec un look à couleur partielle en cours de
+  choix, toucher la photo prend la couleur à garder (moyenne de 5 × 5 pixels, zoom et rotation pris en compte) ;
+  « Couleur gardée » ou « Couleur trop neutre » s'affiche un instant. Ailleurs, le toucher garde son rôle habituel.
 - **Looks réglables après la prise, en relecture comme dans la galerie** : bouton « Ajuster » sous la rangée de looks —
   intensité et recette complète (couleur, couleur partielle, teintes, tonalité, virage, matière, optique et fuites de
   lumière, cadre), aperçu en direct ; l'enregistrement rend la photo en pleine définition avec ces réglages, sans

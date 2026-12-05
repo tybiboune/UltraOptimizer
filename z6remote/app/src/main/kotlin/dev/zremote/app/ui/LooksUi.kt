@@ -390,6 +390,14 @@ private fun PickHint(hue: Float) {
     }
 }
 
+/** Retour de la pipette (couleur gardée, ou trop neutre), effacé après un instant. */
+@Composable
+internal fun PickNote(note: Int?, onShown: () -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(1600); onShown() } }
+    if (note != null) Text(stringResource(note), modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.7f))
+        .padding(horizontal = 14.dp, vertical = 7.dp).testTag("pick-note"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+}
+
 /** Couleur par teinte : choix d'une des 8 plages, puis teinte, saturation et luminosité de cette plage. */
 @Composable
 private fun HueBandEditor(p: LookParams, edit: (LookParams) -> Unit) {

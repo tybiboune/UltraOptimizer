@@ -26,6 +26,27 @@ import kotlin.math.min
  * Calcul sur le GPU ([LookGpu]) dès qu'il est disponible, sinon sur le CPU ([LookRenderer]).
  */
 object LookImaging {
+    /**
+     * Teinte (0–1, au millième) moyenne de 5 × 5 pixels autour de ([nx], [ny]), coordonnées normalisées d'une image
+     * [w] × [h] ; null si la couleur est trop neutre (peu saturée ou trop sombre) pour servir de couleur partielle.
+     */
+    fun hueAt(w: Int, h: Int, nx: Float, ny: Float, pixel: (Int, Int) -> Int?): Float? {
+        if (w <= 0 || h <= 0) return null
+        val cx = (nx * w).toInt().coerceIn(0, w - 1); val cy = (ny * h).toInt().coerceIn(0, h - 1)
+        var r = 0f; var g = 0f; var b = 0f; var n = 0
+        for (y in (cy - 2).coerceAtLeast(0)..(cy + 2).coerceAtMost(h - 1)) for (x in (cx - 2).coerceAtLeast(0)..(cx + 2).coerceAtMost(w - 1)) {
+            val c = pixel(x, y) ?: continue
+            r += ((c shr 16) and 0xFF) / 255f; g += ((c shr 8) and 0xFF) / 255f; b += (c and 0xFF) / 255f; n++
+        }
+        if (n == 0) return null
+        val hsv = FloatArray(3)
+        dev.zremote.camera.LookRenderer.rgbToHsv(r / n, g / n, b / n, hsv)
+        if (hsv[1] < .15f || hsv[2] < .08f) return null
+        return Math.round(hsv[0] * 1000f) / 1000f
+    }
+
+    fun hueAt(b: Bitmap, nx: Float, ny: Float): Float? = hueAt(b.width, b.height, nx, ny) { x, y -> runCatching { b.getPixel(x, y) }.getOrNull() }
+
     private val renderers = object : LinkedHashMap<Pair<LookParams, LookStats?>, LookRenderer>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<LookParams, LookStats?>, LookRenderer>?) = size > 40
     }

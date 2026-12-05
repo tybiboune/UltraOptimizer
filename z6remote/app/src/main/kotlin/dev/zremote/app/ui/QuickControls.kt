@@ -59,6 +59,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -450,6 +454,18 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
     var pan by remember { mutableStateOf(Offset.Zero) }
     var pull by remember { mutableFloatStateOf(0f) }
     val shown = looked ?: base
+    // Look à couleur partielle : un toucher sur la photo prend la couleur à garder
+    var pickNote by remember { mutableStateOf<Int?>(null) }
+    val onTapAt by rememberUpdatedState { o: Offset, box: Size ->
+        val b = base
+        if (p.pcA > 0f && b != null) {
+            val a = b.width.toFloat() / b.height
+            val fit = if (box.width / box.height > a) Size(box.height * a, box.height) else Size(box.width, box.width / a)
+            val hue = screenToImage(o, box, fit, zoom, pan + Offset(0f, pull), 0)?.let { dev.zremote.app.LookImaging.hueAt(b.asAndroidBitmap(), it.x, it.y) }
+            if (hue != null) edits.params = edits.params + (picked to p.copy(pcH = hue))
+            pickNote = if (hue != null) R.string.look_pick_done else R.string.look_pick_neutral
+        }
+    }
     // Fond réactif aux touchers : la visée dessous (élément recouvert) ne les reçoit pas
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.97f)).pointerInput(Unit) {
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
@@ -457,7 +473,7 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
         if (shown != null) {
             Image(shown, stringResource(R.string.last_shot), Modifier.fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { o ->
+                    detectTapGestures(onTap = { onTapAt(it, Size(size.width.toFloat(), size.height.toFloat())) }, onDoubleTap = { o ->
                         if (zoom > 1f) { zoom = 1f; pan = Offset.Zero } else { zoom = 2.5f; pan = (Offset(size.width / 2f, size.height / 2f) - o) * 1.5f }
                     })
                 }
@@ -480,6 +496,7 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
         if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it },
             onSave = { if (edits.edited(picked)) actions.saveShotWithLookAs(picked, p, k / 100f) else actions.saveShotWithLook(picked) },
             Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp), edits = edits, onSaveNew = actions::saveLookAs)
+        PickNote(pickNote, { pickNote = null }, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 76.dp))
         if (image == null) {
             Glass(Modifier.align(Alignment.Center).padding(24.dp), shape = CircleShape) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
