@@ -406,6 +406,12 @@
     <string name="look_review_hint">Changer de look après coup : l\'original est gardé, rien n\'est perdu.</string>
     <string name="look_review_save">Enregistrer cette version</string>
     <string name="viewer_original">Original</string>
+    <string name="control_priority">Priorité des commandes</string>
+    <string name="control_phone">Téléphone</string>
+    <string name="control_camera">Boîtier</string>
+    <string name="control_phone_hint">Les réglages se pilotent depuis le téléphone ; les commandes du boîtier peuvent être verrouillées pendant ce temps. Le mode d\'exposition (P, S, A, M) peut rester fixé par la molette.</string>
+    <string name="control_camera_hint">Le boîtier garde ses commandes ; certains réglages ne se changent alors que sur lui.</string>
+    <string name="control_refused">Le boîtier n\'a pas cédé la priorité au téléphone : les réglages tenus par ses molettes ne se changent que sur lui.</string>
     <string name="viewer_add_look">Ajouter un look</string>
     <string name="viewer_add_look_short">+ Look</string>
     <string name="viewer_photo_version">Photo %1$d sur %2$d · %3$s</string>

@@ -91,6 +91,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -214,7 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     private val pro = combine(controller.recording, studioUi, camerasUi, session.lut) { r, st, c, l -> Pro(r, st, c, l?.title?.ifBlank { "LUT" }) }
-    private val finish = combine(diagnostic, ble) { d, b -> d to b }
+    private val finish = combine(diagnostic, ble, controller.control) { d, b, c -> Triple(d, b, c) }
     private val extrasAndPro = combine(extras, pro, finish) { a, b, c -> Triple(a, b, c) }
 
     val cameraUi: StateFlow<CameraUi> = combine(controller.state, controller.properties, local, session.settings, extrasAndPro) { st, props, l, s, (ex, p, fin) ->
@@ -227,7 +228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
-            diagnostic = fin.first, ble = fin.second,
+            diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -242,6 +243,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     init {
         refreshDiagnostic()
+        // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
+        viewModelScope.launch {
+            controller.state.filterIsInstance<ControllerState.Connected>().distinctUntilChanged { a, b -> a.session == b.session }.collect {
+                if (session.settings.value.phonePriority && controller.control.value == null) _messages.tryEmit(str(R.string.control_refused))
+            }
+        }
         viewModelScope.launch {
             controller.notices.collect { n ->
                 when (n) {
@@ -827,6 +834,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Galerie et transferts ---
 
     override fun setAutoTransfer(mode: AutoTransfer) = session.updateSettings { it.copy(autoTransfer = mode) }
+
+    override fun setPhonePriority(on: Boolean) = session.updateSettings { it.copy(phonePriority = on) }
 
     override fun openGallery() { screen.value = Screen.GALLERY; refresh() }
 

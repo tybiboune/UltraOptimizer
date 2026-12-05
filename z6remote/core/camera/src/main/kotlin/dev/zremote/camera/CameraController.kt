@@ -113,6 +113,28 @@ class CameraController(
     @Volatile var lastFrameSize: Pair<Int, Int>? = null
         private set
 
+    /**
+     * Priorité des commandes voulue : vrai, le téléphone pilote (le boîtier rend ses réglages modifiables à distance) ;
+     * faux, les commandes du boîtier gardent la main. Appliquée à chaque connexion.
+     */
+    @Volatile var hostControl: Boolean = true
+        private set
+    private val _control = MutableStateFlow<Boolean?>(null)
+    /** Priorité obtenue du boîtier : vrai = téléphone, faux = boîtier, null = pas de bascule possible (opération absente ou refusée). */
+    val control: StateFlow<Boolean?> = _control.asStateFlow()
+
+    /** Change la priorité des commandes ; connecté, elle s'applique aussitôt et les réglages sont relus (modifiables ou non). */
+    suspend fun setHostControl(on: Boolean) {
+        hostControl = on
+        val cam = camera ?: return
+        applyControl(cam)
+        loadProperties(cam)
+    }
+
+    private suspend fun applyControl(cam: NikonCamera) {
+        _control.value = runCatching { cam.changeCameraMode(hostControl) }.getOrDefault(false).let { ok -> if (ok) hostControl else null }
+    }
+
     /** Code de la vitesse d'obturation : propriété Nikon si disponible, sinon standard. */
     val shutterCode: Int? get() = SHUTTER_CODES.firstOrNull { it in _properties.value }
 
@@ -125,7 +147,12 @@ class CameraController(
     suspend fun disconnect() {
         val cam = camera
         withContext(NonCancellable) {
-            withTimeoutOrNull(2_000) { runCatching { cam?.client?.transaction(dev.zremote.ptp.Op.CLOSE_SESSION) } }
+            withTimeoutOrNull(2_000) {
+                // Le boîtier reprend la main avant la fermeture de session
+                if (_control.value == true) runCatching { cam?.changeCameraMode(false) }
+                runCatching { cam?.client?.transaction(dev.zremote.ptp.Op.CLOSE_SESSION) }
+            }
+            _control.value = null
             loop?.cancelAndJoin()
             loop = null
             cam?.client?.close()
@@ -147,6 +174,7 @@ class CameraController(
                 client = openClient()
                 val cam = NikonCamera(client)
                 val info = cam.open()
+                applyControl(cam)
                 loadProperties(cam)
                 camera = cam
                 everConnected = true

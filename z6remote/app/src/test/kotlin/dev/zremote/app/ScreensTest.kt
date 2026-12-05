@@ -128,6 +128,7 @@ class ScreensTest {
         override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
         override fun startBurst() { calls += "burst" }
         override fun startSelfTimer(seconds: Int) { calls += "timer $seconds" }
+        override fun setPhonePriority(on: Boolean) { calls += "priority $on" }
         var preview: ImageBitmap? = null
         override suspend fun lastShotPreview(): ImageBitmap? = preview
         override fun focusAndCapture(nx: Float, ny: Float) { calls += "focus+photo %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
@@ -391,6 +392,22 @@ class ScreensTest {
         compose.onNodeWithText("Bracketing d'exposition (HDR)", substring = true).performScrollTo().assertExists()   // à tous les niveaux
         compose.onNodeWithText("Pose longue", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Pose B", substring = true).assertDoesNotExist()
+    }
+
+    /** Priorité des commandes : téléphone par défaut ; le refus du boîtier est signalé ; retour au boîtier. */
+    @Test
+    fun prioriteDesCommandes() {
+        val rec = Recorder()
+        var ui by mutableStateOf(connected(UiLevel.SIMPLE).copy(control = true))
+        compose.setContent { ZRemoteTheme { ToolsContent(ui, rec) {} } }
+        compose.onNodeWithContentDescription("Téléphone").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Le mode d'exposition (P, S, A, M) peut rester fixé par la molette.", substring = true).assertExists()
+        ui = ui.copy(control = null)
+        compose.onNodeWithText("Le boîtier n'a pas cédé la priorité au téléphone", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Boîtier").performClick()
+        ui = ui.copy(phonePriority = false, control = false)
+        compose.onNodeWithText("Le boîtier garde ses commandes", substring = true).performScrollTo().assertExists()
+        assertEquals(listOf("priority false"), rec.calls)
     }
 
     @Test

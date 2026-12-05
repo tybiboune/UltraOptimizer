@@ -67,6 +67,8 @@ data class Settings(
     val routerMode: Boolean = false,
     val handling: Handling = Handling(),
     val looks: LookState = LookState(),
+    /** Priorité des commandes au téléphone (ChangeCameraMode) ; sinon le boîtier garde la main. */
+    val phonePriority: Boolean = true,
 )
 
 /**
@@ -111,6 +113,7 @@ class CameraSession(private val app: Application) {
                     e.split('=').takeIf { it.size == 2 }?.let { (id, h) -> h.toFloatOrNull()?.let { id to it } }
                 }?.toMap() ?: emptyMap(),
             ),
+            phonePriority = prefs.getBoolean("phonePriority", true),
         ),
     )
 
@@ -118,12 +121,14 @@ class CameraSession(private val app: Application) {
         prefs.getString(key, null)?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: def
 
     fun updateSettings(f: (Settings) -> Settings) {
+        val before = settings.value.phonePriority
         val s = settings.updateAndGet(f)
+        if (s.phonePriority != before) scope.launch { runCatching { controller.setHostControl(s.phonePriority) } }
         prefs.edit {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode); remove("immersive")
+            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority)
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
             putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
@@ -143,7 +148,9 @@ class CameraSession(private val app: Application) {
     }
 
     /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
-    val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000))
+    val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000)).also { c ->
+        scope.launch { c.setHostControl(settings.value.phonePriority) }
+    }
     val runner = SequenceRunner(scope)
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
     val presets = PresetStore(app)
@@ -232,7 +239,7 @@ class CameraSession(private val app: Application) {
         scope.launch {
             try {
                 demo?.close()
-                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
+                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer(), bodyPriority = true))
                 usbDevice = null; link.value = Link.DEMO
                 controller.connect()
             } finally {

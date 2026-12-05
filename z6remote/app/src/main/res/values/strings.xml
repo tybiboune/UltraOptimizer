@@ -406,6 +406,12 @@
     <string name="look_review_hint">Change the look afterwards: the original is kept, nothing is lost.</string>
     <string name="look_review_save">Save this version</string>
     <string name="viewer_original">Original</string>
+    <string name="control_priority">Control priority</string>
+    <string name="control_phone">Phone</string>
+    <string name="control_camera">Camera</string>
+    <string name="control_phone_hint">Settings are driven from the phone; the camera\'s own controls may be locked meanwhile. The exposure mode (P, S, A, M) can stay set by the mode dial.</string>
+    <string name="control_camera_hint">The camera keeps its controls; some settings can then only be changed on it.</string>
+    <string name="control_refused">The camera did not hand control over to the phone: settings held by its dials can only be changed on it.</string>
     <string name="viewer_add_look">Add a look</string>
     <string name="viewer_add_look_short">+ Look</string>
     <string name="viewer_photo_version">Photo %1$d of %2$d · %3$s</string>

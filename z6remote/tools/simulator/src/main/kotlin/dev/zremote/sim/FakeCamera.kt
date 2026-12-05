@@ -37,6 +37,8 @@ class FakeCamera(
     /** Chaque vue produit un NEF (format « Undefined ») en plus du JPEG. */
     val rawPlusJpeg: Boolean = false,
     initialImages: Int = 3,
+    /** Comme un vrai boîtier : ses commandes ont la priorité (réglages en lecture seule) jusqu'à ChangeCameraMode(1). */
+    val bodyPriority: Boolean = false,
     renderer: FrameRenderer? = null,
     /** Horloge de l'animation (ms) : la balle avance avec le temps, pas avec le nombre d'images. */
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -60,6 +62,11 @@ class FakeCamera(
     val focusAtCapture = mutableListOf<Int>()
     var recording = false
         private set
+
+    /** Pilotage par l'hôte (ChangeCameraMode) ; modes reçus, dans l'ordre (tests). */
+    private var hostMode = false
+    val cameraModes = mutableListOf<Int>()
+    private val locked get() = bodyPriority && !hostMode
 
     private val props = linkedMapOf(
         Prop.BATTERY_LEVEL to desc(Prop.BATTERY_LEVEL, DataType.UINT8, false, 87, PropForm.Range(n(0), n(100), n(1))),
@@ -135,7 +142,7 @@ class FakeCamera(
             NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
             NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE, NikonOp.TERMINATE_CAPTURE,
             Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
-            NikonOp.MF_DRIVE, NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC))
+            NikonOp.MF_DRIVE, NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC, NikonOp.CHANGE_CAMERA_MODE))
         if (eventsViaGetEvent) add(NikonOp.GET_EVENT)
     }
 
@@ -202,9 +209,14 @@ class FakeCamera(
         if (code != Op.OPEN_SESSION && code != Op.GET_DEVICE_INFO && !sessionOpen) return SimResult(Resp.SESSION_NOT_OPEN)
         return when (code) {
             Op.OPEN_SESSION -> if (sessionOpen) SimResult(Resp.SESSION_ALREADY_OPEN) else { sessionOpen = true; SimResult(Resp.OK) }
-            Op.CLOSE_SESSION -> { sessionOpen = false; liveView = false; SimResult(Resp.OK) }
+            Op.CLOSE_SESSION -> { sessionOpen = false; liveView = false; hostMode = false; SimResult(Resp.OK) }
+            NikonOp.CHANGE_CAMERA_MODE -> when (val m = params.firstOrNull()) {
+                0, 1 -> { hostMode = m == 1; cameraModes += m; SimResult(Resp.OK) }
+                else -> SimResult(NikonResp.CHANGE_CAMERA_MODE_FAILED)
+            }
             Op.GET_DEVICE_INFO -> SimResult(Resp.OK, deviceInfo().encode())
-            Op.GET_DEVICE_PROP_DESC -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, it.encode()) } ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
+            Op.GET_DEVICE_PROP_DESC -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, (if (locked) it.copy(writable = false) else it).encode()) }
+                ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
             Op.GET_DEVICE_PROP_VALUE -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, encodeValue(it.dataType, it.current)) } ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
             Op.SET_DEVICE_PROP_VALUE -> setProp(params.firstOrNull(), dataIn)
             NikonOp.DEVICE_READY -> deviceReady()
@@ -307,7 +319,7 @@ class FakeCamera(
 
     private fun setProp(code: Int?, dataIn: ByteArray?): SimResult {
         val d = props[code] ?: return SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
-        if (!d.writable) return SimResult(Resp.ACCESS_DENIED)
+        if (!d.writable || locked) return SimResult(Resp.ACCESS_DENIED)
         val v = runCatching { decodeValue(d.dataType, dataIn ?: ByteArray(0)) }.getOrNull() ?: return SimResult(Resp.INVALID_DEVICE_PROP_FORMAT)
         val valid = when (val f = d.form) {
             is PropForm.Enumeration -> v in f.values

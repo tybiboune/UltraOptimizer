@@ -45,6 +45,15 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
         }
         if (advanced) PresetSection(ui, actions)
         if (ui.level == UiLevel.PRO) ProTools(ui, actions, onStarted)
+        ZSection(stringResource(R.string.control_priority)) {
+            ZChoices(listOf(
+                MenuOption(stringResource(R.string.control_phone), ui.phonePriority) { actions.setPhonePriority(true) },
+                MenuOption(stringResource(R.string.control_camera), !ui.phonePriority) { actions.setPhonePriority(false) },
+            ))
+            val refused = ui.connected && ui.phonePriority && ui.control == null
+            ZNote(stringResource(when { refused -> R.string.control_refused; ui.phonePriority -> R.string.control_phone_hint; else -> R.string.control_camera_hint }),
+                error = refused)
+        }
         ZSection(stringResource(R.string.auto_transfer_phone)) { AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer) }
         DiagnosticSection(ui.diagnostic, actions)
     }

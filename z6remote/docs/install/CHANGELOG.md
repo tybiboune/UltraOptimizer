@@ -1,5 +1,10 @@
 # Version suivante (en cours)
 
+- **Priorité des commandes au téléphone** (USB et Wi-Fi) : à la connexion, l'application demande au boîtier de lui
+  céder la main (opération Nikon ChangeCameraMode, comme les logiciels de pilotage sur ordinateur) ; les réglages qu'il
+  gardait en lecture seule deviennent modifiables depuis le téléphone. Il la reprend à la déconnexion. Outils › Priorité
+  des commandes : Téléphone (par défaut) ou Boîtier. Si le boîtier refuse, un message le dit. Le mode d'exposition
+  (P, S, A, M) peut rester fixé par la molette. Hypothèse H27, à confirmer sur Z6 III.
 - **Versions d'une photo** : avec « Look + original », les deux sont associées dans la galerie (pastille ambrée sur la
   vignette, nombre de versions). Dans la visionneuse, une rangée « Original · versions » sous la photo : un toucher passe
   de l'une à l'autre, le choix suit d'une photo à l'autre, maintenir le doigt sur une version montre l'original. La

@@ -58,6 +58,17 @@ class NikonCamera(val client: PtpTransport) {
         return propValue(code, dataType)
     }
 
+    /**
+     * Pilotage par l'hôte (ChangeCameraMode 0x90C2, « full PC control mode » selon libgphoto2) : [host] vrai, le
+     * téléphone a la main sur les réglages (le boîtier les rend modifiables) ; faux, les commandes du boîtier reprennent
+     * la priorité. Rend false si le boîtier refuse (ChangeCameraModeFailed) ou ne connaît pas l'opération.
+     * Hypothèse H27, à valider sur Z6 III.
+     */
+    suspend fun changeCameraMode(host: Boolean): Boolean {
+        if (!supports(NikonOp.CHANGE_CAMERA_MODE)) return false
+        return client.transaction(NikonOp.CHANGE_CAMERA_MODE, listOf(if (host) 1 else 0)).isOk
+    }
+
     /** Propriétés Nikon propriétaires annoncées par GetVendorPropCodes (tableau u16). */
     suspend fun vendorPropCodes(): List<Int> {
         requireOp(NikonOp.GET_VENDOR_PROP_CODES)

@@ -1,0 +1,74 @@
+package dev.zremote.camera
+
+import dev.zremote.ptp.Prop
+import dev.zremote.ptpip.PtpIpClient
+import dev.zremote.ptpip.PtpIpConfig
+import dev.zremote.sim.FakeCamera
+import dev.zremote.sim.PtpIpSimulator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Priorité des commandes : le boîtier garde la main (réglages en lecture seule) tant que l'hôte ne la prend pas (0x90C2). */
+class ControlModeTest {
+    @Test
+    fun `le telephone prend la main a la connexion, la rend a la deconnexion`() {
+        val cam = FakeCamera(bodyPriority = true)
+        PtpIpSimulator(cam).use { sim ->
+            runBlocking {
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val ctl = CameraController(scope, {
+                    PtpIpClient(PtpIpConfig("127.0.0.1", sim.port, readTimeoutMs = 5_000)).also { c -> try { c.connect() } catch (t: Throwable) { c.close(); throw t } }
+                }, ReconnectPolicy(5, 20, 100), heartbeatMs = 200)
+                try {
+                    ctl.connect()
+                    withTimeout(5_000) { ctl.state.filterIsInstance<ControllerState.Connected>().first() }
+                    assertEquals(listOf(1), cam.cameraModes)
+                    assertEquals(true, ctl.control.value)
+                    assertTrue(ctl.properties.value.getValue(Prop.F_NUMBER).writable)
+                    ctl.setProperty(Prop.F_NUMBER, dev.zremote.ptp.PtpValue.Num(560))
+                    // Priorité au boîtier : ses réglages repassent en lecture seule, l'écriture est refusée
+                    ctl.setHostControl(false)
+                    assertEquals(false, ctl.control.value)
+                    assertFalse(ctl.properties.value.getValue(Prop.F_NUMBER).writable)
+                    assertFailsWith<Throwable> { ctl.setProperty(Prop.F_NUMBER, dev.zremote.ptp.PtpValue.Num(800)) }
+                    ctl.setHostControl(true)
+                    assertTrue(ctl.properties.value.getValue(Prop.F_NUMBER).writable)
+                    ctl.disconnect()
+                    assertEquals(listOf(1, 0, 1, 0), cam.cameraModes)
+                    assertEquals(null, ctl.control.value)
+                } finally { ctl.disconnect(); scope.cancel() }
+            }
+        }
+    }
+
+    @Test
+    fun `sans prise de main, tout reste au boitier`() {
+        val cam = FakeCamera(bodyPriority = true)
+        PtpIpSimulator(cam).use { sim ->
+            runBlocking {
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val ctl = CameraController(scope, {
+                    PtpIpClient(PtpIpConfig("127.0.0.1", sim.port, readTimeoutMs = 5_000)).also { c -> try { c.connect() } catch (t: Throwable) { c.close(); throw t } }
+                }, ReconnectPolicy(5, 20, 100), heartbeatMs = 200)
+                try {
+                    ctl.setHostControl(false)
+                    ctl.connect()
+                    withTimeout(5_000) { ctl.state.filterIsInstance<ControllerState.Connected>().first() }
+                    assertEquals(listOf(0), cam.cameraModes)
+                    assertFalse(ctl.properties.value.getValue(Prop.F_NUMBER).writable)
+                } finally { ctl.disconnect(); scope.cancel() }
+            }
+        }
+    }
+}

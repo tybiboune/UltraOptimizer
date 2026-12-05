@@ -166,6 +166,9 @@ data class CameraUi(
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
     val presets: List<Preset> = emptyList(),
+    /** Priorité des commandes voulue (téléphone) et obtenue du boîtier (vrai : téléphone, faux : boîtier, null : pas de bascule). */
+    val phonePriority: Boolean = true,
+    val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
     val recordingSince: Long? = null,
@@ -271,6 +274,8 @@ interface CameraActions {
     fun importPresets() {}
     fun exportPresets() {}
     fun setAutoTransfer(mode: AutoTransfer) {}
+    /** Priorité des commandes : téléphone (vrai) ou boîtier. */
+    fun setPhonePriority(on: Boolean) {}
     // Pro
     fun toggleRecording() {}
     fun importLut() {}
