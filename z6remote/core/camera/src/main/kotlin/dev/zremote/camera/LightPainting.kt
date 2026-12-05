@@ -4,6 +4,8 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -14,7 +16,7 @@ data class LpPoint(val x: Float, val y: Float, val t: Long)
 enum class LpPace { DRAWN, EVEN }
 
 /** Dessins tout faits. */
-enum class LpPreset { HEART, STAR, SPIRAL }
+enum class LpPreset { HEART, STAR, SPIRAL, INFINITY, CIRCLE, FLOWER, WAVE, BOLT, SMILEY }
 
 /**
  * Dessin du pinceau lumineux : traits successifs (lumière allumée), parcourus dans l'ordre ; entre deux traits le
@@ -27,6 +29,37 @@ class LightDrawing(strokes: List<List<LpPoint>>, val aspect: Float = 1.5f) {
 
     fun length(s: List<LpPoint>): Float { var l = 0f; for (i in 1 until s.size) l += dist(s[i - 1], s[i]); return l }
     internal fun dist(a: LpPoint, b: LpPoint) = hypot((a.x - b.x) * aspect, a.y - b.y)
+
+    /** Boîte englobante (minX, minY, maxX, maxY, fractions du cadre), null sans trait. */
+    fun bounds(): FloatArray? {
+        if (strokes.isEmpty()) return null
+        val b = floatArrayOf(1f, 1f, 0f, 0f)
+        for (s in strokes) for (p in s) { b[0] = min(b[0], p.x); b[1] = min(b[1], p.y); b[2] = max(b[2], p.x); b[3] = max(b[3], p.y) }
+        return b
+    }
+
+    /** Taille : part de la largeur ou de la hauteur du cadre occupée par la figure (la plus grande des deux), 0..1. */
+    val extent: Float get() = bounds()?.let { max(it[2] - it[0], it[3] - it[1]) } ?: 0f
+
+    /**
+     * La figure agrandie ou réduite de [scale] autour de son centre, et déplacée de ([dx], [dy]) (fractions du cadre) ;
+     * elle reste entière dans le cadre (échelle bornée, position ramenée) et garde une taille minimale. Les instants des
+     * points ne changent pas : le rythme du dessin est gardé.
+     */
+    fun transformed(scale: Float, dx: Float = 0f, dy: Float = 0f): LightDrawing {
+        val b = bounds() ?: return this
+        val w = b[2] - b[0]; val h = b[3] - b[1]
+        val big = max(w, h)
+        if (big <= 0f) return this
+        val most = min(if (w > 0f) 1f / w else Float.MAX_VALUE, if (h > 0f) 1f / h else Float.MAX_VALUE)
+        val f = scale.coerceIn(min(MIN_EXTENT / big, 1f), most)
+        val cx = (b[0] + b[2]) / 2; val cy = (b[1] + b[3]) / 2
+        val hw = w * f / 2; val hh = h * f / 2
+        val nx = (cx + dx).coerceIn(hw, 1f - hw); val ny = (cy + dy).coerceIn(hh, 1f - hh)
+        return LightDrawing(strokes.map { s ->
+            s.map { p -> LpPoint((nx + (p.x - cx) * f).coerceIn(0f, 1f), (ny + (p.y - cy) * f).coerceIn(0f, 1f), p.t) }
+        }, aspect)
+    }
 
     /**
      * Minutage du guide (et de la pose) : chaque trait reçoit une part du temps de tracé selon [pace] (durée au doigt,
@@ -68,6 +101,8 @@ class LightDrawing(strokes: List<List<LpPoint>>, val aspect: Float = 1.5f) {
         const val MIN_STROKE = 400L
         /** Marge en fin de pose, lumière éteinte. */
         const val TAIL = 300L
+        /** Taille minimale d'une figure réduite (part du cadre). */
+        const val MIN_EXTENT = .08f
 
         fun decode(text: String): LightDrawing? = runCatching {
             val (a, body) = text.split('#', limit = 2)
@@ -83,20 +118,43 @@ class LightDrawing(strokes: List<List<LpPoint>>, val aspect: Float = 1.5f) {
                 val (x, y) = f(i.toDouble() / n); LpPoint(x.toFloat(), y.toFloat(), i * 30L)
             }
             val k = 1.0 / aspect   // une même taille en largeur et en hauteur
-            val stroke = when (p) {
-                LpPreset.HEART -> curve(80) { u ->
+            fun ring(cx: Double, cy: Double, r: Double, n: Int = 60) = curve(n) { u -> val a = -PI / 2 + u * 2 * PI; (cx + r * k * cos(a)) to (cy + r * sin(a)) }
+            val strokes = when (p) {
+                LpPreset.HEART -> listOf(curve(80) { u ->
                     val a = u * 2 * PI
                     (.5 + .24 * k * sin(a).pow(3)) to (.47 - (.13 * cos(a) - .05 * cos(2 * a) - .02 * cos(3 * a) - .01 * cos(4 * a)) * 1.35)
-                }
-                LpPreset.STAR -> curve(100) { u ->
+                })
+                LpPreset.STAR -> listOf(curve(100) { u ->
                     fun pt(j: Int) = (-PI / 2 + j * 4 * PI / 5).let { a -> (.5 + .3 * k * cos(a)) to (.5 + .3 * sin(a)) }
                     val i = (u * 5).toInt().coerceAtMost(4); val f = u * 5 - i
                     val a = pt(i); val b = pt(i + 1)
                     (a.first + (b.first - a.first) * f) to (a.second + (b.second - a.second) * f)
-                }
-                LpPreset.SPIRAL -> curve(120) { u -> val a = u * 6 * PI; val r = .02 + u * .28; (.5 + r * k * cos(a)) to (.5 + r * sin(a)) }
+                })
+                LpPreset.SPIRAL -> listOf(curve(120) { u -> val a = u * 6 * PI; val r = .02 + u * .28; (.5 + r * k * cos(a)) to (.5 + r * sin(a)) })
+                // Lemniscate de Bernoulli, parcourue d'un seul trait depuis le croisement
+                LpPreset.INFINITY -> listOf(curve(120) { u ->
+                    val a = PI / 2 + u * 2 * PI; val d = 1 + sin(a) * sin(a)
+                    (.5 + .42 * k * cos(a) / d) to (.5 + .42 * sin(a) * cos(a) / d)
+                })
+                LpPreset.CIRCLE -> listOf(ring(.5, .5, .3, 90))
+                // Rose à cinq pétales, l'un vers le haut
+                LpPreset.FLOWER -> listOf(curve(160) { u -> val a = u * PI; val r = .3 * cos(5 * (a + PI / 2)); (.5 + r * k * cos(a)) to (.5 + r * sin(a)) })
+                LpPreset.WAVE -> listOf(curve(100) { u -> (.5 + (u - .5) * .9 * k) to (.5 - .14 * sin(u * 4 * PI)) })
+                LpPreset.BOLT -> listOf(listOf(.58 to .18, .4 to .52, .54 to .5, .42 to .84, .64 to .44, .5 to .46, .62 to .18).let { c ->
+                    curve(96) { u ->
+                        val i = (u * (c.size - 1)).toInt().coerceAtMost(c.size - 2); val f = u * (c.size - 1) - i
+                        val (ax, ay) = c[i]; val (bx, by) = c[i + 1]
+                        (.5 + (ax + (bx - ax) * f - .5) * 1.4 * k) to (ay + (by - ay) * f)
+                    }
+                })
+                // Visage souriant : contour, deux yeux, sourire (quatre traits, lumière éteinte entre eux)
+                LpPreset.SMILEY -> listOf(
+                    ring(.5, .5, .3, 72),
+                    ring(.5 - .1 * k, .42, .03, 16), ring(.5 + .1 * k, .42, .03, 16),
+                    curve(30) { u -> val a = PI * (.15 + .7 * u); (.5 - .17 * k * cos(a)) to (.53 + .12 * sin(a)) },
+                )
             }
-            return LightDrawing(listOf(stroke), aspect)
+            return LightDrawing(strokes, aspect)
         }
     }
 }

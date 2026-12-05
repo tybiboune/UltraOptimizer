@@ -748,3 +748,17 @@ S.update({
  "lp_description": ("Drawing area", "Zone de dessin"),
 })
 LABELLED |= {"trigger_faces_ready", "trigger_gesture_wait", "trigger_countdown", "lp_info", "lp_move", "seq_lp_done"}
+
+S.update({
+    "lp_infinity": ("Infinity", "Infini"),
+    "lp_circle": ("Circle", "Cercle"),
+    "lp_flower": ("Flower", "Fleur"),
+    "lp_wave": ("Wave", "Vague"),
+    "lp_bolt": ("Lightning", "Éclair"),
+    "lp_smiley": ("Smiley", "Sourire"),
+    "lp_size": ("Size", "Taille"),
+    "lp_fit": ("Full frame", "Plein cadre"),
+    "lp_smaller": ("Smaller", "Plus petit"),
+    "lp_bigger": ("Bigger", "Plus grand"),
+    "lp_pinch_hint": ("Or with two fingers on the drawing: pinch to resize, slide to move.", "Ou à deux doigts sur le dessin : pincez pour agrandir ou réduire, glissez pour déplacer."),
+})

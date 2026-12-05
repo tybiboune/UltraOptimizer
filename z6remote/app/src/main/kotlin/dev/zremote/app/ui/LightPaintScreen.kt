@@ -8,6 +8,12 @@ import android.media.ToneGenerator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -71,6 +77,16 @@ import kotlin.math.sin
 private val LightInk = Color(0xFF7FE3FF)
 private val MoveInk = Color(0xFFFF9F43)
 private val LP_DURATIONS = listOf(0, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+private val LP_PRESETS = listOf(
+    LpPreset.HEART to R.string.lp_heart, LpPreset.STAR to R.string.lp_star, LpPreset.INFINITY to R.string.lp_infinity,
+    LpPreset.CIRCLE to R.string.lp_circle, LpPreset.SPIRAL to R.string.lp_spiral, LpPreset.FLOWER to R.string.lp_flower,
+    LpPreset.WAVE to R.string.lp_wave, LpPreset.BOLT to R.string.lp_bolt, LpPreset.SMILEY to R.string.lp_smiley,
+)
+/** Pas des boutons de taille : ×1,25 / ÷1,25. */
+private const val LP_STEP = 1.25f
+
+/** Centre de la figure (fractions du cadre). */
+private fun LightDrawing.center(): Pair<Float, Float> = bounds()?.let { (it[0] + it[2]) / 2 to (it[1] + it[3]) / 2 } ?: (.5f to .5f)
 
 /** Pinceau lumineux, plein écran sur la prise de vue : le dessin, puis le guide pendant la pose. */
 @Composable
@@ -102,6 +118,9 @@ private fun LightPaintEditor(lp: LightPaintUi, actions: CameraActions) {
 private fun DrawingArea(lp: LightPaintUi, actions: CameraActions) {
     val d = lp.drawing
     val current = remember { mutableStateListOf<LpPoint>() }
+    // Deux doigts : la figure s'agrandit, se réduit et se déplace (aperçu en direct, enregistrée au lâcher)
+    var pinched by remember { mutableStateOf<LightDrawing?>(null) }
+    val shown = pinched ?: d
     val description = stringResource(R.string.lp_description)
     Box(Modifier.aspectRatio(d.aspect).semantics { contentDescription = description }.testTag("lp-draw")) {
         lp.frame?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, alpha = 0.5f) }
@@ -112,18 +131,30 @@ private fun DrawingArea(lp: LightPaintUi, actions: CameraActions) {
                 val offset = (d.strokes.lastOrNull()?.last()?.t ?: -1_000L) + 1_000L
                 fun point(o: Offset, t: Long) = LpPoint((o.x / size.width).coerceIn(0f, 1f), (o.y / size.height).coerceIn(0f, 1f), offset + t - down.uptimeMillis)
                 current.clear(); current += point(down.position, down.uptimeMillis)
+                var zoom = 1f; var pan = Offset.Zero; var pinch = false
                 while (true) {
                     val e = awaitPointerEvent()
-                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!c.pressed) break
+                    val pressed = e.changes.count { it.pressed }
+                    if (pressed == 0) break
+                    if (pressed >= 2 && !d.isEmpty) {
+                        // Second doigt posé : plus de trait, la figure suit le pincement
+                        pinch = true; current.clear()
+                        zoom *= e.calculateZoom(); pan += e.calculatePan()
+                        pinched = d.transformed(zoom, pan.x / size.width, pan.y / size.height)
+                        e.changes.forEach { it.consume() }
+                        continue
+                    }
+                    if (pinch) { e.changes.forEach { it.consume() }; continue }      // un doigt reste après le pincement : rien
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: continue
                     c.consume()
                     current += point(c.position, c.uptimeMillis)
                 }
-                if (current.size > 1) actions.lpDraw(LightDrawing(d.strokes + listOf(current.toList()), d.aspect))
-                current.clear()
+                if (pinch) pinched?.let { actions.lpDraw(it) }
+                else if (current.size > 1) actions.lpDraw(LightDrawing(d.strokes + listOf(current.toList()), d.aspect))
+                current.clear(); pinched = null
             }
         }) {
-            d.strokes.forEach { s -> lightStroke(s, glow = true); drawCircle(Color.White, 4.dp.toPx(), at(s[0])) }
+            shown.strokes.forEach { s -> lightStroke(s, glow = true); drawCircle(Color.White, 4.dp.toPx(), at(s[0])) }
             if (current.size > 1) lightStroke(current, glow = true)
         }
         if (d.isEmpty && current.isEmpty()) Text(stringResource(R.string.lp_draw_hint), Modifier.align(Alignment.Center), color = Color.White.copy(alpha = 0.8f),
@@ -136,6 +167,7 @@ private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier
     val d = lp.drawing
     val plan = remember(d, lp.pace, lp.durationS) { d.plan(lp.pace, lp.durationS * 1_000L) }
     val locale = LocalConfiguration.current.locales[0]
+    val smaller = stringResource(R.string.lp_smaller); val bigger = stringResource(R.string.lp_bigger)
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = ZGap) {
         Text(stringResource(R.string.lp_title), style = MaterialTheme.typography.titleSmall, color = Color.White)
         ZNote(if (plan == null) stringResource(R.string.lp_draw_hint)
@@ -145,8 +177,22 @@ private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier
             ZButton(stringResource(R.string.lp_clear), { actions.lpDraw(LightDrawing(emptyList(), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
         }
         ZSection(stringResource(R.string.lp_presets)) {
-            ZChoices(listOf(LpPreset.HEART to R.string.lp_heart, LpPreset.STAR to R.string.lp_star, LpPreset.SPIRAL to R.string.lp_spiral)
-                .map { (p, r) -> MenuOption(stringResource(r)) { actions.lpDraw(LightDrawing.preset(p, d.aspect)) } })
+            ZChoices(LP_PRESETS.map { (p, r) -> MenuOption(stringResource(r)) { actions.lpDraw(LightDrawing.preset(p, d.aspect)) } }, columns = 3)
+        }
+        // Taille : boutons pas à pas, plein cadre ; ou deux doigts sur le dessin
+        ZSection(stringResource(R.string.lp_size)) {
+            val pct = (d.extent * 100).roundToInt()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZButton("−", { actions.lpDraw(d.transformed(1 / LP_STEP)) }, Modifier.weight(1f).semantics { contentDescription = smaller },
+                    enabled = !d.isEmpty && d.extent > LightDrawing.MIN_EXTENT + .005f)
+                Text(if (d.isEmpty) "–" else "$pct %", Modifier.weight(1f).testTag("lp-size"), color = Color.White, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium)
+                ZButton("+", { actions.lpDraw(d.transformed(LP_STEP)) }, Modifier.weight(1f).semantics { contentDescription = bigger },
+                    enabled = !d.isEmpty && d.transformed(LP_STEP).extent > d.extent + .005f)
+                ZButton(stringResource(R.string.lp_fit), { actions.lpDraw(d.transformed(100f, .5f - d.center().first, .5f - d.center().second)) }, Modifier.weight(1.6f),
+                    enabled = !d.isEmpty)
+            }
+            ZNote(stringResource(R.string.lp_pinch_hint))
         }
         ZSection(stringResource(R.string.lp_pace)) {
             ZChoices(listOf(

@@ -73,6 +73,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import dev.zremote.camera.CameraSetting
@@ -517,6 +519,39 @@ internal fun RowScope.OptionCell(o: MenuOption, tileEnabled: Boolean, veil: Colo
  * elles). Toucher ou glisser déplace la borne la plus proche, cran par cran (vibration) ; la valeur part au lâcher.
  * Les deux bornes d'une plage ne se croisent pas. Accessibilité : cran suivant / précédent pour chaque borne.
  */
+/**
+ * Geste d'un curseur posé dans une liste qui défile : l'appui seul ne change rien. Un glissement d'abord horizontal
+ * règle (le curseur suit le doigt) ; un toucher bref place la valeur ; un glissement d'abord vertical est laissé au
+ * défilement, sans toucher au réglage. [onStart] reçoit l'abscisse de l'appui quand le geste est retenu, [onMove]
+ * chaque abscisse, [onEnd] la fin.
+ */
+internal suspend fun PointerInputScope.slideGesture(onStart: (Float) -> Unit = {}, onMove: (Float) -> Unit, onEnd: () -> Unit = {}) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val slop = viewConfiguration.touchSlop
+    var moved = Offset.Zero
+    while (true) {
+        val e = awaitPointerEvent()
+        val ch = e.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+        if (!ch.pressed) {
+            // Toucher bref (sans défilement) : la valeur sous le doigt
+            if (ch.isConsumed) return@awaitEachGesture
+            ch.consume(); onStart(down.position.x); onMove(ch.position.x); onEnd()
+            return@awaitEachGesture
+        }
+        if (ch.isConsumed || e.changes.count { it.pressed } > 1) return@awaitEachGesture      // défilement ou pincement
+        moved += ch.positionChange()
+        if (kotlin.math.abs(moved.y) > slop && kotlin.math.abs(moved.y) >= kotlin.math.abs(moved.x)) return@awaitEachGesture
+        if (kotlin.math.abs(moved.x) > slop) { ch.consume(); onStart(down.position.x); onMove(ch.position.x); break }
+    }
+    while (true) {
+        val e = awaitPointerEvent()
+        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+        if (!ch.pressed) { ch.consume(); break }
+        onMove(ch.position.x); ch.consume()
+    }
+    onEnd()
+}
+
 @Composable
 internal fun SubScale(sub: MenuSub, veil: Color, shape: RoundedCornerShape) {
     var preview by remember(sub.key, sub.thumbs) { mutableStateOf(sub.thumbs) }
@@ -559,27 +594,21 @@ internal fun SubScale(sub: MenuSub, veil: Color, shape: RoundedCornerShape) {
                 val pad = 9.dp.toPx()
                 fun xOf(i: Int) = pad + (size.width - 2 * pad) * (if (n > 1) i / (n - 1f) else 0.5f)
                 fun stopAt(x: Float) = (((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val start = preview
-                    // La borne la plus proche du doigt ; à égalité, celle vers laquelle on va
-                    val t = if (start.size < 2) 0 else if (kotlin.math.abs(down.position.x - xOf(start[0])) < kotlin.math.abs(down.position.x - xOf(start[1])) ||
-                        (start[0] == start[1] && down.position.x < xOf(start[0]))) 0 else 1
-                    fun place(x: Float) {
-                        val to = nearest(t, stopAt(x), preview)
-                        if (to != preview[t]) { preview = preview.toMutableList().also { it[t] = to }; haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
-                    }
-                    place(down.position.x)
-                    down.consume()
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) { ch.consume(); break }
-                        place(ch.position.x)
-                        ch.consume()
-                    }
-                    if (preview[t] != latest.thumbs.getOrNull(t)) latest.onSet(t, preview[t])
+                var t = 0
+                fun place(x: Float) {
+                    val to = nearest(t, stopAt(x), preview)
+                    if (to != preview[t]) { preview = preview.toMutableList().also { it[t] = to }; haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
                 }
+                slideGesture(
+                    onStart = { x ->
+                        // La borne la plus proche du doigt ; à égalité, celle vers laquelle on va
+                        val start = preview
+                        t = if (start.size < 2) 0 else if (kotlin.math.abs(x - xOf(start[0])) < kotlin.math.abs(x - xOf(start[1])) ||
+                            (start[0] == start[1] && x < xOf(start[0]))) 0 else 1
+                    },
+                    onMove = ::place,
+                    onEnd = { if (preview[t] != latest.thumbs.getOrNull(t)) latest.onSet(t, preview[t]) },
+                )
             },
         ) {
             val pad = 9.dp.toPx()

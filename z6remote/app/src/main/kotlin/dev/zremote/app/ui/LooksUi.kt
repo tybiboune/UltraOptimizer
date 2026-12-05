@@ -9,8 +9,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -213,10 +211,8 @@ internal fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modif
             if (enabled) setProgress { change(it.coerceIn(valueRange)); true } else disabled()
         }
         .pointerInput(enabled, valueRange) {
-            if (enabled) detectTapGestures { change(at(it.x, size.width, 6.dp.toPx())) }
-        }
-        .pointerInput(enabled, valueRange) {
-            if (enabled) detectHorizontalDragGestures { c, _ -> c.consume(); change(at(c.position.x, size.width, 6.dp.toPx())) }
+            // Glisser d'abord à l'horizontale ou toucher : régler ; glisser à la verticale : défiler sans rien changer
+            if (enabled) slideGesture(onMove = { change(at(it, size.width, 6.dp.toPx())) })
         }) {
         val pad = 6.dp.toPx(); val y = size.height / 2; val stroke = 2.dp.toPx()
         val x = pad + (size.width - 2 * pad) * f

@@ -69,9 +69,36 @@ class LightPaintingTest {
         assertTrue(assertNotNull(LightDrawing.decode("1.500#")).isEmpty)
         for (p in LpPreset.entries) {
             val pre = LightDrawing.preset(p)
-            assertEquals(1, pre.strokes.size)
-            assertTrue(pre.strokes[0].all { it.x in 0f..1f && it.y in 0f..1f }, "$p dans le cadre")
+            assertEquals(if (p == LpPreset.SMILEY) 4 else 1, pre.strokes.size, "$p")
+            assertTrue(pre.strokes.flatten().all { it.x in 0f..1f && it.y in 0f..1f }, "$p dans le cadre")
+            assertTrue(pre.extent in .2f..0.9f, "$p taille ${pre.extent}")
             assertNotNull(pre.plan(LpPace.EVEN, 8_000))
         }
+        // Infini : un seul trait qui revient à son départ (le croisement, au centre), deux boucles de part et d'autre
+        val inf = LightDrawing.preset(LpPreset.INFINITY).strokes[0]
+        assertEquals(.5f, inf.first().x, 1e-3f); assertEquals(.5f, inf.first().y, 1e-3f)
+        assertEquals(inf.first().x, inf.last().x, 1e-3f); assertEquals(inf.first().y, inf.last().y, 1e-3f)
+        assertTrue(inf.any { it.x < .3f } && inf.any { it.x > .7f })
+    }
+
+    @Test
+    fun `taille et position de la figure`() {
+        val star = LightDrawing.preset(LpPreset.STAR)
+        val e = star.extent
+        val bigger = star.transformed(1.5f)
+        assertEquals(e * 1.5f, bigger.extent, 1e-3f)
+        // Centre gardé, rythme gardé
+        val (b0, b1) = star.bounds()!!.let { (it[0] + it[2]) / 2 to (it[1] + it[3]) / 2 }
+        val (c0, c1) = bigger.bounds()!!.let { (it[0] + it[2]) / 2 to (it[1] + it[3]) / 2 }
+        assertEquals(b0, c0, 1e-3f); assertEquals(b1, c1, 1e-3f)
+        assertEquals(star.strokes[0].map { it.t }, bigger.strokes[0].map { it.t })
+        // Jamais plus grand que le cadre, jamais minuscule
+        assertEquals(1f, star.transformed(50f).extent, 1e-3f)
+        assertEquals(LightDrawing.MIN_EXTENT, star.transformed(.001f).extent, 1e-3f)
+        // Déplacée contre le bord : ramenée entière dans le cadre
+        val moved = star.transformed(1f, .9f, -.9f).bounds()!!
+        assertEquals(1f, moved[2], 1e-3f); assertEquals(0f, moved[1], 1e-3f)
+        assertEquals(e, star.transformed(1f, .9f, -.9f).extent, 1e-3f)
+        assertTrue(LightDrawing(emptyList()).transformed(2f).isEmpty)
     }
 }

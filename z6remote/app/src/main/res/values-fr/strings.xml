@@ -673,6 +673,17 @@
     <string name="seq_lp">Pinceau lumineux</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Pinceau lumineux : pose de %1$s s</string>
     <string name="lp_description">Zone de dessin</string>
+    <string name="lp_infinity">Infini</string>
+    <string name="lp_circle">Cercle</string>
+    <string name="lp_flower">Fleur</string>
+    <string name="lp_wave">Vague</string>
+    <string name="lp_bolt">Éclair</string>
+    <string name="lp_smiley">Sourire</string>
+    <string name="lp_size">Taille</string>
+    <string name="lp_fit">Plein cadre</string>
+    <string name="lp_smaller">Plus petit</string>
+    <string name="lp_bigger">Plus grand</string>
+    <string name="lp_pinch_hint">Ou à deux doigts sur le dessin : pincez pour agrandir ou réduire, glissez pour déplacer.</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>

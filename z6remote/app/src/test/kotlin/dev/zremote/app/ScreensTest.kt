@@ -19,6 +19,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
+import kotlin.math.roundToInt
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -174,7 +177,8 @@ class ScreensTest {
             calls += "auto $kind $sensitivity ${people.smile} ${people.eyes} ${people.everyone} ${people.gesture} ${people.countdownMs}"
         }
         override fun openLightPainting() { calls += "lp open" }
-        override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { calls += "lp draw ${drawing.strokes.size}" }
+        var drawn: dev.zremote.camera.LightDrawing? = null
+        override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { drawn = drawing; calls += "lp draw ${drawing.strokes.size}" }
         override fun startLightPainting(rehearsal: Boolean) { calls += if (rehearsal) "lp rehearse" else "lp shoot" }
         override fun stopLightPainting() { calls += "lp stop" }
     }
@@ -997,6 +1001,60 @@ class ScreensTest {
         compose.onNodeWithText("Répéter").performScrollTo().performClick()
         compose.onNodeWithText("Lancer la pose").performScrollTo().performClick()
         assertEquals(listOf("lp draw 2", "lp rehearse", "lp shoot"), rec.calls)
+    }
+
+    /** Pinceau lumineux : modèles (dont l'infini), taille aux boutons, plein cadre, pincement à deux doigts. */
+    @Test
+    fun pinceauLumineuxTaille() {
+        val rec = Recorder()
+        val inf = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.INFINITY, 1.5f)
+        val ui = connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = inf, frame = frame()))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("lp-size").performScrollTo().assertTextEquals("${(inf.extent * 100).roundToInt()} %")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_infini.png")
+        compose.onNodeWithContentDescription("Plus grand").performClick()
+        assertEquals(inf.extent * 1.25f, rec.drawn!!.extent, 1e-3f)
+        compose.onNodeWithContentDescription("Plus petit").performClick()
+        assertEquals(inf.extent / 1.25f, rec.drawn!!.extent, 1e-3f)
+        compose.onNodeWithText("Plein cadre").performClick()
+        assertEquals(1f, rec.drawn!!.extent, 1e-3f)
+        // Deux doigts qui s'écartent : la figure grandit, sans trait ajouté
+        rec.drawn = null
+        compose.onNodeWithTag("lp-draw").performTouchInput {
+            pinch(Offset(centerX - 40f, centerY), Offset(centerX - 120f, centerY), Offset(centerX + 40f, centerY), Offset(centerX + 120f, centerY), 400)
+        }
+        compose.waitForIdle()
+        val pinched = requireNotNull(rec.drawn)
+        assertEquals(1, pinched.strokes.size)
+        assertTrue("${pinched.extent}", pinched.extent > inf.extent * 1.5f)
+        compose.onNodeWithContentDescription("Infini").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Sourire").performScrollTo().performClick()
+        assertEquals("lp draw 4", rec.calls.last())
+    }
+
+    /** Outils : un défilement vertical commencé sur un curseur ne le change pas ; glisser à l'horizontale ou toucher le règle. */
+    @Test
+    fun curseursEtDefilement() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED), rec) {} } } }
+        val scale = compose.onNodeWithTag("scale_nd_shots", useUnmergedTree = true)
+        fun value() = scale.onParent().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
+        scale.performScrollTo()
+        assertEquals("Vues : 16", value())
+        scale.performTouchInput { swipe(Offset(centerX, centerY), Offset(centerX + 40f, centerY - 260f), 300) }
+        compose.waitForIdle()
+        assertEquals("défilement vers le haut", "Vues : 16", value())
+        scale.performScrollTo()
+        scale.performTouchInput { swipe(Offset(width * 0.75f, centerY), Offset(width * 0.7f, centerY + 260f), 300) }
+        compose.waitForIdle()
+        assertEquals("défilement vers le bas", "Vues : 16", value())
+        scale.performScrollTo()
+        scale.performTouchInput { swipe(Offset(centerX, centerY), Offset(width - 1f, centerY + 6f), 300) }
+        compose.waitForIdle()
+        assertEquals("glissé à droite", "Vues : 64", value())
+        scale.performTouchInput { click(Offset(2f, centerY)) }
+        compose.waitForIdle()
+        assertEquals("touché à gauche", "Vues : 4", value())
     }
 
     /** Guide du pinceau lumineux, écran en paysage tourné vers le modèle : à 4 s, lumière allumée sur l'étoile. */

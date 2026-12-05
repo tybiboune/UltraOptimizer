@@ -673,6 +673,17 @@
     <string name="seq_lp">Light painting</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Light painting: %1$s s exposure</string>
     <string name="lp_description">Drawing area</string>
+    <string name="lp_infinity">Infinity</string>
+    <string name="lp_circle">Circle</string>
+    <string name="lp_flower">Flower</string>
+    <string name="lp_wave">Wave</string>
+    <string name="lp_bolt">Lightning</string>
+    <string name="lp_smiley">Smiley</string>
+    <string name="lp_size">Size</string>
+    <string name="lp_fit">Full frame</string>
+    <string name="lp_smaller">Smaller</string>
+    <string name="lp_bigger">Bigger</string>
+    <string name="lp_pinch_hint">Or with two fingers on the drawing: pinch to resize, slide to move.</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

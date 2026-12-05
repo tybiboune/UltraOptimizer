@@ -20,6 +20,14 @@
   imposés le temps de la pose : **M**, **vue par vue**, **ISO auto coupé**, vitesse **Bulb** ; tout est rétabli
   ensuite. Si le boîtier refuse le mode M à distance (sélecteur de mode), l'appli demande de le tourner sur M.
 - Maquette : `docs/maquettes/pinceau-declencheur.html`.
+- **Pinceau lumineux : taille et position de la figure** : boutons **−** / **+** (pas de ×1,25, taille affichée en % du
+  cadre), **Plein cadre** (la plus grande taille qui tient, centrée), ou **deux doigts sur le dessin** (pincer pour
+  agrandir ou réduire, glisser pour déplacer ; aperçu en direct). La figure reste toujours entière dans le cadre et le
+  rythme du dessin est gardé. **Nouveaux modèles** : **infini** (d'un seul trait depuis le croisement), cercle, fleur,
+  vague, éclair, sourire (quatre traits, lumière éteinte entre eux).
+- **Curseurs et défilement** (Outils, menu, recettes de looks, double exposition) : l'appui seul ne change plus rien ;
+  un glissement d'abord vertical fait défiler sans toucher au réglage ; seul un glissement d'abord horizontal, ou un
+  toucher bref, règle la valeur.
 - **Double exposition (niveaux Avancé et Pro)** : la première vue (prise depuis la tuile « Double expo », ou n'importe
   quelle photo de la galerie via le bouton ◎◎) est fusionnée **en direct** avec la visée : ce que l'on voit est déjà le
   résultat. Elle se place au doigt (glisser, pincer, tourner). Le mode **Auto** analyse la première vue et explique son
