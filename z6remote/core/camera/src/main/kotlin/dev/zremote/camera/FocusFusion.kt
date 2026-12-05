@@ -1,161 +1,107 @@
 package dev.zremote.camera
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sqrt
+
+/** Alignement d'une vue sur la première : point de la vue = centre + échelle × (point de la première − centre) + décalage. */
+data class ShotAlign(val scale: Float, val dx: Float, val dy: Float) {
+    val identity get() = scale == 1f && dx == 0f && dy == 0f
+}
 
 /**
- * Fusion d'un empilement de mises au point, image par image (mémoire constante, quel que soit le nombre de vues) :
- * 1. alignement sur la première vue : échelle (« respiration » de l'objectif quand la mise au point change) et
- *    décalage, cherchés sur des versions réduites ;
- * 2. netteté locale de chaque pixel : laplacien de la luminance, moyenné sur un petit voisinage ;
- * 3. chaque pixel du résultat vient de la vue où il est le plus net.
+ * Fusion de plusieurs vues d'une même scène, vue par vue (mémoire constante quel que soit le nombre de vues).
  * Pixels ARGB, [w] × [h] pour toutes les vues.
  */
-class FocusFusion(val w: Int, val h: Int) {
-    init { require(w >= 16 && h >= 16) }
-
-    /** Alignement d'une vue : point de la vue = centre + échelle × (point de la première − centre) + décalage. */
-    data class Align(val scale: Float, val dx: Float, val dy: Float)
-
-    private val n = w * h
-    private val result = IntArray(n)
-    private val best = ShortArray(n)
-    private val warped = IntArray(n)
-    private val a = FloatArray(n)
-    private val b = FloatArray(n)
-    private val radius = maxOf(2, maxOf(w, h) / 600)
-    private var ref: Small? = null
-    var count = 0
-        private set
-    val aligns = mutableListOf<Align>()
-
+interface ShotMerger {
+    val w: Int
+    val h: Int
+    val count: Int
     /** Ajoute une vue ; renvoie son alignement sur la première. */
-    fun add(px: IntArray): Align {
-        require(px.size >= n)
-        val small = Small.of(px, w, h, SMALL)
+    fun add(px: IntArray): ShotAlign
+    fun result(): IntArray
+}
+
+/**
+ * Alignement de vues sur la première : échelle (« respiration » de l'objectif quand la mise au point change) et décalage,
+ * cherchés sur des versions réduites, adoucies et normalisées (moyenne et contraste), donc peu sensibles au flou comme à
+ * l'exposition. Recherche grossière (échelle seule, puis décalage), puis affinage au demi-pixel sur une version 2× plus grande.
+ */
+class Aligner(val w: Int, val h: Int, private val scaleSteps: Int = 20, private val exposures: Boolean = false) {
+    init { require(w >= 16 && h >= 16) }
+    private val n = w * h
+    private var ref: Small? = null
+    private var ref2: Small? = null
+
+    /** La première vue sert de référence ; les suivantes y sont alignées. */
+    fun align(px: IntArray): ShotAlign {
         val r = ref
-        val al = if (r == null) { ref = small; ref2 = Small.of(px, w, h, SMALL * 2); Align(1f, 0f, 0f) } else align(r, small, px)
-        aligns += al
-        warp(px, al)
-        measure()
-        val first = count == 0
-        for (i in 0 until n) {
-            val m = b[i]
-            if (m < 0f) continue // hors de la vue après alignement
-            val q = minOf(32_767f, m * 64f).toInt().toShort()
-            if (first || q > best[i]) { best[i] = q; result[i] = warped[i] }
-        }
-        count++
-        return al
-    }
-
-    fun result(): IntArray = result
-
-    /** Recherche grossière (échelle seule, puis décalage), puis affinage de l'échelle et du décalage. */
-    private fun align(r: Small, s: Small, px: IntArray): Align {
+        if (r == null) { ref = small(px, SMALL); ref2 = small(px, SMALL * 2); return ShotAlign(1f, 0f, 0f) }
+        val s = small(px, SMALL)
         var scale = 1f; var dx = 0f; var dy = 0f
-        var bestCost = Float.MAX_VALUE
-        for (k in -SCALE_STEPS..SCALE_STEPS) {
+        var best = Float.MAX_VALUE
+        for (k in -scaleSteps..scaleSteps) {
             val sc = 1f + k * SCALE_STEP
-            val c = cost(r, s, sc, 0f, 0f); if (c < bestCost) { bestCost = c; scale = sc }
+            val c = cost(r, s, sc, 0f, 0f); if (c < best) { best = c; scale = sc }
         }
         for (ty in -SHIFT..SHIFT) for (tx in -SHIFT..SHIFT) {
-            val c = cost(r, s, scale, tx.toFloat(), ty.toFloat()); if (c < bestCost) { bestCost = c; dx = tx.toFloat(); dy = ty.toFloat() }
+            val c = cost(r, s, scale, tx.toFloat(), ty.toFloat()); if (c < best) { best = c; dx = tx.toFloat(); dy = ty.toFloat() }
         }
-        // Affinage sur une version deux fois plus grande, au demi-pixel
-        val r2 = ref2 ?: return Align(scale, dx * r.f, dy * r.f)
-        val s2 = Small.of(px, w, h, SMALL * 2)
+        val r2 = ref2!!
+        val s2 = small(px, SMALL * 2)
         var sc2 = scale; var x2 = dx * r.f / r2.f; var y2 = dy * r.f / r2.f
         var c2 = cost(r2, s2, sc2, x2, y2)
+        val ks = if (scaleSteps > 0) -2..2 else 0..0
         repeat(3) { pass ->
             val st = SCALE_STEP / (2 shl pass); val sh = 1f / (1 shl pass)
-            for (ks in -2..2) for (ky in -1..1) for (kx in -1..1) {
-                val sc = sc2 + ks * st; val tx = x2 + kx * sh; val ty = y2 + ky * sh
+            val c0 = sc2; val cx0 = x2; val cy0 = y2 // centre fixe pendant la passe
+            for (k in ks) for (ky in -1..1) for (kx in -1..1) {
+                val sc = c0 + k * st; val tx = cx0 + kx * sh; val ty = cy0 + ky * sh
                 val c = cost(r2, s2, sc, tx, ty); if (c < c2) { c2 = c; sc2 = sc; x2 = tx; y2 = ty }
             }
         }
-        return Align(sc2, x2 * r2.f, y2 * r2.f)
+        return ShotAlign(sc2, x2 * r2.f, y2 * r2.f)
     }
 
-    private var ref2: Small? = null
+    private fun small(px: IntArray, target: Int) = Small.of(px, w, h, target, exposures)
 
-    /** Écart moyen entre la première vue et la vue alignée, sur la partie centrale (80 %), sur des images adoucies. */
-    private fun cost(r: Small, s: Small, scale: Float, dx: Float, dy: Float): Float {
-        val cx = r.w / 2f; val cy = r.h / 2f
-        val x0 = r.w / 10; val x1 = r.w - r.w / 10; val y0 = r.h / 10; val y1 = r.h - r.h / 10
-        var sum = 0f; var cnt = 0
-        var y = y0
-        while (y < y1) {
-            val sy = cy + scale * (y - cy) + dy
-            var x = x0
-            while (x < x1) {
-                val sx = cx + scale * (x - cx) + dx
-                val v = s.sample(sx, sy)
-                if (v >= 0f) { sum += abs(r.px[y * r.w + x] - v); cnt++ }
-                x++
-            }
-            y++
-        }
-        return if (cnt < (x1 - x0) * (y1 - y0) / 2) Float.MAX_VALUE else sum / cnt
-    }
-
-    /** Vue alignée sur la première (bilinéaire) ; la netteté des pixels venus de hors champ est marquée négative. */
-    private fun warp(px: IntArray, al: Align) {
-        if (al.scale == 1f && al.dx == 0f && al.dy == 0f) { px.copyInto(warped, 0, 0, n); outside = null; return }
+    /** Vue alignée sur la première (bilinéaire), dans [out] ; renvoie les pixels venus de hors champ (null : aucun). */
+    fun warp(px: IntArray, al: ShotAlign, out: IntArray): BooleanArray? {
+        if (al.identity) { px.copyInto(out, 0, 0, n); return null }
         val cx = w / 2f; val cy = h / 2f
-        val out = BooleanArray(n)
+        val outside = BooleanArray(n)
         for (y in 0 until h) {
             val sy = cy + al.scale * (y - cy) + al.dy
             for (x in 0 until w) {
                 val sx = cx + al.scale * (x - cx) + al.dx
                 val i = y * w + x
-                if (sx < 0f || sy < 0f || sx > w - 1f || sy > h - 1f) { warped[i] = 0; out[i] = true; continue }
-                warped[i] = bilinear(px, sx, sy)
+                if (sx < 0f || sy < 0f || sx > w - 1f || sy > h - 1f) { out[i] = 0; outside[i] = true; continue }
+                out[i] = bilinear(px, w, h, sx, sy)
             }
         }
-        outside = out
+        return outside
     }
 
-    private var outside: BooleanArray? = null
-
-    private fun bilinear(px: IntArray, sx: Float, sy: Float): Int {
-        val x0 = sx.toInt().coerceAtMost(w - 2); val y0 = sy.toInt().coerceAtMost(h - 2)
-        val fx = sx - x0; val fy = sy - y0
-        val i = y0 * w + x0
-        val p00 = px[i]; val p10 = px[i + 1]; val p01 = px[i + w]; val p11 = px[i + w + 1]
-        fun ch(sh: Int): Int {
-            val c00 = (p00 shr sh) and 0xFF; val c10 = (p10 shr sh) and 0xFF; val c01 = (p01 shr sh) and 0xFF; val c11 = (p11 shr sh) and 0xFF
-            val top = c00 + (c10 - c00) * fx; val bot = c01 + (c11 - c01) * fx
-            return (top + (bot - top) * fy + .5f).toInt().coerceIn(0, 255)
+    /** Écart moyen entre la première vue et la vue alignée, sur la partie centrale (80 %). */
+    private fun cost(r: Small, s: Small, scale: Float, dx: Float, dy: Float): Float {
+        val cx = r.w / 2f; val cy = r.h / 2f
+        val x0 = r.w / 10; val x1 = r.w - r.w / 10; val y0 = r.h / 10; val y1 = r.h - r.h / 10
+        var sum = 0f; var cnt = 0
+        for (y in y0 until y1) {
+            val sy = cy + scale * (y - cy) + dy
+            for (x in x0 until x1) {
+                val v = s.sample(cx + scale * (x - cx) + dx, sy)
+                val d = abs(r.px[y * r.w + x] - v)
+                if (!d.isNaN()) { sum += d; cnt++ }
+            }
         }
-        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+        return if (cnt < (x1 - x0) * (y1 - y0) / (if (exposures) 8 else 2)) Float.MAX_VALUE else sum / cnt
     }
 
-    /** Netteté locale de la vue alignée, dans [b] : |laplacien| de la luminance, moyenné sur ±[radius]. */
-    private fun measure() {
-        for (i in 0 until n) { val c = warped[i]; a[i] = ((c shr 16) and 0xFF) * .299f + ((c shr 8) and 0xFF) * .587f + (c and 0xFF) * .114f }
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
-            b[i] = if (x == 0 || y == 0 || x == w - 1 || y == h - 1) 0f else abs(4 * a[i] - a[i - 1] - a[i + 1] - a[i - w] - a[i + w])
-        }
-        // Moyenne glissante séparable : lignes b → a, colonnes a → b
-        val r = radius; val d = 2 * r + 1
-        for (y in 0 until h) {
-            val o = y * w; var s = 0f
-            for (x in -r..r) s += b[o + x.coerceIn(0, w - 1)]
-            for (x in 0 until w) { a[o + x] = s / d; s += b[o + (x + r + 1).coerceAtMost(w - 1)] - b[o + (x - r).coerceAtLeast(0)] }
-        }
-        for (x in 0 until w) {
-            var s = 0f
-            for (y in -r..r) s += a[y.coerceIn(0, h - 1) * w + x]
-            for (y in 0 until h) { b[y * w + x] = s / d; s += a[(y + r + 1).coerceAtMost(h - 1) * w + x] - a[(y - r).coerceAtLeast(0) * w + x] }
-        }
-        outside?.let { o -> for (i in 0 until n) if (o[i]) b[i] = -1f }
-    }
-
-    /** Luminance réduite et adoucie (moyenne par blocs), pour l'alignement. */
+    /** Luminance réduite (moyenne par blocs), adoucie, ramenée à moyenne 0 et écart type 1. */
     private class Small(val w: Int, val h: Int, val px: FloatArray, val f: Float) {
         fun sample(x: Float, y: Float): Float {
-            if (x < 0f || y < 0f || x > w - 1f || y > h - 1f) return -1f
+            if (x < 0f || y < 0f || x > w - 1f || y > h - 1f) return Float.NaN
             val x0 = x.toInt().coerceAtMost(w - 2); val y0 = y.toInt().coerceAtMost(h - 2)
             val fx = x - x0; val fy = y - y0; val i = y0 * w + x0
             val top = px[i] + (px[i + 1] - px[i]) * fx; val bot = px[i + w] + (px[i + w + 1] - px[i + w]) * fx
@@ -163,24 +109,32 @@ class FocusFusion(val w: Int, val h: Int) {
         }
 
         companion object {
-            /** Réduction à [target] px sur le grand côté, par moyenne de blocs. */
-            fun of(px: IntArray, w: Int, h: Int, target: Int): Small {
+            fun of(px: IntArray, w: Int, h: Int, target: Int, exposures: Boolean): Small {
                 val k = maxOf(1, maxOf(w, h) / target)
                 val sw = w / k; val sh = h / k
                 val out = FloatArray(sw * sh)
                 for (y in 0 until sh) for (x in 0 until sw) {
                     var s = 0f
-                    for (j in 0 until k) { val o = (y * k + j) * w + x * k; for (i in 0 until k) { val c = px[o + i]; s += ((c shr 16) and 0xFF) * .299f + ((c shr 8) and 0xFF) * .587f + (c and 0xFF) * .114f } }
+                    for (j in 0 until k) { val o = (y * k + j) * w + x * k; for (i in 0 until k) s += luma(px[o + i]) }
                     out[y * sw + x] = s / (k * k)
                 }
-                // Adoucissement (moyenne 5 × 5) : les vues diffèrent surtout par leur flou, l'alignement doit l'ignorer
-                val tmp = FloatArray(sw * sh)
-                for (y in 0 until sh) for (x in 0 until sw) {
-                    var t = 0f; for (i in -2..2) t += out[y * sw + (x + i).coerceIn(0, sw - 1)]; tmp[y * sw + x] = t / 5
+                // Adoucissement (moyenne 5 × 5) : les vues diffèrent par leur flou, l'alignement doit l'ignorer
+                boxBlur(out, FloatArray(out.size), sw, sh, 2)
+                if (!exposures) return Small(sw, sh, out, k.toFloat())
+                // Pixels écrêtés (noirs ou blancs) : sans information, ignorés
+                val clip = BooleanArray(out.size) { out[it] <= 4f || out[it] >= 251f }
+                // Égalisation (rang de chaque valeur) : les vues d'un bracketing diffèrent par leur exposition, pas par
+                // l'ordre de leurs tons
+                val order = out.indices.sortedBy { out[it] }
+                var i = 0
+                while (i < order.size) {
+                    var j = i; val v = out[order[i]]
+                    while (j + 1 < order.size && out[order[j + 1]] == v) j++
+                    val rank = (i + j) * 50f / order.size // 0 à 100, ex æquo au même rang
+                    for (q in i..j) out[order[q]] = rank
+                    i = j + 1
                 }
-                for (y in 0 until sh) for (x in 0 until sw) {
-                    var t = 0f; for (j in -2..2) t += tmp[(y + j).coerceIn(0, sh - 1) * sw + x]; out[y * sw + x] = t / 5
-                }
+                for (q in out.indices) if (clip[q]) out[q] = Float.NaN
                 return Small(sw, sh, out, k.toFloat())
             }
         }
@@ -190,7 +144,159 @@ class FocusFusion(val w: Int, val h: Int) {
         /** Grand côté des images d'alignement grossier. */
         private const val SMALL = 200
         private const val SCALE_STEP = .002f
-        private const val SCALE_STEPS = 20 // ±4 %
-        private const val SHIFT = 4        // ±4 px à l'échelle réduite (±2 % de la largeur)
+        private const val SHIFT = 4 // ±4 px à l'échelle réduite (±2 % de la largeur)
+    }
+}
+
+internal fun luma(c: Int) = ((c shr 16) and 0xFF) * .299f + ((c shr 8) and 0xFF) * .587f + (c and 0xFF) * .114f
+
+internal fun bilinear(px: IntArray, w: Int, h: Int, sx: Float, sy: Float): Int {
+    val x0 = sx.toInt().coerceIn(0, w - 2); val y0 = sy.toInt().coerceIn(0, h - 2)
+    val fx = (sx - x0).coerceIn(0f, 1f); val fy = (sy - y0).coerceIn(0f, 1f)
+    val i = y0 * w + x0
+    val p00 = px[i]; val p10 = px[i + 1]; val p01 = px[i + w]; val p11 = px[i + w + 1]
+    fun ch(sh: Int): Int {
+        val c00 = (p00 shr sh) and 0xFF; val c10 = (p10 shr sh) and 0xFF; val c01 = (p01 shr sh) and 0xFF; val c11 = (p11 shr sh) and 0xFF
+        val top = c00 + (c10 - c00) * fx; val bot = c01 + (c11 - c01) * fx
+        return (top + (bot - top) * fy + .5f).toInt().coerceIn(0, 255)
+    }
+    return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+/** Moyenne glissante séparable de rayon [r] sur [v] ([tmp] : tampon de même taille). */
+internal fun boxBlur(v: FloatArray, tmp: FloatArray, w: Int, h: Int, r: Int) {
+    if (r <= 0) return
+    val d = 2 * r + 1
+    for (y in 0 until h) {
+        val o = y * w; var s = 0f
+        for (x in -r..r) s += v[o + x.coerceIn(0, w - 1)]
+        for (x in 0 until w) { tmp[o + x] = s / d; s += v[o + (x + r + 1).coerceAtMost(w - 1)] - v[o + (x - r).coerceAtLeast(0)] }
+    }
+    for (x in 0 until w) {
+        var s = 0f
+        for (y in -r..r) s += tmp[y.coerceIn(0, h - 1) * w + x]
+        for (y in 0 until h) { v[y * w + x] = s / d; s += tmp[(y + r + 1).coerceAtMost(h - 1) * w + x] - tmp[(y - r).coerceAtLeast(0) * w + x] }
+    }
+}
+
+/**
+ * Fusion d'un empilement de mises au point : vues alignées (respiration compensée), netteté locale de chaque pixel
+ * (laplacien de la luminance moyenné sur un petit voisinage), et chaque pixel du résultat pris dans la vue la plus nette.
+ */
+class FocusFusion(override val w: Int, override val h: Int) : ShotMerger {
+    private val n = w * h
+    private val aligner = Aligner(w, h)
+    private val result = IntArray(n)
+    private val best = ShortArray(n)
+    private val warped = IntArray(n)
+    private val a = FloatArray(n)
+    private val b = FloatArray(n)
+    private val radius = maxOf(2, maxOf(w, h) / 600)
+    override var count = 0
+        private set
+    val aligns = mutableListOf<ShotAlign>()
+
+    override fun add(px: IntArray): ShotAlign {
+        require(px.size >= n)
+        val al = aligner.align(px).also { aligns += it }
+        val outside = aligner.warp(px, al, warped)
+        for (i in 0 until n) a[i] = luma(warped[i])
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            b[i] = if (x == 0 || y == 0 || x == w - 1 || y == h - 1) 0f else abs(4 * a[i] - a[i - 1] - a[i + 1] - a[i - w] - a[i + w])
+        }
+        boxBlur(b, a, w, h, radius)
+        val first = count == 0
+        for (i in 0 until n) {
+            if (outside?.get(i) == true) continue
+            val q = minOf(32_767f, b[i] * 64f).toInt().toShort()
+            if (first || q > best[i]) { best[i] = q; result[i] = warped[i] }
+        }
+        count++
+        return al
+    }
+
+    override fun result(): IntArray = result
+}
+
+/**
+ * HDR par fusion d'exposition (d'après Mertens, Kautz et Van Reeth) : chaque pixel est la moyenne des vues alignées,
+ * pondérée par sa bonne exposition (proche du gris moyen), son contraste local et sa saturation ; les poids sont
+ * adoucis pour éviter les transitions brutales. Pas de carte de radiance ni de tone mapping : un rendu naturel.
+ */
+class ExposureFusion(override val w: Int, override val h: Int) : ShotMerger {
+    private val n = w * h
+    private val aligner = Aligner(w, h, scaleSteps = 0, exposures = true)
+    private val r = FloatArray(n); private val g = FloatArray(n); private val b = FloatArray(n); private val ws = FloatArray(n)
+    private val wt = FloatArray(n); private val tmp = FloatArray(n)
+    private val warped = IntArray(n)
+    private val radius = maxOf(2, maxOf(w, h) / 120)
+    override var count = 0
+        private set
+
+    override fun add(px: IntArray): ShotAlign {
+        require(px.size >= n)
+        val al = aligner.align(px)
+        val outside = aligner.warp(px, al, warped)
+        for (i in 0 until n) tmp[i] = luma(warped[i]) / 255f
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            val contrast = if (x == 0 || y == 0 || x == w - 1 || y == h - 1) 0f
+                else abs(4 * tmp[i] - tmp[i - 1] - tmp[i + 1] - tmp[i - w] - tmp[i + w])
+            val c = warped[i]
+            val cr = ((c shr 16) and 0xFF) / 255f; val cg = ((c shr 8) and 0xFF) / 255f; val cb = (c and 0xFF) / 255f
+            val m = (cr + cg + cb) / 3f
+            val sat = sqrt(((cr - m) * (cr - m) + (cg - m) * (cg - m) + (cb - m) * (cb - m)) / 3f)
+            val expo = well(cr) * well(cg) * well(cb)
+            wt[i] = if (outside?.get(i) == true) 0f else (contrast + .02f) * (sat + .05f) * (expo + 1e-4f)
+        }
+        boxBlur(wt, tmp, w, h, radius)
+        boxBlur(wt, tmp, w, h, radius)
+        for (i in 0 until n) {
+            val k = wt[i]; if (k <= 0f) continue
+            val c = warped[i]
+            r[i] += k * ((c shr 16) and 0xFF); g[i] += k * ((c shr 8) and 0xFF); b[i] += k * (c and 0xFF); ws[i] += k
+        }
+        count++
+        return al
+    }
+
+    private fun well(v: Float): Float { val d = v - .5f; return exp(-d * d / (2 * .2f * .2f)) }
+
+    override fun result(): IntArray = IntArray(n) { i ->
+        val k = ws[i].coerceAtLeast(1e-12f)
+        (0xFF shl 24) or ((r[i] / k + .5f).toInt().coerceIn(0, 255) shl 16) or
+            ((g[i] / k + .5f).toInt().coerceIn(0, 255) shl 8) or (b[i] / k + .5f).toInt().coerceIn(0, 255)
+    }
+}
+
+/**
+ * Filtre ND virtuel : moyenne des vues alignées (léger bougé compensé). Ce qui bouge (eau, nuages, passants) se lisse
+ * ou s'efface, comme avec une pose longue derrière un filtre gris neutre.
+ */
+class Averager(override val w: Int, override val h: Int) : ShotMerger {
+    private val n = w * h
+    private val aligner = Aligner(w, h, scaleSteps = 0)
+    private val r = IntArray(n); private val g = IntArray(n); private val b = IntArray(n); private val cnt = ShortArray(n)
+    private val warped = IntArray(n)
+    override var count = 0
+        private set
+
+    override fun add(px: IntArray): ShotAlign {
+        require(px.size >= n)
+        val al = aligner.align(px)
+        val outside = aligner.warp(px, al, warped)
+        for (i in 0 until n) {
+            if (outside?.get(i) == true) continue
+            val c = warped[i]
+            r[i] += (c shr 16) and 0xFF; g[i] += (c shr 8) and 0xFF; b[i] += c and 0xFF; cnt[i]++
+        }
+        count++
+        return al
+    }
+
+    override fun result(): IntArray = IntArray(n) { i ->
+        val k = cnt[i].toInt().coerceAtLeast(1)
+        (0xFF shl 24) or ((r[i] + k / 2) / k shl 16) or ((g[i] + k / 2) / k shl 8) or ((b[i] + k / 2) / k)
     }
 }

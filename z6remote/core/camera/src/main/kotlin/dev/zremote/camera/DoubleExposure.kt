@@ -1,0 +1,150 @@
+package dev.zremote.camera
+
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Fusion des deux vues : ÉCRAN (les clairs s'additionnent, les noirs disparaissent), ÉCLAIRCIR (le plus clair des deux),
+ * MOYENNE (fondu égal), PRODUIT (les sombres s'additionnent, les blancs disparaissent), SILHOUETTE (la seconde vue
+ * remplit la silhouette sombre de la première, posée sur un fond clair : le portrait-paysage classique).
+ */
+enum class BlendMode { SCREEN, LIGHTEN, AVERAGE, MULTIPLY, SILHOUETTE }
+
+/**
+ * Place de la première vue (A) dans le cadre de la seconde (B) : centre ([cx], [cy], fractions du cadre de B), échelle
+ * (1 : A couvre exactement B), rotation en degrés.
+ */
+data class DexpLayer(val cx: Float = .5f, val cy: Float = .5f, val scale: Float = 1f, val rotation: Float = 0f) {
+    /** Déplacement (fractions du cadre), facteur de zoom et rotation (degrés) d'un geste. */
+    fun moved(dx: Float, dy: Float, zoom: Float = 1f, turn: Float = 0f) =
+        DexpLayer((cx + dx).coerceIn(-.5f, 1.5f), (cy + dy).coerceIn(-.5f, 1.5f), (scale * zoom).coerceIn(.2f, 5f), ((rotation + turn + 540f) % 360f) - 180f)
+}
+
+/**
+ * Réglages : [opacity] poids de la première vue (0–1) ; [threshold] (0–255) seuil de la silhouette, [invert] silhouette
+ * claire sur fond sombre.
+ */
+data class DexpSettings(val mode: BlendMode = BlendMode.SCREEN, val opacity: Float = 1f, val threshold: Int = 128, val invert: Boolean = false)
+
+/** Mode conseillé d'après la première vue, et pourquoi. */
+data class DexpSuggestion(val settings: DexpSettings, val reason: Reason) {
+    enum class Reason { SILHOUETTE_ON_LIGHT, SILHOUETTE_ON_DARK, DARK, BRIGHT, BALANCED }
+}
+
+/** Double exposition calculée sur le téléphone, en direct sur la visée comme en pleine définition. */
+object DoubleExposure {
+    /**
+     * Conseil d'après la luminance de la première vue (réduite) : un sujet sombre détaché d'un fond clair (bords clairs,
+     * centre plus sombre) appelle la silhouette, au seuil d'Otsu ; et inversement (sujet clair sur fond noir) ; une
+     * image sombre, l'écran ; une image claire, le produit ; sinon éclaircir.
+     */
+    fun suggest(a: Luma): DexpSuggestion {
+        val n = a.w * a.h
+        val hist = IntArray(256)
+        var sum = 0L
+        for (i in 0 until n) { val v = a.px[i].coerceIn(0, 255); hist[v]++; sum += v }
+        val mean = sum.toDouble() / n
+        val t = otsu(hist, n)
+        // Bords (10 %) et centre (moitié centrale)
+        var edge = 0L; var en = 0; var center = 0L; var cn = 0
+        val bx = max(1, a.w / 10); val by = max(1, a.h / 10)
+        for (y in 0 until a.h) for (x in 0 until a.w) {
+            val v = a.px[y * a.w + x]
+            if (x < bx || y < by || x >= a.w - bx || y >= a.h - by) { edge += v; en++ }
+            else if (x in a.w / 4 until a.w * 3 / 4 && y in a.h / 4 until a.h * 3 / 4) { center += v; cn++ }
+        }
+        val e = edge.toDouble() / en; val c = center.toDouble() / max(1, cn)
+        var dark = 0; for (v in 0 until t) dark += hist[v]
+        val darkPart = dark.toDouble() / n
+        return when {
+            e > 150 && e - c > 40 && darkPart in .08..0.75 -> DexpSuggestion(DexpSettings(BlendMode.SILHOUETTE, 1f, t, false), DexpSuggestion.Reason.SILHOUETTE_ON_LIGHT)
+            e < 70 && c - e > 40 && darkPart in .25..0.92 -> DexpSuggestion(DexpSettings(BlendMode.SILHOUETTE, 1f, t, true), DexpSuggestion.Reason.SILHOUETTE_ON_DARK)
+            mean < 100 -> DexpSuggestion(DexpSettings(BlendMode.SCREEN, 1f, t), DexpSuggestion.Reason.DARK)
+            mean > 170 -> DexpSuggestion(DexpSettings(BlendMode.MULTIPLY, 1f, t), DexpSuggestion.Reason.BRIGHT)
+            else -> DexpSuggestion(DexpSettings(BlendMode.LIGHTEN, .85f, t), DexpSuggestion.Reason.BALANCED)
+        }
+    }
+
+    /** Seuil d'Otsu (séparation optimale des sombres et des clairs), placé à mi-chemin des deux classes. */
+    fun otsu(hist: IntArray, n: Int): Int {
+        var total = 0.0; for (v in 0..255) total += v.toDouble() * hist[v]
+        var wb = 0.0; var sb = 0.0; var best = 0.0; var t = 128
+        for (v in 0..255) {
+            wb += hist[v]; if (wb == 0.0) continue
+            val wf = n - wb; if (wf <= 0.0) break
+            sb += v.toDouble() * hist[v]
+            val mb = sb / wb; val mf = (total - sb) / wf
+            val between = wb * wf * (mb - mf) * (mb - mf)
+            if (between > best) { best = between; t = ((mb + mf) / 2).toInt() } // milieu des deux classes
+        }
+        return t.coerceIn(1, 254)
+    }
+
+    /**
+     * Fusion : chaque pixel de [b] ([bw] × [bh]) avec le pixel de [a] ([aw] × [ah]) qui s'y pose selon [layer]
+     * (bilinéaire). Résultat dans [out] (peut être [b] lui-même). Hors de la première vue : la seconde seule ;
+     * en silhouette, les bords de la première prolongés (son fond).
+     */
+    fun blend(b: IntArray, bw: Int, bh: Int, a: IntArray, aw: Int, ah: Int, layer: DexpLayer, s: DexpSettings, out: IntArray = IntArray(bw * bh)): IntArray {
+        // Pixel de B (x, y) → pixel de A : centre de A sur (cx, cy), A agrandie pour couvrir B, puis échelle et rotation
+        val cover = max(bw.toFloat() / aw, bh.toFloat() / ah) * layer.scale
+        val r = Math.toRadians(-layer.rotation.toDouble())
+        val cs = (cos(r) / cover).toFloat(); val sn = (sin(r) / cover).toFloat()
+        val ox = layer.cx * bw; val oy = layer.cy * bh
+        val op = s.opacity.coerceIn(0f, 1f)
+        val t = s.threshold.toFloat(); val feather = 22f
+        val silhouette = s.mode == BlendMode.SILHOUETTE
+        for (y in 0 until bh) {
+            val py = y + .5f - oy
+            for (x in 0 until bw) {
+                val i = y * bw + x
+                val px = x + .5f - ox
+                var sx = aw / 2f + px * cs - py * sn - .5f
+                var sy = ah / 2f + px * sn + py * cs - .5f
+                val cb = b[i]
+                val inside = sx >= 0f && sy >= 0f && sx <= aw - 1f && sy <= ah - 1f
+                if (!inside && !silhouette) { out[i] = cb; continue }
+                if (!inside) { sx = sx.coerceIn(0f, aw - 1f); sy = sy.coerceIn(0f, ah - 1f) }
+                val ca = bilinear(a, aw, ah, sx, sy)
+                val br = (cb shr 16) and 0xFF; val bg = (cb shr 8) and 0xFF; val bb = cb and 0xFF
+                val ar = (ca shr 16) and 0xFF; val ag = (ca shr 8) and 0xFF; val ab = ca and 0xFF
+                var rr: Int; var gg: Int; var bl: Int
+                if (silhouette) {
+                    // Masque : 1 dans la silhouette (sombre, ou claire si inversée), fondu sur ±feather autour du seuil
+                    val l = luma(ca)
+                    var m = ((t + feather - l) / (2 * feather)).coerceIn(0f, 1f)
+                    m = m * m * (3 - 2 * m)
+                    if (s.invert) m = 1 - m
+                    rr = (br * m + ar * (1 - m)).toInt(); gg = (bg * m + ag * (1 - m)).toInt(); bl = (bb * m + ab * (1 - m)).toInt()
+                } else {
+                    rr = mix(br, ar, s.mode); gg = mix(bg, ag, s.mode); bl = mix(bb, ab, s.mode)
+                }
+                if (op < 1f) { rr = (br + (rr - br) * op).toInt(); gg = (bg + (gg - bg) * op).toInt(); bl = (bb + (bl - bb) * op).toInt() }
+                out[i] = (0xFF shl 24) or (rr.coerceIn(0, 255) shl 16) or (gg.coerceIn(0, 255) shl 8) or bl.coerceIn(0, 255)
+            }
+        }
+        return out
+    }
+
+    private fun mix(b: Int, a: Int, mode: BlendMode): Int = when (mode) {
+        BlendMode.SCREEN -> 255 - (255 - a) * (255 - b) / 255
+        BlendMode.LIGHTEN -> max(a, b)
+        BlendMode.AVERAGE -> (a + b + 1) / 2
+        BlendMode.MULTIPLY -> a * b / 255
+        BlendMode.SILHOUETTE -> b
+    }
+
+    /** Inverse de la pose : point de A (fractions) sous un point de B (fractions), pour placer un repère. */
+    fun toA(layer: DexpLayer, bw: Int, bh: Int, aw: Int, ah: Int, u: Float, v: Float): Pair<Float, Float> {
+        val cover = max(bw.toFloat() / aw, bh.toFloat() / ah) * layer.scale
+        val r = Math.toRadians(-layer.rotation.toDouble())
+        val px = u * bw - layer.cx * bw; val py = v * bh - layer.cy * bh
+        val sx = aw / 2f + ((px * cos(r) - py * sin(r)) / cover).toFloat()
+        val sy = ah / 2f + ((px * sin(r) + py * cos(r)) / cover).toFloat()
+        return sx / aw to sy / ah
+    }
+
+    internal fun clamp01(v: Float) = min(1f, max(0f, v))
+}

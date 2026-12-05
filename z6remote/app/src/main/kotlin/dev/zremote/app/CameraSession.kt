@@ -74,6 +74,8 @@ data class Settings(
     val looks: LookState = LookState(),
     /** Priorité des commandes au téléphone (ChangeCameraMode) ; sinon le boîtier garde la main. */
     val phonePriority: Boolean = true,
+    /** Position du téléphone inscrite dans les JPEG enregistrés sur le téléphone. */
+    val geotag: Boolean = false,
 )
 
 /**
@@ -119,6 +121,7 @@ class CameraSession(private val app: Application) {
                 }?.toMap() ?: emptyMap(),
             ),
             phonePriority = prefs.getBoolean("phonePriority", true),
+            geotag = prefs.getBoolean("geotag", false),
         ),
     )
 
@@ -133,7 +136,7 @@ class CameraSession(private val app: Application) {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority)
+            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority); putBoolean("geotag", s.geotag)
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
             putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)

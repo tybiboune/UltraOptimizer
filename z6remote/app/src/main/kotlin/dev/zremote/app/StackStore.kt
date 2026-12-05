@@ -7,9 +7,10 @@ import java.io.File
 /**
  * Empilement de mises au point vu dans la galerie comme une seule photo : [lead] (première vue, qui porte la version
  * fusionnée), [members] (vues lisibles, dans l'ordre de prise) et [all] (toutes ses vues, RAW compris, masquées de la
- * grille sauf [lead]). [name] : nom du fichier de [lead], pour reconnaître la carte.
+ * grille sauf [lead]). [name] : nom du fichier de [lead], pour reconnaître la carte. [kind] : look de l'image calculée
+ * ([FUSION], [HDR], [ND], [DEXP]).
  */
-data class StackGroup(val lead: Int, val name: String, val members: List<Int>, val all: List<Int>)
+data class StackGroup(val lead: Int, val name: String, val members: List<Int>, val all: List<Int>, val kind: String = FUSION)
 
 /** Empilements mémorisés (fichier JSON de l'appli), les plus récents en tête, 200 au plus. */
 class StackStore(private val file: File) {
@@ -19,14 +20,14 @@ class StackStore(private val file: File) {
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
             fun ints(k: String) = o.getJSONArray(k).let { j -> List(j.length()) { j.getInt(it) } }
-            StackGroup(o.getInt("lead"), o.optString("name"), ints("members"), ints("all"))
+            StackGroup(o.getInt("lead"), o.optString("name"), ints("members"), ints("all"), o.optString("kind", FUSION))
         }
     }.getOrDefault(emptyList())
 
     fun save(groups: List<StackGroup>) {
         val a = JSONArray()
         groups.take(MAX).forEach { g ->
-            a.put(JSONObject().put("lead", g.lead).put("name", g.name).put("members", JSONArray(g.members)).put("all", JSONArray(g.all)))
+            a.put(JSONObject().put("lead", g.lead).put("name", g.name).put("members", JSONArray(g.members)).put("all", JSONArray(g.all)).put("kind", g.kind))
         }
         val tmp = File(file.path + ".tmp")
         tmp.writeText(a.toString())

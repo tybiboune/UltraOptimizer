@@ -756,6 +756,26 @@ internal val LongGlyph: Glyph = { c ->
     arc(c, 40f, 260f, 4f, 4f, 15f, 15f); dot(c, 17.5f, 6f, 1.1f); dot(c, 20f, 10.5f, 0.9f); seg(c, 11.5f, 11.5f, 11.5f, 8f); seg(c, 11.5f, 11.5f, 14f, 13f)
 }
 
+/** Éclair : déclenchement automatique (mouvement, éclair, son). */
+internal val AutoGlyph: Glyph = { c ->
+    seg(c, 14f, 2.5f, 7f, 13f); seg(c, 7f, 13f, 12.5f, 13f); seg(c, 12.5f, 13f, 10f, 21.5f); seg(c, 10f, 21.5f, 17f, 10.5f); seg(c, 17f, 10.5f, 11.5f, 10.5f); seg(c, 11.5f, 10.5f, 14f, 2.5f)
+}
+
+/** Vagues lissées : pose longue simulée (filtre ND virtuel). */
+internal val NdGlyph: Glyph = { c ->
+    frame(c, 3f, 4f, 18f, 16f)
+    seg(c, 5f, 10f, 19f, 10f); seg(c.copy(alpha = c.alpha * 0.6f), 5f, 13.5f, 19f, 13.5f); seg(c.copy(alpha = c.alpha * 0.35f), 5f, 17f, 19f, 17f)
+}
+
+/** Deux disques superposés : double exposition. */
+internal val DexpGlyph: Glyph = { c -> ring(c, 9f, 12f, 6f); ring(c.copy(alpha = c.alpha * 0.6f), 15f, 12f, 6f) }
+
+/** Soleil à l'horizon : timelapse jour → nuit, calendrier du soleil. */
+internal val DuskGlyph: Glyph = { c ->
+    arc(c, 180f, 180f, 6f, 9f, 12f, 12f); seg(c, 3f, 15f, 21f, 15f); seg(c.copy(alpha = c.alpha * 0.5f), 6f, 19f, 18f, 19f)
+    seg(c, 12f, 4f, 12f, 6f); seg(c, 5f, 8f, 6.4f, 9.4f); seg(c, 19f, 8f, 17.6f, 9.4f)
+}
+
 /** Pictogramme d'un réglage du boîtier ([dev.zremote.camera.CameraSettings]), par sa clé. */
 private fun settingGlyph(key: String): Glyph = { c ->
     when (key) {

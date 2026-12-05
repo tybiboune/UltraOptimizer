@@ -200,7 +200,7 @@ private fun PanelButton(text: String, on: Boolean, modifier: Modifier = Modifier
  * Toucher ou glisser pour régler ; réglable aussi par l'accessibilité.
  */
 @Composable
-private fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+internal fun ThinSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                        valueRange: ClosedFloatingPointRange<Float> = 0f..1f) {
     val active = if (enabled) Amber else Color.White.copy(alpha = 0.3f)
     val change by rememberUpdatedState(onChange)

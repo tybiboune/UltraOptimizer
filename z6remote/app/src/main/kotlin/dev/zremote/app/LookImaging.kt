@@ -247,6 +247,7 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
         val uri = resolver.insert(collection, values) ?: throw IOException(context.getString(R.string.err_write, DIR))
         try {
             (resolver.openOutputStream(uri) ?: throw IOException(context.getString(R.string.err_stream))).use { it.write(bytes) }
+            Geotag.current?.let { Geotag.write(resolver, uri, it) }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }

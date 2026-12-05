@@ -67,3 +67,65 @@ class FocusFusionTest {
         assertTrue(err(f.result(), src, 140, 220) < 12f, "zone grossie : ${err(f.result(), src, 140, 220)}")
     }
 }
+
+class MergersTest {
+    private val w = 240; private val h = 160
+
+    /** Radiance de 0 à 2 (dégradé horizontal) avec une texture aléatoire, couleur légère. */
+    private fun radiance(): FloatArray {
+        val rnd = java.util.Random(3)
+        val blocks = FloatArray((w / 4 + 1) * (h / 4 + 1)) { .6f + rnd.nextFloat() * .8f }
+        return FloatArray(w * h) { k -> val x = k % w; val y = k / w; 1.5f * x / w * blocks[(y / 4) * (w / 4 + 1) + x / 4] }
+    }
+
+    private fun expose(rad: FloatArray, ev: Float, dx: Int = 0): IntArray = IntArray(w * h) { k ->
+        val x = (k % w - dx).coerceIn(0, w - 1); val y = k / w
+        val v = (rad[y * w + x] * ev * 255f).toInt().coerceIn(0, 255)
+        (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    }
+
+    private fun clipped(px: IntArray, x0: Int, x1: Int) =
+        (20 until h - 20).sumOf { y -> (x0 until x1).count { x -> val v = px[y * w + x] and 0xFF; v <= 2 || v >= 253 } }
+
+    @Test
+    fun `hdr garde les ombres et les hautes lumieres`() {
+        val rad = radiance()
+        val dark = expose(rad, .4f); val mid = expose(rad, 1f, dx = 2); val bright = expose(rad, 2.5f, dx = -1)
+        val f = ExposureFusion(w, h)
+        f.add(mid)
+        val a1 = f.add(dark); val a2 = f.add(bright)
+        assertEquals(-2f, a1.dx, .75f, "$a1"); assertEquals(-3f, a2.dx, .75f, "$a2")
+        val out = f.result()
+        val c = clipped(out, 20, w - 20)
+        for (one in listOf(mid, bright)) assertTrue(c * 3 < clipped(one, 20, w - 20), "écrêtés : fusion $c, vue ${clipped(one, 20, w - 20)}")
+        // Ombres relevées par rapport à la vue sombre
+        fun mean(px: IntArray) = (20 until h - 20).sumOf { y -> (20 until 80).sumOf { x -> px[y * w + x] and 0xFF } }
+        assertTrue(mean(out) > mean(dark) * 3 / 2, "ombres ${mean(out)} / ${mean(dark)}")
+        // Ordre des tons conservé : la moitié droite reste plus claire que la gauche
+        val left = (0 until h).sumOf { y -> (20 until 100).sumOf { x -> out[y * w + x] and 0xFF } }
+        val right = (0 until h).sumOf { y -> (140 until 220).sumOf { x -> out[y * w + x] and 0xFF } }
+        assertTrue(right > left)
+    }
+
+    @Test
+    fun `nd virtuel efface ce qui bouge et compense le bouge`() {
+        val rnd = java.util.Random(5)
+        val base = IntArray(w * h) { rnd.nextInt(180) + 40 }
+        val f = Averager(w, h)
+        repeat(8) { i ->
+            val dx = listOf(0, 1, -1, 2, 0, -2, 1, 0)[i]
+            // Un « passant » (carré blanc) à une place différente à chaque vue
+            f.add(IntArray(w * h) { k ->
+                val x = k % w; val y = k / w
+                val v = if (x in 20 + i * 25 until 32 + i * 25 && y in 60 until 72) 255 else base[y * w + (x - dx).coerceIn(0, w - 1)]
+                (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+            })
+        }
+        val out = f.result()
+        var e = 0L; var n = 0
+        for (y in 10 until h - 10) for (x in 10 until w - 10) { e += abs((out[y * w + x] and 0xFF) - base[y * w + x]); n++ }
+        assertTrue(e.toFloat() / n < 14f, "écart moyen ${e.toFloat() / n}")
+        // Le passant n'apparaît qu'à 1/8 : au plus ~30 niveaux au-dessus du fond
+        for (y in 62 until 70) assertTrue((out[y * w + 26] and 0xFF) - base[y * w + 26] < 40)
+    }
+}

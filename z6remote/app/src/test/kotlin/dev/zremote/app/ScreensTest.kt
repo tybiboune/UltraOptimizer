@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.zremote.app.ui.DexpUi
 import dev.zremote.app.ui.CameraActions
 import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.CameraUi
@@ -142,11 +143,14 @@ class ScreensTest {
         override fun disconnect() { calls += "disconnect" }
         override fun setAssists(assists: Assists) { calls += "assists $assists" }
         override fun openGallery() { calls += "gallery" }
-        override fun startInterval(plan: IntervalPlan) { calls += "interval $plan" }
-        override fun startBracket(plan: BracketPlan) { calls += "bracket $plan" }
+        override fun startInterval(plan: IntervalPlan, dayNight: Boolean) { calls += "interval $plan" }
+        override fun startBracket(plan: BracketPlan, hdr: Boolean) { calls += "bracket $plan" }
         override fun cancelSequence() { calls += "cancel" }
         override fun toggleRecording() { calls += "rec" }
         override fun startFocusStack(plan: FocusStackPlan) { calls += "stack $plan" }
+        override fun dexpSettings(settings: dev.zremote.camera.DexpSettings) { calls += "dexp ${settings.mode} ${settings.invert}" }
+        override fun cancelDoubleExposure() { calls += "dexp off" }
+        override fun startDoubleExposure(fromHandle: Int?) { calls += "dexp start $fromHandle" }
         override fun startScript(script: Script) { calls += "script ${script.name}" }
         override fun startStudio(form: StudioForm) { calls += "studio ${form.session} ${form.upload} ${form.host} ${form.password}" }
         override fun stopStudio() { calls += "studio stop" }
@@ -509,6 +513,23 @@ class ScreensTest {
     }
 
     @Test
+    fun doubleExpositionSurLaVisee() {
+        val rec = Recorder()
+        val sug = dev.zremote.camera.DexpSuggestion(dev.zremote.camera.DexpSettings(dev.zremote.camera.BlendMode.SILHOUETTE, 1f, 120),
+            dev.zremote.camera.DexpSuggestion.Reason.SILHOUETTE_ON_LIGHT)
+        val ui = connected(UiLevel.ADVANCED).copy(dexp = DexpUi(sug.settings, suggestion = sug, first = frame(), preview = frame()))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("dexp-controls").assertExists()
+        compose.onNodeWithTag("dexp-threshold").assertExists()   // silhouette : réglage du bord
+        compose.onNodeWithText("sujet sombre sur fond clair", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/double_exposition.png")
+        compose.onNodeWithContentDescription("Écran").performClick()
+        compose.onNodeWithContentDescription("Inverser").performClick()
+        compose.onNodeWithContentDescription("Annuler la double exposition").performClick()
+        assertEquals(listOf("dexp SCREEN false", "dexp SILHOUETTE true", "dexp off"), rec.calls)
+    }
+
+    @Test
     fun galerieSelectionEtSuppression() {
         val g = FakeGallery(frame())
         compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList()), g) } }
@@ -549,7 +570,7 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Intervalle : 5 s").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_timelapse.png")
-        compose.onNodeWithText("Démarrer le timelapse").performClick()
+        compose.onNodeWithText("Démarrer le timelapse").performScrollTo().performClick()
         assertEquals(listOf("bracket ${BracketPlan(7, 2.0)}", "interval ${IntervalPlan(5_000, 100)}"), rec.calls)
     }
 

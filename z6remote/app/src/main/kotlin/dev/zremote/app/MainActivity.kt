@@ -115,6 +115,11 @@ private fun App(vm: AppViewModel) {
     val blePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.all { it }) vm.scanBleGranted()
     }
+    val pendingPerms = remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val askPerms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        pendingPerms.value?.invoke(granted.values.all { it })
+        pendingPerms.value = null
+    }
     val pendingImport = remember { mutableStateOf<ImportKind?>(null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val e = pendingExport.value
@@ -140,6 +145,7 @@ private fun App(vm: AppViewModel) {
                         .putExtra(android.content.Intent.EXTRA_SUBJECT, r.subject).putExtra(android.content.Intent.EXTRA_TEXT, r.text),
                     shareTitle))
                 FileRequest.BlePermissions -> blePermissions.launch(blePermissionList)
+                is FileRequest.Permissions -> { pendingPerms.value = r.then; askPerms.launch(r.perms) }
                 is FileRequest.OpenUrl -> context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, r.url.toUri()))
             }
         }

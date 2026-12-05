@@ -168,7 +168,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                 Box(Modifier.fillMaxSize().padding(top = if (landscape) 0.dp else cutTop, end = if (landscape) LandscapeRail else 0.dp, bottom = if (landscape) 0.dp else PortraitBar),
                     contentAlignment = when { !landscape -> Alignment.TopCenter; docked -> Alignment.CenterStart; else -> Alignment.Center }) {
                     Box(Modifier.size(imgW, imgH)) {
-                        LiveViewPanel(ui, glass = glass,
+                        LiveViewPanel(ui, glass = glass, dexpActions = actions,
                             onTap = { x, y ->
                                 when {
                                     overlayMenu -> menu = false

@@ -1,5 +1,7 @@
 package dev.zremote.app.ui
 
+import kotlinx.coroutines.flow.StateFlow
+
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.zremote.camera.AutoTransfer
 import dev.zremote.camera.BracketPlan
@@ -170,6 +172,9 @@ data class CameraUi(
     val presets: List<Preset> = emptyList(),
     /** Priorité des commandes voulue (téléphone) et obtenue du boîtier (vrai : téléphone, faux : boîtier, null : pas de bascule). */
     val phonePriority: Boolean = true,
+    val geotag: Boolean = false,
+    /** Double exposition en cours (première vue choisie), sinon null. */
+    val dexp: DexpUi? = null,
     val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
@@ -227,6 +232,8 @@ data class GalleryUi(
     val rendering: Int = 0,
     /** Empilements de mises au point : première vue (seule dans [handles]) → ses vues, dans l'ordre de prise. */
     val stacks: Map<Int, List<Int>> = emptyMap(),
+    /** Look de l'image calculée de chaque groupe ([dev.zremote.app.FUSION]…), par première vue. */
+    val stackKinds: Map<Int, String> = emptyMap(),
 )
 
 /** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
@@ -279,8 +286,18 @@ interface CameraActions {
     fun saveShotWithLookAs(id: String, params: LookParams, k: Float) { saveShotWithLook(id) }
     fun openGallery() {}
     fun startSelfTimer(seconds: Int) {}
-    fun startInterval(plan: IntervalPlan) {}
-    fun startBracket(plan: BracketPlan) {}
+    /** [dayNight] : exposition corrigée vue après vue (jour → nuit), boîtier en mode M. */
+    fun startInterval(plan: IntervalPlan, dayNight: Boolean = false) {}
+    /** Calendrier du soleil et de la lune, d'après la position du téléphone (null : pas encore localisé). */
+    val sky: StateFlow<SkyUi?> get() = NO_SKY
+    /** Localise le téléphone pour le calendrier ; [ask] : demande la permission s'il le faut. */
+    fun loadSky(ask: Boolean) {}
+    /** [hdr] : vues fusionnées ensuite sur le téléphone. */
+    fun startBracket(plan: BracketPlan, hdr: Boolean = false) {}
+    /** Filtre ND virtuel : [shots] vues moyennées. */
+    fun startVirtualNd(shots: Int) {}
+    /** Déclencheur automatique (mouvement, éclair, son) ; [maxShots] 0 : sans limite. */
+    fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int) {}
     fun startLongExposure(seconds: Int) {}
     fun cancelSequence() {}
     fun dismissSequence() {}
@@ -292,6 +309,16 @@ interface CameraActions {
     fun setAutoTransfer(mode: AutoTransfer) {}
     /** Priorité des commandes : téléphone (vrai) ou boîtier. */
     fun setPhonePriority(on: Boolean) {}
+    /** Géolocalisation des photos par le téléphone. */
+    fun setGeotag(on: Boolean) {}
+    /** Double exposition : [fromHandle] première vue (photo de la carte), sinon une vue prise maintenant. */
+    fun startDoubleExposure(fromHandle: Int? = null) {}
+    /** Pose de la première vue : déplacement (fractions de l'image), zoom, rotation (degrés). */
+    fun dexpMove(dx: Float, dy: Float, zoom: Float, turn: Float) {}
+    fun dexpSettings(settings: dev.zremote.camera.DexpSettings) {}
+    /** Pose et réglages conseillés. */
+    fun dexpReset() {}
+    fun cancelDoubleExposure() {}
     // Pro
     fun toggleRecording() {}
     fun importLut() {}
@@ -352,4 +379,32 @@ interface GalleryActions {
     fun saveLookAs(params: LookParams) {}
     /** Efface une version du téléphone (la photo reste sur la carte). */
     fun deleteVersion(version: LookVersion) {}
+    /** La double exposition est proposée (niveau Avancé ou Pro, boîtier relié). */
+    val doubleExposureReady: Boolean get() = false
+    /** Double exposition avec cette photo comme première vue : retour à la visée. */
+    fun doubleExposure(handle: Int) {}
+}
+
+private val NO_SKY: StateFlow<SkyUi?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+
+/** Calendrier photo du lieu : aujourd'hui et demain, phase de la lune. */
+data class SkyUi(val today: dev.zremote.camera.SunDay, val tomorrow: dev.zremote.camera.SunDay, val moon: dev.zremote.camera.MoonPhase) {
+    /** Prochain instant (millisecondes) de l'événement [pick], aujourd'hui ou demain, après [now]. */
+    fun next(now: Long, pick: (dev.zremote.camera.SunDay) -> java.time.ZonedDateTime?): Long? =
+        listOf(today, tomorrow).mapNotNull { pick(it)?.toInstant()?.toEpochMilli() }.firstOrNull { it > now }
+}
+
+/**
+ * Double exposition en cours : [first] vignette de la première vue, [preview] visée fusionnée en direct, [suggestion]
+ * réglages conseillés d'après la première vue. [loading] : première vue en cours de prise ou de lecture.
+ */
+data class DexpUi(
+    val settings: dev.zremote.camera.DexpSettings = dev.zremote.camera.DexpSettings(),
+    val layer: dev.zremote.camera.DexpLayer = dev.zremote.camera.DexpLayer(),
+    val suggestion: dev.zremote.camera.DexpSuggestion? = null,
+    val first: ImageBitmap? = null,
+    val preview: ImageBitmap? = null,
+    val loading: Boolean = false,
+) {
+    val ready get() = !loading && first != null
 }

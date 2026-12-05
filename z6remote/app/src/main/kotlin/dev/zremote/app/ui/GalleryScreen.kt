@@ -153,7 +153,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
         PhotoViewer(ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
             onDelete = { confirm = listOf(it) }, onClose = { selected = null },
             versions = ui.versions, looks = ui.looks, rendering = ui.rendering, preferred = viewerLook, onPreferred = { viewerLook = it },
-            onDeleteVersion = { dropVersion = it }, stacks = ui.stacks)
+            onDeleteVersion = { dropVersion = it }, stacks = ui.stacks, stackKinds = ui.stackKinds)
     }
     }
     dropVersion?.let { v ->

@@ -25,7 +25,7 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- Pilotage par câble (port USB du téléphone en mode hôte) ; facultatif -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <!-- Connexion au point d'accès de l'appareil : localisation jusqu'à Android 12, NEARBY_WIFI_DEVICES ensuite. -->
+    <!-- Connexion au point d'accès de l'appareil : localisation jusqu'à Android 12, NEARBY_WIFI_DEVICES ensuite ; aussi calendrier du soleil et géolocalisation des photos (facultatives). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Android 13+ : en secours seulement, quand le constructeur l'exige malgré NEARBY_WIFI_DEVICES pour lister les réseaux -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

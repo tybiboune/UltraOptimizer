@@ -150,4 +150,75 @@ class VersionsTest {
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
     }
+
+    @Test
+    fun hdrEtNdVirtuelDansLaGalerie() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val album = FakeAlbum()
+        vm.album = album
+        describe = { "album=${album.names()} séquence=${vm.cameraUi.value.sequence}" }
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.startBracket(dev.zremote.camera.BracketPlan(3, 1.0), hdr = true)
+            until("fin du bracketing") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("Mpx")) }
+            vm.dismissSequence()
+            vm.startVirtualNd(4)
+            until("fin du ND virtuel") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("Mpx")) }
+            assertEquals(listOf(HDR, ND), album.names().mapNotNull { LookAlbum.parse(it)?.second }.sorted())
+            vm.openGallery()
+            until("groupes dans la galerie") { vm.galleryUi.value.stacks.size == 2 }
+            val g = vm.galleryUi.value
+            assertEquals(setOf(HDR, ND), g.stackKinds.values.toSet())
+            assertEquals(mapOf(HDR to 3, ND to 4), g.stacks.entries.associate { (lead, m) -> g.stackKinds.getValue(lead) to m.size })
+            assertEquals(setOf(app.getString(R.string.hdr_version), app.getString(R.string.nd_version)), g.versions.values.flatten().map { it.name }.toSet())
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @Test
+    fun doubleExpositionDansLaGalerie() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val album = FakeAlbum()
+        vm.album = album
+        describe = { "album=${album.names()} séquence=${vm.cameraUi.value.sequence} dexp=${vm.cameraUi.value.dexp}" }
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.startDoubleExposure(null)
+            until("première vue prête") { vm.cameraUi.value.dexp?.ready == true }
+            val d = vm.cameraUi.value.dexp!!
+            assertTrue(d.suggestion != null && d.settings == d.suggestion!!.settings)
+            // Placement au doigt, réglage, puis réinitialisation
+            vm.dexpMove(.1f, 0f, 1.5f, 10f)
+            until("pose") { vm.cameraUi.value.dexp!!.layer == dev.zremote.camera.DexpLayer(.6f, .5f, 1.5f, 10f) }
+            vm.dexpSettings(d.settings.copy(mode = dev.zremote.camera.BlendMode.AVERAGE))
+            until("mode") { vm.cameraUi.value.dexp!!.settings.mode == dev.zremote.camera.BlendMode.AVERAGE }
+            vm.dexpReset()
+            until("réinitialisation") { vm.cameraUi.value.dexp!!.layer == dev.zremote.camera.DexpLayer() }
+            vm.dexpMove(.05f, 0f, 1f, 0f)
+            // Le déclencheur prend la seconde vue et fusionne
+            vm.capture()
+            until("fusion") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("Mpx")) }
+            until("fin de la double exposition") { vm.cameraUi.value.dexp == null }
+            assertEquals(listOf(DEXP), album.names().mapNotNull { LookAlbum.parse(it)?.second })
+            vm.openGallery()
+            until("groupe dans la galerie") { vm.galleryUi.value.stacks.isNotEmpty() }
+            val g = vm.galleryUi.value
+            val (lead, members) = g.stacks.entries.single()
+            assertEquals(DEXP, g.stackKinds[lead]); assertEquals(2, members.size)
+            // Première vue prise pour l'occasion : masquée de la grille, visible dans le groupe
+            assertTrue(members[1] !in g.handles!!)
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
 }

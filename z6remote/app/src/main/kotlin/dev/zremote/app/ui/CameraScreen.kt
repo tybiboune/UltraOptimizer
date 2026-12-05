@@ -265,6 +265,8 @@ internal fun LiveViewPanel(
     compare: Boolean = false,
     /** Hauteur réservée en haut de l'image (barre d'état posée dessus) : les étiquettes du rideau passent dessous. */
     tagsTop: androidx.compose.ui.unit.Dp = 8.dp,
+    /** Actions de la double exposition, quand elle est en cours ([CameraUi.dexp]). */
+    dexpActions: CameraActions? = null,
 ) {
     val frame = ui.frame
     val original = ui.original
@@ -332,6 +334,7 @@ internal fun LiveViewPanel(
                 Text(stringResource(R.string.look_original_tag), Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = tagsTop), color = Color.White, style = tag)
                 if (!holding) Text(lookLabel(ui.looks), Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = tagsTop), color = Amber, style = tag)
             }
+            if (ui.dexp != null && dexpActions != null) DoubleExposureLayer(ui.dexp, dexpActions)
         } else if (ui.status !is ControllerState.Reconnecting) {
             Text(stringResource(if (ui.liveViewOn) R.string.lv_starting else R.string.lv_paused),
                 Modifier.align(Alignment.Center), color = Color.Gray)

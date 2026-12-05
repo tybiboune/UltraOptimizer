@@ -14,6 +14,14 @@ import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.FocusDirection
 import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.TriggerKind
+import dev.zremote.camera.SunDay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlin.math.roundToInt
 import java.util.Locale
 
 // Crans des sous-réglages des séquences
@@ -26,6 +34,17 @@ private val EV_STEPS = listOf(1.0 / 3, 2.0 / 3, 1.0, 2.0, 3.0)
 private val STACK_FRAMES = listOf(5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200)
 private val STACK_STEPS = listOf(10, 25, 50, 75, 100, 150, 200, 300, 500)
 private val STACK_SETTLE = listOf(0, 100, 200, 300, 500, 750, 1000, 2000)
+/** Départs possibles d'un timelapse : maintenant, ou un moment du soleil (le prochain). */
+private val START_MOMENTS: List<Pair<Int, (SunDay) -> java.time.ZonedDateTime?>> = listOf(
+    R.string.start_now to { _ -> null },
+    R.string.start_golden to { d -> d.goldenEveningStart },
+    R.string.start_sunset to { d -> d.sunset },
+    R.string.start_blue to { d -> d.blueEveningStart },
+    R.string.start_dawn to { d -> d.blueMorningStart },
+)
+private val ND_SHOTS = listOf(4, 8, 12, 16, 24, 32, 48, 64)
+private val COOLDOWNS = listOf(0, 500, 1000, 2000, 3000, 5000, 10_000, 30_000, 60_000)
+private val AUTO_MAX = listOf(1, 5, 10, 25, 50, 100, 250, 0)
 
 /** Sous-réglage à une borne sur une liste de [values] : le cran choisi est rendu par [onPick]. */
 private fun <T> scale(key: String, label: String, values: List<T>, current: T, text: (T) -> String, hint: String? = null, onPick: (T) -> Unit) =
@@ -58,29 +77,72 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     var count by rememberSaveable { mutableIntStateOf(100) }
     var delay by rememberSaveable { mutableIntStateOf(0) }
     var bulb by rememberSaveable { mutableIntStateOf(0) }
-    val plan = IntervalPlan(interval * 1000L, count, delay * 1000L, (bulb * 1000L).takeIf { advanced && it > 0 })
-    val error = plan.validate()
+    var dayNight by rememberSaveable { mutableStateOf(false) }
+    var startAt by rememberSaveable { mutableIntStateOf(0) }
+    val sky by actions.sky.collectAsState()
+    LaunchedEffect(Unit) { actions.loadSky(false) }
+    // Départ à un moment du soleil : délai calculé au lancement, d'après le calendrier du lieu
+    val moment = START_MOMENTS[startAt.coerceIn(START_MOMENTS.indices)]
+    val startMs = if (startAt == 0) null else sky?.next(System.currentTimeMillis(), moment.second)
+    val delayMs = startMs?.let { (it - System.currentTimeMillis()).coerceAtLeast(0) } ?: delay * 1000L
+    val plan = IntervalPlan(interval * 1000L, count, delayMs, (bulb * 1000L).takeIf { advanced && it > 0 })
+    val error = plan.validate() ?: when {
+        startAt == 0 -> null
+        sky == null -> stringResource(R.string.start_locating)
+        startMs == null -> stringResource(R.string.start_none)
+        else -> null
+    }
+    val clock = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
+    fun hm(t: java.time.ZonedDateTime?) = t?.format(clock) ?: "—"
     val duration = plan.durationMs?.let { stringResource(R.string.timelapse_duration, formatDuration(it), String.format(Locale.ROOT, "%.1f", plan.count / 25.0)) }
         ?: stringResource(R.string.timelapse_unlimited)
-    tiles += MenuTile("tl", "exp", stringResource(R.string.menu_timelapse), seconds(interval), glyph = TimelapseGlyph, enabled = on, cycle = false,
-        title = stringResource(R.string.timelapse), hint = error ?: duration,
+    val skyLine = sky?.let { s ->
+        // Le soir qui vient : aujourd'hui, ou demain une fois l'heure bleue passée
+        val now = System.currentTimeMillis()
+        val eve = if ((s.today.blueEveningEnd ?: s.today.sunset)?.toInstant()?.toEpochMilli()?.let { it > now } == true) s.today else s.tomorrow
+        val dawn = if (s.today.sunrise?.toInstant()?.toEpochMilli()?.let { it > now } == true) s.today else s.tomorrow
+        stringResource(R.string.sky_line, hm(eve.goldenEveningStart), hm(eve.sunset), hm(eve.blueEveningStart), hm(eve.blueEveningEnd), hm(dawn.sunrise),
+            (s.moon.lit * 100).roundToInt(), stringResource(if (s.moon.waxing) R.string.moon_waxing else R.string.moon_waning))
+    }
+    val startNote = startMs?.let { stringResource(R.string.start_at_time, java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(clock)) } ?: ""
+    val moments = START_MOMENTS.map { stringResource(it.first) }
+    val autoExpo = stringResource(R.string.tl_daynight_on)
+    tiles += MenuTile("tl", "exp", stringResource(R.string.menu_timelapse), seconds(interval), glyph = if (dayNight) DuskGlyph else TimelapseGlyph, enabled = on, cycle = false,
+        title = stringResource(R.string.timelapse),
+        hint = (error ?: (duration + startNote)) + (if (dayNight) "\n" + stringResource(R.string.tl_daynight_help) else "") + (skyLine?.let { "\n$it" } ?: ""),
         subs = listOfNotNull(
             scale("tl_interval", stringResource(R.string.tool_interval), INTERVALS, interval, ::seconds) { interval = it },
             scale("tl_count", stringResource(R.string.shots), COUNTS, count, { if (it == 0) "∞" else "$it" }) { count = it },
-            scale("tl_delay", stringResource(R.string.tool_delay), DELAYS, delay, { if (it == 0) none else seconds(it) }) { delay = it },
+            if (startAt == 0) scale("tl_delay", stringResource(R.string.tool_delay), DELAYS, delay, { if (it == 0) none else seconds(it) }) { delay = it } else null,
+            if (advanced) scale("tl_start", stringResource(R.string.tl_start_at), START_MOMENTS.indices.toList(), startAt, { moments[it] }) {
+                startAt = it; if (it != 0) actions.loadSky(true)
+            } else null,
+            if (advanced) scale("tl_daynight", stringResource(R.string.tl_daynight), listOf(false, true), dayNight,
+                { if (it) autoExpo else none }) { dayNight = it } else null,
             if (advanced) scale("tl_bulb", stringResource(R.string.tool_bulb), BULBS, bulb, { if (it == 0) none else seconds(it) }) { bulb = it } else null,
         ),
-        start = MenuOption(stringResource(R.string.timelapse_start), enabled = canStart && error == null) { actions.startInterval(plan); onStarted() })
+        start = MenuOption(stringResource(R.string.timelapse_start), enabled = canStart && error == null) {
+            // Délai recalculé à l'instant du départ
+            val at = if (startAt == 0) null else sky?.next(System.currentTimeMillis(), moment.second)
+            actions.startInterval(if (at != null) plan.copy(startDelayMs = (at - System.currentTimeMillis()).coerceAtLeast(0)) else plan, advanced && dayNight)
+            onStarted()
+        })
 
     run {
         // Bracketing (HDR) : à tous les niveaux
         var frames by rememberSaveable { mutableIntStateOf(3) }
         var step by rememberSaveable { mutableDoubleStateOf(1.0) }
+        var hdr by rememberSaveable { mutableStateOf(true) }
+        val phone = stringResource(R.string.hdr_phone)
         tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), "$frames × ${ev(step)}", glyph = BracketGlyph, enabled = on, cycle = false,
-            title = stringResource(R.string.bracketing), hint = stringResource(R.string.bracketing_help),
+            title = stringResource(R.string.bracketing),
+            hint = stringResource(R.string.bracketing_help) + if (hdr) " " + stringResource(R.string.bracketing_hdr_help) else "",
             options = listOf(3, 5, 7, 9).map { n -> MenuOption("$n", n == frames) { frames = n } },
-            subs = listOf(scale("brk_step", stringResource(R.string.ev_step), EV_STEPS, step, ::ev) { step = it }),
-            start = MenuOption(pluralStringResource(R.plurals.bracketing_start, frames, frames), enabled = canStart) { actions.startBracket(BracketPlan(frames, step)); onStarted() })
+            subs = listOf(
+                scale("brk_step", stringResource(R.string.ev_step), EV_STEPS, step, ::ev) { step = it },
+                scale("brk_hdr", stringResource(R.string.hdr_merge), listOf(true, false), hdr, { if (it) phone else none }) { hdr = it },
+            ),
+            start = MenuOption(pluralStringResource(R.plurals.bracketing_start, frames, frames), enabled = canStart) { actions.startBracket(BracketPlan(frames, step), hdr); onStarted() })
     }
 
     if (advanced) {
@@ -91,6 +153,42 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             title = stringResource(R.string.long_exposure), hint = stringResource(R.string.long_exposure_help),
             subs = listOf(scale("long_s", stringResource(R.string.tool_duration), LONGS, long, ::seconds) { long = it }),
             start = MenuOption(stringResource(R.string.expose), enabled = canStart) { actions.startLongExposure(long); onStarted() })
+
+        // Filtre ND virtuel : une série moyennée sur le téléphone
+        var nd by rememberSaveable { mutableIntStateOf(16) }
+        tiles += MenuTile("nd", "exp", stringResource(R.string.menu_nd), "$nd", glyph = NdGlyph, enabled = on, cycle = false,
+            title = stringResource(R.string.nd_title), hint = pluralStringResource(R.plurals.nd_help, nd, nd),
+            subs = listOf(scale("nd_shots", stringResource(R.string.shots), ND_SHOTS, nd, { "$it" }) { nd = it }),
+            start = MenuOption(stringResource(R.string.nd_start), enabled = canStart) { actions.startVirtualNd(nd); onStarted() })
+    }
+
+    if (advanced) {
+        // Double exposition : première vue prise maintenant (ou choisie dans la galerie), mélange en direct sur la visée
+        val active = ui.dexp != null
+        tiles += MenuTile("dexp", "exp", stringResource(R.string.menu_dexp), if (active) "●" else null, glyph = DexpGlyph, enabled = on, cycle = false, active = active,
+            title = stringResource(R.string.dexp_title), hint = stringResource(R.string.dexp_help),
+            options = if (active) listOf(MenuOption(stringResource(R.string.dexp_cancel)) { actions.cancelDoubleExposure() }) else emptyList(),
+            start = MenuOption(stringResource(R.string.dexp_start), enabled = canStart && !active) { actions.startDoubleExposure(null); onStarted() })
+    }
+
+    if (advanced) {
+        // Déclencheur automatique : mouvement, éclair, son
+        var kind by rememberSaveable { mutableStateOf(TriggerKind.MOTION) }
+        var sens by rememberSaveable { mutableIntStateOf(3) }
+        var cool by rememberSaveable { mutableIntStateOf(1000) }
+        var max by rememberSaveable { mutableIntStateOf(10) }
+        val kinds = listOf(TriggerKind.MOTION to R.string.trigger_motion, TriggerKind.LIGHTNING to R.string.trigger_lightning, TriggerKind.SOUND to R.string.trigger_sound)
+            .map { (k, r) -> k to stringResource(r) }
+        val help = stringResource(when (kind) { TriggerKind.MOTION -> R.string.auto_help_motion; TriggerKind.LIGHTNING -> R.string.auto_help_lightning; TriggerKind.SOUND -> R.string.auto_help_sound })
+        tiles += MenuTile("auto", "exp", stringResource(R.string.menu_auto), kinds.first { it.first == kind }.second, glyph = AutoGlyph, enabled = on, cycle = false,
+            title = stringResource(R.string.auto_title), hint = help,
+            options = kinds.map { (k, label) -> MenuOption(label, k == kind) { kind = k } },
+            subs = listOf(
+                scale("auto_sens", stringResource(R.string.sensitivity), (1..5).toList(), sens, { "$it" }) { sens = it },
+                scale("auto_cool", stringResource(R.string.cooldown), COOLDOWNS, cool, { if (it == 0) none else String.format(Locale.ROOT, if (it < 1000) "%.1f s" else "%.0f s", it / 1000.0) }) { cool = it },
+                scale("auto_max", stringResource(R.string.auto_max), AUTO_MAX, max, { if (it == 0) "∞" else "$it" }) { max = it },
+            ),
+            start = MenuOption(stringResource(R.string.auto_start), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max); onStarted() })
     }
 
     if (advanced) {

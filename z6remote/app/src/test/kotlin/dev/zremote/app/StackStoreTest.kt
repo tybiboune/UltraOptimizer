@@ -2,8 +2,13 @@ package dev.zremote.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** Galerie : un empilement de mises au point montré comme une seule photo. */
+/** Galerie : une série (empilement, HDR, ND, double exposition) montrée comme une seule photo. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class StackStoreTest {
     @Test
     fun regroupement() {
@@ -18,5 +23,17 @@ class StackStoreTest {
         // Première vue effacée : plus d'empilement, les autres vues reparaissent
         assertEquals(handles - 10, StackStore.group(handles - 10, listOf(g)).first)
         assertEquals(null to emptyMap<Int, List<Int>>(), StackStore.group(null, listOf(g)))
+    }
+
+    @Test
+    fun memorisation() {
+        val f = java.io.File.createTempFile("stacks", ".json").also { it.delete() }
+        val groups = listOf(StackGroup(1, "A.JPG", listOf(1, 2), listOf(1, 2), HDR), StackGroup(5, "B.JPG", listOf(5, 6, 7), listOf(5, 6, 7)))
+        StackStore(f).save(groups)
+        assertEquals(groups, StackStore(f).load())
+        // Fichier d'une version antérieure (sans nature) : empilement
+        f.writeText("""[{"lead":3,"name":"C.JPG","members":[3,4],"all":[3,4]}]""")
+        assertEquals(FUSION, StackStore(f).load().single().kind)
+        f.delete()
     }
 }

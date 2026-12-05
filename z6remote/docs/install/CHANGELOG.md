@@ -1,5 +1,30 @@
 # Version suivante (en cours)
 
+- **Double exposition (niveaux Avancé et Pro)** : la première vue (prise depuis la tuile « Double expo », ou n'importe
+  quelle photo de la galerie via le bouton ◎◎) est fusionnée **en direct** avec la visée : ce que l'on voit est déjà le
+  résultat. Elle se place au doigt (glisser, pincer, tourner). Le mode **Auto** analyse la première vue et explique son
+  choix : sujet sombre sur fond clair → **silhouette** remplie par la seconde vue (seuil d'Otsu, bord fondu, réglable),
+  sujet clair sur fond noir → silhouette inversée, image sombre → écran, claire → produit, sinon éclaircir. Modes manuels :
+  écran, éclaircir, moyenne, produit, silhouette ; opacité ; réinitialiser. Le déclencheur prend la seconde vue, la fusion
+  est refaite en pleine définition (≈ 6 Mpx) et la galerie montre la double exposition avec ses deux vues.
+- **HDR sur le téléphone** : le bracketing (3 à 9 vues) est suivi d'une fusion d'exposition (pondérations bonne
+  exposition × contraste × saturation, vues alignées malgré leurs expositions différentes) : ombres et hautes lumières
+  gardées, rendu naturel. Option « Fusion HDR » dans la tuile Bracketing.
+- **Filtre ND virtuel** (tuile « ND virtuel », 4 à 64 vues) : série prise à la suite puis moyennée sur le téléphone, bougé
+  compensé : eau et nuages lissés, passants effacés, sans filtre.
+- **Galerie** : empilement, HDR, ND et double exposition sont chacun une seule photo (« HDR · 3 vues · résultat »,
+  rangée « Vues de la série » pour voir chaque vue).
+- **Déclencheur automatique** (tuile « Déclench. auto ») : **mouvement** dans le cadre (exposition automatique ignorée),
+  **éclair** (saut de luminosité ; le délai Wi-Fi de 0,2–0,5 s attrape les éclairs à plusieurs arcs), **son** (micro du
+  téléphone, au-dessus du bruit ambiant). Sensibilité 1–5, pause après chaque vue, nombre de vues ; le niveau mesuré
+  s'affiche en direct ; « Arrêter » termine proprement.
+- **Timelapse jour → nuit** (option « Jour → nuit » du timelapse, mode M) : après chaque vue, la vignette est mesurée et
+  l'exposition corrigée d'au plus ⅓ IL (pose allongée jusqu'à l'intervalle − 1,5 s, puis ISO jusqu'à 6400 ; l'inverse au
+  lever du jour), en gardant un peu d'assombrissement. Réglages d'origine rétablis à la fin.
+- **Calendrier du soleil et de la lune** (position du téléphone) : heure dorée, coucher, heure bleue, lever, phase de la
+  lune dans la tuile Timelapse ; départ programmable à l'heure dorée, au coucher, à l'heure bleue ou à l'aube.
+- **Géolocalisation des photos** (Outils, désactivée par défaut) : la position du téléphone est inscrite dans l'EXIF GPS
+  des JPEG enregistrés sur le téléphone (transferts, looks, fusions) qui n'en ont pas déjà ; RAW intacts.
 - **Empilement = une seule photo dans la galerie** : la grille ne montre que sa première vue, avec la pastille « 15 vues » ;
   la visionneuse affiche la fusion, et une rangée « Vues de l'empilement » (Fusion, 1, 2, 3…) permet de voir chaque
   vue intermédiaire (aperçu, zone AF, pleine définition au zoom, rapatriement ou suppression de la vue montrée).

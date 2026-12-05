@@ -87,6 +87,12 @@ object ZIcons {
 
     val Close = icon("close") { moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f) }
 
+    /** Deux disques superposés : double exposition. */
+    val Dexp = icon("dexp") {
+        moveTo(15f, 12f); arcToRelative(6f, 6f, 0f, true, true, -12f, 0f); arcToRelative(6f, 6f, 0f, true, true, 12f, 0f)
+        moveTo(21f, 12f); arcToRelative(6f, 6f, 0f, true, true, -12f, 0f); arcToRelative(6f, 6f, 0f, true, true, 12f, 0f)
+    }
+
     val Check = icon("check") { moveTo(5f, 12.5f); lineTo(9.8f, 17.2f); lineTo(19f, 7.5f) }
 
     val ChevronDown = icon("chevron_down") { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }

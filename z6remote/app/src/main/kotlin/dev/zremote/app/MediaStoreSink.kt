@@ -32,6 +32,7 @@ class MediaStoreSink(private val context: Context) : TransferSink {
         return object : TransferTarget {
             override val out = out
             override fun commit() {
+                if (mime == "image/jpeg") Geotag.current?.let { Geotag.write(resolver, uri, it) }
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             }
             override fun abort() {

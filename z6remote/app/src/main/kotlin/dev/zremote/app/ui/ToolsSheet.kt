@@ -55,6 +55,13 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
                 error = refused)
         }
         ZSection(stringResource(R.string.auto_transfer_phone)) { AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer) }
+        ZSection(stringResource(R.string.geotag)) {
+            ZChoices(listOf(
+                MenuOption(stringResource(R.string.geotag_off), !ui.geotag) { actions.setGeotag(false) },
+                MenuOption(stringResource(R.string.geotag_on), ui.geotag) { actions.setGeotag(true) },
+            ))
+            ZNote(stringResource(R.string.geotag_help))
+        }
         DiagnosticSection(ui.diagnostic, actions)
     }
 }

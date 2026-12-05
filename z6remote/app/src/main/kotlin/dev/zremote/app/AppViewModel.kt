@@ -4,6 +4,15 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import dev.zremote.camera.AutoTrigger
+import dev.zremote.camera.DexpLayer
+import dev.zremote.camera.DexpSettings
+import dev.zremote.camera.DoubleExposure
+import dev.zremote.app.ui.DexpUi
+import dev.zremote.app.ui.SkyUi
+import dev.zremote.camera.median
+import dev.zremote.camera.rampExposure
+import dev.zremote.camera.TriggerKind
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -121,6 +130,7 @@ private data class LocalUi(
     /** Visée sans look, quand un look agit. */
     val original: ImageBitmap? = null,
     val lookBusy: Int = 0,
+    val dexp: DexpUi? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
@@ -230,27 +240,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, dexp = l.dexp,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
-            diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third,
+            diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
     private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged()) { a, b -> a to b }
 
-    private val groupedHandles = combine(galleryHandles, stackGroups) { h, g -> StackStore.group(h, g) }
+    private val groupedHandles = combine(galleryHandles, stackGroups) { h, g -> StackStore.group(h, g) to g.associate { it.lead to it.kind } }
 
-    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { (h, stacks), e, items, s, (files, busy) ->
+    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { (grouped, kinds), e, items, s, (files, busy) ->
+        val (h, stacks) = grouped
         val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
-            LookVersion(v.id, v.look, if (v.look == FUSION) str(R.string.stack_fusion_version) else s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
+            LookVersion(v.id, v.look, mergedName(v.look) ?: s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
         }
-        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks)
+        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, kinds.filterKeys { it in stacks })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
         refreshDiagnostic()
+        // Géolocalisation : position du téléphone tenue à jour (chaque minute) tant que l'option est active et le boîtier relié
+        viewModelScope.launch {
+            combine(session.settings.map { it.geotag }, controller.state.map { it is ControllerState.Connected }) { g, c -> g && c }
+                .distinctUntilChanged().collectLatest { on ->
+                    if (!on) { Geotag.current = null; return@collectLatest }
+                    while (true) {
+                        PhoneLocation.get(getApplication(), maxAgeMs = 2 * 60_000L)?.let { here = it; Geotag.current = it }
+                        delay(60_000)
+                    }
+                }
+        }
         viewModelScope.launch(Dispatchers.IO) { stackGroups.value = stackStore.load() }
         // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
         viewModelScope.launch {
@@ -287,12 +309,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 controller.liveView().collect { f ->
                     val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra, it.falseColor, it.lutOn && session.lut.value != null) }
                     val analyzed = withContext(Dispatchers.Default) { decode(f.jpeg, assists) } ?: return@collect
+                    // Double exposition : la visée montrée déjà fusionnée avec la première vue
+                    val dexpFrame = dexpA?.let { a -> lastLive?.let { b -> withContext(Dispatchers.Default) { dexpPreview(b, a) } } }
                     val now = System.nanoTime()
                     val inst = if (last == 0L) 0.0 else 1e9 / (now - last)
                     last = now
                     local.update {
                         it.copy(frame = analyzed.frame, original = analyzed.original, overlay = analyzed.overlay, histogram = analyzed.histogram, af = f.af,
-                            fps = if (it.fps == 0.0) inst else it.fps * 0.85 + inst * 0.15)
+                            fps = if (it.fps == 0.0) inst else it.fps * 0.85 + inst * 0.15,
+                            dexp = it.dexp?.let { d -> if (dexpFrame != null) d.copy(preview = dexpFrame) else d })
                     }
                 }
             }
@@ -385,6 +410,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun capture(autofocus: Boolean) {
         if (local.value.capturing || session.runner.isRunning) return
+        if (local.value.dexp?.ready == true) { shootSecondExposure(autofocus); return }
         launchAction(str(R.string.act_capture)) {
             local.update { it.copy(capturing = true) }
             try {
@@ -768,25 +794,329 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         str(R.string.seq_photo_taken, t.commandMs.toInt())
     }
 
-    override fun startInterval(plan: IntervalPlan) {
+    override fun startInterval(plan: IntervalPlan, dayNight: Boolean) {
         plan.validate()?.let { _messages.tryEmit(it); return }
+        if (dayNight && (controller.properties.value[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value != 1L) {
+            _messages.tryEmit(dev.zremote.camera.Tr.t("ramp.needs_m")); return
+        }
         val fmt = DateFormat.getTimeInstance(DateFormat.MEDIUM)
         startSequence(str(R.string.seq_timelapse)) { update ->
-            val r = Intervalometer(plan, controller.shotTarget()).run { p ->
-                val pos = "${p.done + p.missed}/${p.total ?: "∞"}"
-                val next = p.nextShotAtMs?.let { str(R.string.seq_next_at, fmt.format(Date(it))) } ?: ""
-                val missed = if (p.missed > 0) str(R.string.seq_missed, p.missed) else ""
-                update(SequenceStatus.Running(str(R.string.seq_timelapse), str(R.string.seq_shot_pos, pos) + next + missed, p.done + p.missed, p.total))
-            }
+            val base = controller.shotTarget()
+            val r = if (!dayNight) Intervalometer(plan, base).run { p -> progress(p, fmt, update) }
+                else ramped(plan, base) { target -> Intervalometer(plan, target).run { p -> progress(p, fmt, update) } }
             str(R.string.seq_timelapse_done, r.done, r.missed) + (r.errors.lastOrNull()?.let { " — $it" } ?: "")
         }
     }
 
-    override fun startBracket(plan: BracketPlan) {
-        plan.validate()?.let { _messages.tryEmit(it); return }
-        startSequence(str(R.string.seq_bracketing)) { update ->
-            controller.bracket(plan) { i, n -> update(SequenceStatus.Running(str(R.string.seq_bracketing), str(R.string.seq_shot_n, i + 1, n), i, n)) }.summary()
+    private fun progress(p: dev.zremote.camera.IntervalProgress, fmt: DateFormat, update: (SequenceStatus.Running) -> Unit) {
+        val pos = "${p.done + p.missed}/${p.total ?: "∞"}"
+        val next = p.nextShotAtMs?.let { str(R.string.seq_next_at, fmt.format(Date(it))) } ?: ""
+        val missed = if (p.missed > 0) str(R.string.seq_missed, p.missed) else ""
+        update(SequenceStatus.Running(str(R.string.seq_timelapse), str(R.string.seq_shot_pos, pos) + next + missed, p.done + p.missed, p.total))
+    }
+
+    /**
+     * Timelapse jour → nuit : avant chaque vue, la vignette de la précédente est mesurée (luminance médiane) et
+     * l'exposition corrigée d'au plus ⅓ IL ([dev.zremote.camera.DayNightRamp]) : pose allongée jusqu'à l'intervalle moins
+     * 1,5 s (25 s au plus), puis ISO jusqu'à [DAYNIGHT_MAX_ISO]. Réglages d'origine restaurés à la fin.
+     */
+    private suspend fun <T> ramped(plan: IntervalPlan, base: dev.zremote.camera.ShotTarget, run: suspend (dev.zremote.camera.ShotTarget) -> T): T {
+        val props = controller.properties.value
+        val sCode = controller.shutterCode
+        val saved = listOfNotNull(sCode, dev.zremote.ptp.Prop.EXPOSURE_INDEX).mapNotNull { c -> props[c]?.let { c to it.current } }
+        val baseIso = props[dev.zremote.ptp.Prop.EXPOSURE_INDEX]?.let { dev.zremote.camera.PropFormat.physical(dev.zremote.ptp.Prop.EXPOSURE_INDEX, it.current) } ?: 100.0
+        val maxShutter = ((plan.intervalMs - 1_500) / 1000.0).coerceIn(1.0 / 8000, 25.0)
+        val ramp = dev.zremote.camera.DayNightRamp()
+        val last = java.util.concurrent.atomic.AtomicInteger(0)
+        val target = object : dev.zremote.camera.ShotTarget {
+            override val ready = base.ready
+            override suspend fun shoot(exposureMs: Long?) {
+                val h = last.getAndSet(0)
+                if (h != 0) runCatching {
+                    val bytes = controller.thumbnail(h)
+                    val median = withContext(Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { b -> LookImaging.luma(b).also { b.recycle() } }?.let { it.median() }
+                    }
+                    if (median != null) {
+                        val ev = ramp.correction(median)
+                        if (ev != 0.0) ramp.applied(controller.rampExposure(ev, maxShutter, baseIso, DAYNIGHT_MAX_ISO))
+                    }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } // mesure manquée : la vue part quand même
+                base.shoot(exposureMs)
+            }
         }
+        val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la première prise
+            controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) last.set(n.handle) }
+        }
+        return try { run(target) } finally {
+            watch.cancel()
+            withContext(kotlinx.coroutines.NonCancellable) {
+                saved.forEach { (c, v) -> runCatching { if (controller.properties.value[c]?.current != v) controller.setProperty(c, v) } }
+            }
+        }
+    }
+
+    override fun startBracket(plan: BracketPlan, hdr: Boolean) {
+        plan.validate()?.let { _messages.tryEmit(it); return }
+        val title = str(R.string.seq_bracketing)
+        startSequence(title) { update ->
+            val (report, handles) = collectShots {
+                controller.bracket(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
+            }
+            report.summary() + if (hdr && report.frames.size >= 2) mergeShots(handles, HDR, title, update) else ""
+        }
+    }
+
+    /**
+     * Pose longue simulée (filtre ND virtuel) : [shots] vues à la suite, mise au point à la première seulement, puis
+     * moyennées sur le téléphone (bougé compensé) : l'eau et les nuages se lissent, les passants s'effacent.
+     */
+    override fun startVirtualNd(shots: Int) {
+        val title = str(R.string.seq_nd)
+        startSequence(title) { update ->
+            val (n, handles) = collectShots {
+                var n = 0
+                while (n < shots) {
+                    controller.capture(autofocus = n == 0)
+                    n++
+                    update(SequenceStatus.Running(title, str(R.string.seq_shot_n, n, shots), n, shots))
+                }
+                n
+            }
+            plural(R.plurals.seq_script_done, n, n) + if (n >= 2) mergeShots(handles, ND, title, update) else ""
+        }
+    }
+
+    private fun mergedName(look: String) = when (look) {
+        FUSION -> str(R.string.stack_fusion_version)
+        HDR -> str(R.string.hdr_version)
+        ND -> str(R.string.nd_version)
+        DEXP -> str(R.string.dexp_version)
+        else -> null
+    }
+
+    private val _sky = MutableStateFlow<SkyUi?>(null)
+    override val sky: StateFlow<SkyUi?> = _sky
+    private var skyJob: kotlinx.coroutines.Job? = null
+
+    override fun loadSky(ask: Boolean) {
+        val app = getApplication<Application>()
+        if (!PhoneLocation.granted(app)) {
+            if (ask) fileRequests.tryEmit(FileRequest.Permissions(PhoneLocation.permissions) { ok -> if (ok) loadSky(false) else _messages.tryEmit(str(R.string.location_denied)) })
+            return
+        }
+        if (skyJob?.isActive == true || _sky.value?.let { it.today.date == java.time.LocalDate.now() } == true) return
+        skyJob = viewModelScope.launch {
+            val loc = PhoneLocation.get(app) ?: run { if (ask) _messages.tryEmit(str(R.string.location_unavailable)); return@launch }
+            here = loc
+            val zone = java.time.ZoneId.systemDefault()
+            val today = java.time.LocalDate.now(zone)
+            _sky.value = SkyUi(dev.zremote.camera.Sun.day(today, loc.latitude, loc.longitude, zone),
+                dev.zremote.camera.Sun.day(today.plusDays(1), loc.latitude, loc.longitude, zone), dev.zremote.camera.Sun.moon(java.time.Instant.now()))
+        }
+    }
+
+    /** Dernière position connue du téléphone (calendrier, géolocalisation des photos). */
+    @Volatile private var here: android.location.Location? = null
+
+    private fun granted(perm: String) =
+        androidx.core.content.ContextCompat.checkSelfPermission(getApplication(), perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Déclencheur automatique : la visée (mouvement, éclair) ou le micro du téléphone (son) est surveillé, et chaque
+     * détection déclenche une vue sans mise au point (réactivité), suivie d'une pause [cooldownMs]. Jusqu'à [maxShots]
+     * vues (0 : sans limite) ou l'arrêt demandé.
+     */
+    override fun startAutoTrigger(kind: TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int) {
+        if (kind == TriggerKind.SOUND && !granted(android.Manifest.permission.RECORD_AUDIO)) {
+            fileRequests.tryEmit(FileRequest.Permissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { ok ->
+                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots) else _messages.tryEmit(str(R.string.mic_denied))
+            })
+            return
+        }
+        burstStop.set(false)
+        val title = str(R.string.seq_auto)
+        val what = str(when (kind) { TriggerKind.MOTION -> R.string.trigger_motion; TriggerKind.LIGHTNING -> R.string.trigger_lightning; TriggerKind.SOUND -> R.string.trigger_sound })
+        startSequence(title) { update ->
+            var shots = 0
+            var t = AutoTrigger(kind, sensitivity)
+            var shown = 0L
+            fun more() = !burstStop.get() && (maxShots == 0 || shots < maxShots)
+            fun status(force: Boolean = false) {
+                val now = System.currentTimeMillis()
+                if (force || now - shown > 250) { shown = now; update(SequenceStatus.Running(title, str(R.string.trigger_level, what, t.level, shots), shots, maxShots.takeIf { it > 0 })) }
+            }
+            suspend fun fire() {
+                controller.capture(autofocus = false)
+                shots++
+                status(true)
+                delay(cooldownMs)
+                t = AutoTrigger(kind, sensitivity) // nouvelle référence : la visée a pu changer pendant la prise
+            }
+            status(true)
+            if (kind == TriggerKind.SOUND) {
+                val mic = openMic() ?: throw java.io.IOException(str(R.string.mic_failed))
+                val buf = ShortArray(MIC_RATE / 20) // 50 ms
+                try {
+                    mic.startRecording()
+                    while (more()) {
+                        val n = withContext(Dispatchers.IO) { mic.read(buf, 0, buf.size) }
+                        if (n <= 0) { delay(20); continue }
+                        if (t.feed(buf, n)) fire() else status()
+                    }
+                } finally { runCatching { mic.stop() }; mic.release() }
+            } else {
+                var src: Bitmap? = null
+                while (more()) {
+                    delay(15)
+                    val b = lastLive
+                    if (b == null || b === src) continue
+                    src = b
+                    val img = withContext(Dispatchers.Default) { LookImaging.luma(b) } ?: continue
+                    if (t.feed(img)) fire() else status()
+                }
+            }
+            plural(R.plurals.seq_auto_done, shots, shots)
+        }
+    }
+
+    /** Micro du téléphone, 16 kHz mono ; null sans permission ou s'il est occupé. */
+    private fun openMic(): android.media.AudioRecord? {
+        if (!granted(android.Manifest.permission.RECORD_AUDIO)) return null
+        val fmt = android.media.AudioFormat.ENCODING_PCM_16BIT; val ch = android.media.AudioFormat.CHANNEL_IN_MONO
+        val size = maxOf(android.media.AudioRecord.getMinBufferSize(MIC_RATE, ch, fmt), MIC_RATE / 5)
+        return try {
+            android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, MIC_RATE, ch, fmt, size)
+                .takeIf { it.state == android.media.AudioRecord.STATE_INITIALIZED || run { it.release(); false } }
+        } catch (_: SecurityException) { null } catch (_: IllegalArgumentException) { null }
+    }
+
+    // --- Double exposition ---
+
+    /** Première vue de la double exposition : pixels réduits (aperçu en direct), fichier sur la carte, prise pour l'occasion. */
+    private class DexpSource(val handle: Int, val info: ObjectInfo, val w: Int, val h: Int, val px: IntArray, val fresh: Boolean, val all: List<Int>)
+    @Volatile private var dexpA: DexpSource? = null
+
+    /**
+     * Double exposition : [fromHandle] (photo de la carte) ou, sans elle, une vue prise maintenant, devient la première ;
+     * la visée la montre alors fusionnée en direct avec ce qui est cadré, selon le mode conseillé d'après elle.
+     */
+    override fun startDoubleExposure(fromHandle: Int?) {
+        if (session.runner.isRunning) return
+        screen.value = Screen.CAMERA
+        launchAction(str(R.string.dexp_title)) {
+            local.update { it.copy(dexp = DexpUi(loading = true)) }
+            try {
+                val (handle, all, fresh) = if (fromHandle != null) Triple(fromHandle, listOf(fromHandle), false) else {
+                    val (_, hs) = collectShots { controller.capture() }
+                    val pick = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
+                    Triple(pick, hs, true)
+                }
+                val info = controller.objectInfo(handle)
+                val (w, h, px) = decodeShot(handle, info, DEXP_PREVIEW_PX)
+                val sug = DoubleExposure.suggest(dev.zremote.camera.Luma.ofArgb(w, h, px))
+                val thumb = withContext(Dispatchers.Default) { Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).scale(maxOf(1, w * 160 / maxOf(w, h)), maxOf(1, h * 160 / maxOf(w, h))).asImageBitmap() }
+                dexpA = DexpSource(handle, info, w, h, px, fresh, all)
+                local.update { it.copy(dexp = DexpUi(settings = sug.settings, suggestion = sug, first = thumb)) }
+                _messages.tryEmit(str(R.string.dexp_ready))
+            } catch (t: Throwable) {
+                dexpA = null
+                local.update { it.copy(dexp = null) }
+                throw t
+            }
+        }
+    }
+
+    override fun dexpMove(dx: Float, dy: Float, zoom: Float, turn: Float) =
+        local.update { it.copy(dexp = it.dexp?.let { d -> d.copy(layer = d.layer.moved(dx, dy, zoom, turn)) }) }
+
+    override fun dexpSettings(settings: DexpSettings) = local.update { it.copy(dexp = it.dexp?.copy(settings = settings)) }
+
+    override fun dexpReset() = local.update { it.copy(dexp = it.dexp?.let { d -> d.copy(layer = DexpLayer(), settings = d.suggestion?.settings ?: d.settings) }) }
+
+    override val doubleExposureReady: Boolean
+        get() = session.settings.value.level.advanced && controller.state.value is ControllerState.Connected
+
+    override fun doubleExposure(handle: Int) = startDoubleExposure(handle)
+
+    override fun cancelDoubleExposure() { dexpA = null; local.update { it.copy(dexp = null) } }
+
+    /** Aperçu : la visée (réduite) fusionnée avec la première vue, selon la pose et les réglages courants. */
+    private fun dexpPreview(live: Bitmap, a: DexpSource): ImageBitmap? {
+        val d = local.value.dexp ?: return null
+        val w = minOf(live.width, DEXP_LIVE_PX); val h = live.height * w / live.width
+        val b = if (live.width == w) live else live.scale(w, h)
+        val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h); if (b !== live) b.recycle() }
+        DoubleExposure.blend(px, w, h, a.px, a.w, a.h, d.layer, d.settings, out = px)
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+
+    /** Seconde vue : prise, puis fusion en pleine définition avec la première, enregistrée comme version de la seconde. */
+    private fun shootSecondExposure(autofocus: Boolean) {
+        val a = dexpA ?: return
+        val d = local.value.dexp ?: return
+        val title = str(R.string.dexp_title)
+        startSequence(title) { update ->
+            update(SequenceStatus.Running(title, str(R.string.dexp_shooting), 0, 2))
+            val (_, hs) = collectShots { controller.capture(autofocus) }
+            val b = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
+            val bInfo = controller.objectInfo(b)
+            update(SequenceStatus.Running(title, str(R.string.dexp_merging), 1, 2))
+            val bytes = try { mergeDexp(a, b, bInfo, d, FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); mergeDexp(a, b, bInfo, d, FUSE_PX / 2) }
+            val group = StackGroup(b, bInfo.filename, listOf(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
+            stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
+            withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+            withContext(Dispatchers.IO) { album.save(LookAlbum.name(bInfo.filename, DEXP), bytes.second) }
+            reloadAlbum()
+            cancelDoubleExposure()
+            str(R.string.dexp_saved, String.format(java.util.Locale.ROOT, "%.1f", bytes.first / 1e6))
+        }
+    }
+
+    private suspend fun mergeDexp(a: DexpSource, b: Int, bInfo: ObjectInfo, d: DexpUi, maxPx: Int): Pair<Int, ByteArray> {
+        val (bw, bh, bpx) = decodeShot(b, bInfo, maxPx)
+        val (aw, ah, apx) = decodeShot(a.handle, a.info, maxPx)
+        return withContext(Dispatchers.Default) {
+            DoubleExposure.blend(bpx, bw, bh, apx, aw, ah, d.layer, d.settings, out = bpx)
+            val bmp = Bitmap.createBitmap(bpx, bw, bh, Bitmap.Config.ARGB_8888)
+            (bw * bh) to java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+        }
+    }
+
+    /** Fichier lisible d'une prise : le JPEG (RAW + JPEG), sinon le RAW (son aperçu). */
+    private suspend fun pickReadable(handles: List<Int>): Int? {
+        val infos = handles.distinct().map { it to controller.objectInfo(it) }
+        return (infos.firstOrNull { it.second.format == ObjectFormat.JPEG }
+            ?: infos.firstOrNull { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") })?.first
+    }
+
+    /** Pixels d'une vue (JPEG, ou aperçu d'un RAW), réduite à [maxPx] px au plus sur le grand côté, ou à [size]. */
+    private suspend fun decodeShot(handle: Int, info: ObjectInfo, maxPx: Int, size: Pair<Int, Int>? = null): Triple<Int, Int, IntArray> = withContext(Dispatchers.IO) {
+        val bytes = if (info.format == ObjectFormat.JPEG) null else controller.preview(handle)
+        val file = if (bytes == null) fullFile(handle, info) else null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        if (file != null) BitmapFactory.decodeFile(file.path, bounds) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, bounds)
+        val opts = BitmapFactory.Options().apply { inSampleSize = MediaStoreAlbum.sampleFor(bounds.outWidth, bounds.outHeight, maxPx) }
+        var bmp = (if (file != null) BitmapFactory.decodeFile(file.path, opts) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, opts))
+            ?: throw java.io.IOException(info.filename)
+        val big = maxOf(bmp.width, bmp.height)
+        val tw = size?.first ?: if (big > maxPx) bmp.width * maxPx / big else bmp.width
+        val th = size?.second ?: if (big > maxPx) bmp.height * maxPx / big else bmp.height
+        if (bmp.width != tw || bmp.height != th) { val s = bmp.scale(tw, th); bmp.recycle(); bmp = s }
+        Triple(tw, th, IntArray(tw * th).also { bmp.getPixels(it, 0, tw, 0, 0, tw, th); bmp.recycle() })
+    }
+
+    /** Exécute [block] en relevant les fichiers que le boîtier annonce (les vues prises), dans l'ordre. */
+    private suspend fun <T> collectShots(block: suspend () -> T): Pair<T, List<Int>> {
+        val handles = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la première prise
+            controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) handles += n.handle }
+        }
+        val r = try { block() } finally {
+            delay(1_500) // annonce de la dernière vue
+            watch.cancel()
+        }
+        return r to handles.toList()
     }
 
     override fun startLongExposure(seconds: Int) {
@@ -821,7 +1151,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun cancelSequence() {
-        if ((session.runner.status.value as? SequenceStatus.Running)?.title == str(R.string.seq_burst)) burstStop.set(true) else session.runner.cancel()
+        val title = (session.runner.status.value as? SequenceStatus.Running)?.title
+        if (title == str(R.string.seq_burst) || title == str(R.string.seq_auto)) burstStop.set(true) else session.runner.cancel()
     }
     override fun dismissSequence() = session.runner.dismiss()
 
@@ -865,42 +1196,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun startFocusStack(plan: FocusStackPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
-        startSequence(str(R.string.seq_focus_stack)) { update ->
-            // Vues de l'empilement, d'après les fichiers que le boîtier annonce
-            val handles = java.util.Collections.synchronizedList(mutableListOf<Int>())
-            val watch = viewModelScope.launch {
-                controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) handles += n.handle }
+        val title = str(R.string.seq_focus_stack)
+        startSequence(title) { update ->
+            val (report, handles) = collectShots {
+                controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
             }
-            val report = try {
-                controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(str(R.string.seq_focus_stack), str(R.string.seq_shot_n, i + 1, n), i, n)) }
-            } finally {
-                delay(1_500) // annonce de la dernière vue
-                watch.cancel()
-            }
-            report.summary() + if (report.frames >= 2) fuseStack(handles.toList(), update) else ""
+            report.summary() + if (report.frames >= 2) mergeShots(handles, FUSION, title, update) else ""
         }
     }
 
     /**
-     * Fusion de l'empilement sur le téléphone : JPEG de chaque vue (RAW + JPEG : le JPEG ; RAW seul : son aperçu), réduit
-     * à [FUSE_PX] px au plus, aligné et fusionné vue par vue ; l'image est enregistrée comme version de la première vue.
+     * Fusion d'une série sur le téléphone ([kind] : [FUSION] empilement, [HDR], [ND]) : JPEG de chaque vue (RAW + JPEG :
+     * le JPEG ; RAW seul : son aperçu), réduit à [FUSE_PX] px au plus, aligné et fusionné vue par vue ; l'image est
+     * enregistrée comme version de la première vue, et la galerie montre la série comme une seule photo.
      * Mémoire insuffisante : nouvel essai à demi-définition.
      */
-    private suspend fun fuseStack(handles: List<Int>, update: (SequenceStatus.Running) -> Unit): String = try {
+    private suspend fun mergeShots(handles: List<Int>, kind: String, title: String, update: (SequenceStatus.Running) -> Unit): String = try {
         val infos = handles.distinct().map { it to controller.objectInfo(it) }
         val jpegs = infos.filter { it.second.format == ObjectFormat.JPEG }
         val use = jpegs.takeIf { it.size >= 2 } ?: infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }
         if (use.size < 2) "" else {
             // La galerie montrera l'empilement comme une seule photo : la fusion, et chacune de ses vues
-            val group = StackGroup(use.first().first, use.first().second.filename, use.map { it.first }, infos.map { it.first })
+            val group = StackGroup(use.first().first, use.first().second.filename, use.map { it.first }, infos.map { it.first }, kind)
             stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
             withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
-            val (w, h, px) = try { fuse(use, FUSE_PX, update) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, FUSE_PX / 2, update) }
+            val (w, h, px) = try { fuse(use, kind, title, FUSE_PX, update) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, kind, title, FUSE_PX / 2, update) }
             val bytes = withContext(Dispatchers.Default) {
                 val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
             }
-            withContext(Dispatchers.IO) { album.save(LookAlbum.name(use.first().second.filename, FUSION), bytes) }
+            withContext(Dispatchers.IO) { album.save(LookAlbum.name(use.first().second.filename, kind), bytes) }
             reloadAlbum()
             str(R.string.stack_fused, String.format(java.util.Locale.ROOT, "%.1f", w * h / 1e6))
         }
@@ -910,26 +1235,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         str(R.string.stack_fuse_failed, describe(t))
     }
 
-    private suspend fun fuse(use: List<Pair<Int, ObjectInfo>>, maxPx: Int, update: (SequenceStatus.Running) -> Unit): Triple<Int, Int, IntArray> {
-        var fusion: dev.zremote.camera.FocusFusion? = null
+    private suspend fun fuse(use: List<Pair<Int, ObjectInfo>>, kind: String, title: String, maxPx: Int,
+                             update: (SequenceStatus.Running) -> Unit): Triple<Int, Int, IntArray> {
+        var fusion: dev.zremote.camera.ShotMerger? = null
         for ((i, shot) in use.withIndex()) {
             val (handle, info) = shot
-            update(SequenceStatus.Running(str(R.string.seq_focus_stack), str(R.string.stack_fusing, i + 1, use.size), i, use.size))
-            val (tw, th, px) = withContext(Dispatchers.IO) {
-                val bytes = if (info.format == ObjectFormat.JPEG) null else controller.preview(handle)
-                val file = if (bytes == null) fullFile(handle, info) else null
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                if (file != null) BitmapFactory.decodeFile(file.path, bounds) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, bounds)
-                val opts = BitmapFactory.Options().apply { inSampleSize = MediaStoreAlbum.sampleFor(bounds.outWidth, bounds.outHeight, maxPx) }
-                var bmp = (if (file != null) BitmapFactory.decodeFile(file.path, opts) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, opts))
-                    ?: throw java.io.IOException(info.filename)
-                val f = fusion
-                val tw = f?.w ?: if (maxOf(bmp.width, bmp.height) > maxPx) bmp.width * maxPx / maxOf(bmp.width, bmp.height) else bmp.width
-                val th = f?.h ?: if (maxOf(bmp.width, bmp.height) > maxPx) bmp.height * maxPx / maxOf(bmp.width, bmp.height) else bmp.height
-                if (bmp.width != tw || bmp.height != th) { val s = bmp.scale(tw, th); bmp.recycle(); bmp = s }
-                Triple(tw, th, IntArray(tw * th).also { bmp.getPixels(it, 0, tw, 0, 0, tw, th); bmp.recycle() })
-            }
-            val f = fusion ?: dev.zremote.camera.FocusFusion(tw, th).also { fusion = it } // dimensions de la première vue
+            update(SequenceStatus.Running(title, str(R.string.stack_fusing, i + 1, use.size), i, use.size))
+            // Dimensions de la première vue pour toutes
+            val (tw, th, px) = decodeShot(handle, info, maxPx, fusion?.let { it.w to it.h })
+            val f = fusion ?: when (kind) { // dimensions de la première vue
+                HDR -> dev.zremote.camera.ExposureFusion(tw, th)
+                ND -> dev.zremote.camera.Averager(tw, th)
+                else -> dev.zremote.camera.FocusFusion(tw, th)
+            }.also { fusion = it }
             withContext(Dispatchers.Default) { f.add(px) }
         }
         val f = fusion!!
@@ -1070,6 +1388,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun setPhonePriority(on: Boolean) = session.updateSettings { it.copy(phonePriority = on) }
 
+    override fun setGeotag(on: Boolean) {
+        if (on && !PhoneLocation.granted(getApplication())) {
+            fileRequests.tryEmit(FileRequest.Permissions(PhoneLocation.permissions) { ok -> if (ok) setGeotag(true) else _messages.tryEmit(str(R.string.location_denied)) })
+            return
+        }
+        session.updateSettings { it.copy(geotag = on) }
+    }
+
     override fun openGallery() { screen.value = Screen.GALLERY; refresh() }
 
     override fun back() { screen.value = Screen.CAMERA }
@@ -1162,6 +1488,8 @@ enum class ImportKind { PRESETS, LUT, SCRIPT, CONFIG }
 sealed interface FileRequest {
     /** Partage d'un texte (rapport de diagnostic, avis, exploration GATT). */
     data class Share(val subject: String, val text: String) : FileRequest
+    /** Permissions à demander, puis [then] (true : toutes accordées). */
+    class Permissions(val perms: Array<String>, val then: (Boolean) -> Unit) : FileRequest
     /** Permissions Bluetooth à obtenir avant un balayage. */
     data object BlePermissions : FileRequest
     /** Ouverture d'un lien dans le navigateur (téléchargement de l'APK). */
@@ -1173,4 +1501,14 @@ sealed interface FileRequest {
 }
 /** Fusion d'un empilement : grand côté de l'image fusionnée (≈ 6 Mpx pour un capteur 3:2), et look de sa version. */
 private const val FUSE_PX = 3024
+private const val MIC_RATE = 16_000
+/** Première vue de la double exposition gardée pour l'aperçu, et visée fusionnée en direct (grand côté). */
+private const val DEXP_PREVIEW_PX = 1280
+private const val DEXP_LIVE_PX = 640
+private const val DAYNIGHT_MAX_ISO = 6400.0
+/** Looks des images calculées d'une série : empilement, HDR, ND virtuel, double exposition. */
 internal const val FUSION = "fusion"
+internal const val HDR = "hdr"
+internal const val ND = "nd"
+internal const val DEXP = "dexp"
+internal val MERGED = setOf(FUSION, HDR, ND, DEXP)

@@ -1,6 +1,9 @@
 package dev.zremote.app.ui
 
-import dev.zremote.app.FUSION
+import dev.zremote.app.MERGED
+import dev.zremote.app.DEXP
+import dev.zremote.app.HDR
+import dev.zremote.app.ND
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.offset
@@ -124,6 +127,7 @@ internal fun PhotoViewer(
     versions: Map<String, List<LookVersion>> = emptyMap(), looks: LookState = LookState(), rendering: Int = 0,
     preferred: String? = null, onPreferred: (String?) -> Unit = {}, onDeleteVersion: (LookVersion) -> Unit = {},
     stacks: Map<Int, List<Int>> = emptyMap(),
+    stackKinds: Map<Int, String> = emptyMap(),
 ) {
     var picking by remember { mutableStateOf(false) }
     BackHandler { if (picking) picking = false else onClose() }
@@ -160,8 +164,8 @@ internal fun PhotoViewer(
                     Text(obj?.filename ?: "…", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White,
                         style = CapsLabel.copy(fontSize = 13.sp, letterSpacing = 0.sp))
                     Text(when {
-                        members.isNotEmpty() && sub >= 0 -> stringResource(R.string.viewer_stack_shot, sub + 1, members.size)
-                        members.isNotEmpty() && shown?.look == FUSION -> stringResource(R.string.viewer_stack_merged, members.size)
+                        members.isNotEmpty() && sub >= 0 -> stringResource(R.string.viewer_stack_shot, sub + 1, members.size, mergeKindLabel(stackKinds[lead]))
+                        members.isNotEmpty() && shown?.look in MERGED -> stringResource(R.string.viewer_stack_merged, members.size, mergeKindLabel(stackKinds[lead]))
                         shown != null -> stringResource(R.string.viewer_photo_version, pager.currentPage + 1, handles.size, shown.name)
                         else -> stringResource(R.string.viewer_photo, pager.currentPage + 1, handles.size)
                     }, color = if (shown != null || members.isNotEmpty()) Amber else Color.White.copy(alpha = 0.6f),
@@ -172,6 +176,7 @@ internal fun PhotoViewer(
                     info != 1) { onInfo((info + 1) % 3) }
                 // Une version est déjà sur le téléphone : seul l'original se rapatrie ; la corbeille vise ce qui est montré
                 if (shown == null) ViewerIcon(ZIcons.Download, stringResource(R.string.download)) { actions.download(handle) }
+                if (actions.doubleExposureReady) ViewerIcon(ZIcons.Dexp, stringResource(R.string.viewer_dexp)) { actions.doubleExposure(handle) }
                 ViewerIcon(ZIcons.Delete, stringResource(R.string.gallery_delete), tint = ErrorRed) { if (shown != null) onDeleteVersion(shown) else onDelete(handle) }
             }
         }
@@ -357,9 +362,9 @@ private fun ViewerPage(
                 onSave = { onAdd(pick, if (edits.edited(pick)) pickP else null, pickK / 100f) }, onSaveNew = actions::saveLookAs)
             else {
                 if (info > 0) ShotInfo(meta, obj, full = info == 2, image = image, modifier = Modifier.fillMaxWidth())
-                if (chrome && active && obj != null && members.isNotEmpty()) StackStrip(members, sub, mine.firstOrNull { it.look == FUSION }?.takeIf { shown?.id == it.id },
-                    mine.firstOrNull { it.look == FUSION }, actions, onSub = onSub, onResult = { onSub(-1); onPreferred(FUSION) })
-                if (chrome && active && obj != null) VersionStrip(if (members.isEmpty()) mine else mine.filter { it.look != FUSION }, shown, thumb, actions, rendering,
+                if (chrome && active && obj != null && members.isNotEmpty()) StackStrip(members, sub, mine.firstOrNull { it.look in MERGED }?.takeIf { shown?.id == it.id },
+                    mine.firstOrNull { it.look in MERGED }, actions, onSub = onSub, onResult = { onSub(-1); mine.firstOrNull { it.look in MERGED }?.let { onPreferred(it.look) } })
+                if (chrome && active && obj != null) VersionStrip(if (members.isEmpty()) mine else mine.filter { it.look !in MERGED }, shown, thumb, actions, rendering,
                     onShow = { onSub(-1); onPreferred(it) }, onAdd = { onPicking(true) }, showOriginal = members.isEmpty())
             }
             Spacer(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = if (picking || chrome && active && obj != null) 0.7f else 0f))
@@ -426,9 +431,18 @@ private fun VersionStrip(
     }
 }
 
-/** Version montrée : celle du look [preferred] ; pour un empilement, sa fusion à défaut. */
+/** Version montrée : celle du look [preferred] ; pour un groupe de vues, son image calculée à défaut. */
 internal fun shownVersion(mine: List<LookVersion>, preferred: String?, stack: Boolean): LookVersion? =
-    mine.firstOrNull { it.look == preferred } ?: if (stack) mine.firstOrNull { it.look == FUSION } else null
+    mine.firstOrNull { it.look == preferred } ?: if (stack) mine.firstOrNull { it.look in MERGED } else null
+
+/** Nature d'un groupe de vues (empilement, HDR…). */
+@Composable
+internal fun mergeKindLabel(kind: String?): String = stringResource(when (kind) {
+    HDR -> R.string.merge_kind_hdr
+    ND -> R.string.merge_kind_nd
+    DEXP -> R.string.merge_kind_dexp
+    else -> R.string.merge_kind_fusion
+})
 
 /** Empilement : la fusion, puis chacune de ses vues (numérotées dans l'ordre de prise). */
 @Composable
