@@ -806,6 +806,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             "${connectUi.value.error.orEmpty()}\nSSID ${s.ssid}, hôte ${s.host}, routeur ${s.routerMode}" + connectLogText()))
     }
 
+    /** Retour au premier plan : reconnexion automatique si le téléphone est sur le Wi-Fi du boîtier retenu. */
+    fun autoConnect() { session.autoConnect() }
+
     fun redoPairing() { session.forgetPairing(); _messages.tryEmit(str(R.string.pair_redo_done)) }
 
     override fun clearDiagnostic() { crash.clear(); refreshDiagnostic() }

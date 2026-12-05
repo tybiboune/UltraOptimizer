@@ -1,5 +1,8 @@
 # Version suivante (en cours)
 
+- **Appairage Wi-Fi une fois pour toutes** : GUID de l'hôte tiré de l'identifiant Android de l'appli quand aucun n'est
+  retenu (stable même après réinstallation ou effacement des données ; le GUID déjà appairé est gardé) ; à l'ouverture
+  de l'appli, connexion automatique si le téléphone est déjà sur le Wi-Fi du boîtier retenu.
 - **Galerie : versions au look visibles** : la vignette d'une version restait noire et la visionneuse montrait
   l'original — la lecture des dimensions (`inJustDecodeBounds`, qui rend toujours null) était prise pour un échec.
 - **Recherche des réseaux Wi-Fi** : si elle ne trouve rien sous Android 13+, la localisation est demandée (certains

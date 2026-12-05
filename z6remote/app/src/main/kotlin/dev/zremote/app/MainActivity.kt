@@ -50,6 +50,11 @@ class MainActivity : ComponentActivity() {
         setContent { ZRemoteTheme { App(vm) } }
     }
 
+    override fun onResume() {
+        super.onResume()
+        vm.autoConnect()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handleUsbIntent(intent)

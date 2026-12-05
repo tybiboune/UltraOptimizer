@@ -146,10 +146,36 @@ class CameraSession(private val app: Application) {
 
     private fun MutableStateFlow<Settings>.updateAndGet(f: (Settings) -> Settings): Settings { update(f); return value }
 
-    /** GUID stable : si l'appairage Nikon repose sur l'identité de l'initiateur, il doit survivre aux redémarrages. */
+    /**
+     * GUID stable : le boîtier lie l'appairage d'un profil au GUID de l'hôte. Celui déjà retenu est gardé ; sinon il est
+     * tiré de l'identifiant Android de l'appli (stable pour ce téléphone, même après réinstallation ou effacement des
+     * données) : l'appairage n'est jamais à refaire, ni le profil du boîtier à recréer.
+     */
     private val guid: ByteArray by lazy {
         prefs.getString("guid", null)?.let { h -> ByteArray(16) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
-            ?: PtpIpConfig.randomGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
+            ?: stableGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
+    }
+
+    @android.annotation.SuppressLint("HardwareIds")
+    private fun stableGuid(): ByteArray {
+        val id = android.provider.Settings.Secure.getString(app.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        if (id.isNullOrBlank()) return PtpIpConfig.randomGuid()
+        return java.security.MessageDigest.getInstance("SHA-256").digest("zremote-ptpip:$id".toByteArray()).copyOf(16)
+    }
+
+    /**
+     * Ouverture de l'appli : si le téléphone est déjà sur le Wi-Fi du boîtier retenu (réseau enregistré), connexion
+     * sans rien toucher. Rend vrai si elle est lancée.
+     */
+    fun autoConnect(): Boolean {
+        val s = settings.value
+        if (demo != null || usbDevice != null || s.routerMode || s.ssid.isBlank()) return false
+        val st = controller.state.value
+        if (st !is ControllerState.Idle && st !is ControllerState.Failed) return false
+        if (wifi.existing(s.ssid, s.host.trim().ifEmpty { "192.168.1.1" }) == null) return false
+        connect(s.ssid, s.host, "")
+        log("ouverture de l'appli : téléphone déjà sur « ${s.ssid} », connexion automatique")
+        return true
     }
 
     /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
@@ -369,7 +395,7 @@ class CameraSession(private val app: Application) {
         }
 
         val client = dial(if (standby) 0 else 20_000, 2_000)
-        if (prefs.getBoolean(key, false)) return client
+        if (prefs.getBoolean(key, false)) { log("déjà appairé avec ce boîtier : pas de code à valider"); return client }
         val outcome = try {
             NikonPairing.pair(client, ::askPairingCode, { pairing.value?.done?.await() }, log = ::log)
         } catch (t: Throwable) {
