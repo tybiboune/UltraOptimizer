@@ -135,6 +135,16 @@ class VersionsTest {
             vm.openGallery()
             until("version fusionnée dans la galerie") { vm.galleryUi.value.versions[LookAlbum.parse(fused)!!.first] != null }
             assertEquals(app.getString(R.string.stack_fusion_version), vm.galleryUi.value.versions.getValue(LookAlbum.parse(fused)!!.first).single().name)
+            // Une seule photo dans la galerie pour l'empilement, avec ses trois vues
+            until("liste de la carte") { vm.galleryUi.value.handles != null && vm.galleryUi.value.stacks.isNotEmpty() }
+            val g = vm.galleryUi.value
+            val (lead, members) = g.stacks.entries.single()
+            assertEquals(3, members.size)
+            assertEquals(lead, members.first())
+            assertTrue(lead in g.handles!!)
+            assertTrue(members.drop(1).none { it in g.handles!! })
+            // Mémorisé : un nouveau modèle de vue (relance de l'appli) regroupe encore l'empilement
+            assertEquals(listOf(lead), StackStore(java.io.File(app.filesDir, "stacks.json")).load().map { it.lead })
         } finally {
             vm.disconnect()
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)

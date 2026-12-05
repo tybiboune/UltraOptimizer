@@ -141,7 +141,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                         }
                     }
                     items(ui.handles, key = { it }) { h ->
-                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
+                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
                             if (chosen.isEmpty()) selected = h else toggle(h)
                         }
                     }
@@ -153,7 +153,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
         PhotoViewer(ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
             onDelete = { confirm = listOf(it) }, onClose = { selected = null },
             versions = ui.versions, looks = ui.looks, rendering = ui.rendering, preferred = viewerLook, onPreferred = { viewerLook = it },
-            onDeleteVersion = { dropVersion = it })
+            onDeleteVersion = { dropVersion = it }, stacks = ui.stacks)
     }
     }
     dropVersion?.let { v ->
@@ -174,13 +174,14 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
 @OptIn(ExperimentalFoundationApi::class)
 private fun Thumb(
     handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, versions: Map<String, List<LookVersion>>,
-    modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit,
+    modifier: Modifier = Modifier, stack: Int = 0, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
     val looked = info?.let { versions[versionKey(it.filename)]?.size } ?: 0
     val photoDescription = stringResource(R.string.photo_description, handle) +
-        (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "")
+        (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "") +
+        (if (stack > 0) ", " + stringResource(R.string.viewer_stack_shots) + " : " + pluralStringResource(R.plurals.gallery_stack, stack, stack) else "")
     Box(
         modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(if (checked) Modifier.border(2.5.dp, Amber, MaterialTheme.shapes.small) else Modifier)
@@ -197,6 +198,11 @@ private fun Thumb(
             Icon(ZIcons.Look, null, Modifier.size(11.dp), tint = Amber)
             if (tag) Text("$looked", Modifier.padding(start = 3.dp), color = Amber, style = MaterialTheme.typography.labelSmall)
         }
+        // Empilement de mises au point : une seule photo (la fusion), ses vues dans la visionneuse
+        if (stack > 0) Text(pluralStringResource(R.plurals.gallery_stack, stack, stack),
+            Modifier.align(Alignment.BottomStart).padding(5.dp).background(Graphite.base.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                .border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp).testTag("stack-badge"),
+            color = Amber, style = MaterialTheme.typography.labelSmall)
         if (tag) info?.let { i ->
             val tag = i.filename.substringAfterLast('.', "").uppercase()
             Text(tag, Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),

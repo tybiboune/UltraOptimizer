@@ -225,6 +225,8 @@ data class GalleryUi(
     val looks: LookState = LookState(),
     /** Versions en cours de rendu. */
     val rendering: Int = 0,
+    /** Empilements de mises au point : première vue (seule dans [handles]) → ses vues, dans l'ordre de prise. */
+    val stacks: Map<Int, List<Int>> = emptyMap(),
 )
 
 /** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */

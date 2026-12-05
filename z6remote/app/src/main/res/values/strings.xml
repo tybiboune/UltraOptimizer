@@ -415,6 +415,10 @@
     <string name="gallery_bigger">Larger thumbnails</string>
     <string name="gallery_smaller">Smaller thumbnails</string>
     <string name="viewer_photo">Photo %1$d of %2$d</string>
+    <string name="viewer_stack_shot" tools:ignore="PluralsCandidate">Focus stack · shot %1$d/%2$d</string>
+    <string name="viewer_stack_merged" tools:ignore="PluralsCandidate">Focus stack · %1$d shots · merged</string>
+    <string name="viewer_stack_result">Merged</string>
+    <string name="viewer_stack_shots">Shots of the focus stack</string>
     <string name="viewer_info_bare">Info: image only</string>
     <string name="viewer_info_standard">Info: essentials</string>
     <string name="viewer_info_full">Info: full, with histogram</string>
@@ -531,6 +535,10 @@
     <string name="rec_pc_hint">Tap the picture on the colour to keep.</string>
     <string name="look_pick_neutral">Colour too neutral: tap a coloured area.</string>
     <string name="look_pick_done">Colour kept</string>
+    <plurals name="gallery_stack">
+        <item quantity="one">%1$d shot</item>
+        <item quantity="other">%1$d shots</item>
+    </plurals>
     <plurals name="gallery_versions">
         <item quantity="one">%1$d look version</item>
         <item quantity="other">%1$d look versions</item>

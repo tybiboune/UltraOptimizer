@@ -143,6 +143,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Album du téléphone : versions au look (remplaçable dans les essais). */
     internal var album: PhotoAlbum = MediaStoreAlbum(app)
     private val albumFiles = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    /** Empilements de mises au point, montrés comme une seule photo dans la galerie. */
+    internal var stackStore = StackStore(java.io.File(app.filesDir, "stacks.json"))
+    private val stackGroups = MutableStateFlow<List<StackGroup>>(emptyList())
     private val versionImages = LruCache<String, ImageBitmap>(24)
 
     // --- Câble USB : proposition de bascule quand un boîtier est branché ---
@@ -237,15 +240,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged()) { a, b -> a to b }
 
-    val galleryUi: StateFlow<GalleryUi> = combine(galleryHandles, galleryError, session.transfers.items, session.settings, albumUi) { h, e, items, s, (files, busy) ->
+    private val groupedHandles = combine(galleryHandles, stackGroups) { h, g -> StackStore.group(h, g) }
+
+    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { (h, stacks), e, items, s, (files, busy) ->
         val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
             LookVersion(v.id, v.look, if (v.look == FUSION) str(R.string.stack_fusion_version) else s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
         }
-        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy)
+        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
         refreshDiagnostic()
+        viewModelScope.launch(Dispatchers.IO) { stackGroups.value = stackStore.load() }
         // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
         viewModelScope.launch {
             controller.state.filterIsInstance<ControllerState.Connected>().distinctUntilChanged { a, b -> a.session == b.session }.collect {
@@ -885,6 +891,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val jpegs = infos.filter { it.second.format == ObjectFormat.JPEG }
         val use = jpegs.takeIf { it.size >= 2 } ?: infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }
         if (use.size < 2) "" else {
+            // La galerie montrera l'empilement comme une seule photo : la fusion, et chacune de ses vues
+            val group = StackGroup(use.first().first, use.first().second.filename, use.map { it.first }, infos.map { it.first })
+            stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
+            withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
             val (w, h, px) = try { fuse(use, FUSE_PX, update) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, FUSE_PX / 2, update) }
             val bytes = withContext(Dispatchers.Default) {
                 val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)

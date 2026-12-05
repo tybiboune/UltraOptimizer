@@ -402,10 +402,11 @@ S.update({
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
-LABELLED = {"stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
+LABELLED = {"viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
+ "gallery_stack": ({"one": "%1$d shot", "other": "%1$d shots"}, {"one": "%1$d vue", "other": "%1$d vues"}),
  "gallery_versions": ({"one": "%1$d look version", "other": "%1$d look versions"}, {"one": "%1$d version au look", "other": "%1$d versions au look"}),
  "studio_status": ({"one": "Studio “%1$s”: %2$d file", "other": "Studio “%1$s”: %2$d files"}, {"one": "Studio « %1$s » : %2$d fichier", "other": "Studio « %1$s » : %2$d fichiers"}),
  "gallery_count": ({"one": "%1$d file", "other": "%1$d files"}, {"one": "%1$d fichier", "other": "%1$d fichiers"}),
@@ -467,6 +468,10 @@ S.update({
  "gallery_bigger": ("Larger thumbnails", "Vignettes plus grandes"),
  "gallery_smaller": ("Smaller thumbnails", "Vignettes plus petites"),
  "viewer_photo": ("Photo %1$d of %2$d", "Photo %1$d sur %2$d"),
+ "viewer_stack_shot": ("Focus stack · shot %1$d/%2$d", "Empilement · vue %1$d/%2$d"),
+ "viewer_stack_merged": ("Focus stack · %1$d shots · merged", "Empilement · %1$d vues · fusion"),
+ "viewer_stack_result": ("Merged", "Fusion"),
+ "viewer_stack_shots": ("Shots of the focus stack", "Vues de l'empilement"),
  "viewer_info_bare": ("Info: image only", "Infos : image seule"),
  "viewer_info_standard": ("Info: essentials", "Infos : essentielles"),
  "viewer_info_full": ("Info: full, with histogram", "Infos : complètes, avec histogramme"),

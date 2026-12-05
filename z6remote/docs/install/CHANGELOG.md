@@ -1,5 +1,9 @@
 # Version suivante (en cours)
 
+- **Empilement = une seule photo dans la galerie** : la grille ne montre que sa première vue, avec la pastille « 15 vues » ;
+  la visionneuse affiche la fusion, et une rangée « Vues de l'empilement » (Fusion, 1, 2, 3…) permet de voir chaque
+  vue intermédiaire (aperçu, zone AF, pleine définition au zoom, rapatriement ou suppression de la vue montrée).
+  Les empilements sont mémorisés d'une ouverture de l'appli à l'autre.
 - **Empilement : la mise au point bougeait bien… puis l'AF la remettait** : les valeurs « avec / sans AF » du
   déclenchement Nikon (0x9207) étaient inversées (vérifié dans libgphoto2 : 0xFFFFFFFE = AF avant la vue,
   0xFFFFFFFF = sans AF). Chaque vue de l'empilement refaisait donc le point au même endroit ; et le déclencheur de

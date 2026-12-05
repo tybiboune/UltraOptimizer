@@ -1,5 +1,8 @@
 package dev.zremote.app.ui
 
+import dev.zremote.app.FUSION
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
@@ -120,24 +123,32 @@ internal fun PhotoViewer(
     onDelete: (Int) -> Unit, onClose: () -> Unit,
     versions: Map<String, List<LookVersion>> = emptyMap(), looks: LookState = LookState(), rendering: Int = 0,
     preferred: String? = null, onPreferred: (String?) -> Unit = {}, onDeleteVersion: (LookVersion) -> Unit = {},
+    stacks: Map<Int, List<Int>> = emptyMap(),
 ) {
     var picking by remember { mutableStateOf(false) }
     BackHandler { if (picking) picking = false else onClose() }
     val pager = rememberPagerState(initialPage = handles.indexOf(start).coerceAtLeast(0)) { handles.size }
     var zoomed by remember { mutableStateOf(false) }
     var chrome by rememberSaveable { mutableStateOf(true) }
+    // Empilement : -1 = la fusion (ou la version choisie), k = sa vue k ; revient à la fusion d'une photo à l'autre
+    var sub by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(pager.currentPage) { sub = -1 }
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("viewer")) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed && !picking, beyondViewportPageCount = 1, key = { handles[it] }) { page ->
             val h = handles[page]
             ViewerPage(h, actions, active = page == pager.currentPage, info = info, showAf = showAf, chrome = chrome,
                 onZoomed = { zoomed = it }, onTap = { chrome = !chrome },
                 versions = versions, preferred = preferred, onPreferred = onPreferred, looks = looks, rendering = rendering > 0,
+                members = stacks[h].orEmpty(), sub = if (page == pager.currentPage) sub else -1, onSub = { sub = it },
                 picking = picking && page == pager.currentPage, onPicking = { picking = it },
                 onAdd = { look, params, k -> if (params == null) actions.addLook(h, look) else actions.addLookWith(h, look, params, k); onPreferred(look); picking = false })
         }
-        val handle = handles.getOrNull(pager.currentPage) ?: return@Box
+        val lead = handles.getOrNull(pager.currentPage) ?: return@Box
+        val members = stacks[lead].orEmpty()
+        val handle = members.getOrNull(sub) ?: lead // fichier montré : une vue de l'empilement, ou la photo
+        val leadObj by produceState<ObjectInfo?>(null, lead) { value = actions.info(lead) }
         val obj by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
-        val shown = obj?.let { o -> versions[versionKey(o.filename)]?.firstOrNull { it.look == preferred } }
+        val shown = if (sub >= 0) null else leadObj?.let { o -> shownVersion(versions[versionKey(o.filename)].orEmpty(), preferred, members.isNotEmpty()) }
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             Row(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
@@ -148,8 +159,12 @@ internal fun PhotoViewer(
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(obj?.filename ?: "…", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White,
                         style = CapsLabel.copy(fontSize = 13.sp, letterSpacing = 0.sp))
-                    Text(shown?.let { stringResource(R.string.viewer_photo_version, pager.currentPage + 1, handles.size, it.name) }
-                        ?: stringResource(R.string.viewer_photo, pager.currentPage + 1, handles.size), color = if (shown != null) Amber else Color.White.copy(alpha = 0.6f),
+                    Text(when {
+                        members.isNotEmpty() && sub >= 0 -> stringResource(R.string.viewer_stack_shot, sub + 1, members.size)
+                        members.isNotEmpty() && shown?.look == FUSION -> stringResource(R.string.viewer_stack_merged, members.size)
+                        shown != null -> stringResource(R.string.viewer_photo_version, pager.currentPage + 1, handles.size, shown.name)
+                        else -> stringResource(R.string.viewer_photo, pager.currentPage + 1, handles.size)
+                    }, color = if (shown != null || members.isNotEmpty()) Amber else Color.White.copy(alpha = 0.6f),
                         style = CapsLabel.copy(fontSize = 10.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium))
                 }
                 BarButton("AF", stringResource(if (showAf) R.string.viewer_af_shown else R.string.viewer_af_hidden), showAf) { onAf(!showAf) }
@@ -179,15 +194,18 @@ private fun ViewerPage(
     onZoomed: (Boolean) -> Unit, onTap: () -> Unit,
     versions: Map<String, List<LookVersion>>, preferred: String?, onPreferred: (String?) -> Unit, looks: LookState, rendering: Boolean,
     picking: Boolean, onPicking: (Boolean) -> Unit, onAdd: (String, dev.zremote.camera.LookParams?, Float) -> Unit,
+    members: List<Int> = emptyList(), sub: Int = -1, onSub: (Int) -> Unit = {},
 ) {
-    val thumb by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
-    val full by produceState<ImageBitmap?>(null, handle) { value = actions.preview(handle) }
-    val meta by produceState<ShotMeta?>(null, handle) { value = actions.shot(handle) }
+    // Empilement : la vue [sub] remplace la photo (aperçu, zone AF, pleine définition) ; les versions restent celles de la photo
+    val src = members.getOrNull(sub) ?: handle
+    val thumb by produceState<ImageBitmap?>(null, src) { value = actions.thumbnail(src) }
+    val full by produceState<ImageBitmap?>(null, src) { value = actions.preview(src) }
+    val meta by produceState<ShotMeta?>(null, src) { value = actions.shot(src) }
     val obj by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
     val original = full ?: thumb
-    // Versions de cette photo ; celle du look préféré est montrée si elle existe
+    // Versions de cette photo ; celle du look préféré est montrée si elle existe (un empilement : sa fusion, sinon)
     val mine = obj?.let { versions[versionKey(it.filename)] }.orEmpty()
-    val shown = mine.firstOrNull { it.look == preferred }
+    val shown = if (sub >= 0) null else shownVersion(mine, preferred, members.isNotEmpty())
     val versionImage by produceState<ImageBitmap?>(null, shown?.id) { value = shown?.let { actions.versionImage(it, VERSION_PX) } }
     // Choix d'un look : rendu aussitôt sur l'aperçu (l'enregistrement repart de l'original en pleine définition)
     var pick by remember(picking) {
@@ -209,7 +227,7 @@ private fun ViewerPage(
     // Fichier en pleine définition de l'image montrée, décodé par zones une fois agrandie
     val hdSrc: HdSource? = when {
         picking -> null
-        holding || shown == null -> HdSource.Card(handle)
+        holding || shown == null -> HdSource.Card(src)
         versionImage != null -> HdSource.Version(shown.id)
         else -> null
     }
@@ -339,7 +357,10 @@ private fun ViewerPage(
                 onSave = { onAdd(pick, if (edits.edited(pick)) pickP else null, pickK / 100f) }, onSaveNew = actions::saveLookAs)
             else {
                 if (info > 0) ShotInfo(meta, obj, full = info == 2, image = image, modifier = Modifier.fillMaxWidth())
-                if (chrome && active && obj != null) VersionStrip(mine, shown, thumb, actions, rendering, onShow = onPreferred, onAdd = { onPicking(true) })
+                if (chrome && active && obj != null && members.isNotEmpty()) StackStrip(members, sub, mine.firstOrNull { it.look == FUSION }?.takeIf { shown?.id == it.id },
+                    mine.firstOrNull { it.look == FUSION }, actions, onSub = onSub, onResult = { onSub(-1); onPreferred(FUSION) })
+                if (chrome && active && obj != null) VersionStrip(if (members.isEmpty()) mine else mine.filter { it.look != FUSION }, shown, thumb, actions, rendering,
+                    onShow = { onSub(-1); onPreferred(it) }, onAdd = { onPicking(true) }, showOriginal = members.isEmpty())
             }
             Spacer(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = if (picking || chrome && active && obj != null) 0.7f else 0f))
                 .windowInsetsBottomHeight(WindowInsets.safeDrawing))
@@ -389,19 +410,43 @@ internal fun hdRegion(screen: Size, fit: Size, zoom: Float, pan: Offset, rotatio
 @Composable
 private fun VersionStrip(
     versions: List<LookVersion>, shown: LookVersion?, original: ImageBitmap?, actions: GalleryActions, rendering: Boolean,
-    onShow: (String?) -> Unit, onAdd: () -> Unit,
+    onShow: (String?) -> Unit, onAdd: () -> Unit, showOriginal: Boolean = true,
 ) {
     val title = stringResource(R.string.viewer_versions)
     LazyRow(
         Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).testTag("versions").semantics { contentDescription = title },
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (versions.isNotEmpty()) item(key = "original") { LookCard(stringResource(R.string.viewer_original), original, shown == null) { onShow(null) } }
+        if (showOriginal && versions.isNotEmpty()) item(key = "original") { LookCard(stringResource(R.string.viewer_original), original, shown == null) { onShow(null) } }
         items(versions, key = { it.id }) { v ->
             val img by produceState<ImageBitmap?>(null, v.id) { value = actions.versionImage(v, 240) }
             LookCard(v.name, img, shown?.id == v.id) { onShow(v.look) }
         }
         item(key = "add") { AddLookCell(rendering, onAdd) }
+    }
+}
+
+/** Version montrée : celle du look [preferred] ; pour un empilement, sa fusion à défaut. */
+internal fun shownVersion(mine: List<LookVersion>, preferred: String?, stack: Boolean): LookVersion? =
+    mine.firstOrNull { it.look == preferred } ?: if (stack) mine.firstOrNull { it.look == FUSION } else null
+
+/** Empilement : la fusion, puis chacune de ses vues (numérotées dans l'ordre de prise). */
+@Composable
+private fun StackStrip(members: List<Int>, sub: Int, shownFusion: LookVersion?, fusion: LookVersion?, actions: GalleryActions,
+                       onSub: (Int) -> Unit, onResult: () -> Unit) {
+    val title = stringResource(R.string.viewer_stack_shots)
+    LazyRow(
+        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).testTag("stack-shots").semantics { contentDescription = title },
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (fusion != null) item(key = "fusion") {
+            val img by produceState<ImageBitmap?>(null, fusion.id) { value = actions.versionImage(fusion, 240) }
+            LookCard(stringResource(R.string.viewer_stack_result), img, sub < 0 && shownFusion != null, onResult)
+        }
+        itemsIndexed(members, key = { _, h -> h }) { i, h ->
+            val img by produceState<ImageBitmap?>(null, h) { value = actions.thumbnail(h) }
+            LookCard("${i + 1}", img, sub == i) { onSub(i) }
+        }
     }
 }
 
