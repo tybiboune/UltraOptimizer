@@ -104,9 +104,9 @@ class NikonCamera(val client: PtpTransport) {
         withTimeout(timeoutMs) {
             while (true) {
                 val r = client.transaction(NikonOp.DEVICE_READY)
-                when (r.code) {
-                    Resp.OK -> return@withTimeout
-                    Resp.DEVICE_BUSY -> delay(pollMs)
+                when {
+                    r.code == Resp.OK -> return@withTimeout
+                    NikonResp.isBusy(r.code) -> delay(pollMs) // 0xA201 : déclenchement silencieux en cours (Z6 III)
                     else -> throw PtpResponseException(r.code, NikonOp.DEVICE_READY)
                 }
             }

@@ -184,6 +184,13 @@ object NikonResp {
     const val NOT_LIVE_VIEW = 0xA00B
     const val MF_DRIVE_STEP_END = 0xA00C
     const val MF_DRIVE_STEP_INSUFFICIENCY = 0xA00E
+    /** Déclenchement en cours (pose B, obturateur silencieux / électronique, image de vidéo) : l'appareil est occupé. */
+    const val BULB_RELEASE_BUSY = 0xA200
+    const val SILENT_RELEASE_BUSY = 0xA201
+    const val MOVIE_FRAME_RELEASE_BUSY = 0xA202
+
+    /** Réponse qui signifie « occupé, réessayez » (DeviceBusy standard ou déclenchement Nikon en cours). */
+    fun isBusy(code: Int) = code == Resp.DEVICE_BUSY || code in BULB_RELEASE_BUSY..MOVIE_FRAME_RELEASE_BUSY
 }
 
 /** Codes d'événement propres à Nikon (libgphoto2). */

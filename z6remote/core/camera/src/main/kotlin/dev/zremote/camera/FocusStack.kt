@@ -75,8 +75,10 @@ suspend fun CameraController.focusStack(plan: FocusStackPlan, onFrame: (Int, Int
     var releaseTried = false
     suspend fun shoot() {
         var mfTried = false
+        var busyLeft = 25
         while (true) {
             try { runCatching { cam.waitReady() }; capture(autofocus = false); return } catch (e: PtpResponseException) {
+                if (NikonResp.isBusy(e.code) && busyLeft-- > 0) { note("déclenchement : occupé 0x%04X, nouvel essai".format(e.code)); delay(200); continue }
                 if (e.code != NikonResp.OUT_OF_FOCUS) throw e
                 note("déclenchement refusé (0xA002, pas de point)")
                 when {
@@ -156,4 +158,5 @@ private suspend fun stackDrive(cam: NikonCamera, direction: Int, steps: Int, not
     }
 }
 
-private val STACK_RETRY = setOf(Resp.DEVICE_BUSY, NikonResp.NOT_LIVE_VIEW, NikonResp.CHANGE_CAMERA_MODE_FAILED)
+private val STACK_RETRY = setOf(Resp.DEVICE_BUSY, NikonResp.BULB_RELEASE_BUSY, NikonResp.SILENT_RELEASE_BUSY, NikonResp.MOVIE_FRAME_RELEASE_BUSY,
+    NikonResp.NOT_LIVE_VIEW, NikonResp.CHANGE_CAMERA_MODE_FAILED)

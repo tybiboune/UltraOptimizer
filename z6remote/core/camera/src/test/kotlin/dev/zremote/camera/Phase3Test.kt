@@ -68,6 +68,7 @@ class Phase3Test {
     @Test
     fun `empilement en AF-C avec visee coupee apres chaque vue (Z6 III)`() = run { ctl, sim ->
         sim.camera.mfDriveNeedsAfs = true; sim.camera.liveViewStopsOnCapture = true; sim.camera.afsFocusPriorityRefuses = true
+        sim.camera.silentRelease = true
         ctl.setServo(AfServo.CONTINUOUS)
         val r = ctl.focusStack(FocusStackPlan(frames = 4, step = 500, settleMs = 0))
         assertEquals(listOf(5000, 5500, 6000, 6500), sim.camera.focusAtCapture)

@@ -126,6 +126,8 @@ class FakeCamera(
     @Volatile var liveViewStopsOnCapture = false
     /** Comportement relevé sur Z6 III : en AF-S avec priorité à la mise au point, une vue sans AF est refusée (0xA002). */
     @Volatile var afsFocusPriorityRefuses = false
+    /** Comportement relevé sur Z6 III (obturateur silencieux) : DeviceReady répond 0xA201 tant que la vue s'enregistre. */
+    @Volatile var silentRelease = false
     private var nextHandle = 0x10000
     private var frameNo = 0
     private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
@@ -325,7 +327,7 @@ class FakeCamera(
 
     private fun deviceReady(): SimResult {
         if (exposing) return SimResult(Resp.DEVICE_BUSY)
-        if (busyPolls > 0) { busyPolls--; return SimResult(Resp.DEVICE_BUSY) }
+        if (busyPolls > 0) { busyPolls--; return SimResult(if (silentRelease) NikonResp.SILENT_RELEASE_BUSY else Resp.DEVICE_BUSY) }
         if (afPending) { afPending = false; if (!focusSucceeds) return SimResult(NikonResp.OUT_OF_FOCUS) }
         return SimResult(Resp.OK)
     }

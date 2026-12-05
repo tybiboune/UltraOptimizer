@@ -370,7 +370,13 @@ class CameraController(
         if (cam.supports(NikonOp.CHANGE_AF_AREA)) {
             val (x, y) = space.toCamera(nx, ny)
             // Un refus (zone AF automatique, boîtier occupé) n'empêche pas l'autofocus
-            val r = runCatching { cam.changeAfArea(x, y) }
+            // Visée coupée (après une vue, par exemple) : relancée, puis nouvel essai
+            val r = runCatching {
+                try { cam.changeAfArea(x, y) } catch (e: PtpResponseException) {
+                    if (e.code != dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW) throw e
+                    cam.startLiveView(); cam.changeAfArea(x, y)
+                }
+            }
                 .fold({ "OK" }, { e -> (e as? PtpResponseException)?.let { "0x%04X".format(it.code) } ?: e.javaClass.simpleName })
             lastFocus = "(%.3f, %.3f) -> (%d, %d) %s : %s".format(java.util.Locale.ROOT, nx, ny, x, y, space, r)
         }
@@ -593,7 +599,8 @@ class CameraController(
                             send(f)
                         } catch (e: PtpResponseException) {
                             when (e.code) {
-                                Resp.DEVICE_BUSY -> delay(30)
+                                Resp.DEVICE_BUSY, dev.zremote.ptp.NikonResp.BULB_RELEASE_BUSY, dev.zremote.ptp.NikonResp.SILENT_RELEASE_BUSY,
+                                dev.zremote.ptp.NikonResp.MOVIE_FRAME_RELEASE_BUSY -> delay(30)
                                 dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW -> { started = false; delay(200) }
                                 else -> { _notices.tryEmit(CameraNotice.Warning(Tr.t("warn.liveview", e.message))); delay(500) }
                             }

@@ -1,5 +1,9 @@
 # Version suivante (en cours)
 
+- **Obturateur silencieux (Z6 III)** : après une vue, le boîtier répond « déclenchement silencieux en cours » (0xA201)
+  au lieu de « occupé » ; c'était pris pour une erreur (empilement arrêté après 0 vue alors que la photo était prise).
+  Ces réponses (0xA200–0xA202) sont désormais attendues comme un simple « occupé », partout (vues, visée, séquences).
+  Le toucher relance aussi la visée si elle s'est coupée (0xA00B).
 - **Suivi 3D et suivi du sujet à distance** : le boîtier ne suit un sujet que tant que l'AF est maintenu (AF-ON), ce que
   la télécommande ne peut pas faire ; le toucher ne faisait donc qu'une mise au point. Désormais, en AF-C, l'appli suit
   le sujet touché sur la visée (coins ambrés) et y replace le collimateur en relançant l'AF jusqu'à 4 fois par seconde.
