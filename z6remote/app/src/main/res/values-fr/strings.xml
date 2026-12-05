@@ -281,6 +281,10 @@
     <string name="seq_timelapse_done" tools:ignore="PluralsCandidate">Vues prises : %1$d, manquées : %2$d</string>
     <string name="seq_bracketing">Bracketing</string>
     <string name="seq_shot_n" tools:ignore="PluralsCandidate">Vue %1$d/%2$d</string>
+    <string name="stack_fusing" tools:ignore="PluralsCandidate">Fusion %1$d/%2$d</string>
+    <string name="stack_fused">" — image fusionnée enregistrée (%1$s Mpx), dans la galerie avec la première vue"</string>
+    <string name="stack_fuse_failed">" — fusion impossible : %1$s"</string>
+    <string name="stack_fusion_version">Fusion</string>
     <string name="seq_min_duration">Durée minimale : 1 s</string>
     <string name="seq_long_exposure">Pose longue</string>
     <string name="seq_long_exposure_done">Pose de %1$d s terminée</string>
@@ -549,8 +553,8 @@
     </plurals>
     <plurals name="focus_stack_help">
         <item quantity="one">Mise au point au plus proche du sujet, puis %1$d vue. Retour au point de départ à la fin.</item>
-        <item quantity="many">Mise au point au plus proche du sujet, puis %1$d vues. Retour au point de départ à la fin.</item>
-        <item quantity="other">Mise au point au plus proche du sujet, puis %1$d vues. Retour au point de départ à la fin.</item>
+        <item quantity="many">Mise au point au plus proche du sujet, puis %1$d vues, fusionnées sur le téléphone en une image nette partout. Retour au point de départ à la fin.</item>
+        <item quantity="other">Mise au point au plus proche du sujet, puis %1$d vues, fusionnées sur le téléphone en une image nette partout. Retour au point de départ à la fin.</item>
     </plurals>
     <plurals name="studio_session_files">
         <item quantity="one">Séance « %1$s » : %2$d fichier</item>

@@ -126,7 +126,8 @@ class NikonCamera(val client: PtpTransport) {
     suspend fun capture(autofocus: Boolean = true): CaptureTiming {
         val t0 = System.nanoTime()
         if (supports(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)) {
-            client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, if (autofocus) -1 else 0xFFFFFFFE.toInt(), 0)
+            // libgphoto2 (ptp.h, ptp_nikon_capture2) : 0xFFFFFFFE = AF avant la vue, 0xFFFFFFFF = sans AF ; 0 = carte
+            client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, if (autofocus) CAPTURE_AF else CAPTURE_NO_AF, 0)
         } else {
             requireOp(Op.INITIATE_CAPTURE)
             client.call(Op.INITIATE_CAPTURE, 0, 0)
@@ -161,7 +162,7 @@ class NikonCamera(val client: PtpTransport) {
     suspend fun bulb(durationMs: Long) {
         requireOp(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)
         requireOp(NikonOp.TERMINATE_CAPTURE)
-        client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, 0xFFFFFFFE.toInt(), 0)
+        client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, CAPTURE_NO_AF, 0)
         try {
             delay(durationMs)
         } finally {
@@ -289,3 +290,7 @@ class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
         }
     }
 }
+
+/** Premier paramètre d'InitiateCaptureRecInMedia (0x9207). */
+internal const val CAPTURE_AF = 0xFFFFFFFE.toInt()
+internal const val CAPTURE_NO_AF = -1

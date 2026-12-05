@@ -35,7 +35,7 @@
 | H10 | La vitesse est exposée par la propriété Nikon 0xD100 (numérateur << 16 \| dénominateur) | Propriété standard 0x500D, gérée automatiquement |
 | H11 | Les événements passent par GetEvent plutôt que par le canal PTP/IP | Les deux voies sont gérées |
 | H12 | Le mode d'exposition est en lecture seule (molette) | Les scènes l'indiquent et appliquent le reste |
-| H13 | Les paramètres de 0x9207 sont −1 (AF) / 0xFFFFFFFE (sans AF), 0 (carte) | Repli sur InitiateCapture standard |
+| H13 | Les paramètres de 0x9207 sont 0xFFFFFFFE (AF) / 0xFFFFFFFF (sans AF), 0 (carte) — corrigé d'après libgphoto2 (ptp_nikon_capture2), l'inverse avait été supposé | Repli sur InitiateCapture standard |
 
 ## Essayer sans boîtier
 

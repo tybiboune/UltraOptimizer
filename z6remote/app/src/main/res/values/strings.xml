@@ -281,6 +281,10 @@
     <string name="seq_timelapse_done" tools:ignore="PluralsCandidate">Shots taken: %1$d, missed: %2$d</string>
     <string name="seq_bracketing">Bracketing</string>
     <string name="seq_shot_n" tools:ignore="PluralsCandidate">Shot %1$d/%2$d</string>
+    <string name="stack_fusing" tools:ignore="PluralsCandidate">Merging %1$d/%2$d</string>
+    <string name="stack_fused">" — merged image saved (%1$s Mpx), in the gallery with the first shot"</string>
+    <string name="stack_fuse_failed">" — merge failed: %1$s"</string>
+    <string name="stack_fusion_version">Focus merge</string>
     <string name="seq_min_duration">Minimum duration: 1 s</string>
     <string name="seq_long_exposure">Long exposure</string>
     <string name="seq_long_exposure_done">%1$d s exposure finished</string>
@@ -545,7 +549,7 @@
     </plurals>
     <plurals name="focus_stack_help">
         <item quantity="one">Focus on the nearest point of the subject, then %1$d shot. Returns to the starting point at the end.</item>
-        <item quantity="other">Focus on the nearest point of the subject, then %1$d shots. Returns to the starting point at the end.</item>
+        <item quantity="other">Focus on the nearest point of the subject, then %1$d shots, merged on the phone into one sharp image. Returns to the starting point at the end.</item>
     </plurals>
     <plurals name="studio_session_files">
         <item quantity="one">Session “%1$s”: %2$d file</item>

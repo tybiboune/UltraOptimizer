@@ -1,5 +1,12 @@
 # Version suivante (en cours)
 
+- **Empilement : la mise au point bougeait bien… puis l'AF la remettait** : les valeurs « avec / sans AF » du
+  déclenchement Nikon (0x9207) étaient inversées (vérifié dans libgphoto2 : 0xFFFFFFFE = AF avant la vue,
+  0xFFFFFFFF = sans AF). Chaque vue de l'empilement refaisait donc le point au même endroit ; et le déclencheur de
+  l'appli, censé faire l'AF, ne le faisait pas. Corrigé partout (vues, pose B).
+- **Fusion de l'empilement sur le téléphone** : à la fin, les vues (JPEG ; aperçu pour un RAW seul) sont rapatriées,
+  alignées (respiration de l'objectif et léger décalage compensés) et fusionnées en une image nette partout (≈ 6 Mpx),
+  enregistrée dans Photos › ZRemote et montrée dans la galerie comme version « Fusion » de la première vue.
 - **Obturateur silencieux (Z6 III)** : après une vue, le boîtier répond « déclenchement silencieux en cours » (0xA201)
   au lieu de « occupé » ; c'était pris pour une erreur (empilement arrêté après 0 vue alors que la photo était prise).
   Ces réponses (0xA200–0xA202) sont désormais attendues comme un simple « occupé », partout (vues, visée, séquences).

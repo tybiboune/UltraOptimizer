@@ -115,4 +115,29 @@ class VersionsTest {
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
     }
+
+    @Test
+    fun empilementFusionneDansLaGalerie() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val album = FakeAlbum()
+        vm.album = album
+        describe = { "album=${album.names()} séquence=${vm.cameraUi.value.sequence}" }
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.startFocusStack(dev.zremote.camera.FocusStackPlan(frames = 3, step = 500, settleMs = 0))
+            until("fin de l'empilement") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
+            val done = vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished
+            assertTrue(done.summary, done.ok)
+            val fused = album.names().single { LookAlbum.parse(it)?.second == FUSION }
+            assertTrue(done.summary, done.summary.contains("Mpx"))
+            vm.openGallery()
+            until("version fusionnée dans la galerie") { vm.galleryUi.value.versions[LookAlbum.parse(fused)!!.first] != null }
+            assertEquals(app.getString(R.string.stack_fusion_version), vm.galleryUi.value.versions.getValue(LookAlbum.parse(fused)!!.first).single().name)
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
 }

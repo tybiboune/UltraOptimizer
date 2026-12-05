@@ -239,7 +239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     val galleryUi: StateFlow<GalleryUi> = combine(galleryHandles, galleryError, session.transfers.items, session.settings, albumUi) { h, e, items, s, (files, busy) ->
         val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
-            LookVersion(v.id, v.look, s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
+            LookVersion(v.id, v.look, if (v.look == FUSION) str(R.string.stack_fusion_version) else s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
         }
         GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
@@ -860,8 +860,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun startFocusStack(plan: FocusStackPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         startSequence(str(R.string.seq_focus_stack)) { update ->
-            controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(str(R.string.seq_focus_stack), str(R.string.seq_shot_n, i + 1, n), i, n)) }.summary()
+            // Vues de l'empilement, d'après les fichiers que le boîtier annonce
+            val handles = java.util.Collections.synchronizedList(mutableListOf<Int>())
+            val watch = viewModelScope.launch {
+                controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) handles += n.handle }
+            }
+            val report = try {
+                controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(str(R.string.seq_focus_stack), str(R.string.seq_shot_n, i + 1, n), i, n)) }
+            } finally {
+                delay(1_500) // annonce de la dernière vue
+                watch.cancel()
+            }
+            report.summary() + if (report.frames >= 2) fuseStack(handles.toList(), update) else ""
         }
+    }
+
+    /**
+     * Fusion de l'empilement sur le téléphone : JPEG de chaque vue (RAW + JPEG : le JPEG ; RAW seul : son aperçu), réduit
+     * à [FUSE_PX] px au plus, aligné et fusionné vue par vue ; l'image est enregistrée comme version de la première vue.
+     * Mémoire insuffisante : nouvel essai à demi-définition.
+     */
+    private suspend fun fuseStack(handles: List<Int>, update: (SequenceStatus.Running) -> Unit): String = try {
+        val infos = handles.distinct().map { it to controller.objectInfo(it) }
+        val jpegs = infos.filter { it.second.format == ObjectFormat.JPEG }
+        val use = jpegs.takeIf { it.size >= 2 } ?: infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }
+        if (use.size < 2) "" else {
+            val (w, h, px) = try { fuse(use, FUSE_PX, update) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, FUSE_PX / 2, update) }
+            val bytes = withContext(Dispatchers.Default) {
+                val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+                java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+            }
+            withContext(Dispatchers.IO) { album.save(LookAlbum.name(use.first().second.filename, FUSION), bytes) }
+            reloadAlbum()
+            str(R.string.stack_fused, String.format(java.util.Locale.ROOT, "%.1f", w * h / 1e6))
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        str(R.string.stack_fuse_failed, describe(t))
+    }
+
+    private suspend fun fuse(use: List<Pair<Int, ObjectInfo>>, maxPx: Int, update: (SequenceStatus.Running) -> Unit): Triple<Int, Int, IntArray> {
+        var fusion: dev.zremote.camera.FocusFusion? = null
+        for ((i, shot) in use.withIndex()) {
+            val (handle, info) = shot
+            update(SequenceStatus.Running(str(R.string.seq_focus_stack), str(R.string.stack_fusing, i + 1, use.size), i, use.size))
+            val (tw, th, px) = withContext(Dispatchers.IO) {
+                val bytes = if (info.format == ObjectFormat.JPEG) null else controller.preview(handle)
+                val file = if (bytes == null) fullFile(handle, info) else null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                if (file != null) BitmapFactory.decodeFile(file.path, bounds) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, bounds)
+                val opts = BitmapFactory.Options().apply { inSampleSize = MediaStoreAlbum.sampleFor(bounds.outWidth, bounds.outHeight, maxPx) }
+                var bmp = (if (file != null) BitmapFactory.decodeFile(file.path, opts) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, opts))
+                    ?: throw java.io.IOException(info.filename)
+                val f = fusion
+                val tw = f?.w ?: if (maxOf(bmp.width, bmp.height) > maxPx) bmp.width * maxPx / maxOf(bmp.width, bmp.height) else bmp.width
+                val th = f?.h ?: if (maxOf(bmp.width, bmp.height) > maxPx) bmp.height * maxPx / maxOf(bmp.width, bmp.height) else bmp.height
+                if (bmp.width != tw || bmp.height != th) { val s = bmp.scale(tw, th); bmp.recycle(); bmp = s }
+                Triple(tw, th, IntArray(tw * th).also { bmp.getPixels(it, 0, tw, 0, 0, tw, th); bmp.recycle() })
+            }
+            val f = fusion ?: dev.zremote.camera.FocusFusion(tw, th).also { fusion = it } // dimensions de la première vue
+            withContext(Dispatchers.Default) { f.add(px) }
+        }
+        val f = fusion!!
+        return Triple(f.w, f.h, f.result())
     }
 
     override fun startScript(script: Script) = startSequence(script.name) { update ->
@@ -1099,3 +1161,6 @@ sealed interface FileRequest {
     data object PickImage : FileRequest
     data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
 }
+/** Fusion d'un empilement : grand côté de l'image fusionnée (≈ 6 Mpx pour un capteur 3:2), et look de sa version. */
+private const val FUSE_PX = 3024
+internal const val FUSION = "fusion"

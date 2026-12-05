@@ -264,11 +264,11 @@ class FakeCamera(
                 exposing -> SimResult(Resp.DEVICE_BUSY)
                 props[NikonProp.SHUTTER_SPEED]?.current == n(0xFFFFFFFFL) -> { exposing = true; SimResult(Resp.OK) }
                 recording -> SimResult(Resp.DEVICE_BUSY)
-                afsFocusPriorityRefuses && servo() == SERVO_S && prop(NikonProp.AFS_PRIORITY) == 1L && params.firstOrNull() != -1 ->
+                afsFocusPriorityRefuses && servo() == SERVO_S && prop(NikonProp.AFS_PRIORITY) == 1L && params.firstOrNull() == AF_BEFORE ->
                     SimResult(NikonResp.OUT_OF_FOCUS)
                 else -> {
-                    // 0x9207 avec -1 : mise au point avant la prise de vue (hors MF)
-                    if (code == NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA && params.firstOrNull() == -1 && servo() != SERVO_MF && servo() != SERVO_C) driveAf()
+                    // 0x9207 avec 0xFFFFFFFE : mise au point avant la prise de vue (hors MF) ; 0xFFFFFFFF : sans AF
+                    if (code == NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA && params.firstOrNull() == AF_BEFORE && servo() != SERVO_MF && servo() != SERVO_C) driveAf()
                     captures++
                     focusAtCapture += focusPosition
                     busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
@@ -471,6 +471,8 @@ class FakeCamera(
         /** Image entière du Z6 III (6048 × 4032) : repère de la zone AF et de ChangeAfArea. */
         const val WHOLE_W = 6048
         const val WHOLE_H = 4032
+        /** 0x9207 : AF avant la vue (libgphoto2). */
+        const val AF_BEFORE = 0xFFFFFFFE.toInt()
         const val SERVO_S = 0L; const val SERVO_C = 1L; const val SERVO_MF = 3L
         const val AREA_AUTO = 0L; const val AREA_SINGLE = 2L
         /** Zones qui suivent le sujet : automatique, suivi du sujet, suivi 3D. */

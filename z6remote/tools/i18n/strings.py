@@ -284,6 +284,10 @@ S.update({
  "seq_timelapse_done": ("Shots taken: %1$d, missed: %2$d", "Vues prises : %1$d, manquées : %2$d"),
  "seq_bracketing": ("Bracketing", "Bracketing"),
  "seq_shot_n": ("Shot %1$d/%2$d", "Vue %1$d/%2$d"),
+ "stack_fusing": ("Merging %1$d/%2$d", "Fusion %1$d/%2$d"),
+ "stack_fused": (" — merged image saved (%1$s Mpx), in the gallery with the first shot", " — image fusionnée enregistrée (%1$s Mpx), dans la galerie avec la première vue"),
+ "stack_fuse_failed": (" — merge failed: %1$s", " — fusion impossible : %1$s"),
+ "stack_fusion_version": ("Focus merge", "Fusion"),
  "seq_min_duration": ("Minimum duration: 1 s", "Durée minimale : 1 s"),
  "seq_long_exposure": ("Long exposure", "Pose longue"),
  "seq_long_exposure_done": ("%1$d s exposure finished", "Pose de %1$d s terminée"),
@@ -398,7 +402,7 @@ S.update({
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
-LABELLED = {"studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
+LABELLED = {"stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
@@ -406,8 +410,8 @@ P = {
  "studio_status": ({"one": "Studio “%1$s”: %2$d file", "other": "Studio “%1$s”: %2$d files"}, {"one": "Studio « %1$s » : %2$d fichier", "other": "Studio « %1$s » : %2$d fichiers"}),
  "gallery_count": ({"one": "%1$d file", "other": "%1$d files"}, {"one": "%1$d fichier", "other": "%1$d fichiers"}),
  "bracketing_start": ({"one": "Take %1$d shot", "other": "Take %1$d shots"}, {"one": "Lancer %1$d vue", "other": "Lancer %1$d vues"}),
- "focus_stack_help": ({"one": "Focus on the nearest point of the subject, then %1$d shot. Returns to the starting point at the end.", "other": "Focus on the nearest point of the subject, then %1$d shots. Returns to the starting point at the end."},
-                      {"one": "Mise au point au plus proche du sujet, puis %1$d vue. Retour au point de départ à la fin.", "other": "Mise au point au plus proche du sujet, puis %1$d vues. Retour au point de départ à la fin."}),
+ "focus_stack_help": ({"one": "Focus on the nearest point of the subject, then %1$d shot. Returns to the starting point at the end.", "other": "Focus on the nearest point of the subject, then %1$d shots, merged on the phone into one sharp image. Returns to the starting point at the end."},
+                      {"one": "Mise au point au plus proche du sujet, puis %1$d vue. Retour au point de départ à la fin.", "other": "Mise au point au plus proche du sujet, puis %1$d vues, fusionnées sur le téléphone en une image nette partout. Retour au point de départ à la fin."}),
  "studio_session_files": ({"one": "Session “%1$s”: %2$d file", "other": "Session “%1$s”: %2$d files"}, {"one": "Séance « %1$s » : %2$d fichier", "other": "Séance « %1$s » : %2$d fichiers"}),
  "fire_all": ({"one": "Fire %1$d camera", "other": "Fire the %1$d cameras"}, {"one": "Déclencher %1$d boîtier", "other": "Déclencher les %1$d boîtiers"}),
  "presets_imported": ({"one": "%1$d preset imported", "other": "%1$d presets imported"}, {"one": "%1$d preset importé", "other": "%1$d presets importés"}),
