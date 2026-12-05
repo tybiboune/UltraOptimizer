@@ -1,5 +1,10 @@
 # Version suivante (en cours)
 
+- **Zones AF et modes AF des hybrides Z** (codes relevés dans libgphoto2) : la zone AF passe aussi par la propriété
+  standard FocusMeteringMode (0x501C) et, sur 0xD05D (StillFocusMeteringMode des Z) comme sur 0xD061 (StillFocusMode),
+  la table se choisit sur les valeurs du boîtier — valeurs Z 0x80xx (précision, point sélectif, dynamique, zone large
+  S/L/C1/C2, suivi 3D, auto ; AF-S, AF-C, AF-F, MF) ou valeurs des reflex. Les scènes prennent le premier code qui propose
+  la zone voulue. Codes des Z récents (mode silencieux 0x1D011, type d'obturateur, zones C1/C2…) relevés dans le rapport.
 - **Plus rien hors d'atteinte dans le menu rapide** : sous le niveau Pro, chaque page (AF, exposition, image) finit par
   une tuile « Plus de réglages » qui passe au niveau suivant — zone AF (suivi 3D…), détection du sujet, MF et réglages
   du boîtier en Avancé ; réglages fins de l'AF en Pro.

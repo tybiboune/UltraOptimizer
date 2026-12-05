@@ -384,8 +384,8 @@ class CameraController(
     }
 
     suspend fun setAfArea(area: AfArea) {
-        val d = _properties.value[NikonProp.AF_AREA_MODE] ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_area")))
-        setProperty(NikonProp.AF_AREA_MODE, Focus.areaValue(area, d) ?: error(Tr.t("err.af_value", Focus.areaLabel(area))))
+        val code = Focus.areaCode(_properties.value) ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_area")))
+        setProperty(code, Focus.areaValue(area, _properties.value.getValue(code)) ?: error(Tr.t("err.af_value", Focus.areaLabel(area))))
     }
 
     suspend fun setSubject(subject: AfSubject) {
@@ -444,8 +444,10 @@ class CameraController(
     suspend fun applyScene(scene: Scene): SceneReport {
         cam()
         val outcomes = scene.steps.map { step ->
-            val code = step.codes.firstOrNull { it in _properties.value }
-                ?: return@map StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
+            // Plusieurs codes possibles (zone AF : 0x501C ou 0xD05D) : le premier qui propose une valeur voulue
+            val present = step.codes.filter { it in _properties.value }
+            if (present.isEmpty()) return@map StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
+            val code = present.firstOrNull { step.pick(_properties.value.getValue(it)) != null } ?: present.first()
             val d = _properties.value.getValue(code)
             val target = step.pick(d) ?: return@map StepOutcome.Skipped(code, Tr.t("skip.no_value"))
             when {
@@ -606,11 +608,17 @@ class CameraController(
 
     companion object {
         val SHUTTER_CODES = listOf(NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME)
+        /**
+         * Codes libgphoto2 des Z récents, lus pour le rapport (valeurs à relever sur Z6 III avant d'en faire des tuiles) :
+         * SilentMode 0x1D011, type d'obturateur 0xD20D, AF sans sujet détecté 0x1D014, zones larges C1/C2 0x1D046/7,
+         * détection des visages 0xD09D.
+         */
+        val PROBE_PROPERTIES = listOf(0x1D011, 0xD20D, 0x1D014, 0x1D046, 0x1D047, 0xD09D)
         val DEFAULT_PROPERTIES = listOf(
             Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME, Prop.EXPOSURE_INDEX,
             Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, Prop.BATTERY_LEVEL,
-            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION, NikonProp.EXPOSURE_INDICATE,
-        ) + CameraSettings.CODES
+            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE, NikonProp.AF_SUBJECT_DETECTION, NikonProp.EXPOSURE_INDICATE,
+        ) + CameraSettings.CODES + PROBE_PROPERTIES
     }
 }
 

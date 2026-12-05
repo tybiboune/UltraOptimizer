@@ -21,7 +21,7 @@ object PropFormat {
         Prop.WHITE_BALANCE -> Tr.t("label.wb")
         Prop.FOCUS_MODE -> Tr.t("label.focus")
         NikonProp.STILL_FOCUS_MODE -> Tr.t("label.af_servo")
-        NikonProp.AF_AREA_MODE -> Tr.t("label.af_area")
+        NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE -> Tr.t("label.af_area")
         NikonProp.AF_SUBJECT_DETECTION -> Tr.t("label.af_subject")
         Prop.BATTERY_LEVEL -> Tr.t("label.battery")
         else -> PtpNames.prop(code)
@@ -47,7 +47,7 @@ object PropFormat {
             Prop.WHITE_BALANCE -> whiteBalances[v]?.let { Tr.t(it) } ?: hex(v)
             Prop.FOCUS_MODE -> focusModes[v] ?: hex(v)
             NikonProp.STILL_FOCUS_MODE -> Focus.servo(code, value)?.let(Focus::servoLabel) ?: hex(v)
-            NikonProp.AF_AREA_MODE -> Focus.area(value)?.let(Focus::areaLabel) ?: hex(v)
+            NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE -> Focus.area(code, value)?.let(Focus::areaLabel) ?: hex(v)
             NikonProp.AF_SUBJECT_DETECTION -> Focus.subject(value)?.let(Focus::subjectLabel) ?: hex(v)
             Prop.BATTERY_LEVEL -> "$v %"
             else -> v.toString()

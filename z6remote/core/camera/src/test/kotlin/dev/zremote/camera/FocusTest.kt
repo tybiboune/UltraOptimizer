@@ -213,4 +213,30 @@ class FocusTest {
         assertEquals(293f / 6048, f.w, 1e-4f)
         assertFalse(f.driving)
     }
+
+    @Test
+    fun `zone AF des hybrides Z par FocusMeteringMode 0x501C`() {
+        fun d(code: Int, cur: Long, vararg v: Long) = dev.zremote.ptp.DevicePropDesc(code, dev.zremote.ptp.DataType.UINT16, true,
+            dev.zremote.ptp.PtpValue.Num(cur), dev.zremote.ptp.PtpValue.Num(cur), dev.zremote.ptp.PropForm.Enumeration(v.map { dev.zremote.ptp.PtpValue.Num(it) }))
+        val z = d(Prop.FOCUS_METERING_MODE, 0x8010, 0x8017, 0x8010, 0x0002, 0x8018, 0x8019, 0x801E, 0x801F, 0x8012, 0x8011)
+        val d05d = d(NikonProp.AF_AREA_MODE, 7, 0x40, 0x41)        // valeurs inconnues : ignorée
+        val props = mapOf(z.code to z, d05d.code to d05d)
+        assertEquals(Prop.FOCUS_METERING_MODE, Focus.areaCode(props))
+        assertEquals(listOf(AfArea.PINPOINT, AfArea.SINGLE, AfArea.DYNAMIC_M, AfArea.WIDE_S, AfArea.WIDE_L, AfArea.WIDE_C1, AfArea.WIDE_C2,
+            AfArea.TRACKING_3D, AfArea.AUTO), Focus.areaOptions(Prop.FOCUS_METERING_MODE, z))
+        assertEquals(AfArea.SINGLE, Focus.snapshot(props).area)
+        assertEquals(dev.zremote.ptp.PtpValue.Num(0x8012), Focus.areaValue(AfArea.TRACKING_3D, z))
+        assertEquals("3D tracking", Tr.run { override = "en"; try { PropFormat.format(Prop.FOCUS_METERING_MODE, dev.zremote.ptp.PtpValue.Num(0x8012)) } finally { override = null } })
+        // Sans 0x501C : la propriété Nikon
+        assertEquals(NikonProp.AF_AREA_MODE, Focus.areaCode(mapOf(d05d.code to d05d)))
+        // 0xD05D des Z (StillFocusMeteringMode) aux valeurs standard : même table que 0x501C
+        val zD05d = d(NikonProp.AF_AREA_MODE, 0x8012, 0x8010, 0x0002, 0x8012, 0x8011)
+        assertEquals(listOf(AfArea.SINGLE, AfArea.DYNAMIC_M, AfArea.TRACKING_3D, AfArea.AUTO), Focus.areaOptions(NikonProp.AF_AREA_MODE, zD05d))
+        assertEquals(AfArea.TRACKING_3D, Focus.snapshot(mapOf(zD05d.code to zD05d)).area)
+        // 0xD061 des Z aux valeurs standard : AF-S, AF-C, AF-F, MF
+        val zD061 = d(NikonProp.STILL_FOCUS_MODE, 0x8011, 0x8010, 0x8011, 0x8013, 1)
+        assertEquals(listOf(AfServo.SINGLE, AfServo.CONTINUOUS, AfServo.FULL_TIME, AfServo.MANUAL), Focus.servoOptions(NikonProp.STILL_FOCUS_MODE, zD061))
+        assertEquals(AfServo.CONTINUOUS, Focus.snapshot(mapOf(zD061.code to zD061)).servo)
+        assertEquals(dev.zremote.ptp.PtpValue.Num(1), Focus.servoValue(NikonProp.STILL_FOCUS_MODE, AfServo.MANUAL, zD061))
+    }
 }

@@ -209,12 +209,13 @@ internal fun menuTiles(
                 MenuOption(Focus.servoLabel(s), s == snap.servo, hint = hints[s], glyph = servoGlyph(s)) { actions.setServo(s) }
             })
     }
-    val areaDesc = props[NikonProp.AF_AREA_MODE]
-    if (advanced && areaDesc != null) {
+    val areaCode = Focus.areaCode(props)
+    val areaDesc = areaCode?.let { props[it] }
+    if (advanced && areaCode != null && areaDesc != null) {
         val hints = AfArea.entries.associateWith { stringResource(areaHint(it)) }
         tiles += MenuTile("area", "af", stringResource(R.string.menu_af_area), snap.area?.let(Focus::areaLabel), glyph = areaGlyph(snap.area ?: AfArea.SINGLE),
             enabled = on && areaDesc.writable,
-            options = Focus.areaOptions(areaDesc).map { a ->
+            options = Focus.areaOptions(areaCode, areaDesc).map { a ->
                 MenuOption(Focus.areaLabel(a), a == snap.area, hint = hints[a], glyph = areaGlyph(a)) { actions.setAfArea(a) }
             })
     }
