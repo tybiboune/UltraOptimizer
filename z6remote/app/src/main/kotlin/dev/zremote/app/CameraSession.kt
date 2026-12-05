@@ -309,14 +309,18 @@ class CameraSession(private val app: Application) {
         val key = "paired:" + (if (direct) s.ssid else s.host.trim())
         log(if (direct) "Wi-Fi direct « ${s.ssid} », hôte ${s.host.trim()}" else "Mode routeur, hôte ${s.host.trim().ifEmpty { "?" }}")
 
-        /** Réseau du boîtier (redemandé s'il a été perdu, p. ex. Wi-Fi du boîtier redémarré) et cible mDNS. */
+        var host = s.host.trim(); var port = PTPIP_PORT
+        var discovered = false
+
+        /** Réseau du boîtier (redemandé s'il a été perdu, p. ex. Wi-Fi du boîtier redémarré) ; mDNS au premier essai. */
         suspend fun route(): Pair<SocketFactory, Pair<String, Int>> {
             val n = if (direct) {
                 val had = wifi.connected
+                if (!had) log("demande du réseau « ${s.ssid} » à Android")
                 wifi.connect(s.ssid, passphrase.ifEmpty { null }).also { if (!had) log("Wi-Fi obtenu, téléphone ${wifi.localAddresses(it)}") }
             } else wifi.active()
-            var host = s.host.trim(); var port = PTPIP_PORT
-            n?.let { net ->
+            n?.takeUnless { discovered }?.let { net ->
+                discovered = true
                 val found = wifi.discoverPtp(net)
                 if (found.isEmpty()) log("mDNS : aucun service PTP annoncé")
                 found.forEach { log("mDNS : $it") }
@@ -340,19 +344,24 @@ class CameraSession(private val app: Application) {
             var n = 0
             while (true) {
                 n++
-                val (factory, target) = route()
-                val c = PtpIpClient(PtpIpConfig(target.first, target.second, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
+                var c: PtpIpClient? = null
                 try {
+                    val (factory, target) = route()
+                    c = PtpIpClient(PtpIpConfig(target.first, target.second, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
                     c.connect(); log("PTP/IP ${target.first}:${target.second} : session d'initialisation acceptée (essai $n)"); return c
                 } catch (e: CancellationException) {
-                    c.close(); throw e
+                    c?.close(); throw e
                 } catch (t: Throwable) {
-                    c.close()
-                    log("PTP/IP ${target.first}:${target.second} essai $n : ${t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
+                    c?.close()
+                    log("essai $n : ${t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
                     // Raison 1 : le profil du boîtier est appairé à un autre hôte → appairage à refaire
                     if (t is PtpIpInitFailedException) { prefs.edit { remove(key) }; throw t }
-                    val retry = t is java.net.ConnectException || t is java.net.NoRouteToHostException || t is java.net.SocketTimeoutException
-                    if (!retry || System.currentTimeMillis() + pause > end) throw t
+                    // Réseau du boîtier perdu (Wi-Fi redémarré : ENONET, ENETUNREACH…) : le redemander à Android
+                    if (direct && (!wifi.connected || (t is java.net.SocketException && t !is java.net.ConnectException))) {
+                        log("réseau du boîtier perdu : nouvelle demande au prochain essai")
+                        wifi.release()
+                    }
+                    if (System.currentTimeMillis() + pause > end) throw t
                     delay(pause)
                 }
             }
@@ -374,7 +383,7 @@ class CameraSession(private val app: Application) {
         client.close()
         log("sockets fermés sans CloseSession ; attente du boîtier")
         delay(3_000)
-        return dial(90_000, 3_000)
+        return dial(120_000, 3_000)
     }
 
     /** Journal de la dernière connexion (étapes datées), affiché et partageable en cas d'échec. */
@@ -411,6 +420,9 @@ class CameraSession(private val app: Application) {
 
     /** Réseaux Wi-Fi visibles par le téléphone (pour retrouver celui du boîtier). */
     suspend fun nearbyNetworks(): List<String> = wifi.nearbyNetworks()
+
+    /** Cause probable d'un balayage vide. */
+    val scanIssue get() = wifi.lastScanIssue
 
     fun connect(ssid: String, host: String, pass: String, routerMode: Boolean = false) {
         demo?.close(); demo = null

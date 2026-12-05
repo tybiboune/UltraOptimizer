@@ -176,10 +176,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private val nearby = MutableStateFlow<List<dev.zremote.app.ui.NearbyNetwork>?>(null)
     private val scanning = MutableStateFlow(false)
+    private val scanIssue = MutableStateFlow<String?>(null)
 
-    val connectUi: StateFlow<ConnectUi> = combine(combine(session.settings, controller.state, ::Pair), usbCamera, nearby, scanning, session.connectLog) { (s, st), usb, near, scan, log ->
+    val connectUi: StateFlow<ConnectUi> = combine(combine(session.settings, controller.state, ::Pair), usbCamera, combine(nearby, scanIssue, ::Pair), scanning, session.connectLog) { (s, st), usb, (near, issue), scan, log ->
         ConnectUi(s.ssid, s.host, st is ControllerState.Connecting, (st as? ControllerState.Failed)?.cause?.let(::describe), usb,
-            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid), log = log)
+            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid), log = log, scanIssue = issue)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ConnectUi(session.settings.value.ssid, session.settings.value.host, false, null))
 
     private val extras = combine(session.runner.status, session.presets.presets, session.transfers.items) { a, b, c -> Triple(a, b, c) }
@@ -352,7 +353,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         if (scanning.value) return
         scanning.value = true
         viewModelScope.launch {
-            try { nearby.value = dev.zremote.app.ui.NearbyNetwork.sorted(session.nearbyNetworks()) } finally { scanning.value = false }
+            try {
+                nearby.value = dev.zremote.app.ui.NearbyNetwork.sorted(session.nearbyNetworks())
+                scanIssue.value = when (session.scanIssue) {
+                    WifiConnector.ScanIssue.PERMISSION -> str(R.string.scan_permission)
+                    WifiConnector.ScanIssue.LOCATION_OFF -> str(R.string.scan_location)
+                    WifiConnector.ScanIssue.WIFI_OFF -> str(R.string.scan_wifi_off)
+                    else -> null
+                }
+            } finally { scanning.value = false }
         }
     }
 

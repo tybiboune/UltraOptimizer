@@ -198,6 +198,8 @@ data class ConnectUi(
     val savedKey: Boolean = false,
     /** Journal daté de la dernière tentative (diagnostic). */
     val log: List<String> = emptyList(),
+    /** Cause probable d'une recherche Wi-Fi vide (localisation coupée, permission…). */
+    val scanIssue: String? = null,
 )
 
 /** Réseau Wi-Fi vu par le téléphone ; [likelyCamera] si son nom ressemble à celui d'un boîtier Nikon. */

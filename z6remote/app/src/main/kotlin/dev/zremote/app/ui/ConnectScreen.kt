@@ -317,7 +317,7 @@ private fun NetworkStep(ui: ConnectUi, ssid: String, onSsid: (String) -> Unit, o
                     Text(stringResource(R.string.connect_scanning), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
-                if (ui.nearby != null && nets.isEmpty()) Text(stringResource(R.string.connect_scan_none), Modifier.padding(horizontal = 4.dp),
+                if (ui.nearby != null && nets.isEmpty()) Text(ui.scanIssue ?: stringResource(R.string.connect_scan_none), Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ZButton(stringResource(R.string.connect_scan), onScan, Modifier.fillMaxWidth())
             }

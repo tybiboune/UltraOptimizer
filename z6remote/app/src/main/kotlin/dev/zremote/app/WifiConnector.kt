@@ -69,8 +69,29 @@ class WifiConnector(private val context: Context) {
      */
     suspend fun visible(ssid: String, waitMs: Long = 3_000): Boolean? = scan(waitMs)?.contains(ssid)
 
+    /** Pourquoi le dernier balayage n'a rien donné (null : pas de problème identifié). */
+    enum class ScanIssue { PERMISSION, LOCATION_OFF, WIFI_OFF, EMPTY }
+    @Volatile var lastScanIssue: ScanIssue? = null
+        private set
+
     @Suppress("DEPRECATION")
     private suspend fun scan(waitMs: Long): List<String>? {
+        val r = scanRaw(waitMs)
+        val wm = context.applicationContext.getSystemService(WifiManager::class.java)
+        val lm = context.getSystemService(android.location.LocationManager::class.java)
+        val locationOn = lm?.isLocationEnabled != false
+        lastScanIssue = when {
+            r == null -> ScanIssue.PERMISSION
+            r.isNotEmpty() -> null
+            wm?.isWifiEnabled == false -> ScanIssue.WIFI_OFF
+            !locationOn -> ScanIssue.LOCATION_OFF
+            else -> ScanIssue.EMPTY
+        }
+        return r
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun scanRaw(waitMs: Long): List<String>? {
         val wm = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
         val done = CompletableDeferred<Unit>()
         val receiver = object : BroadcastReceiver() {

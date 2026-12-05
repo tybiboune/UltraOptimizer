@@ -75,6 +75,9 @@
     <string name="log_share">Partager le journal</string>
     <string name="pair_redo">Refaire l\'appairage</string>
     <string name="pair_redo_done">Appairage oublié : il sera redemandé à la prochaine connexion.</string>
+    <string name="scan_permission">La recherche demande l\'autorisation « Appareils à proximité » : accordez-la dans les réglages de l\'appli, ou saisissez le nom du réseau.</string>
+    <string name="scan_location">Aucun réseau listé : activez la localisation du téléphone (certains téléphones l\'exigent pour chercher le Wi-Fi), ou saisissez le nom du réseau.</string>
+    <string name="scan_wifi_off">Le Wi-Fi du téléphone est coupé : activez-le, puis relancez la recherche.</string>
     <string name="pair_title">Appairer le boîtier</string>
     <string name="pair_compare">Le boîtier affiche un code. Est-ce le même ?</string>
     <string name="pair_note">Une seule fois pour ce profil de connexion.</string>

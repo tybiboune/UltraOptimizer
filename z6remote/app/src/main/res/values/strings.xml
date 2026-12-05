@@ -75,6 +75,9 @@
     <string name="log_share">Share the log</string>
     <string name="pair_redo">Pair again</string>
     <string name="pair_redo_done">Pairing forgotten: it will be requested at the next connection.</string>
+    <string name="scan_permission">The search needs the “Nearby devices” permission: allow it in the app settings, or type the network name.</string>
+    <string name="scan_location">No network listed: turn on the phone\'s location (some phones require it to search Wi-Fi), or type the network name.</string>
+    <string name="scan_wifi_off">Wi-Fi is off on the phone: turn it on, then search again.</string>
     <string name="pair_title">Pair with the camera</string>
     <string name="pair_compare">The camera shows a code. Is it the same?</string>
     <string name="pair_note">Once only for this connection profile.</string>

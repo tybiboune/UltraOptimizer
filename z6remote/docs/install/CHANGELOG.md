@@ -1,5 +1,9 @@
 # Version suivante (en cours)
 
+- **Reconnexion après appairage, d'après le journal du Z6 III** : le boîtier refuse les connexions ~20 s puis coupe son
+  Wi-Fi (ENONET) ; l'appli redemande alors le réseau à Android et réessaie jusqu'à 2 min au lieu d'abandonner. Recherche
+  mDNS limitée au premier essai (rien n'est annoncé en connexion directe). Recherche des réseaux : cause affichée quand
+  elle ne donne rien (localisation coupée, permission, Wi-Fi coupé).
 - **Diagnostic Wi-Fi** : journal daté de chaque étape (réseau obtenu, adresses, annonces mDNS du boîtier, essais PTP/IP,
   étapes de l'appairage), affiché sous l'échec et partageable ; bouton « Refaire l'appairage ». Le boîtier est cherché en
   mDNS (`_ptp._tcp`) : adresse réelle et état d'appairage annoncé (`apps=PAIR` / `$DSC`) pris en compte ; en mode routeur,
