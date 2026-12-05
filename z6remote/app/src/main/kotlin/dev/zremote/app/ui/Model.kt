@@ -175,6 +175,8 @@ data class CameraUi(
     val geotag: Boolean = false,
     /** Double exposition en cours (première vue choisie), sinon null. */
     val dexp: DexpUi? = null,
+    /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
+    val lightPaint: LightPaintUi? = null,
     val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
@@ -296,8 +298,9 @@ interface CameraActions {
     fun startBracket(plan: BracketPlan, hdr: Boolean = false) {}
     /** Filtre ND virtuel : [shots] vues moyennées. */
     fun startVirtualNd(shots: Int) {}
-    /** Déclencheur automatique (mouvement, éclair, son) ; [maxShots] 0 : sans limite. */
-    fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int) {}
+    /** Déclencheur automatique (mouvement, éclair, son, visages, geste) ; [maxShots] 0 : sans limite ; [people] : visages et geste. */
+    fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int,
+        people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule()) {}
     fun startLongExposure(seconds: Int) {}
     fun cancelSequence() {}
     fun dismissSequence() {}
@@ -319,6 +322,15 @@ interface CameraActions {
     /** Pose et réglages conseillés. */
     fun dexpReset() {}
     fun cancelDoubleExposure() {}
+    /** Pinceau lumineux : ouvre le dessin sur la visée figée. */
+    fun openLightPainting() {}
+    /** Remplace le dessin (trait ajouté, annulé, modèle). */
+    fun lpDraw(drawing: dev.zremote.camera.LightDrawing) {}
+    fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) {}
+    /** [rehearsal] : le guide se joue sans déclencher ; sinon pose B synchronisée. */
+    fun startLightPainting(rehearsal: Boolean) {}
+    fun stopLightPainting() {}
+    fun closeLightPainting() {}
     // Pro
     fun toggleRecording() {}
     fun importLut() {}
@@ -408,3 +420,28 @@ data class DexpUi(
 ) {
     val ready get() = !loading && first != null
 }
+
+/**
+ * Pinceau lumineux : le dessin, son rythme, la durée voulue du tracé (0 : automatique), le miroir (écran tourné vers le
+ * modèle) ; [frame] : visée figée à l'ouverture, fond du dessin ; [run] : guide en cours.
+ */
+data class LightPaintUi(
+    val drawing: dev.zremote.camera.LightDrawing = dev.zremote.camera.LightDrawing(emptyList()),
+    val pace: dev.zremote.camera.LpPace = dev.zremote.camera.LpPace.DRAWN,
+    val durationS: Int = 0,
+    val mirror: Boolean = true,
+    val frame: ImageBitmap? = null,
+    val run: LpRun? = null,
+)
+
+/**
+ * Guide en cours : [startAtMs] (horloge de [System.nanoTime], en ms) est l'instant 0 du tracé — compte à rebours avant,
+ * puis, pour une vraie pose, recalé à l'ouverture de l'obturateur ([open]). [frozenAtMs] : instant figé (captures d'essai).
+ */
+data class LpRun(
+    val plan: dev.zremote.camera.LightPlan,
+    val startAtMs: Long,
+    val rehearsal: Boolean,
+    val open: Boolean,
+    val frozenAtMs: Long? = null,
+)

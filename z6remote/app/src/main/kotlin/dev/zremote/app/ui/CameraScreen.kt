@@ -125,7 +125,11 @@ fun CameraScreen(
 ) {
     val glass = remember { GlassBackdrop() }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
-        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) { ImmersiveCamera(ui, actions, glass) }
+        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) {
+            ImmersiveCamera(ui, actions, glass)
+            // Pinceau lumineux : plein écran, par-dessus la prise de vue
+            ui.lightPaint?.let { LightPaintLayer(it, actions) }
+        }
     }
 }
 

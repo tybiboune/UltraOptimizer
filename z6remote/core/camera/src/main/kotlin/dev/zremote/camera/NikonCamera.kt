@@ -158,11 +158,13 @@ class NikonCamera(val client: PtpTransport) {
     /**
      * Pose B : ouvre l'obturateur (réglé sur Bulb), attend [durationMs], puis le referme par
      * TerminateCapture (0x920C), selon libgphoto2. Hypothèse H14, à valider sur Z6 III.
+     * [onOpen] : appelé dès l'obturateur ouvert (synchronisation du pinceau lumineux).
      */
-    suspend fun bulb(durationMs: Long) {
+    suspend fun bulb(durationMs: Long, onOpen: () -> Unit = {}) {
         requireOp(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)
         requireOp(NikonOp.TERMINATE_CAPTURE)
         client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, CAPTURE_NO_AF, 0)
+        onOpen()
         try {
             delay(durationMs)
         } finally {

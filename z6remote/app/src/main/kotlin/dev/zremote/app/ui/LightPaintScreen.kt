@@ -1,0 +1,302 @@
+package dev.zremote.app.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.zremote.app.R
+import dev.zremote.camera.LightDrawing
+import dev.zremote.camera.LightPlan
+import dev.zremote.camera.LpCursor
+import dev.zremote.camera.LpPace
+import dev.zremote.camera.LpPoint
+import dev.zremote.camera.LpPreset
+import java.util.Locale
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Couleur du trait de lumière (guide et dessin). */
+private val LightInk = Color(0xFF7FE3FF)
+private val MoveInk = Color(0xFFFF9F43)
+private val LP_DURATIONS = listOf(0, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+
+/** Pinceau lumineux, plein écran sur la prise de vue : le dessin, puis le guide pendant la pose. */
+@Composable
+internal fun LightPaintLayer(lp: LightPaintUi, actions: CameraActions) {
+    val run = lp.run
+    if (run != null) LightPaintGuide(lp, run, actions) else LightPaintEditor(lp, actions)
+}
+
+/**
+ * Dessin : la figure se trace du doigt sur la visée figée (assombrie, pour voir la lumière comme elle sortira) ;
+ * réglages et lancement à côté (paysage) ou dessous (portrait).
+ */
+@Composable
+private fun LightPaintEditor(lp: LightPaintUi, actions: CameraActions) {
+    BackHandler { actions.closeLightPainting() }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val landscape = maxWidth > maxHeight
+        if (landscape) Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { DrawingArea(lp, actions) }
+            LpPanel(lp, actions, Modifier.width(290.dp).fillMaxHeight())
+        } else Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { DrawingArea(lp, actions) }
+            LpPanel(lp, actions, Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DrawingArea(lp: LightPaintUi, actions: CameraActions) {
+    val d = lp.drawing
+    val current = remember { mutableStateListOf<LpPoint>() }
+    val description = stringResource(R.string.lp_description)
+    Box(Modifier.aspectRatio(d.aspect).semantics { contentDescription = description }.testTag("lp-draw")) {
+        lp.frame?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, alpha = 0.5f) }
+        Canvas(Modifier.fillMaxSize().pointerInput(d) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                // Instants du trait à la suite du dessin (le rythme « du dessin » ne regarde que l'intérieur des traits)
+                val offset = (d.strokes.lastOrNull()?.last()?.t ?: -1_000L) + 1_000L
+                fun point(o: Offset, t: Long) = LpPoint((o.x / size.width).coerceIn(0f, 1f), (o.y / size.height).coerceIn(0f, 1f), offset + t - down.uptimeMillis)
+                current.clear(); current += point(down.position, down.uptimeMillis)
+                while (true) {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!c.pressed) break
+                    c.consume()
+                    current += point(c.position, c.uptimeMillis)
+                }
+                if (current.size > 1) actions.lpDraw(LightDrawing(d.strokes + listOf(current.toList()), d.aspect))
+                current.clear()
+            }
+        }) {
+            d.strokes.forEach { s -> lightStroke(s, glow = true); drawCircle(Color.White, 4.dp.toPx(), at(s[0])) }
+            if (current.size > 1) lightStroke(current, glow = true)
+        }
+        if (d.isEmpty && current.isEmpty()) Text(stringResource(R.string.lp_draw_hint), Modifier.align(Alignment.Center), color = Color.White.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier) {
+    val d = lp.drawing
+    val plan = remember(d, lp.pace, lp.durationS) { d.plan(lp.pace, lp.durationS * 1_000L) }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = ZGap) {
+        Text(stringResource(R.string.lp_title), style = MaterialTheme.typography.titleSmall, color = Color.White)
+        ZNote(if (plan == null) stringResource(R.string.lp_draw_hint)
+            else stringResource(R.string.lp_info, String.format(Locale.getDefault(), "%.1f", plan.totalMs / 1000.0), d.strokes.size))
+        ZButtons {
+            ZButton(stringResource(R.string.lp_undo), { actions.lpDraw(LightDrawing(d.strokes.dropLast(1), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
+            ZButton(stringResource(R.string.lp_clear), { actions.lpDraw(LightDrawing(emptyList(), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
+        }
+        ZSection(stringResource(R.string.lp_presets)) {
+            ZChoices(listOf(LpPreset.HEART to R.string.lp_heart, LpPreset.STAR to R.string.lp_star, LpPreset.SPIRAL to R.string.lp_spiral)
+                .map { (p, r) -> MenuOption(stringResource(r)) { actions.lpDraw(LightDrawing.preset(p, d.aspect)) } })
+        }
+        ZSection(stringResource(R.string.lp_pace)) {
+            ZChoices(listOf(
+                MenuOption(stringResource(R.string.lp_pace_drawn), lp.pace == LpPace.DRAWN) { actions.lpSettings(LpPace.DRAWN, lp.durationS, lp.mirror) },
+                MenuOption(stringResource(R.string.lp_pace_even), lp.pace == LpPace.EVEN) { actions.lpSettings(LpPace.EVEN, lp.durationS, lp.mirror) },
+            ))
+        }
+        ZSection(stringResource(R.string.lp_duration)) {
+            val auto = stringResource(R.string.lp_auto)
+            ZChoices(LP_DURATIONS.map { s -> MenuOption(if (s == 0) auto else "$s s", s == lp.durationS) { actions.lpSettings(lp.pace, s, lp.mirror) } }, columns = 5)
+        }
+        ZChoices(listOf(MenuOption(stringResource(R.string.lp_mirror), lp.mirror) { actions.lpSettings(lp.pace, lp.durationS, !lp.mirror) }), columns = 1)
+        ZButtons {
+            ZButton(stringResource(R.string.lp_rehearse), { actions.startLightPainting(true) }, Modifier.weight(1f), enabled = plan != null)
+            ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null, primary = true)
+        }
+        ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
+    }
+}
+
+/**
+ * Guide, écran tourné vers le modèle : noir (peu de lumière parasite), le dessin en fantôme, la part déjà tracée
+ * lumineuse, ce qui vient en pointillés, le point à suivre ; en haut, allumer ou éteindre, avec un bip à chaque
+ * changement. [LightPaintUi.mirror] : retourné, pour que le modèle bouge comme dans un miroir.
+ */
+@Composable
+private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, actions: CameraActions) {
+    BackHandler { actions.stopLightPainting() }
+    val t by produceState(run.frozenAtMs ?: (System.nanoTime() / 1_000_000 - run.startAtMs), run) {
+        if (run.frozenAtMs != null) return@produceState
+        while (true) withInfiniteAnimationFrameNanos { value = it / 1_000_000 - run.startAtMs }
+    }
+    val plan = run.plan
+    val waiting = !run.open && t >= 0                     // compte à rebours fini, obturateur pas encore ouvert
+    val c: LpCursor = if (waiting) plan.at(-1) else plan.at(t)
+    val live = run.frozenAtMs == null
+    KeepBright(live)
+    // Bips : secondes du compte à rebours, allumer, éteindre, fin
+    val cue = when { t < 0 -> "n${(-t + 999) / 1000}"; waiting -> "wait"; c.end -> "end"; c.on -> "on${c.stroke}"; else -> "off${c.stroke}" }
+    Beeper(cue, live)
+
+    Box(Modifier.fillMaxSize().background(Color.Black).testTag("lp-guide")) {
+        Canvas(Modifier.fillMaxSize()) { drawGuide(plan, t, c, lp.mirror, waiting) }
+        val state = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            val (word, ink, note) = when {
+                t < 0 -> Triple("${(-t + 999) / 1000}", Color.Gray, stringResource(R.string.lp_get_ready))
+                waiting -> Triple("…", Color.Gray, stringResource(R.string.lp_opening))
+                c.end -> Triple(stringResource(R.string.lp_done), Color.Gray, "")
+                c.on -> Triple(stringResource(R.string.lp_on), LightInk, stringResource(R.string.lp_follow))
+                else -> Triple(stringResource(R.string.lp_off), Color.Gray,
+                    stringResource(R.string.lp_move, String.format(Locale.getDefault(), "%.1f", c.moveLeftMs / 1000.0)))
+            }
+            Text(word, style = state, color = ink)
+            Text(note, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA))
+            val clock = String.format(Locale.getDefault(), "%.1f / %.1f s", (if (run.open) t else 0L).coerceAtLeast(0) / 1000.0, plan.totalMs / 1000.0)
+            Text(stringResource(if (run.rehearsal) R.string.lp_rehearsal else R.string.lp_bulb) + " · " + clock,
+                style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA))
+        }
+        val progress = if (run.open) (t.toFloat() / plan.totalMs).coerceIn(0f, 1f) else 0f
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0xFF1B1B1B)))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(4.dp).background(LightInk))
+        ZButton(stringResource(R.string.lp_stop), { actions.stopLightPainting() }, Modifier.align(Alignment.BottomEnd).padding(14.dp), quiet = true)
+    }
+}
+
+/** Repère du dessin dans l'écran : cadre aux proportions du dessin, centré, retourné si [mirror]. */
+private class Fit(size: Size, aspect: Float, private val mirror: Boolean) {
+    private val w = min(size.width, size.height * aspect)
+    private val h = w / aspect
+    private val left = (size.width - w) / 2
+    private val top = (size.height - h) / 2
+    fun at(x: Float, y: Float) = Offset(left + (if (mirror) 1 - x else x) * w, top + y * h)
+}
+
+private fun DrawScope.drawGuide(plan: LightPlan, t: Long, c: LpCursor, mirror: Boolean, waiting: Boolean) {
+    val fit = Fit(size, plan.drawing.aspect, mirror)
+    fun path(points: List<LpPoint>, upTo: Int = points.lastIndex, tail: Offset? = null) = Path().apply {
+        points.take(upTo + 1).forEachIndexed { i, p -> val o = fit.at(p.x, p.y); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
+        tail?.let { lineTo(it.x, it.y) }
+    }
+    val round = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    // Le dessin entier, en fantôme
+    plan.drawing.strokes.forEach { drawPath(path(it), LightInk.copy(alpha = 0.16f), style = round) }
+    // Ce qui est déjà tracé : lumineux
+    val here = fit.at(c.x, c.y)
+    if (!waiting && t >= 0) for (g in plan.segments) {
+        if (!g.on || t < g.t0) continue
+        val p = if (t >= g.t0 + g.d) path(g.points) else path(g.points, c.index, here)
+        drawPath(p, LightInk.copy(alpha = 0.3f), style = Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(p, LightInk, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    // Ce qui vient (1,5 s) : pointillés
+    if (!waiting && t >= 0 && !c.end) {
+        val ahead = Path().apply {
+            moveTo(here.x, here.y)
+            for (k in 1..15) { val q = plan.at(t + k * 100L); if (q.end) break; fit.at(q.x, q.y).let { lineTo(it.x, it.y) } }
+        }
+        drawPath(ahead, Color.White.copy(alpha = 0.55f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx()))))
+    }
+    // Le point à suivre : plein et cerné de lumière quand il faut éclairer, cercle orange quand il faut éteindre
+    val pulse = 1f + 0.15f * sin(t / 120.0).toFloat()
+    if (c.on) {
+        drawCircle(LightInk.copy(alpha = 0.25f), 26.dp.toPx() * pulse, here)
+        drawCircle(Color.White, 12.dp.toPx() * pulse, here)
+        drawCircle(LightInk, 12.dp.toPx() * pulse, here, style = Stroke(3.dp.toPx()))
+    } else drawCircle(MoveInk, 16.dp.toPx() * pulse, here, style = Stroke(3.dp.toPx()))
+}
+
+private fun DrawScope.at(p: LpPoint) = Offset(p.x * size.width, p.y * size.height)
+
+/** Trait du dessin, avec un halo comme la lumière sur la photo. */
+private fun DrawScope.lightStroke(s: List<LpPoint>, glow: Boolean) {
+    val path = Path().apply { s.forEachIndexed { i, p -> val o = at(p); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
+    if (glow) drawPath(path, LightInk.copy(alpha = 0.3f), style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, LightInk, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Luminosité de l'écran au plus haut pendant le guide (le modèle le voit de loin). */
+@Composable
+private fun KeepBright(on: Boolean) {
+    val activity = LocalContext.current.activity()
+    DisposableEffect(on, activity) {
+        val w = activity?.window
+        val before = w?.attributes?.screenBrightness
+        if (on && w != null) w.attributes = w.attributes.apply { screenBrightness = 1f }
+        onDispose { if (on && w != null && before != null) w.attributes = w.attributes.apply { screenBrightness = before } }
+    }
+}
+
+/** Bip à chaque changement de [cue] (compte à rebours, allumer, éteindre, fin). */
+@Composable
+private fun Beeper(cue: String, on: Boolean) {
+    val tone = remember(on) { if (on) runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull() else null }
+    DisposableEffect(tone) { onDispose { tone?.release() } }
+    LaunchedEffect(cue, tone) {
+        val t = tone ?: return@LaunchedEffect
+        runCatching {
+            when {
+                cue.startsWith("n") -> t.startTone(ToneGenerator.TONE_PROP_BEEP, 80)
+                cue.startsWith("on") -> t.startTone(ToneGenerator.TONE_PROP_ACK, 120)
+                cue.startsWith("off") -> t.startTone(ToneGenerator.TONE_PROP_NACK, 160)
+                cue == "end" -> t.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
+            }
+        }
+    }
+}
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
+}

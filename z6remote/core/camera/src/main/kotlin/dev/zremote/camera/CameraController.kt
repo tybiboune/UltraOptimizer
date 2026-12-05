@@ -474,9 +474,9 @@ class CameraController(
 
     /**
      * Pose longue en pose B (au-delà de 30 s). La vitesse d'origine est restaurée ensuite.
-     * Sur les boîtiers Nikon, Bulb n'est proposé qu'en mode M.
+     * Sur les boîtiers Nikon, Bulb n'est proposé qu'en mode M. [onOpen] : appelé dès l'obturateur ouvert.
      */
-    suspend fun longExposure(durationMs: Long) {
+    suspend fun longExposure(durationMs: Long, onOpen: () -> Unit = {}) {
         val cam = cam()
         val code = shutterCode ?: error(Tr.t("err.no_shutter"))
         val d = _properties.value.getValue(code)
@@ -486,12 +486,18 @@ class CameraController(
         if (original != bulb) setProperty(code, bulb)
         try {
             val t0 = System.nanoTime()
-            cam.bulb(durationMs)
+            cam.bulb(durationMs, onOpen)
             val ms = (System.nanoTime() - t0) / 1_000_000
             _notices.tryEmit(CameraNotice.CaptureDone(CaptureTiming(ms, ms)))
         } finally {
             if (original != bulb) withContext(NonCancellable) { runCatching { setProperty(code, original) } }
         }
+    }
+
+    /** Pose B possible (boîtier en mode M) : sinon [longExposure] échoue. */
+    fun bulbAvailable(): Boolean {
+        val code = shutterCode ?: return false
+        return PtpValue.Num(PropFormat.BULB) in _properties.value[code]?.allowedValues().orEmpty()
     }
 
     /** Applique la fraction [fraction] (0..1) d'une rampe, interpolée en IL entre ses bornes. */

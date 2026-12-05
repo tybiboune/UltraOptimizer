@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -169,6 +170,13 @@ class ScreensTest {
         override fun pickAmbiance() { calls += "ambiance" }
         override fun setKeepOriginal(keep: Boolean) { calls += "keep $keep" }
         override fun saveShotWithLook(id: String) { calls += "shot look $id" }
+        override fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule) {
+            calls += "auto $kind $sensitivity ${people.smile} ${people.eyes} ${people.everyone} ${people.gesture} ${people.countdownMs}"
+        }
+        override fun openLightPainting() { calls += "lp open" }
+        override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { calls += "lp draw ${drawing.strokes.size}" }
+        override fun startLightPainting(rehearsal: Boolean) { calls += if (rehearsal) "lp rehearse" else "lp shoot" }
+        override fun stopLightPainting() { calls += "lp stop" }
     }
 
     private class FakeGallery(val thumb: ImageBitmap) : GalleryActions {
@@ -951,6 +959,63 @@ class ScreensTest {
         Thread.sleep(400); compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_recette.png")
         assertEquals(listOf("look cross", "edit leak 2 false false", "edit leak 0 true false", "edit leak 0 false true"), rec.calls)
+    }
+
+    /** Déclencheur sur visages : attendre sourire et/ou yeux ouverts, de tous ou d'un seul ; geste et compte à rebours. */
+    @Test
+    fun declencheurVisageEtGeste() {
+        val rec = Recorder()
+        val click = androidx.compose.ui.semantics.SemanticsActions.OnClick
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Déclench. auto : Mouvement").performSemanticsAction(click)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Geste").performSemanticsAction(click)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Geste : Main levée").assertExists()
+        compose.onNodeWithContentDescription("Compte à rebours : 3 s").assertExists()
+        compose.onNodeWithContentDescription("Visage").performSemanticsAction(click)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Attendre : Les deux").assertExists()
+        compose.onNodeWithContentDescription("Visages : Tous").assertExists()
+        compose.onNodeWithContentDescription("Geste : Main levée").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/declencheur_visage.png")
+        compose.onAllNodes(hasText("Surveiller") or hasContentDescription("Surveiller")).onFirst().performSemanticsAction(click)
+        assertEquals(listOf("auto FACE 3 true true true HAND_UP 3000"), rec.calls)
+    }
+
+    /** Pinceau lumineux : dessin sur la visée figée (trait ajouté au doigt), répétition, pose. */
+    @Test
+    fun pinceauLumineuxDessin() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 640f / 426)
+        val ui = connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, frame = frame()))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Pose : ", substring = true).assertExists()
+        compose.onNodeWithTag("lp-draw").performTouchInput { swipe(Offset(width * 0.2f, height * 0.2f), Offset(width * 0.8f, height * 0.3f), 300) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_dessin.png")
+        compose.onNodeWithText("Répéter").performScrollTo().performClick()
+        compose.onNodeWithText("Lancer la pose").performScrollTo().performClick()
+        assertEquals(listOf("lp draw 2", "lp rehearse", "lp shoot"), rec.calls)
+    }
+
+    /** Guide du pinceau lumineux, écran en paysage tourné vers le modèle : à 4 s, lumière allumée sur l'étoile. */
+    @Test
+    @Config(qualifiers = "+land")
+    fun pinceauLumineuxGuide() {
+        val rec = Recorder()
+        val star = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.STAR, 1.5f)
+        val plan = star.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
+        val ui = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = star,
+            run = dev.zremote.app.ui.LpRun(plan, 0, rehearsal = false, open = true, frozenAtMs = 4_000)))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("lp-guide").assertExists()
+        compose.onNodeWithText("ALLUMÉ").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_guide.png")
+        compose.onNodeWithText("Arrêter").performClick()
+        assertEquals(listOf("lp stop"), rec.calls)
     }
 
     /** Couleur partielle : la recette commence par la couleur gardée ; toucher l'image la choisit (pas de mise au point). */

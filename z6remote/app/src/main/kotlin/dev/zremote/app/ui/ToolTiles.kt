@@ -14,6 +14,8 @@ import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.FocusDirection
 import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.IntervalPlan
+import dev.zremote.camera.Gesture
+import dev.zremote.camera.PeopleRule
 import dev.zremote.camera.TriggerKind
 import dev.zremote.camera.SunDay
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +47,7 @@ private val START_MOMENTS: List<Pair<Int, (SunDay) -> java.time.ZonedDateTime?>>
 private val ND_SHOTS = listOf(4, 8, 12, 16, 24, 32, 48, 64)
 private val COOLDOWNS = listOf(0, 500, 1000, 2000, 3000, 5000, 10_000, 30_000, 60_000)
 private val AUTO_MAX = listOf(1, 5, 10, 25, 50, 100, 250, 0)
+private val AUTO_COUNTDOWNS = listOf(0, 2, 3, 5, 10)
 
 /** Sous-réglage à une borne sur une liste de [values] : le cran choisi est rendu par [onPick]. */
 private fun <T> scale(key: String, label: String, values: List<T>, current: T, text: (T) -> String, hint: String? = null, onPick: (T) -> Unit) =
@@ -172,23 +175,55 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     }
 
     if (advanced) {
-        // Déclencheur automatique : mouvement, éclair, son
+        // Déclencheur automatique : mouvement, éclair, son ; visages (sourire, yeux ouverts) et geste, reconnus sur le téléphone
         var kind by rememberSaveable { mutableStateOf(TriggerKind.MOTION) }
         var sens by rememberSaveable { mutableIntStateOf(3) }
         var cool by rememberSaveable { mutableIntStateOf(1000) }
         var max by rememberSaveable { mutableIntStateOf(10) }
-        val kinds = listOf(TriggerKind.MOTION to R.string.trigger_motion, TriggerKind.LIGHTNING to R.string.trigger_lightning, TriggerKind.SOUND to R.string.trigger_sound)
+        var wait by rememberSaveable { mutableIntStateOf(2) }          // 0 sourire, 1 yeux ouverts, 2 les deux
+        var everyone by rememberSaveable { mutableStateOf(true) }
+        var gesture by rememberSaveable { mutableStateOf(Gesture.HAND_UP) }
+        var countdown by rememberSaveable { mutableIntStateOf(3) }
+        val kinds = listOf(TriggerKind.MOTION to R.string.trigger_motion, TriggerKind.LIGHTNING to R.string.trigger_lightning, TriggerKind.SOUND to R.string.trigger_sound,
+            TriggerKind.FACE to R.string.trigger_face, TriggerKind.GESTURE to R.string.trigger_gesture)
             .map { (k, r) -> k to stringResource(r) }
-        val help = stringResource(when (kind) { TriggerKind.MOTION -> R.string.auto_help_motion; TriggerKind.LIGHTNING -> R.string.auto_help_lightning; TriggerKind.SOUND -> R.string.auto_help_sound })
+        val help = stringResource(when (kind) {
+            TriggerKind.MOTION -> R.string.auto_help_motion; TriggerKind.LIGHTNING -> R.string.auto_help_lightning; TriggerKind.SOUND -> R.string.auto_help_sound
+            TriggerKind.FACE -> R.string.auto_help_face; TriggerKind.GESTURE -> R.string.auto_help_gesture
+        })
+        val waits = listOf(stringResource(R.string.auto_wait_smile), stringResource(R.string.auto_wait_eyes), stringResource(R.string.auto_wait_both))
+        val whoAll = stringResource(R.string.auto_faces_all); val whoOne = stringResource(R.string.auto_faces_one)
+        val gestures = mapOf(Gesture.HAND_UP to stringResource(R.string.gesture_up), Gesture.BOTH_HANDS_UP to stringResource(R.string.gesture_both),
+            Gesture.HANDS_JOINED to stringResource(R.string.gesture_joined), Gesture.V_SIGN to stringResource(R.string.gesture_v),
+            Gesture.OK_SIGN to stringResource(R.string.gesture_ok), Gesture.HEART to stringResource(R.string.gesture_heart))
+        val people = PeopleRule(smile = wait != 1, eyes = wait != 0, everyone = everyone, gesture = gesture, countdownMs = countdown * 1000L)
+        val specific = when (kind) {
+            TriggerKind.FACE -> listOf(
+                scale("auto_wait", stringResource(R.string.auto_wait), listOf(0, 1, 2), wait, { waits[it] }) { wait = it },
+                scale("auto_who", stringResource(R.string.auto_faces), listOf(true, false), everyone, { if (it) whoAll else whoOne }) { everyone = it },
+            )
+            TriggerKind.GESTURE -> listOf(
+                scale("auto_gesture", stringResource(R.string.auto_gesture), Gesture.entries, gesture, { gestures.getValue(it) }) { gesture = it },
+                scale("auto_countdown", stringResource(R.string.auto_countdown), AUTO_COUNTDOWNS, countdown, { if (it == 0) none else "$it s" }) { countdown = it },
+            )
+            else -> emptyList()
+        }
         tiles += MenuTile("auto", "exp", stringResource(R.string.menu_auto), kinds.first { it.first == kind }.second, glyph = AutoGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.auto_title), hint = help,
             options = kinds.map { (k, label) -> MenuOption(label, k == kind) { kind = k } },
-            subs = listOf(
+            subs = specific + listOf(
                 scale("auto_sens", stringResource(R.string.sensitivity), (1..5).toList(), sens, { "$it" }) { sens = it },
                 scale("auto_cool", stringResource(R.string.cooldown), COOLDOWNS, cool, { if (it == 0) none else String.format(Locale.ROOT, if (it < 1000) "%.1f s" else "%.0f s", it / 1000.0) }) { cool = it },
                 scale("auto_max", stringResource(R.string.auto_max), AUTO_MAX, max, { if (it == 0) "∞" else "$it" }) { max = it },
             ),
-            start = MenuOption(stringResource(R.string.auto_start), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max); onStarted() })
+            start = MenuOption(stringResource(R.string.auto_start), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max, people); onStarted() })
+    }
+
+    if (advanced) {
+        // Pinceau lumineux synchronisé : dessin sur la visée figée, puis pose B guidée
+        tiles += MenuTile("lp", "exp", stringResource(R.string.menu_lp), null, glyph = LightPaintGlyph, enabled = on, cycle = false,
+            title = stringResource(R.string.lp_title), hint = stringResource(R.string.lp_help),
+            start = MenuOption(stringResource(R.string.lp_open), enabled = canStart) { actions.openLightPainting(); onStarted() })
     }
 
     if (advanced) {

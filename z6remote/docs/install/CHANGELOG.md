@@ -1,5 +1,23 @@
 # Version suivante (en cours)
 
+- **Déclenchement intelligent sur les personnes** (tuile « Déclench. auto », choix **Visage** et **Geste**) : la visée
+  est analysée sur le téléphone (ML Kit, modèles embarqués : hors ligne, sans services Google).
+  **Visage** : attendre le **sourire**, les **yeux ouverts** ou les deux, de **tous** les visages (photo de groupe sans
+  yeux fermés) ou d'**au moins un** ; des **lunettes noires** comptent comme des yeux ouverts (verres repérés : nettement
+  plus sombres que la peau, sans le blanc de l'œil) ; un passant au loin (visage bien plus petit) est ignoré ; la
+  condition doit tenir un instant (0,1 à 0,5 s selon la sensibilité) pour écarter un clignement. **Geste** : de loin
+  (5 m environ, pose du corps) **main levée**, **deux mains** levées, **mains jointes** ; de plus près (2 à 3 m, doigts
+  repérés par MediaPipe sur le GPU, dans un recadrage autour des poignets) **V de victoire**, **OK** (pouce et index en
+  rond), **cœur** des deux mains. Puis un **compte à rebours** réglable (0 à 10 s) pour reprendre la pose. Sensibilité,
+  pause et nombre de vues comme les autres déclencheurs. Le modèle des mains (≈ 7,8 Mo) est téléchargé à la compilation
+  et vérifié par son empreinte, pas versé dans le dépôt.
+- **Pinceau lumineux synchronisé** (tuile « Pinceau lumineux ») : la figure se trace du doigt sur la visée figée (ou un
+  modèle : cœur, étoile, spirale) ; rythme **du dessin** ou **régulier**, durée du tracé automatique ou choisie (5 s à
+  2 min). **Répéter** joue le guide sans déclencher ; **Lancer la pose** laisse 3 s pour se placer, puis ouvre une pose B
+  de la durée du tracé : l'écran, tourné vers le modèle (en **miroir**, luminosité au maximum, fond noir), montre le point
+  à suivre, la part déjà tracée, la suite en pointillés, et quand **allumer** ou **éteindre** pour passer au trait suivant,
+  avec un bip à chaque changement. Le guide démarre à l'ouverture effective de l'obturateur. Boîtier en mode M.
+- Maquette : `docs/maquettes/pinceau-declencheur.html`.
 - **Double exposition (niveaux Avancé et Pro)** : la première vue (prise depuis la tuile « Double expo », ou n'importe
   quelle photo de la galerie via le bouton ◎◎) est fusionnée **en direct** avec la visée : ce que l'on voit est déjà le
   résultat. Elle se place au doigt (glisser, pincer, tourner). Le mode **Auto** analyse la première vue et explique son

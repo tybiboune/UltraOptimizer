@@ -614,6 +614,64 @@
     <string name="dexp_why_bright">bright image: its darks are added</string>
     <string name="dexp_why_balanced">balanced image: the lighter of the two wins</string>
     <string name="viewer_dexp">Double exposure with this photo</string>
+    <string name="trigger_face">Faces</string>
+    <string name="trigger_gesture">Gesture</string>
+    <string name="auto_help_face">Shoots when the faces smile and/or have their eyes open (recognised on the phone, offline). Dark sunglasses count as open eyes. Faces large enough in the frame; a passer-by in the distance is ignored.</string>
+    <string name="auto_help_gesture">Shoots on a gesture, then a countdown to get back into pose. Arm gestures read from afar (about 5 m); finger gestures (V, OK, heart) from closer (about 2 to 3 m).</string>
+    <string name="auto_wait">Wait for</string>
+    <string name="auto_wait_smile">Smile</string>
+    <string name="auto_wait_eyes">Eyes open</string>
+    <string name="auto_wait_both">Both</string>
+    <string name="auto_faces">Faces</string>
+    <string name="auto_faces_all">All</string>
+    <string name="auto_faces_one">At least one</string>
+    <string name="auto_gesture">Gesture</string>
+    <string name="gesture_up">Raised hand</string>
+    <string name="gesture_both">Both hands up</string>
+    <string name="gesture_joined">Hands joined</string>
+    <string name="gesture_v">V sign</string>
+    <string name="gesture_ok">OK sign</string>
+    <string name="gesture_heart">Finger heart</string>
+    <string name="auto_countdown">Countdown</string>
+    <string name="trigger_faces_ready" tools:ignore="PluralsCandidate">Faces ready: %1$d / %2$d · shots: %3$d</string>
+    <string name="trigger_gesture_wait" tools:ignore="PluralsCandidate">Waiting for the gesture · %1$d %% · shots: %2$d</string>
+    <string name="trigger_countdown" tools:ignore="PluralsCandidate">Gesture seen: shooting in %1$d s</string>
+    <string name="detector_failed">Face and pose recognition unavailable on this phone</string>
+    <string name="menu_lp">Light painting</string>
+    <string name="lp_title">Synchronised light painting</string>
+    <string name="lp_help">Draw the figure on the frozen live view, rehearse, then shoot: during the bulb exposure the screen, turned toward the model, shows where to move the light and when to switch it on or off. Camera in M mode.</string>
+    <string name="lp_open">Draw</string>
+    <string name="lp_undo">Undo</string>
+    <string name="lp_clear">Clear</string>
+    <string name="lp_presets">Shapes</string>
+    <string name="lp_heart">Heart</string>
+    <string name="lp_star">Star</string>
+    <string name="lp_spiral">Spiral</string>
+    <string name="lp_draw_hint">Draw the figure with your finger</string>
+    <string name="lp_info" tools:ignore="PluralsCandidate">Exposure: %1$s s · strokes: %2$d</string>
+    <string name="lp_pace">Pace</string>
+    <string name="lp_pace_drawn">As drawn</string>
+    <string name="lp_pace_even">Even</string>
+    <string name="lp_duration">Drawing time</string>
+    <string name="lp_auto">Auto</string>
+    <string name="lp_mirror">Mirror (screen facing the model)</string>
+    <string name="lp_rehearse">Rehearse</string>
+    <string name="lp_shoot">Start the exposure</string>
+    <string name="lp_close">Close</string>
+    <string name="lp_stop">Stop</string>
+    <string name="lp_get_ready">Light off, stand on the orange dot</string>
+    <string name="lp_opening">Opening the shutter…</string>
+    <string name="lp_on">ON</string>
+    <string name="lp_off">OFF</string>
+    <string name="lp_follow">follow the dot</string>
+    <string name="lp_move" tools:ignore="PluralsCandidate">move to the next dot · %1$s s</string>
+    <string name="lp_done">DONE</string>
+    <string name="lp_rehearsal">Rehearsal</string>
+    <string name="lp_bulb">Bulb</string>
+    <string name="lp_needs_m">Light painting needs bulb: set the camera to M mode</string>
+    <string name="seq_lp">Light painting</string>
+    <string name="seq_lp_done" tools:ignore="PluralsCandidate">Light painting: %1$s s exposure</string>
+    <string name="lp_description">Drawing area</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

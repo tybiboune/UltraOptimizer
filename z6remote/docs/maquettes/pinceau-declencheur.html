@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>ZRemote — déclenchement intelligent et pinceau lumineux</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--amber:#F2C230;--ok:#5BD46B;--red:#FF5A4F;--ink:#E9EBEE;--mut:#A9AFB8;--light:#7FE3FF}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#16181c;color:var(--ink);font:13px/1.35 "Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;background:#1d2025;border-bottom:1px solid #2a2e35}
+.bar label{color:var(--mut);margin-right:6px}
+.seg{display:inline-flex;border:1px solid #353b44;border-radius:8px;overflow:hidden}
+.seg button{padding:6px 12px;color:var(--mut)}
+.seg button.on{background:var(--amber);color:#1a1406;font-weight:600}
+#note{padding:6px 16px;color:var(--mut);background:#191b20;border-bottom:1px solid #2a2e35;min-height:30px}
+.stage{flex:1;display:flex;gap:24px;align-items:flex-start;justify-content:center;padding:24px;flex-wrap:wrap}
+.side{width:260px;display:flex;flex-direction:column;gap:10px;color:var(--mut)}
+.side h3{margin:4px 0 0;color:var(--ink);font-size:13px}
+.side .row{display:flex;align-items:center;gap:8px}.side input[type=range]{flex:1}
+.side button.b{border:1px solid #353b44;border-radius:8px;padding:6px 10px;color:var(--ink)}
+.side button.b.on{background:var(--amber);color:#1a1406;border-color:var(--amber)}
+
+/* ---------- téléphone ---------- */
+.phone{position:relative;width:800px;height:370px;background:#000;border-radius:26px;outline:5px solid #2b2e34;overflow:hidden;touch-action:none;flex:none;
+  font-family:"Roboto Flex","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.phone>*{position:absolute}
+.lv{left:122px;top:0;width:555px;height:370px;overflow:hidden}
+.lv>*{position:absolute;inset:0}
+.lv svg{width:100%;height:100%;display:block}
+.glass{background:rgba(14,16,19,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1)}
+.line{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.85);font-size:12px}
+.flash{inset:0;background:#000;opacity:0;pointer-events:none}
+.flash.go{animation:fl .22s}@keyframes fl{0%{opacity:1}35%{opacity:1}100%{opacity:0}}
+
+/* feuille d'outil (même grammaire que le menu rapide) */
+.sheet{right:10px;bottom:10px;width:330px;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;z-index:5;transition:opacity .3s}
+.sheet h4{margin:0;font-size:13px;font-weight:600;color:#fff}
+.sheet p{margin:0;font-size:11px;color:rgba(255,255,255,.7)}
+.opts{display:flex;flex-wrap:wrap;gap:5px}
+.opt{height:30px;padding:0 10px;border-radius:6px;background:rgba(0,0,0,.35);font-size:12px;color:#fff;display:flex;align-items:center;gap:6px}
+.opt.on{box-shadow:inset 0 0 0 1.5px var(--amber);color:var(--amber);font-weight:600}
+.opt.chk::before{content:"";width:10px;height:10px;border-radius:3px;border:1.5px solid currentColor}
+.opt.chk.on::before{background:var(--amber)}
+.sub{display:flex;align-items:center;gap:8px;font-size:11px;color:rgba(255,255,255,.75)}
+.sub span{width:92px;flex:none}
+.sub .opts{flex:1}.sub .opt{height:24px;padding:0 7px;font-size:11px}
+.go{height:38px;border-radius:8px;background:var(--amber);color:#1a1406;font-weight:700;font-size:13px}
+.go.alt{background:rgba(255,255,255,.12);color:#fff}
+.go:disabled{opacity:.35}
+.status{left:132px;top:8px;right:133px;display:flex;gap:10px;align-items:center;z-index:4}
+.status .sp{flex:1}
+.stop{height:28px;padding:0 12px;border-radius:99px;font-size:12px;color:#fff}
+
+/* repères de visage : coins fins, discrets ; verts quand la condition est tenue */
+.face{position:absolute;pointer-events:none;transition:all .15s}
+.face i{position:absolute;width:10px;height:10px;border:1.5px solid rgba(255,255,255,.8)}
+.face i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}.face i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+.face i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}.face i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+.face.ok i{border-color:var(--ok)}
+.face b{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:3px;font-size:10px;font-weight:600;white-space:nowrap;color:#fff;text-shadow:0 1px 3px #000}
+.face.ok b{color:var(--ok)}
+.meterbar{position:absolute;left:0;right:0;bottom:-3px;height:2px;background:rgba(255,255,255,.2)}
+.meterbar u{display:block;height:100%;background:var(--amber);text-decoration:none}
+.face.ok .meterbar u{background:var(--ok)}
+.count{inset:0;display:grid;place-items:center;font-size:110px;font-weight:200;color:#fff;text-shadow:0 2px 20px #000;pointer-events:none}
+
+/* ---------- pinceau lumineux ---------- */
+.draw{cursor:crosshair}
+.tools{left:10px;top:10px;bottom:10px;width:104px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.tools .opt{justify-content:center;height:34px}
+.guide{inset:0;background:#000;z-index:8;display:none}
+.guide.on{display:block}
+.guide canvas{position:absolute;left:0;top:0}
+.gtop{position:absolute;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:14px;padding:0 18px;z-index:2}
+.gtop b{font-size:22px;font-weight:800;letter-spacing:.04em}
+.gtop b.on{color:var(--light);text-shadow:0 0 18px rgba(127,227,255,.6)}
+.gtop b.off{color:#888}
+.gtop em{font-style:normal;color:#aaa;font-size:14px}
+.gtop .sp{flex:1}
+.gbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:#1b1b1b;z-index:2}
+.gbar u{display:block;height:100%;background:var(--light);text-decoration:none;width:0}
+.gstop{position:absolute;right:14px;bottom:12px;z-index:2;color:#bbb;border:1px solid #444;border-radius:99px;padding:5px 12px;font-size:12px}
+.result{inset:0;z-index:9;display:none;background:#000}
+.result.on{display:block}
+.result canvas{position:absolute;left:122px;top:0}
+.result .gstop{right:134px}
+.result .tag{position:absolute;left:134px;top:10px;color:#fff;font-size:12px;text-shadow:0 1px 3px #000}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span><label>Maquette</label><span class="seg" id="tab"><button data-v="smart" class="on">Déclenchement intelligent</button><button data-v="lp">Pinceau lumineux</button></span></span>
+</div>
+<div id="note"></div>
+<div class="stage">
+  <div class="phone" id="phone">
+    <div class="lv" id="lv"></div>
+    <div class="flash" id="flash"></div>
+  </div>
+  <div class="side" id="side"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const phone=$('phone'),lv=$('lv'),side=$('side'),note=$('note');
+const S={tab:'smart'};
+function flash(){const f=$('flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
+function beep(f,ms){try{const a=beep.c||(beep.c=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+ms/1000)}catch(e){}}
+function clearPhone(){phone.querySelectorAll('.dyn').forEach(e=>e.remove())}
+function add(html){const d=document.createElement('div');d.innerHTML=html.trim();const e=d.firstChild;e.classList.add('dyn');phone.appendChild(e);return e}
+
+/* scène de nuit : deux personnes (A à gauche, B à droite), bras animables */
+function person(cx,id){return `<g id="${id}">
+  <path d="M${cx-34} 370 Q${cx-36} 270 ${cx} 262 Q${cx+36} 270 ${cx+34} 370Z" fill="#2c3440"/>
+  <path id="${id}L" d="M${cx-30} 285 L${cx-52} 340" stroke="#2c3440" stroke-width="15" stroke-linecap="round"/>
+  <path id="${id}R" d="M${cx+30} 285 L${cx+52} 340" stroke="#2c3440" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="${cx}" cy="232" r="27" fill="#c99a7c"/>
+  <g id="${id}E"><ellipse cx="${cx-9}" cy="227" rx="3.5" ry="3" fill="#222"/><ellipse cx="${cx+9}" cy="227" rx="3.5" ry="3" fill="#222"/></g>
+  <path id="${id}M" d="M${cx-9} 243 Q${cx} 246 ${cx+9} 243" stroke="#5a2b22" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+</g>`}
+const SCENE=`<svg viewBox="0 0 555 370" preserveAspectRatio="none"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1526"/><stop offset="1" stop-color="#28324a"/></linearGradient></defs>
+<rect width="555" height="370" fill="url(#sky)"/><circle cx="460" cy="60" r="16" fill="#e8e4cf" opacity=".85"/>
+<path d="M0 300 L80 250 L150 280 L240 230 L330 270 L420 240 L555 285 L555 370 L0 370Z" fill="#141a24"/>
+<g fill="#ffd27a" opacity=".55"><rect x="40" y="276" width="5" height="7"/><rect x="58" y="270" width="5" height="7"/><rect x="380" y="258" width="5" height="7"/></g>
+${person(200,'pa')}${person(360,'pb')}</svg>`;
+
+/* ======================= Déclenchement intelligent ======================= */
+const T={kind:'face',smile:true,eyes:true,who:'all',gesture:'up',delay:3,sens:3,cool:1,max:10,run:false,shots:0,since:0,countdown:0,
+  A:{smile:.2,eyeL:.95,eyeR:.95,armL:false,armR:false},B:{smile:.3,eyeL:.9,eyeR:.15,armL:false,armR:false}};
+const KINDS=[['motion','Mouvement'],['flash','Éclair'],['sound','Son'],['face','Visage'],['gesture','Geste']];
+const GEST=[['up','Main levée'],['both','Deux mains'],['joined','Mains jointes'],['v','V de victoire'],['ok','OK'],['heart','Cœur']];
+// Seuils selon la sensibilité (1 peu sensible → 5 très) : mêmes règles que SmartTrigger.kt
+const smileThr=s=>.85-(s-1)*.1, eyeThr=s=>.75-(s-1)*.08, holdMs=s=>600-s*100;
+function faceOk(p){const r={smile:p.smile/smileThr(T.sens),eyes:Math.min(p.eyeL,p.eyeR)/eyeThr(T.sens)};
+  if(p.shades)r.eyes=9; // lunettes noires : yeux comptés ouverts
+  let need=[];if(T.smile)need.push(r.smile);if(T.eyes)need.push(r.eyes);return {score:Math.min(...need),r}}
+function gestureScore(p){const up=a=>a?1.4:.2;
+  if(T.gesture==='up')return Math.max(up(p.armL),up(p.armR));
+  if(T.gesture==='both')return Math.min(up(p.armL),up(p.armR));
+  if(T.gesture==='v'||T.gesture==='ok'||T.gesture==='heart')return p[T.gesture]?1.3:.3;
+  return p.joined?1.3:.3}
+function renderSmart(){
+  lv.innerHTML=SCENE;clearPhone();
+  ['pa','pb'].forEach((id,i)=>{const p=i?T.B:T.A,cx=i?360:200;
+    $(id+'M').setAttribute('d',`M${cx-10} ${243-p.smile*2} Q${cx} ${244+p.smile*10} ${cx+10} ${243-p.smile*2}`);
+    const e=$(id+'E').children;e[0].setAttribute('ry',Math.max(.4,p.eyeL*3));e[1].setAttribute('ry',Math.max(.4,p.eyeR*3));
+    if(p.shades)$(id+'E').insertAdjacentHTML('beforeend',`<rect x="${cx-19}" y="221" width="15" height="11" rx="4" fill="#0b0b0d"/><rect x="${cx+4}" y="221" width="15" height="11" rx="4" fill="#0b0b0d"/><path d="M${cx-4} 225 L${cx+4} 225" stroke="#0b0b0d" stroke-width="2"/>`);
+    const sign={v:'✌',ok:'👌',heart:'🫶'};['v','ok','heart'].forEach(k=>{if(p[k])$(id).insertAdjacentHTML('beforeend',`<text x="${cx+34}" y="300" font-size="26">${sign[k]}</text>`)});
+    const arm=(el,up,sx)=>$(id+el).setAttribute('d',p.joined?`M${cx+sx*30} 285 L${cx+sx*4} 300`:up?`M${cx+sx*30} 285 L${cx+sx*48} 215`:`M${cx+sx*30} 285 L${cx+sx*52} 340`);
+    arm('L',p.armL,-1);arm('R',p.armR,1)});
+  const sheet=add(`<div class="sheet glass"></div>`);
+  if(!T.run){
+    const help={face:'Déclenche quand les visages sourient et/ou ont les yeux ouverts. Lunettes noires : yeux comptés ouverts.',
+      gesture:'Déclenche sur un geste, puis compte à rebours. Bras : de loin (5 m) ; doigts (V, OK, cœur) : de plus près (2–3 m).',
+      motion:'Déclenche quand quelque chose bouge dans la visée.',flash:'Déclenche sur un éclair.',sound:'Déclenche sur un bruit (micro du téléphone).'}[T.kind];
+    let h=`<h4>Déclencheur automatique</h4><div class="opts">${KINDS.map(([k,l])=>`<button class="opt ${k===T.kind?'on':''}" data-k="${k}">${l}</button>`).join('')}</div><p>${help}</p>`;
+    if(T.kind==='face')h+=`<div class="sub"><span>Attendre</span><div class="opts"><button class="opt chk ${T.smile?'on':''}" data-t="smile">Sourire</button><button class="opt chk ${T.eyes?'on':''}" data-t="eyes">Yeux ouverts</button></div></div>
+      <div class="sub"><span>Visages</span><div class="opts"><button class="opt ${T.who==='all'?'on':''}" data-w="all">Tous</button><button class="opt ${T.who==='one'?'on':''}" data-w="one">Au moins un</button></div></div>`;
+    if(T.kind==='gesture')h+=`<div class="sub"><span>Geste</span><div class="opts">${GEST.map(([k,l])=>`<button class="opt ${k===T.gesture?'on':''}" data-g="${k}">${l}</button>`).join('')}</div></div>
+      <div class="sub"><span>Compte à rebours</span><div class="opts">${[0,2,3,5].map(d=>`<button class="opt ${d===T.delay?'on':''}" data-d="${d}">${d?d+' s':'—'}</button>`).join('')}</div></div>`;
+    h+=`<div class="sub"><span>Sensibilité</span><div class="opts">${[1,2,3,4,5].map(s=>`<button class="opt ${s===T.sens?'on':''}" data-s="${s}">${s}</button>`).join('')}</div></div>
+      <div class="sub"><span>Vues</span><div class="opts">${[1,5,10,0].map(m=>`<button class="opt ${m===T.max?'on':''}" data-m="${m}">${m||'∞'}</button>`).join('')}</div></div>
+      <button class="go" id="go" ${T.kind==='face'&&!T.smile&&!T.eyes?'disabled':''}>Lancer</button>`;
+    sheet.innerHTML=h;
+    sheet.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{T.kind=b.dataset.k;renderSmart()});
+    sheet.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{T[b.dataset.t]=!T[b.dataset.t];renderSmart()});
+    sheet.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{T.who=b.dataset.w;renderSmart()});
+    sheet.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{T.gesture=b.dataset.g;renderSmart()});
+    sheet.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{T.delay=+b.dataset.d;renderSmart()});
+    sheet.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{T.sens=+b.dataset.s;renderSmart()});
+    sheet.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{T.max=+b.dataset.m;renderSmart()});
+    $('go').onclick=()=>{if(T.kind!=='face'&&T.kind!=='gesture'){note.textContent='Mouvement, éclair, son : déjà dans la 0.16.0 ; la maquette montre Visage et Geste.';return}
+      T.run=true;T.shots=0;T.since=0;T.countdown=0;renderSmart()};
+  }else{sheet.style.opacity=0;sheet.style.pointerEvents='none'}
+  if(T.run)evalSmart();
+}
+let lastEval=0;
+function evalSmart(){
+  phone.querySelectorAll('.face,.status,.count').forEach(e=>e.remove());
+  const now=performance.now();let ok=false,label='',lvl=0;
+  if(T.kind==='face'){
+    const fs=[T.A,T.B].map(faceOk);
+    fs.forEach((f,i)=>{const cx=(i?360:200)+122,good=f.score>=1;
+      const parts=[];if(T.smile)parts.push(f.r.smile>=1?'sourit':'sourire…');if(T.eyes)parts.push(T[i?'B':'A'].shades?'lunettes noires':f.r.eyes>=1?'yeux ouverts':'yeux fermés');
+      add(`<div class="face ${good?'ok':''}" style="left:${cx-36}px;top:196px;width:72px;height:74px"><i></i><i></i><i></i><i></i><div class="meterbar"><u style="width:${Math.min(100,f.score*100)}%"></u></div><b>${parts.join(' · ')}</b></div>`)});
+    const n=fs.filter(f=>f.score>=1).length;ok=T.who==='all'?n===fs.length:n>0;lvl=Math.round(Math.min(...fs.map(f=>f.score))*100);
+    label=`Visages : ${n}/${fs.length} prêts`;
+  }else{
+    const g=Math.max(gestureScore(T.A),gestureScore(T.B));ok=g>=1;lvl=Math.round(g*100);
+    label=ok?'Geste vu':'En attente du geste ('+GEST.find(x=>x[0]===T.gesture)[1].toLowerCase()+')';
+  }
+  // tenue : la condition doit durer [holdMs] avant de déclencher
+  if(ok){if(!T.since)T.since=now}else T.since=0;
+  const held=T.since&&now-T.since>=holdMs(T.sens);
+  if(held&&!T.countdown){if(T.kind==='gesture'&&T.delay){T.countdown=now+T.delay*1000;beep(880,90)}else fire()}
+  if(T.countdown){const left=Math.ceil((T.countdown-now)/1000);
+    if(left<=0){T.countdown=0;fire()}else add(`<div class="count">${left}</div>`)}
+  add(`<div class="status line"><span>● Auto — ${label} · ${lvl} % · ${T.shots} vue${T.shots>1?'s':''}${T.max?' / '+T.max:''}</span><span class="sp"></span><button class="stop glass" id="stop">Arrêter</button></div>`);
+  $('stop').onclick=()=>{T.run=false;renderSmart()};
+}
+function fire(){flash();beep(1320,60);T.shots++;T.since=0;
+  // pause après la vue, puis nouvelle référence
+  T.pause=performance.now()+T.cool*1000;if(T.max&&T.shots>=T.max){T.run=false;note.textContent=`Terminé : ${T.shots} vue(s).`;setTimeout(renderSmart,300)}}
+setInterval(()=>{if(S.tab==='smart'&&T.run&&!(T.pause>performance.now()))evalSmart()},120);
+function renderSmartSide(){
+  const sl=(p,k,l)=>`<div class="row"><span style="width:96px">${l}</span><input type="range" min="0" max="1" step=".01" value="${T[p][k]}" data-p="${p}" data-k="${k}"></div>`;
+  side.innerHTML=`<h3>Simuler les personnes</h3>
+  <b style="color:var(--ink)">A (gauche)</b>${sl('A','smile','Sourire')}${sl('A','eyeL','Œil gauche')}${sl('A','eyeR','Œil droit')}
+  <div class="row"><button class="b" data-arm="A,armL">Lève main g.</button><button class="b" data-arm="A,armR">Lève main d.</button><button class="b" data-arm="A,joined">Joint</button></div>
+  <div class="row"><button class="b" data-arm="A,shades">Lunettes noires</button><button class="b" data-arm="A,v">V</button><button class="b" data-arm="A,ok">OK</button><button class="b" data-arm="A,heart">Cœur</button></div>
+  <b style="color:var(--ink)">B (droite)</b>${sl('B','smile','Sourire')}${sl('B','eyeL','Œil gauche')}${sl('B','eyeR','Œil droit')}
+  <div class="row"><button class="b" data-arm="B,armL">Lève main g.</button><button class="b" data-arm="B,armR">Lève main d.</button><button class="b" data-arm="B,joined">Joint</button></div>
+  <div class="row"><button class="b" data-arm="B,shades">Lunettes noires</button><button class="b" data-arm="B,v">V</button><button class="b" data-arm="B,ok">OK</button><button class="b" data-arm="B,heart">Cœur</button></div>
+  <p>Probabilités telles que les donne la détection de visages du téléphone (0 à 1). Le geste vient de la détection de pose (poignets, épaules, nez).</p>`;
+  side.querySelectorAll('input').forEach(i=>i.oninput=()=>{T[i.dataset.p][i.dataset.k]=+i.value;renderSmart()});
+  side.querySelectorAll('[data-arm]').forEach(b=>{const [p,k]=b.dataset.arm.split(',');b.classList.toggle('on',!!T[p][k]);
+    b.onclick=()=>{T[p][k]=!T[p][k];if(k==='joined'){T[p].armL=T[p].armR=false}else if(k.startsWith('arm'))T[p].joined=false;renderSmartSide();renderSmart()}});
+}
+
+/* ======================= Pinceau lumineux ======================= */
+// Minutage : mêmes règles que LightPainting.kt
+const MIN_GAP=800,MAX_GAP=2500,GAP_PER_UNIT=2000,AUTO_PER_UNIT=4000,MIN_STROKE=400,TAIL=300,ASPECT=1.5;
+const L={strokes:[],pace:'drawn',dur:0,mirror:true,phase:'edit',t0:0,plan:null,rehearsal:false};
+const dist=(a,b)=>Math.hypot((a.x-b.x)*ASPECT,a.y-b.y);
+const slen=s=>{let l=0;for(let i=1;i<s.length;i++)l+=dist(s[i-1],s[i]);return l};
+function plan(strokes,pace,durMs){
+  const st=strokes.filter(s=>s.length>1);if(!st.length)return null;
+  const gaps=st.slice(1).map((s,i)=>Math.min(MAX_GAP,Math.max(MIN_GAP,dist(st[i][st[i].length-1],s[0])*GAP_PER_UNIT)));
+  const gapSum=gaps.reduce((a,b)=>a+b,0),len=st.map(slen),L0=len.reduce((a,b)=>a+b,0);
+  const w=st.map((s,i)=>pace==='drawn'?Math.max(1,s[s.length-1].t-s[0].t):len[i]),W=w.reduce((a,b)=>a+b,0);
+  let strokeTime=durMs?durMs-gapSum-TAIL:L0*AUTO_PER_UNIT;
+  strokeTime=Math.max(strokeTime,st.length*MIN_STROKE);
+  const segs=[];let t=0;
+  st.forEach((s,i)=>{const d=strokeTime*w[i]/W;segs.push({on:true,s,t0:t,d,len:len[i]});t+=d;
+    if(i<gaps.length){segs.push({on:false,a:s[s.length-1],b:st[i+1][0],t0:t,d:gaps[i]});t+=gaps[i]}});
+  return {segs,total:t+TAIL,strokes:st};
+}
+// position sur un trait : rythme du dessin (instants relevés) ou vitesse régulière (longueur)
+function along(seg,f){const s=seg.s;
+  if(L.pace==='drawn'){const ta=s[0].t+f*(s[s.length-1].t-s[0].t);let i=1;while(i<s.length-1&&s[i].t<ta)i++;
+    const a=s[i-1],b=s[i],k=b.t>a.t?(ta-a.t)/(b.t-a.t):1;return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,i:i-1,k}}
+  let goal=f*seg.len;for(let i=1;i<s.length;i++){const d=dist(s[i-1],s[i]);if(goal<=d||i===s.length-1){const k=d?Math.min(1,goal/d):1;return {x:s[i-1].x+(s[i].x-s[i-1].x)*k,y:s[i-1].y+(s[i].y-s[i-1].y)*k,i:i-1,k}}goal-=d}}
+function cursorAt(p,t){for(const g of p.segs){if(t<g.t0+g.d){const f=Math.max(0,(t-g.t0)/g.d);
+  if(g.on)return {...along(g,f),on:true,seg:g};return {x:g.a.x+(g.b.x-g.a.x)*f,y:g.a.y+(g.b.y-g.a.y)*f,on:false,seg:g,left:g.t0+g.d-t}}}
+  const last=p.segs[p.segs.length-1];const s=last.s;return {x:s[s.length-1].x,y:s[s.length-1].y,on:false,end:true}}
+function preset(k){const out=[];const P=(f,n)=>{const s=[];for(let i=0;i<=n;i++){const q=f(i/n);s.push({x:q[0],y:q[1],t:i*30})}return s};
+  if(k==='heart')out.push(P(u=>{const a=u*2*Math.PI;return [.5+.16*Math.pow(Math.sin(a),3)/1,.47-(.13*Math.cos(a)-.05*Math.cos(2*a)-.02*Math.cos(3*a)-.01*Math.cos(4*a))*1.35]},80));
+  if(k==='star')out.push(P(u=>{const i=Math.floor(u*5)%5,f=u*5-Math.floor(u*5),pt=j=>{const a=-Math.PI/2+j*4*Math.PI/5;return [.5+.2*Math.cos(a)/ASPECT,.5+.3*Math.sin(a)]};const a=pt(i),b=pt(i+1);return u>=1?pt(0):[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]},100));
+  if(k==='spiral')out.push(P(u=>{const a=u*6*Math.PI,r=.02+u*.28;return [.5+r*Math.cos(a)/ASPECT,.5+r*Math.sin(a)]},120));
+  if(k==='zr'){out.push(P(u=>{const q=[[.3,.32],[.45,.32],[.3,.68],[.45,.68]],i=Math.min(2,Math.floor(u*3)),f=u*3-i;return [q[i][0]+(q[i+1][0]-q[i][0])*f,q[i][1]+(q[i+1][1]-q[i][1])*f]},45));
+    out.push(P(u=>{const a=[[.55,.68],[.55,.32],[.66,.34],[.68,.45],[.6,.5],[.55,.5],[.6,.5],[.7,.68]];const n=a.length-1,i=Math.min(n-1,Math.floor(u*n)),f=u*n-i;return [a[i][0]+(a[i+1][0]-a[i][0])*f,a[i][1]+(a[i+1][1]-a[i][1])*f]},70));
+    out[1].forEach(p=>p.t+=2000)}
+  return out}
+const DURS=[0,5,10,15,20,30,45,60,90,120];
+function renderLp(){
+  lv.innerHTML=SCENE+'<canvas id="cv" width="555" height="370" class="draw"></canvas>';clearPhone();
+  lv.querySelector('svg').style.filter='brightness(.55)';
+  const cv=$('cv'),cx=cv.getContext('2d');
+  function paint(){cx.clearRect(0,0,555,370);cx.lineCap=cx.lineJoin='round';
+    L.strokes.forEach((s,j)=>{cx.strokeStyle='#7FE3FF';cx.lineWidth=3;cx.shadowColor='#7FE3FF';cx.shadowBlur=10;cx.beginPath();s.forEach((p,i)=>i?cx.lineTo(p.x*555,p.y*370):cx.moveTo(p.x*555,p.y*370));cx.stroke();
+      cx.shadowBlur=0;if(s.length){cx.fillStyle='#fff';cx.beginPath();cx.arc(s[0].x*555,s[0].y*370,4,0,7);cx.fill();cx.font='600 11px system-ui';cx.fillText(j+1,s[0].x*555+6,s[0].y*370-6)}});
+    const p=plan(L.strokes,L.pace,L.dur*1000);
+    $('info').innerHTML=p?`Pose : <b>${(p.total/1000).toFixed(1)} s</b> · ${p.strokes.length} trait${p.strokes.length>1?'s':''}`:'Trace le dessin du doigt';
+    $('rehearse').disabled=$('shoot').disabled=!p}
+  let cur=null,tBase=null;
+  cv.onpointerdown=e=>{const r=cv.getBoundingClientRect();if(tBase==null)tBase=performance.now()-(L.strokes.length?L.strokes.at(-1).at(-1).t+1000:0);
+    cur=[{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,t:performance.now()-tBase}];L.strokes.push(cur);cv.setPointerCapture(e.pointerId);paint()};
+  cv.onpointermove=e=>{if(!cur)return;const r=cv.getBoundingClientRect();cur.push({x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,t:performance.now()-tBase});paint()};
+  cv.onpointerup=()=>{if(cur&&cur.length<2)L.strokes.pop();cur=null;paint()};
+  const tools=add(`<div class="tools"></div>`);
+  tools.innerHTML=`<button class="opt" id="undo">Annuler</button><button class="opt" id="clear">Effacer</button>
+   <div style="font-size:10px;color:#aaa;margin-top:6px">Modèles</div>${[['heart','Cœur'],['star','Étoile'],['spiral','Spirale'],['zr','Initiales']].map(([k,l])=>`<button class="opt" data-pre="${k}">${l}</button>`).join('')}`;
+  const sheet=add(`<div class="sheet glass" style="width:300px"></div>`);
+  sheet.innerHTML=`<h4>Pinceau lumineux</h4><p id="info"></p>
+   <div class="sub"><span>Rythme</span><div class="opts"><button class="opt ${L.pace==='drawn'?'on':''}" data-pace="drawn">Du dessin</button><button class="opt ${L.pace==='even'?'on':''}" data-pace="even">Régulier</button></div></div>
+   <div class="sub"><span>Durée du tracé</span><div class="opts">${DURS.map(d=>`<button class="opt ${d===L.dur?'on':''}" data-dur="${d}">${d?d+' s':'Auto'}</button>`).join('')}</div></div>
+   <div class="sub"><span>Écran face au modèle</span><div class="opts"><button class="opt chk ${L.mirror?'on':''}" id="mir">Miroir</button></div></div>
+   <div style="display:flex;gap:6px"><button class="go alt" id="rehearse" style="flex:1">Répéter</button><button class="go" id="shoot" style="flex:1.4">Lancer la pose</button></div>`;
+  $('undo').onclick=()=>{L.strokes.pop();paint()};$('clear').onclick=()=>{L.strokes=[];tBase=null;paint()};
+  tools.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{L.strokes=preset(b.dataset.pre);tBase=null;paint()});
+  sheet.querySelectorAll('[data-pace]').forEach(b=>b.onclick=()=>{L.pace=b.dataset.pace;renderLp()});
+  sheet.querySelectorAll('[data-dur]').forEach(b=>b.onclick=()=>{L.dur=+b.dataset.dur;renderLp()});
+  $('mir').onclick=()=>{L.mirror=!L.mirror;renderLp()};
+  $('rehearse').onclick=()=>startGuide(true);$('shoot').onclick=()=>startGuide(false);
+  paint();
+}
+let raf=0;
+function startGuide(rehearsal){
+  L.plan=plan(L.strokes,L.pace,L.dur*1000);if(!L.plan)return;L.rehearsal=rehearsal;
+  const g=add(`<div class="guide on"><canvas id="gc" width="800" height="370"></canvas>
+    <div class="gtop"><b id="gs" class="off">PRÊT</b><em id="gm"></em><span class="sp"></span><em id="gt"></em></div>
+    <div class="gbar"><u id="gb"></u></div><button class="gstop" id="gstop">Arrêter</button></div>`);
+  $('gstop').onclick=()=>{cancelAnimationFrame(raf);g.remove();renderLp()};
+  const start=performance.now()+3000;let lastOn=null,lastTick=4;
+  const gc=$('gc').getContext('2d');
+  // repère du dessin dans l'écran : cadre 3:2 centré, retourné en miroir si l'écran fait face au modèle
+  const X=x=>122+(L.mirror?1-x:x)*555,Y=y=>y*370;
+  function path(s,a,b){gc.beginPath();for(let i=a;i<=b&&i<s.length;i++){i===a?gc.moveTo(X(s[i].x),Y(s[i].y)):gc.lineTo(X(s[i].x),Y(s[i].y))}}
+  function frame(){
+    const now=performance.now(),t=now-start,p=L.plan;gc.clearRect(0,0,800,370);gc.lineCap=gc.lineJoin='round';
+    // dessin entier en fantôme
+    gc.strokeStyle='rgba(127,227,255,.16)';gc.lineWidth=2;p.strokes.forEach(s=>{path(s,0,s.length);gc.stroke()});
+    const c=t<0?{x:p.strokes[0][0].x,y:p.strokes[0][0].y,on:false,pre:true}:cursorAt(p,t);
+    // part déjà tracée : lumineuse
+    gc.strokeStyle='#7FE3FF';gc.lineWidth=5;gc.shadowColor='#7FE3FF';gc.shadowBlur=14;
+    for(const sg of p.segs){if(!sg.on||t<sg.t0)continue;const s=sg.s;
+      if(t>=sg.t0+sg.d){path(s,0,s.length);gc.stroke()}else{path(s,0,c.i);gc.lineTo(X(c.x),Y(c.y));gc.stroke()}}
+    gc.shadowBlur=0;
+    // ce qui vient (1,5 s) : pointillés
+    if(t>=0&&!c.end){gc.setLineDash([6,8]);gc.strokeStyle='rgba(255,255,255,.55)';gc.lineWidth=2;gc.beginPath();gc.moveTo(X(c.x),Y(c.y));
+      for(let k=1;k<=15;k++){const q=cursorAt(p,t+k*100);if(q.end)break;gc.lineTo(X(q.x),Y(q.y))}gc.stroke();gc.setLineDash([])}
+    // le point à suivre
+    const pulse=1+.15*Math.sin(now/120);gc.fillStyle=c.on?'#fff':'transparent';gc.strokeStyle=c.on?'#7FE3FF':'#ff9f43';gc.lineWidth=3;
+    gc.beginPath();gc.arc(X(c.x),Y(c.y),(c.on?12:16)*pulse,0,7);gc.fill();gc.stroke();
+    if(c.on){gc.fillStyle='rgba(127,227,255,.25)';gc.beginPath();gc.arc(X(c.x),Y(c.y),26*pulse,0,7);gc.fill()}
+    const gs=$('gs'),gm=$('gm');
+    if(t<0){const n=Math.ceil(-t/1000);gs.textContent=n;gs.className='off';gm.textContent='Lumière éteinte, place-toi sur le point orange';if(n!==lastTick){lastTick=n;beep(660,80)}}
+    else if(c.end){gs.textContent='FINI';gs.className='off';gm.textContent=L.rehearsal?'Répétition terminée':'Pose terminée'}
+    else{gs.textContent=c.on?'ALLUMÉ':'ÉTEINS';gs.className=c.on?'on':'off';gm.textContent=c.on?'suis le point':'va au point suivant · '+(c.left/1000).toFixed(1)+' s';
+      if(lastOn!==c.on){beep(c.on?1100:440,c.on?90:160);lastOn=c.on}}
+    $('gt').textContent=(L.rehearsal?'Répétition · ':'Pose B · ')+Math.max(0,t/1000).toFixed(1)+' / '+(p.total/1000).toFixed(1)+' s';
+    $('gb').style.width=Math.min(100,Math.max(0,t/p.total*100))+'%';
+    if(t<p.total+600)raf=requestAnimationFrame(frame);else{g.remove();if(L.rehearsal)renderLp();else result()}
+  }
+  raf=requestAnimationFrame(frame);
+}
+function result(){flash();
+  const r=add(`<div class="result on"><canvas id="rc" width="555" height="370"></canvas><span class="tag">Photo reçue — pose B ${(L.plan.total/1000).toFixed(1)} s</span><button class="gstop" id="rback">Nouveau dessin</button></div>`);
+  const c=$('rc').getContext('2d'),img=new Image();
+  img.onload=()=>{c.filter='brightness(.35)';c.drawImage(img,0,0,555,370);c.filter='none';c.lineCap=c.lineJoin='round';
+    // ce que voit l'appareil : le dessin à l'endroit (le miroir ne concernait que l'écran du modèle)
+    [[10,'rgba(127,227,255,.25)',18],[4,'#d8f7ff',8]].forEach(([w,col,b])=>{c.lineWidth=w;c.strokeStyle=col;c.shadowColor='#7FE3FF';c.shadowBlur=b;
+      L.plan.strokes.forEach(s=>{c.beginPath();s.forEach((p,i)=>{const jx=(Math.random()-.5)*3,jy=(Math.random()-.5)*3;i?c.lineTo(p.x*555+jx,p.y*370+jy):c.moveTo(p.x*555,p.y*370)});c.stroke()})})};
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(SCENE.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" '));
+  $('rback').onclick=()=>{r.remove();renderLp()}}
+function renderLpSide(){side.innerHTML=`<h3>Déroulé</h3>
+  <p>1. Le photographe trace le dessin sur l'image figée de la visée (ou prend un modèle).</p>
+  <p>2. <b>Répéter</b> : le guide se joue sans déclencher, pour que le modèle s'entraîne.</p>
+  <p>3. <b>Lancer la pose</b> : 3 s pour se placer, puis pose B synchronisée. L'écran, tourné vers le modèle, montre le point à suivre, le trait déjà fait, ce qui vient en pointillés, et quand allumer ou éteindre (avec un bip).</p>
+  <p>Écran noir, peu de lumière parasite. <b>Miroir</b> : le modèle face à l'écran bouge comme s'il se voyait.</p>
+  <p>Boîtier en mode M (pose B exigée).</p>`}
+
+function render(){document.querySelectorAll('#tab button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.tab));cancelAnimationFrame(raf);
+  if(S.tab==='smart'){note.textContent='Tuile « Déclench. auto » : deux nouveaux choix, Visage et Geste. Visée : repères fins sur les visages, verts quand la condition est tenue.';renderSmartSide();renderSmart()}
+  else{note.textContent='Outil « Pinceau lumineux » : dessiner, répéter, puis pose B guidée. Essayez un modèle puis « Répéter ».';renderLpSide();renderLp()}}
+document.querySelectorAll('#tab button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.v;T.run=false;render()});
+render();
+</script>
+</body>
+</html>

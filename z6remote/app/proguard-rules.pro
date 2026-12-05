@@ -21,3 +21,8 @@
 # Même principe pour les initialiseurs androidx.startup et les ViewModel créés par réflexion
 -keep class * implements androidx.startup.Initializer { <init>(); }
 -keepclassmembers class * extends androidx.lifecycle.ViewModel { <init>(...); }
+# MediaPipe (mains) : classes appelées depuis le code natif (JNI) et messages protobuf lus par réflexion
+-keep class com.google.mediapipe.** { *; }
+-keep class com.google.protobuf.** { *; }
+-dontwarn com.google.mediapipe.**
+-dontwarn com.google.protobuf.**

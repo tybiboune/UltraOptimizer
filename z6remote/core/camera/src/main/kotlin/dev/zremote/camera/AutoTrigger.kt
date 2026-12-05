@@ -4,8 +4,11 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-/** Ce qui déclenche : mouvement dans la visée, éclair (saut de luminosité), bruit (micro du téléphone). */
-enum class TriggerKind { MOTION, LIGHTNING, SOUND }
+/**
+ * Ce qui déclenche : mouvement dans la visée, éclair (saut de luminosité), bruit (micro du téléphone) ; visages
+ * (sourire, yeux ouverts) et geste, reconnus par le téléphone ([SmartTrigger]).
+ */
+enum class TriggerKind { MOTION, LIGHTNING, SOUND, FACE, GESTURE }
 
 /**
  * Déclencheur automatique, analysé sur le téléphone : visée réduite (~160 px) pour le mouvement et l'éclair, niveau du
@@ -14,6 +17,7 @@ enum class TriggerKind { MOTION, LIGHTNING, SOUND }
  * Le fond de référence s'adapte lentement (lumière qui change, bruit ambiant), jamais pendant un déclenchement.
  */
 class AutoTrigger(val kind: TriggerKind, sensitivity: Int) {
+    init { require(kind == TriggerKind.MOTION || kind == TriggerKind.LIGHTNING || kind == TriggerKind.SOUND) }
     private val s = sensitivity.coerceIn(1, 5)
     private var bg: FloatArray? = null
     private var base = Float.NaN

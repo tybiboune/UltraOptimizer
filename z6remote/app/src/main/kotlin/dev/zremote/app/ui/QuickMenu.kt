@@ -761,6 +761,12 @@ internal val AutoGlyph: Glyph = { c ->
     seg(c, 14f, 2.5f, 7f, 13f); seg(c, 7f, 13f, 12.5f, 13f); seg(c, 12.5f, 13f, 10f, 21.5f); seg(c, 10f, 21.5f, 17f, 10.5f); seg(c, 17f, 10.5f, 11.5f, 10.5f); seg(c, 11.5f, 10.5f, 14f, 2.5f)
 }
 
+/** Boucle de lumière tracée dans la nuit, et la lampe au bout : pinceau lumineux. */
+internal val LightPaintGlyph: Glyph = { c ->
+    arc(c, 200f, 250f, 4f, 7f, 10f, 10f); seg(c, 14f, 12f, 9f, 19f); seg(c.copy(alpha = c.alpha * 0.5f), 9f, 19f, 4f, 20f)
+    dot(c, 18f, 6f, 2.2f); seg(c, 18f, 1.5f, 18f, 2.6f); seg(c, 22.5f, 6f, 21.4f, 6f); seg(c, 21.2f, 2.8f, 20.4f, 3.6f)
+}
+
 /** Vagues lissées : pose longue simulée (filtre ND virtuel). */
 internal val NdGlyph: Glyph = { c ->
     frame(c, 3f, 4f, 18f, 16f)

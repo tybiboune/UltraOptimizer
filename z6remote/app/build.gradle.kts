@@ -51,6 +51,8 @@ android {
     // Langues de l'application uniquement : pas d'interface mixte (bibliothèques traduites dans 80 langues)
     androidResources {
         localeFilters += listOf("en", "fr")
+        // Modèle MediaPipe lu en mémoire projetée : il doit rester non compressé dans l'APK
+        noCompress += listOf("task")
     }
 
     buildFeatures {
@@ -78,6 +80,10 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    // Déclencheur sur visages et gestes : modèles embarqués dans l'APK (hors ligne, sans services Google)
+    implementation(libs.mlkit.face)
+    implementation(libs.mlkit.pose)
+    implementation(libs.mediapipe.vision)   // doigts (V, OK, cœur) : 21 points par main
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 
@@ -89,6 +95,41 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.glance.testing)
+}
+
+/**
+ * Modèle des mains de MediaPipe (Apache 2.0, ≈ 7,8 Mo) : téléchargé à la compilation et vérifié par son empreinte,
+ * plutôt que versé dans le dépôt ; placé dans les assets de l'APK (fonctionne ensuite hors ligne).
+ */
+abstract class FetchModel : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:Input abstract val fileName: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    private fun digest(f: File) = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+
+    @TaskAction fun fetch() {
+        val out = outputDir.get().file(fileName.get()).asFile
+        if (out.exists() && digest(out) == sha256.get()) return
+        out.parentFile.mkdirs()
+        val part = File(out.path + ".part")
+        java.net.URI(url.get()).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        val got = digest(part)
+        check(got == sha256.get()) { "Empreinte inattendue pour ${fileName.get()} : $got" }
+        out.delete(); check(part.renameTo(out))
+    }
+}
+
+val fetchHandModel = tasks.register<FetchModel>("fetchHandModel") {
+    url = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+    sha256 = "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
+    fileName = "hand_landmarker.task"
+    outputDir = layout.buildDirectory.dir("generated/models")
+}
+
+androidComponents {
+    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(fetchHandModel, FetchModel::outputDir) }
 }
 
 tasks.withType<Test>().configureEach {

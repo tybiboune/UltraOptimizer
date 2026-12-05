@@ -131,6 +131,7 @@ private data class LocalUi(
     val original: ImageBitmap? = null,
     val lookBusy: Int = 0,
     val dexp: DexpUi? = null,
+    val lightPaint: dev.zremote.app.ui.LightPaintUi? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
@@ -240,7 +241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy, dexp = l.dexp,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, dexp = l.dexp, lightPaint = l.lightPaint,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -923,35 +924,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         androidx.core.content.ContextCompat.checkSelfPermission(getApplication(), perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     /**
-     * Déclencheur automatique : la visée (mouvement, éclair) ou le micro du téléphone (son) est surveillé, et chaque
-     * détection déclenche une vue sans mise au point (réactivité), suivie d'une pause [cooldownMs]. Jusqu'à [maxShots]
-     * vues (0 : sans limite) ou l'arrêt demandé.
+     * Déclencheur automatique : la visée (mouvement, éclair ; visages, geste reconnus par le téléphone) ou le micro du
+     * téléphone (son) est surveillé, et chaque détection déclenche une vue sans mise au point (réactivité), suivie d'une
+     * pause [cooldownMs]. Après un geste, [people] peut demander un compte à rebours. Jusqu'à [maxShots] vues
+     * (0 : sans limite) ou l'arrêt demandé.
      */
-    override fun startAutoTrigger(kind: TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int) {
+    override fun startAutoTrigger(kind: TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule) {
         if (kind == TriggerKind.SOUND && !granted(android.Manifest.permission.RECORD_AUDIO)) {
             fileRequests.tryEmit(FileRequest.Permissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { ok ->
-                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots) else _messages.tryEmit(str(R.string.mic_denied))
+                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots, people) else _messages.tryEmit(str(R.string.mic_denied))
             })
             return
         }
         burstStop.set(false)
         val title = str(R.string.seq_auto)
-        val what = str(when (kind) { TriggerKind.MOTION -> R.string.trigger_motion; TriggerKind.LIGHTNING -> R.string.trigger_lightning; TriggerKind.SOUND -> R.string.trigger_sound })
+        val what = str(when (kind) {
+            TriggerKind.MOTION -> R.string.trigger_motion; TriggerKind.LIGHTNING -> R.string.trigger_lightning; TriggerKind.SOUND -> R.string.trigger_sound
+            TriggerKind.FACE -> R.string.trigger_face; TriggerKind.GESTURE -> R.string.trigger_gesture
+        })
+        val smartKind = kind == TriggerKind.FACE || kind == TriggerKind.GESTURE
         startSequence(title) { update ->
             var shots = 0
-            var t = AutoTrigger(kind, sensitivity)
+            fun basic() = AutoTrigger(kind, sensitivity)
+            var t = if (smartKind) null else basic()
+            val smart = if (smartKind) dev.zremote.camera.SmartTrigger(kind, people, sensitivity) else null
             var shown = 0L
             fun more() = !burstStop.get() && (maxShots == 0 || shots < maxShots)
             fun status(force: Boolean = false) {
                 val now = System.currentTimeMillis()
-                if (force || now - shown > 250) { shown = now; update(SequenceStatus.Running(title, str(R.string.trigger_level, what, t.level, shots), shots, maxShots.takeIf { it > 0 })) }
+                if (!force && now - shown <= 250) return
+                shown = now
+                val text = when {
+                    smart == null -> str(R.string.trigger_level, what, t?.level ?: 0, shots)
+                    kind == TriggerKind.FACE -> str(R.string.trigger_faces_ready, smart.ready, smart.faces, shots)
+                    else -> str(R.string.trigger_gesture_wait, smart.level, shots)
+                }
+                update(SequenceStatus.Running(title, text, shots, maxShots.takeIf { it > 0 }))
             }
             suspend fun fire() {
                 controller.capture(autofocus = false)
                 shots++
                 status(true)
                 delay(cooldownMs)
-                t = AutoTrigger(kind, sensitivity) // nouvelle référence : la visée a pu changer pendant la prise
+                if (smart != null) smart.reset() else t = basic() // nouvelle référence : la visée a pu changer pendant la prise
             }
             status(true)
             if (kind == TriggerKind.SOUND) {
@@ -962,9 +977,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     while (more()) {
                         val n = withContext(Dispatchers.IO) { mic.read(buf, 0, buf.size) }
                         if (n <= 0) { delay(20); continue }
-                        if (t.feed(buf, n)) fire() else status()
+                        if (t!!.feed(buf, n)) fire() else status()
                     }
                 } finally { runCatching { mic.stop() }; mic.release() }
+            } else if (smart != null) {
+                // Visages, geste : reconnus sur le téléphone, image de visée après image de visée
+                val detector = runCatching { PeopleDetector(getApplication(), kind, people.gesture) }.getOrElse { throw java.io.IOException(str(R.string.detector_failed), it) }
+                try {
+                    var src: Bitmap? = null
+                    while (more()) {
+                        delay(30)
+                        val b = lastLive
+                        if (b == null || b === src) continue
+                        src = b
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val hit = if (kind == TriggerKind.FACE) smart.feedFaces(detector.faces(b), now)
+                            else detector.gesture(b).let { (pose, hands) -> smart.feedPose(pose, now, hands) }
+                        if (!hit) { status(); continue }
+                        if (kind == TriggerKind.GESTURE && people.countdownMs > 0) {
+                            var left = ((people.countdownMs + 999) / 1000).toInt()
+                            while (left > 0 && more()) {
+                                update(SequenceStatus.Running(title, str(R.string.trigger_countdown, left), shots, maxShots.takeIf { it > 0 }))
+                                delay(minOf(1_000L, people.countdownMs - (left - 1) * 1_000L).coerceAtLeast(1))
+                                left--
+                            }
+                            if (!more()) break
+                        }
+                        fire()
+                    }
+                } finally { detector.close() }
             } else {
                 var src: Bitmap? = null
                 while (more()) {
@@ -973,7 +1014,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     if (b == null || b === src) continue
                     src = b
                     val img = withContext(Dispatchers.Default) { LookImaging.luma(b) } ?: continue
-                    if (t.feed(img)) fire() else status()
+                    if (t!!.feed(img)) fire() else status()
                 }
             }
             plural(R.plurals.seq_auto_done, shots, shots)
@@ -989,6 +1030,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, MIC_RATE, ch, fmt, size)
                 .takeIf { it.state == android.media.AudioRecord.STATE_INITIALIZED || run { it.release(); false } }
         } catch (_: SecurityException) { null } catch (_: IllegalArgumentException) { null }
+    }
+
+    // --- Pinceau lumineux ---
+
+    /** Dernier dessin et réglages, retrouvés à la prochaine ouverture (le temps de la séance). */
+    private var lpKept = dev.zremote.app.ui.LightPaintUi()
+    private var lpRehearsal: kotlinx.coroutines.Job? = null
+
+    private fun lpUpdate(f: (dev.zremote.app.ui.LightPaintUi) -> dev.zremote.app.ui.LightPaintUi) =
+        local.update { l -> l.copy(lightPaint = l.lightPaint?.let(f)?.also { lpKept = it.copy(frame = null, run = null) }) }
+
+    private fun nowMs() = System.nanoTime() / 1_000_000
+
+    override fun openLightPainting() {
+        val l = local.value
+        val aspect = l.frame?.let { it.width.toFloat() / it.height } ?: 1.5f
+        val keep = lpKept.drawing.takeIf { kotlin.math.abs(it.aspect - aspect) < 0.01f } ?: dev.zremote.camera.LightDrawing(emptyList(), aspect)
+        local.update { it.copy(lightPaint = lpKept.copy(drawing = keep, frame = l.frame, run = null)) }
+    }
+
+    override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) = lpUpdate { it.copy(drawing = drawing) }
+
+    override fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) =
+        lpUpdate { it.copy(pace = pace, durationS = durationS, mirror = mirror) }
+
+    /**
+     * Guide du pinceau lumineux : 3 s pour se placer, puis le tracé. Répétition : sans déclencher. Pose : pose B de la
+     * durée du tracé, le guide recalé à l'ouverture de l'obturateur.
+     */
+    override fun startLightPainting(rehearsal: Boolean) {
+        val lp = local.value.lightPaint ?: return
+        if (lp.run != null) return
+        val plan = lp.drawing.plan(lp.pace, lp.durationS * 1_000L) ?: return
+        if (rehearsal) {
+            lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = true, open = true)) }
+            lpRehearsal = viewModelScope.launch {
+                try { delay(LP_LEAD_MS + plan.totalMs + 1_000) } finally { lpUpdate { it.copy(run = null) } }
+            }
+            return
+        }
+        if (!controller.bulbAvailable()) { _messages.tryEmit(str(R.string.lp_needs_m)); return }
+        val title = str(R.string.seq_lp)
+        val secs = String.format(java.util.Locale.getDefault(), "%.1f", plan.totalMs / 1000.0)
+        startSequence(title) { update ->
+            lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false)) }
+            try {
+                update(SequenceStatus.Running(title, str(R.string.lp_get_ready)))
+                delay(LP_LEAD_MS)
+                update(SequenceStatus.Running(title, str(R.string.lp_bulb) + " · $secs s"))
+                controller.longExposure(plan.totalMs) { lpUpdate { it.copy(run = it.run?.copy(startAtMs = nowMs(), open = true)) } }
+            } finally {
+                lpUpdate { it.copy(run = null) }
+            }
+            str(R.string.seq_lp_done, secs)
+        }
+    }
+
+    override fun stopLightPainting() {
+        val run = local.value.lightPaint?.run ?: return
+        if (run.rehearsal) lpRehearsal?.cancel() else cancelSequence()
+    }
+
+    override fun closeLightPainting() {
+        stopLightPainting()
+        local.update { it.copy(lightPaint = null) }
     }
 
     // --- Double exposition ---
@@ -1502,6 +1608,8 @@ sealed interface FileRequest {
 /** Fusion d'un empilement : grand côté de l'image fusionnée (≈ 6 Mpx pour un capteur 3:2), et look de sa version. */
 private const val FUSE_PX = 3024
 private const val MIC_RATE = 16_000
+/** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
+private const val LP_LEAD_MS = 3_000L
 /** Première vue de la double exposition gardée pour l'aperçu, et visée fusionnée en direct (grand côté). */
 private const val DEXP_PREVIEW_PX = 1280
 private const val DEXP_LIVE_PX = 640

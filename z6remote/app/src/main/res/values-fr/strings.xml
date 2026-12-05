@@ -614,6 +614,64 @@
     <string name="dexp_why_bright">image claire : ses sombres s\'ajoutent</string>
     <string name="dexp_why_balanced">image équilibrée : le plus clair des deux l\'emporte</string>
     <string name="viewer_dexp">Double exposition avec cette photo</string>
+    <string name="trigger_face">Visage</string>
+    <string name="trigger_gesture">Geste</string>
+    <string name="auto_help_face">Déclenche quand les visages sourient et/ou ont les yeux ouverts (reconnus sur le téléphone, hors ligne). Des lunettes noires comptent comme des yeux ouverts. Visages assez grands dans le cadre ; un passant au loin est ignoré.</string>
+    <string name="auto_help_gesture">Déclenche sur un geste, puis un compte à rebours pour reprendre la pose. Gestes des bras lus de loin (5 m environ) ; gestes des doigts (V, OK, cœur) de plus près (2 à 3 m environ).</string>
+    <string name="auto_wait">Attendre</string>
+    <string name="auto_wait_smile">Sourire</string>
+    <string name="auto_wait_eyes">Yeux ouverts</string>
+    <string name="auto_wait_both">Les deux</string>
+    <string name="auto_faces">Visages</string>
+    <string name="auto_faces_all">Tous</string>
+    <string name="auto_faces_one">Au moins un</string>
+    <string name="auto_gesture">Geste</string>
+    <string name="gesture_up">Main levée</string>
+    <string name="gesture_both">Deux mains</string>
+    <string name="gesture_joined">Mains jointes</string>
+    <string name="gesture_v">V de victoire</string>
+    <string name="gesture_ok">OK</string>
+    <string name="gesture_heart">Cœur</string>
+    <string name="auto_countdown">Compte à rebours</string>
+    <string name="trigger_faces_ready" tools:ignore="PluralsCandidate">Visages prêts : %1$d / %2$d · vues : %3$d</string>
+    <string name="trigger_gesture_wait" tools:ignore="PluralsCandidate">En attente du geste · %1$d %% · vues : %2$d</string>
+    <string name="trigger_countdown" tools:ignore="PluralsCandidate">Geste vu : déclenchement dans %1$d s</string>
+    <string name="detector_failed">Reconnaissance des visages et des poses indisponible sur ce téléphone</string>
+    <string name="menu_lp">Pinceau lumineux</string>
+    <string name="lp_title">Pinceau lumineux synchronisé</string>
+    <string name="lp_help">Tracez la figure sur la visée figée, répétez, puis lancez : pendant la pose B, l\'écran tourné vers le modèle montre où porter la lumière et quand l\'allumer ou l\'éteindre. Boîtier en mode M.</string>
+    <string name="lp_open">Dessiner</string>
+    <string name="lp_undo">Annuler</string>
+    <string name="lp_clear">Effacer</string>
+    <string name="lp_presets">Modèles</string>
+    <string name="lp_heart">Cœur</string>
+    <string name="lp_star">Étoile</string>
+    <string name="lp_spiral">Spirale</string>
+    <string name="lp_draw_hint">Tracez la figure du doigt</string>
+    <string name="lp_info" tools:ignore="PluralsCandidate">Pose : %1$s s · traits : %2$d</string>
+    <string name="lp_pace">Rythme</string>
+    <string name="lp_pace_drawn">Du dessin</string>
+    <string name="lp_pace_even">Régulier</string>
+    <string name="lp_duration">Durée du tracé</string>
+    <string name="lp_auto">Auto</string>
+    <string name="lp_mirror">Miroir (écran face au modèle)</string>
+    <string name="lp_rehearse">Répéter</string>
+    <string name="lp_shoot">Lancer la pose</string>
+    <string name="lp_close">Fermer</string>
+    <string name="lp_stop">Arrêter</string>
+    <string name="lp_get_ready">Lumière éteinte, placez-vous sur le point orange</string>
+    <string name="lp_opening">Ouverture de l\'obturateur…</string>
+    <string name="lp_on">ALLUMÉ</string>
+    <string name="lp_off">ÉTEINS</string>
+    <string name="lp_follow">suivez le point</string>
+    <string name="lp_move" tools:ignore="PluralsCandidate">allez au point suivant · %1$s s</string>
+    <string name="lp_done">FINI</string>
+    <string name="lp_rehearsal">Répétition</string>
+    <string name="lp_bulb">Pose B</string>
+    <string name="lp_needs_m">Le pinceau lumineux demande la pose B : passez le boîtier en mode M</string>
+    <string name="seq_lp">Pinceau lumineux</string>
+    <string name="seq_lp_done" tools:ignore="PluralsCandidate">Pinceau lumineux : pose de %1$s s</string>
+    <string name="lp_description">Zone de dessin</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>
