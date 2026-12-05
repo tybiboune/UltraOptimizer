@@ -187,7 +187,17 @@ private fun App(vm: AppViewModel) {
             onConnect = { r -> withPermissions(permissionsFor(!r.routerMode)) { vm.connect(r) } },
             onDemo = vm::startDemo,
             onUsb = vm::acceptUsb,
-            onScan = { withPermissions(wifiPermissionList.toTypedArray(), vm::scanWifi) },
+            onScan = {
+                withPermissions(wifiPermissionList.toTypedArray()) {
+                    vm.scanWifi(onEmpty = {
+                        // Liste vide sous Android 13+ : localisation demandée une fois, puis nouvelle recherche
+                        val loc = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (Build.VERSION.SDK_INT >= 33 && loc.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }) {
+                            withPermissions(loc) { vm.scanWifi() }
+                        }
+                    })
+                }
+            },
             onForget = vm::forgetCamera,
             onShareLog = vm::shareConnectLog,
             onRedoPairing = vm::redoPairing,

@@ -76,7 +76,7 @@ S = {
  "pair_redo": ("Pair again", "Refaire l'appairage"),
  "pair_redo_done": ("Pairing forgotten: it will be requested at the next connection.", "Appairage oublié : il sera redemandé à la prochaine connexion."),
  "scan_permission": ("The search needs the “Nearby devices” permission: allow it in the app settings, or type the network name.", "La recherche demande l'autorisation « Appareils à proximité » : accordez-la dans les réglages de l'appli, ou saisissez le nom du réseau."),
- "scan_location": ("No network listed: turn on the phone's location (some phones require it to search Wi-Fi), or type the network name.", "Aucun réseau listé : activez la localisation du téléphone (certains téléphones l'exigent pour chercher le Wi-Fi), ou saisissez le nom du réseau."),
+ "scan_location": ("No network listed: turn on the phone's location and allow it for ZRemote (some phones require it to search Wi-Fi), or type the network name.", "Aucun réseau listé : activez la localisation du téléphone et autorisez-la pour ZRemote (certains téléphones l'exigent pour chercher le Wi-Fi), ou saisissez le nom du réseau."),
  "scan_wifi_off": ("Wi-Fi is off on the phone: turn it on, then search again.", "Le Wi-Fi du téléphone est coupé : activez-le, puis relancez la recherche."),
  "wifi_panel": ("Tap the camera network: ZRemote continues by itself.", "Touchez le réseau du boîtier : ZRemote reprend de lui-même."),
  "wifi_panel_key": ("Tap the camera network (key copied: paste it if asked). ZRemote continues by itself.", "Touchez le réseau du boîtier (clé copiée : collez-la si demandé). ZRemote reprend de lui-même."),

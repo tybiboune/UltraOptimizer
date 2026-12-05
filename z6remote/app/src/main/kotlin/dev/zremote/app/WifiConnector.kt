@@ -150,7 +150,8 @@ class WifiConnector(private val context: Context) {
             r == null -> ScanIssue.PERMISSION
             r.isNotEmpty() -> null
             wm?.isWifiEnabled == false -> ScanIssue.WIFI_OFF
-            !locationOn -> ScanIssue.LOCATION_OFF
+            !locationOn || ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED -> ScanIssue.LOCATION_OFF
             else -> ScanIssue.EMPTY
         }
         return r

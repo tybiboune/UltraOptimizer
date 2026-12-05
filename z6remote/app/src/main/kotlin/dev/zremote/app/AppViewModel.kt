@@ -350,7 +350,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     fun forgetCamera() { nearby.value = null; session.forgetCamera() }
 
     /** Recherche des réseaux Wi-Fi alentour (permission déjà accordée ou refusée : liste vide). */
-    fun scanWifi() {
+    /** [onEmpty] : appelé si rien n'est trouvé (Android 13+ : certains constructeurs exigent alors la localisation). */
+    fun scanWifi(onEmpty: (() -> Unit)? = null) {
         if (scanning.value) return
         scanning.value = true
         viewModelScope.launch {
@@ -363,6 +364,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     else -> null
                 }
             } finally { scanning.value = false }
+            if (nearby.value.isNullOrEmpty()) onEmpty?.invoke()
         }
     }
 

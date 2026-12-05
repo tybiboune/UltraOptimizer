@@ -1,5 +1,9 @@
 # Version suivante (en cours)
 
+- **Galerie : versions au look visibles** : la vignette d'une version restait noire et la visionneuse montrait
+  l'original — la lecture des dimensions (`inJustDecodeBounds`, qui rend toujours null) était prise pour un échec.
+- **Recherche des réseaux Wi-Fi** : si elle ne trouve rien sous Android 13+, la localisation est demandée (certains
+  constructeurs l'exigent malgré « Appareils à proximité ») puis la recherche est relancée.
 - **Wi-Fi du boîtier rejoint dans les réglages du téléphone** (certains téléphones, dont Honor sous Android 15, ne
   rejoignent pas le boîtier sur demande de l'appli) : un réseau Wi-Fi déjà rejoint dans le sous-réseau du boîtier et sans
   Internet est utilisé tel quel ; à défaut la demande à Android est limitée à 20 s, puis le panneau Wi-Fi s'ouvre (clé

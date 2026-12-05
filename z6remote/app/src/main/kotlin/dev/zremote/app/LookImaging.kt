@@ -224,13 +224,23 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
     override fun image(id: Long, max: Int): Bitmap? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri(id))?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= max) sample *= 2
+        // decodeStream rend toujours null en lecture des seules dimensions : on regarde outWidth, pas le résultat
+        (resolver.openInputStream(uri(id)) ?: return null).use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = sampleFor(bounds.outWidth, bounds.outHeight, max)
         return resolver.openInputStream(uri(id))?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
     }
 
     override fun delete(id: Long) = context.contentResolver.delete(uri(id), null, null) > 0
 
-    private companion object { const val DIR = "Pictures/ZRemote" }
+    companion object {
+        private const val DIR = "Pictures/ZRemote"
+
+        /** Plus grand sous-échantillonnage (puissance de 2) gardant le grand côté d'au moins [max] px. */
+        fun sampleFor(w: Int, h: Int, max: Int): Int {
+            var sample = 1
+            while (maxOf(w, h) / (sample * 2) >= max) sample *= 2
+            return sample
+        }
+    }
 }
