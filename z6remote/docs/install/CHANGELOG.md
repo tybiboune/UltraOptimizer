@@ -1,5 +1,12 @@
 # Version suivante (en cours)
 
+- **Versions d'une photo** : avec « Look + original », les deux sont associées dans la galerie (pastille ambrée sur la
+  vignette, nombre de versions). Dans la visionneuse, une rangée « Original · versions » sous la photo : un toucher passe
+  de l'une à l'autre, le choix suit d'une photo à l'autre, maintenir le doigt sur une version montre l'original. La
+  corbeille efface la version montrée (téléphone seulement), le téléchargement ne vise que l'original.
+- **Ajouter un look après coup** : « + Look » dans la visionneuse, choix parmi les vignettes avec aperçu immédiat sur la
+  photo, puis rendu en pleine définition depuis l'original de la carte ; un look déjà enregistré est remplacé.
+- **Galerie ouverte pendant la prise** : la nouvelle vue y paraît aussitôt, en tête.
 - **Outils uniformisés** : bracketing, timelapse, pose longue et empilement se règlent et se lancent dans le menu
   rapide même (choix, crans, bouton de départ ambre), sans page à part. La page Outils reprend les mêmes cellules
   (séquences, scènes, niveau d'interface, préréglages, studio, transfert, diagnostic) : plus de formulaires de l'ancien style.

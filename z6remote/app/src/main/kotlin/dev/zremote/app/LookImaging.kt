@@ -145,21 +145,73 @@ object LookImaging {
     }
 }
 
+/** Version au look d'une prise, trouvée dans l'album : identifiant, clé de l'original ([LookAlbum.key]), look. */
+data class AlbumVersion(val id: Long, val key: String, val look: String)
+
 /** Album ZRemote du téléphone (Images › ZRemote) : versions au look et originaux gardés avec elles. */
 object LookAlbum {
     /** Nom de la version au look : celui de l'original, suivi du look. */
     fun name(original: String, lookId: String) = original.substringBeforeLast('.') + "_" + lookId + ".jpg"
 
-    fun save(context: Context, name: String, bytes: ByteArray) {
+    /** Clé qui relie un fichier de la carte à ses versions : son nom sans extension, en capitales. */
+    fun key(filename: String) = dev.zremote.app.ui.versionKey(filename)
+
+    private val COPY = Regex(""" \(\d+\)$""")
+    private val LOOK = Regex("[a-z][a-z0-9]*")
+
+    /**
+     * Ce qu'un nom de l'album désigne : (clé de l'original, look), ou null (original gardé, autre fichier).
+     * « DSC_0042_nbd.jpg » → (DSC_0042, nbd) ; « DSC_0042.JPG » n'est pas une version (pas de look en minuscules).
+     */
+    fun parse(name: String): Pair<String, String>? {
+        if (!name.endsWith(".jpg", ignoreCase = true)) return null
+        val stem = name.substringBeforeLast('.').replace(COPY, "")
+        val i = stem.lastIndexOf('_')
+        if (i <= 0) return null
+        val look = stem.substring(i + 1)
+        if (!LOOK.matches(look)) return null
+        return key(stem.substring(0, i)) to look
+    }
+
+    /** Versions de l'album, une par prise et par look (la plus récente si un look a été enregistré plusieurs fois). */
+    fun versions(files: List<Pair<Long, String>>): List<AlbumVersion> = files.sortedByDescending { it.first }
+        .mapNotNull { (id, name) -> parse(name)?.let { (k, l) -> AlbumVersion(id, k, l) } }
+        .distinctBy { it.key to it.look }
+}
+
+/** Album du téléphone vu par l'application (remplaçable dans les essais). */
+interface PhotoAlbum {
+    /** Enregistre [bytes] sous [name] ; un fichier de même nom laissé par l'application est remplacé. */
+    fun save(name: String, bytes: ByteArray)
+    /** Fichiers JPEG de l'album que l'application voit : (identifiant, nom). */
+    fun list(): List<Pair<Long, String>>
+    /** Image réduite ([max] pixels sur le grand côté), ou null. */
+    fun image(id: Long, max: Int): Bitmap?
+    fun delete(id: Long): Boolean
+}
+
+/** Album réel : MediaStore, dossier Pictures/ZRemote (fichiers créés par l'application, sans permission). */
+class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
+    private val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    private fun uri(id: Long) = android.content.ContentUris.withAppendedId(collection, id)
+
+    override fun list(): List<Pair<Long, String>> = buildList {
+        context.contentResolver.query(collection, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf("$DIR/"), null)?.use { c ->
+            while (c.moveToNext()) add(c.getLong(0) to c.getString(1).orEmpty())
+        }
+    }
+
+    override fun save(name: String, bytes: ByteArray) {
         val resolver = context.contentResolver
+        list().filter { it.second == name }.forEach { runCatching { resolver.delete(uri(it.first), null, null) } }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, MediaStoreSink.MIME[name.substringAfterLast('.').lowercase()] ?: "image/jpeg")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/ZRemote")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, DIR)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-            ?: throw IOException(context.getString(R.string.err_write, "Pictures/ZRemote"))
+        val uri = resolver.insert(collection, values) ?: throw IOException(context.getString(R.string.err_write, DIR))
         try {
             (resolver.openOutputStream(uri) ?: throw IOException(context.getString(R.string.err_stream))).use { it.write(bytes) }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
@@ -168,4 +220,17 @@ object LookAlbum {
             throw t
         }
     }
+
+    override fun image(id: Long, max: Int): Bitmap? {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri(id))?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= max) sample *= 2
+        return resolver.openInputStream(uri(id))?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+    }
+
+    override fun delete(id: Long) = context.contentResolver.delete(uri(id), null, null) > 0
+
+    private companion object { const val DIR = "Pictures/ZRemote" }
 }

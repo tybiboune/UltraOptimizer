@@ -79,6 +79,9 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     var columns by rememberSaveable { mutableIntStateOf(3) }
     var viewerInfo by rememberSaveable { mutableIntStateOf(1) }
     var viewerAf by rememberSaveable { mutableStateOf(true) }
+    // Look montré dans la visionneuse quand une photo en a une version (null : l'original)
+    var viewerLook by rememberSaveable { mutableStateOf<String?>(null) }
+    var dropVersion by remember { mutableStateOf<LookVersion?>(null) }
     val haptic = LocalHapticFeedback.current
     fun resize(delta: Int) {
         val n = (columns + delta).coerceIn(1, MAX_COLUMNS)
@@ -138,7 +141,9 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                         }
                     }
                     items(ui.handles, key = { it }) { h ->
-                        Thumb(h, actions, h in chosen, tag = columns <= 5, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) { if (chosen.isEmpty()) selected = h else toggle(h) }
+                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
+                            if (chosen.isEmpty()) selected = h else toggle(h)
+                        }
                     }
                 }
             }
@@ -146,8 +151,16 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     }
     selected?.takeIf { ui.handles.orEmpty().isNotEmpty() }?.let { h ->
         PhotoViewer(ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
-            onDelete = { confirm = listOf(it) }, onClose = { selected = null })
+            onDelete = { confirm = listOf(it) }, onClose = { selected = null },
+            versions = ui.versions, looks = ui.looks, rendering = ui.rendering, preferred = viewerLook, onPreferred = { viewerLook = it },
+            onDeleteVersion = { dropVersion = it })
     }
+    }
+    dropVersion?.let { v ->
+        ZConfirm(stringResource(R.string.version_delete_title, v.name), stringResource(R.string.gallery_delete),
+            { actions.deleteVersion(v); dropVersion = null }, { dropVersion = null }, stringResource(R.string.cancel_action), danger = true) {
+            ZNote(stringResource(R.string.version_delete_text))
+        }
     }
     confirm?.let { targets ->
         ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size), stringResource(R.string.gallery_delete),
@@ -159,10 +172,15 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
-    val photoDescription = stringResource(R.string.photo_description, handle)
+private fun Thumb(
+    handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, versions: Map<String, List<LookVersion>>,
+    modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit,
+) {
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
+    val looked = info?.let { versions[versionKey(it.filename)]?.size } ?: 0
+    val photoDescription = stringResource(R.string.photo_description, handle) +
+        (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "")
     Box(
         modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(if (checked) Modifier.border(2.5.dp, Amber, MaterialTheme.shapes.small) else Modifier)
@@ -172,6 +190,12 @@ private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, tag: B
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (checked) 0.7f else 1f) }
         if (checked) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).background(Amber, CircleShape), contentAlignment = Alignment.Center) {
             Icon(ZIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        // Versions au look gardées sur le téléphone : pastille ambrée, le nombre si la place le permet
+        if (looked > 0) Row(Modifier.align(Alignment.TopEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ZIcons.Look, null, Modifier.size(11.dp), tint = Amber)
+            if (tag) Text("$looked", Modifier.padding(start = 3.dp), color = Amber, style = MaterialTheme.typography.labelSmall)
         }
         if (tag) info?.let { i ->
             val tag = i.filename.substringAfterLast('.', "").uppercase()

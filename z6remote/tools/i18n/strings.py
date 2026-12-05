@@ -367,6 +367,7 @@ LABELLED = {"studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
+ "gallery_versions": ({"one": "%1$d look version", "other": "%1$d look versions"}, {"one": "%1$d version au look", "other": "%1$d versions au look"}),
  "studio_status": ({"one": "Studio “%1$s”: %2$d file", "other": "Studio “%1$s”: %2$d files"}, {"one": "Studio « %1$s » : %2$d fichier", "other": "Studio « %1$s » : %2$d fichiers"}),
  "gallery_count": ({"one": "%1$d file", "other": "%1$d files"}, {"one": "%1$d fichier", "other": "%1$d fichiers"}),
  "bracketing_start": ({"one": "Take %1$d shot", "other": "Take %1$d shots"}, {"one": "Lancer %1$d vue", "other": "Lancer %1$d vues"}),
@@ -460,6 +461,16 @@ S.update({
  "look_saving": ("Applying the look…", "Application du look…"),
  "look_review_hint": ("Change the look afterwards: the original is kept, nothing is lost.", "Changer de look après coup : l'original est gardé, rien n'est perdu."),
  "look_review_save": ("Save this version", "Enregistrer cette version"),
+ "viewer_original": ("Original", "Original"),
+ "viewer_add_look": ("Add a look", "Ajouter un look"),
+ "viewer_add_look_short": ("+ Look", "+ Look"),
+ "viewer_photo_version": ("Photo %1$d of %2$d · %3$s", "Photo %1$d sur %2$d · %3$s"),
+ "viewer_versions": ("Versions of this photo", "Versions de cette photo"),
+ "viewer_hold_original": ("Touch and hold the image to see the original.", "Maintenir le doigt sur l'image : l'original."),
+ "version_delete_title": ("Delete the “%1$s” version?", "Supprimer la version « %1$s » ?"),
+ "version_delete_text": ("It is erased from the phone; the original photo stays on the card.", "Elle est effacée du téléphone ; la photo d'origine reste sur la carte."),
+ "version_deleted": ("“%1$s” version deleted", "Version « %1$s » supprimée"),
+ "version_delete_failed": ("Could not delete the “%1$s” version", "Impossible de supprimer la version « %1$s »"),
  "look_custom_name": ("Custom %1$d", "Perso %1$d"),
  "look_custom_desc": ("Your own recipe.", "Votre recette."),
  "look_created": ("“%1$s” look created", "Look « %1$s » créé"),

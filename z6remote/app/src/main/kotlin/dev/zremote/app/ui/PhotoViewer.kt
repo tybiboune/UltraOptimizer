@@ -20,6 +20,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.asImageBitmap
+import dev.zremote.app.LookImaging
+import dev.zremote.camera.Looks
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,24 +104,37 @@ private const val MAX_ZOOM = 8f
  * Comme en visée : DISP fait passer les informations de prise de image seule → essentielles (vitesse, ouverture,
  * ISO, correction) → complètes (focale, objectif, mesure, fichier, histogramme) ; AF superpose la zone de mise au point
  * enregistrée par le boîtier. [info] et [showAf] sont gardés d'une photo à l'autre et d'une ouverture à l'autre.
+ *
+ * Versions : sous la photo, l'original et ses versions au look (gardées sur le téléphone) ; un toucher passe de l'une
+ * à l'autre, et le choix suit d'une photo à l'autre ([preferred] : le look montré quand la photo l'a, sinon
+ * l'original). Maintenir le doigt sur une version montre l'original. « Ajouter un look » rend la photo, en pleine
+ * définition, dans le look choisi parmi les vignettes (aperçu aussitôt sur la photo).
  */
 @Composable
 internal fun PhotoViewer(
     handles: List<Int>, start: Int, actions: GalleryActions,
     info: Int, onInfo: (Int) -> Unit, showAf: Boolean, onAf: (Boolean) -> Unit,
     onDelete: (Int) -> Unit, onClose: () -> Unit,
+    versions: Map<String, List<LookVersion>> = emptyMap(), looks: LookState = LookState(), rendering: Int = 0,
+    preferred: String? = null, onPreferred: (String?) -> Unit = {}, onDeleteVersion: (LookVersion) -> Unit = {},
 ) {
-    BackHandler(onBack = onClose)
+    var picking by remember { mutableStateOf(false) }
+    BackHandler { if (picking) picking = false else onClose() }
     val pager = rememberPagerState(initialPage = handles.indexOf(start).coerceAtLeast(0)) { handles.size }
     var zoomed by remember { mutableStateOf(false) }
     var chrome by rememberSaveable { mutableStateOf(true) }
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("viewer")) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1, key = { handles[it] }) { page ->
-            ViewerPage(handles[page], actions, active = page == pager.currentPage, info = info, showAf = showAf, chrome = chrome,
-                onZoomed = { zoomed = it }, onTap = { chrome = !chrome })
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed && !picking, beyondViewportPageCount = 1, key = { handles[it] }) { page ->
+            val h = handles[page]
+            ViewerPage(h, actions, active = page == pager.currentPage, info = info, showAf = showAf, chrome = chrome,
+                onZoomed = { zoomed = it }, onTap = { chrome = !chrome },
+                versions = versions, preferred = preferred, onPreferred = onPreferred, looks = looks, rendering = rendering > 0,
+                picking = picking && page == pager.currentPage, onPicking = { picking = it },
+                onAdd = { look -> actions.addLook(h, look); onPreferred(look); picking = false })
         }
         val handle = handles.getOrNull(pager.currentPage) ?: return@Box
         val obj by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
+        val shown = obj?.let { o -> versions[versionKey(o.filename)]?.firstOrNull { it.look == preferred } }
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             Row(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
@@ -118,14 +145,16 @@ internal fun PhotoViewer(
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(obj?.filename ?: "…", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White,
                         style = CapsLabel.copy(fontSize = 13.sp, letterSpacing = 0.sp))
-                    Text(stringResource(R.string.viewer_photo, pager.currentPage + 1, handles.size), color = Color.White.copy(alpha = 0.6f),
+                    Text(shown?.let { stringResource(R.string.viewer_photo_version, pager.currentPage + 1, handles.size, it.name) }
+                        ?: stringResource(R.string.viewer_photo, pager.currentPage + 1, handles.size), color = if (shown != null) Amber else Color.White.copy(alpha = 0.6f),
                         style = CapsLabel.copy(fontSize = 10.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium))
                 }
                 BarButton("AF", stringResource(if (showAf) R.string.viewer_af_shown else R.string.viewer_af_hidden), showAf) { onAf(!showAf) }
                 BarButton("DISP", stringResource(when (info) { 0 -> R.string.viewer_info_bare; 1 -> R.string.viewer_info_standard; else -> R.string.viewer_info_full }),
                     info != 1) { onInfo((info + 1) % 3) }
-                ViewerIcon(ZIcons.Download, stringResource(R.string.download)) { actions.download(handle) }
-                ViewerIcon(ZIcons.Delete, stringResource(R.string.gallery_delete), tint = ErrorRed) { onDelete(handle) }
+                // Une version est déjà sur le téléphone : seul l'original se rapatrie ; la corbeille vise ce qui est montré
+                if (shown == null) ViewerIcon(ZIcons.Download, stringResource(R.string.download)) { actions.download(handle) }
+                ViewerIcon(ZIcons.Delete, stringResource(R.string.gallery_delete), tint = ErrorRed) { if (shown != null) onDeleteVersion(shown) else onDelete(handle) }
             }
         }
     }
@@ -145,12 +174,32 @@ private fun ViewerIcon(icon: ImageVector, label: String, tint: Color = Color.Whi
 private fun ViewerPage(
     handle: Int, actions: GalleryActions, active: Boolean, info: Int, showAf: Boolean, chrome: Boolean,
     onZoomed: (Boolean) -> Unit, onTap: () -> Unit,
+    versions: Map<String, List<LookVersion>>, preferred: String?, onPreferred: (String?) -> Unit, looks: LookState, rendering: Boolean,
+    picking: Boolean, onPicking: (Boolean) -> Unit, onAdd: (String) -> Unit,
 ) {
     val thumb by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val full by produceState<ImageBitmap?>(null, handle) { value = actions.preview(handle) }
     val meta by produceState<ShotMeta?>(null, handle) { value = actions.shot(handle) }
     val obj by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
-    val image = full ?: thumb
+    val original = full ?: thumb
+    // Versions de cette photo ; celle du look préféré est montrée si elle existe
+    val mine = obj?.let { versions[versionKey(it.filename)] }.orEmpty()
+    val shown = mine.firstOrNull { it.look == preferred }
+    val versionImage by produceState<ImageBitmap?>(null, shown?.id) { value = shown?.let { actions.versionImage(it, VERSION_PX) } }
+    // Choix d'un look : rendu aussitôt sur l'aperçu (l'enregistrement repart de l'original en pleine définition)
+    var pick by remember(picking) {
+        mutableStateOf(looks.current.takeIf { it != Looks.NATURAL && looks.all.any { l -> l.id == it } } ?: looks.all.first { it.id != Looks.NATURAL }.id)
+    }
+    val picked by produceState<ImageBitmap?>(null, picking, pick, original, looks) {
+        val b = original?.takeIf { picking } ?: run { value = null; return@produceState }
+        val p = if (pick == looks.current) looks.params else looks.base(pick)
+        value = if (p.neutral) null else withContext(Dispatchers.Default) {
+            runCatching { LookImaging.render(b.asAndroidBitmap(), p, looks.k(pick) / 100f).asImageBitmap() }.getOrNull()
+        }
+    }
+    var holding by remember { mutableStateOf(false) }
+    val image = when { holding -> original; picking -> picked ?: original; shown != null -> versionImage ?: original; else -> original }
+    val canHold by rememberUpdatedState(shown != null || picking)
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     val tap by rememberUpdatedState(onTap)
@@ -175,7 +224,13 @@ private fun ViewerPage(
         Box(
             Modifier.fillMaxSize()
                 .pointerInput(handle) {
-                    detectTapGestures(onTap = { tap() }, onDoubleTap = { o ->
+                    // Maintenir le doigt sur une version (ou un look en aperçu) : l'original, jusqu'au relâcher
+                    detectTapGestures(onPress = {
+                        if (canHold) coroutineScope {
+                            val hold = launch { delay(viewConfiguration.longPressTimeoutMillis); holding = true }
+                            tryAwaitRelease(); hold.cancel(); holding = false
+                        }
+                    }, onLongPress = {}, onTap = { tap() }, onDoubleTap = { o ->
                         if (zoom > 1f) { zoom = 1f; pan = Offset.Zero }
                         else {
                             val c = o - Offset(size.width / 2f, size.height / 2f)
@@ -217,8 +272,73 @@ private fun ViewerPage(
                 .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 5.dp),
                 color = Color.White.copy(alpha = 0.85f), style = CapsLabel.copy(fontSize = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium))
         }
-        if (info > 0) ShotInfo(meta, obj, full = info == 2, image = image,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (picking) LookPicker(looks, thumb ?: original, pick, onPick = { pick = it }, onCancel = { onPicking(false) }, onSave = { onAdd(pick) })
+            else {
+                if (info > 0) ShotInfo(meta, obj, full = info == 2, image = image, modifier = Modifier.fillMaxWidth())
+                if (chrome && active && obj != null) VersionStrip(mine, shown, thumb, actions, rendering, onShow = onPreferred, onAdd = { onPicking(true) })
+            }
+            Spacer(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = if (picking || chrome && active && obj != null) 0.7f else 0f))
+                .windowInsetsBottomHeight(WindowInsets.safeDrawing))
+        }
+    }
+}
+
+/** Définition des versions dans la visionneuse (grand côté, en pixels). */
+private const val VERSION_PX = 2048
+
+/** L'original, puis les versions au look de la photo ; enfin, l'ajout d'un look. */
+@Composable
+private fun VersionStrip(
+    versions: List<LookVersion>, shown: LookVersion?, original: ImageBitmap?, actions: GalleryActions, rendering: Boolean,
+    onShow: (String?) -> Unit, onAdd: () -> Unit,
+) {
+    val title = stringResource(R.string.viewer_versions)
+    LazyRow(
+        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).testTag("versions").semantics { contentDescription = title },
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (versions.isNotEmpty()) item(key = "original") { LookCard(stringResource(R.string.viewer_original), original, shown == null) { onShow(null) } }
+        items(versions, key = { it.id }) { v ->
+            val img by produceState<ImageBitmap?>(null, v.id) { value = actions.versionImage(v, 240) }
+            LookCard(v.name, img, shown?.id == v.id) { onShow(v.look) }
+        }
+        item(key = "add") { AddLookCell(rendering, onAdd) }
+    }
+}
+
+/** « Ajouter un look » ; pendant un rendu, l'indicateur d'attente. */
+@Composable
+private fun AddLookCell(rendering: Boolean, onClick: () -> Unit) {
+    val label = stringResource(R.string.viewer_add_look)
+    Column(Modifier.width(76.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick)
+        .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(4.dp)).border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center) {
+            if (rendering) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Amber)
+            else Icon(ZIcons.Look, null, Modifier.size(18.dp), tint = Amber)
+        }
+        Text(stringResource(R.string.viewer_add_look_short), Modifier.padding(top = 3.dp), color = Amber, style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Choix du look d'une nouvelle version : vignettes rendues sur la photo, puis annuler ou enregistrer. */
+@Composable
+private fun LookPicker(looks: LookState, source: ImageBitmap?, picked: String, onPick: (String) -> Unit, onCancel: () -> Unit, onSave: () -> Unit) {
+    val choices = remember(looks) { looks.all.filter { it.id != Looks.NATURAL } }
+    val thumbs = rememberLookThumbs(source, choices.map { Triple(it.id, if (it.id == looks.current) looks.params else looks.base(it.id), 1f) })
+    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 8.dp).testTag("look_picker"),
+        verticalArrangement = ZGap) {
+        ZNote(stringResource(R.string.viewer_hold_original))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(choices, key = { it.id }) { l -> LookCard(l.name.toString(), thumbs[l.id], l.id == picked) { onPick(l.id) } }
+        }
+        ZButtons {
+            ZButton(stringResource(R.string.cancel_action), onCancel, Modifier.weight(1f))
+            ZButton(stringResource(R.string.look_review_save), onSave, Modifier.weight(1f), primary = true)
+        }
     }
 }
 

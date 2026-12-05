@@ -1,0 +1,102 @@
+package dev.zremote.app
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.test.core.app.ApplicationProvider
+import dev.zremote.camera.ControllerState
+import dev.zremote.app.ui.versionKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/** Versions au look : noms de l'album, et de bout en bout (démo) prise au look → album → galerie → ajout, suppression. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "fr-rFR")
+class VersionsTest {
+    @Test
+    fun nomsDeLAlbum() {
+        assertEquals("DSC_0042" to "nbd", LookAlbum.parse("DSC_0042_nbd.jpg"))
+        assertEquals("DSC_0042" to "c3", LookAlbum.parse("dsc_0042_c3 (1).jpg"))
+        assertNull(LookAlbum.parse("DSC_0042.JPG"))          // original gardé
+        assertNull(LookAlbum.parse("DSC_0042_nbd.nef"))
+        assertNull(LookAlbum.parse("_nbd.jpg"))
+        assertEquals(LookAlbum.name("DSC_0042.JPG", "chrome").let(LookAlbum::parse), versionKey("DSC_0042.JPG") to "chrome")
+        // Un look enregistré deux fois : la plus récente
+        val v = LookAlbum.versions(listOf(3L to "DSC_0001_nbd.jpg", 9L to "DSC_0001_nbd (1).jpg", 5L to "DSC_0001_chrome.jpg", 6L to "DSC_0001.JPG"))
+        assertEquals(listOf(AlbumVersion(9, "DSC_0001", "nbd"), AlbumVersion(5, "DSC_0001", "chrome")), v)
+    }
+
+    private class FakeAlbum : PhotoAlbum {
+        val files = linkedMapOf<Long, Pair<String, ByteArray>>()
+        private var next = 1L
+        @Synchronized override fun save(name: String, bytes: ByteArray) { files.entries.removeIf { it.value.first == name }; files[next++] = name to bytes }
+        @Synchronized override fun list() = files.map { it.key to it.value.first }
+        @Synchronized override fun image(id: Long, max: Int): Bitmap? = files[id]?.second?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        @Synchronized override fun delete(id: Long) = files.remove(id) != null
+        @Synchronized fun names() = files.values.map { it.first }.sorted()
+    }
+
+    private fun until(what: String, ms: Long = 30_000, state: () -> String = { "" }, ok: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!ok()) {
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            check(System.currentTimeMillis() < end) { "délai dépassé : $what ${state()}" }
+            Thread.sleep(20)
+        }
+    }
+
+    @Test
+    fun priseAuLookPuisGalerie() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val album = FakeAlbum()
+        vm.album = album
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.setLook("chrome")
+            assertTrue(vm.cameraUi.value.looks.active)
+            vm.capture()
+            // Le téléphone garde la version au look et l'original (JPEG, pas de transfert automatique)
+            until("version au look enregistrée") { album.names().size == 2 }
+            val names = album.names()
+            val original = names.first { LookAlbum.parse(it) == null }
+            assertEquals(listOf(original, LookAlbum.name(original, "chrome")), names)
+            // Galerie : la prise y figure, avec sa version
+            vm.openGallery()
+            until("liste de la carte") { vm.galleryUi.value.handles != null }
+            // Galerie ouverte : une nouvelle prise y paraît aussitôt, en tête
+            val before = vm.galleryUi.value.handles!!
+            vm.capture()
+            until("nouvelle prise dans la galerie", state = { "${album.names()} ${vm.galleryUi.value.handles} ${vm.cameraUi.value.capturing} ${vm.cameraUi.value.status}" }) {
+                vm.galleryUi.value.handles!!.size == before.size + 1
+            }
+            assertEquals(before, vm.galleryUi.value.handles!!.drop(1))
+            until("seconde version") { album.names().size == 4 }
+            until("galerie") { vm.galleryUi.value.versions[versionKey(original)] != null && vm.galleryUi.value.handles != null }
+            val g = vm.galleryUi.value
+            val handle = g.handles!![1]   // la première des deux prises
+            assertEquals(original, kotlinx.coroutines.runBlocking { vm.info(handle)!!.filename })
+            assertEquals(listOf("chrome"), g.versions.getValue(versionKey(original)).map { it.look })
+            assertTrue(kotlinx.coroutines.runBlocking { vm.versionImage(g.versions.getValue(versionKey(original)).first(), 240) } != null)
+            // Un look ajouté après coup
+            vm.addLook(handle, "nbd")
+            until("look ajouté") { vm.galleryUi.value.versions[versionKey(original)]?.size == 2 }
+            assertEquals(setOf("chrome", "nbd"), vm.galleryUi.value.versions.getValue(versionKey(original)).map { it.look }.toSet())
+            // Supprimer une version : le téléphone seulement, la photo reste sur la carte
+            vm.deleteVersion(vm.galleryUi.value.versions.getValue(versionKey(original)).first { it.look == "chrome" })
+            until("version supprimée") { vm.galleryUi.value.versions[versionKey(original)]?.map { it.look } == listOf("nbd") }
+            assertTrue(handle in vm.galleryUi.value.handles!!)
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+}

@@ -210,7 +210,19 @@ data class GalleryUi(
     val error: String? = null,
     val transfers: List<TransferItem> = emptyList(),
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
+    /** Versions au look gardées sur le téléphone, par prise (clé : nom du fichier sans extension, en capitales). */
+    val versions: Map<String, List<LookVersion>> = emptyMap(),
+    /** Looks proposés pour une nouvelle version. */
+    val looks: LookState = LookState(),
+    /** Versions en cours de rendu. */
+    val rendering: Int = 0,
 )
+
+/** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
+data class LookVersion(val id: Long, val look: String, val name: String)
+
+/** Clé des versions d'un fichier de la carte. */
+internal fun versionKey(filename: String) = filename.substringBeforeLast('.').uppercase(java.util.Locale.ROOT)
 
 interface CameraActions {
     fun capture()
@@ -305,4 +317,10 @@ interface GalleryActions {
     suspend fun shot(handle: Int): dev.zremote.camera.ShotMeta? = null
     /** Supprime des fichiers de la carte (après confirmation). */
     fun delete(handles: List<Int>) {}
+    /** Image d'une version au look ([max] pixels sur le grand côté). */
+    suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? = null
+    /** Rend la photo [handle] au look [look] en pleine définition et l'ajoute à ses versions. */
+    fun addLook(handle: Int, look: String) {}
+    /** Efface une version du téléphone (la photo reste sur la carte). */
+    fun deleteVersion(version: LookVersion) {}
 }

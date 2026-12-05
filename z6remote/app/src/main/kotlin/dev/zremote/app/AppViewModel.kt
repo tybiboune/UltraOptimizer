@@ -18,6 +18,7 @@ import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.LookVersion
 import dev.zremote.app.ui.Handling
 import dev.zremote.app.ui.UiLevel
 import dev.zremote.camera.AfArea
@@ -136,6 +137,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val galleryError = MutableStateFlow<String?>(null)
     private val thumbs = LruCache<Int, ImageBitmap>(200)
     private val previews = LruCache<Int, ImageBitmap>(6)
+    /** Album du téléphone : versions au look (remplaçable dans les essais). */
+    internal var album: PhotoAlbum = MediaStoreAlbum(app)
+    private val albumFiles = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    private val versionImages = LruCache<String, ImageBitmap>(24)
 
     // --- Câble USB : proposition de bascule quand un boîtier est branché ---
 
@@ -226,8 +231,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
-    val galleryUi: StateFlow<GalleryUi> = combine(galleryHandles, galleryError, session.transfers.items, session.settings) { h, e, items, s ->
-        GalleryUi(h, e, items.reversed(), s.autoTransfer)
+    private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged()) { a, b -> a to b }
+
+    val galleryUi: StateFlow<GalleryUi> = combine(galleryHandles, galleryError, session.transfers.items, session.settings, albumUi) { h, e, items, s, (files, busy) ->
+        val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
+            LookVersion(v.id, v.look, s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
+        }
+        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
@@ -242,6 +252,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     }
                     is CameraNotice.ObjectAdded -> {
                         local.update { it.copy(lastHandle = n.handle) }
+                        // Galerie ouverte : la nouvelle vue y paraît aussitôt
+                        galleryHandles.update { l -> if (l == null || n.handle in l) l else listOf(n.handle) + l }   // la plus récente en tête
                         lookShot(n.handle)
                         // Vignette de la dernière prise, à côté du déclencheur
                         launch { thumbnail(n.handle)?.let { b -> local.update { if (it.lastHandle == n.handle) it.copy(lastShot = b) else it } } }
@@ -504,12 +516,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         try {
             val out = withContext(Dispatchers.Default) { LookImaging.renderJpeg(shot.bytes, params, k) }
             withContext(Dispatchers.IO) {
-                LookAlbum.save(getApplication<Application>(), LookAlbum.name(shot.info.filename, look.id), out)
+                album.save(LookAlbum.name(shot.info.filename, look.id), out)
                 val jpeg = shot.info.format == ObjectFormat.JPEG
                 if (keepOriginal && jpeg && !session.transfers.accepts(session.settings.value.autoTransfer, shot.info)) {
-                    LookAlbum.save(getApplication<Application>(), shot.info.filename, shot.bytes)
+                    album.save(shot.info.filename, shot.bytes)
                 }
             }
+            reloadAlbum()
             _messages.tryEmit(str(R.string.look_saved, look.name.toString()))
         } finally {
             local.update { it.copy(lookBusy = it.lookBusy - 1) }
@@ -542,13 +555,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun saveShotWithLook(id: String) {
-        val handle = lastSource?.handle ?: local.value.lastHandle ?: return
+        addLook(lastSource?.handle ?: local.value.lastHandle ?: return, id)
+    }
+
+    /** Nouvelle version d'une prise au look [id] (recette retouchée comprise s'il est en cours), rendue depuis l'original. */
+    override fun addLook(handle: Int, look: String) {
         val st = session.settings.value.looks
-        val look = st.look(id)
-        val params = if (id == st.current) st.params else look.params
+        val l = st.look(look)
+        if (l.id == dev.zremote.camera.Looks.NATURAL) return
+        val params = if (l.id == st.current) st.params else st.base(l.id)
         launchAction(str(R.string.look_review_save)) {
             val info = controller.objectInfo(handle)
-            saveLooked(shotSource(handle, info), look, params, st.k(id) / 100f, keepOriginal = false)
+            saveLooked(shotSource(handle, info), l, params, st.k(l.id) / 100f, keepOriginal = false)
+        }
+    }
+
+    /** Relit l'album du téléphone (versions au look). */
+    private suspend fun reloadAlbum() {
+        albumFiles.value = withContext(Dispatchers.IO) { runCatching { album.list() }.getOrDefault(albumFiles.value) }
+    }
+
+    override suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? {
+        val key = "${version.id}/$max"
+        return versionImages[key] ?: withContext(Dispatchers.IO) { runCatching { album.image(version.id, max)?.asImageBitmap() }.getOrNull() }
+            ?.also { versionImages.put(key, it) }
+    }
+
+    override fun deleteVersion(version: LookVersion) {
+        launchAction(str(R.string.gallery_delete)) {
+            val ok = withContext(Dispatchers.IO) { album.delete(version.id) }
+            versionImages.snapshot().keys.filter { it.startsWith("${version.id}/") }.forEach { versionImages.remove(it) }
+            reloadAlbum()
+            _messages.tryEmit(str(if (ok) R.string.version_deleted else R.string.version_delete_failed, version.name))
         }
     }
 
@@ -796,6 +834,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun refresh() {
         galleryError.value = null
+        viewModelScope.launch { reloadAlbum() }
         viewModelScope.launch {
             runCatching { controller.objectHandles() }
                 .onSuccess { galleryHandles.value = it }

@@ -405,6 +405,16 @@
     <string name="look_saving">Application du look…</string>
     <string name="look_review_hint">Changer de look après coup : l\'original est gardé, rien n\'est perdu.</string>
     <string name="look_review_save">Enregistrer cette version</string>
+    <string name="viewer_original">Original</string>
+    <string name="viewer_add_look">Ajouter un look</string>
+    <string name="viewer_add_look_short">+ Look</string>
+    <string name="viewer_photo_version">Photo %1$d sur %2$d · %3$s</string>
+    <string name="viewer_versions">Versions de cette photo</string>
+    <string name="viewer_hold_original">Maintenir le doigt sur l\'image : l\'original.</string>
+    <string name="version_delete_title">Supprimer la version « %1$s » ?</string>
+    <string name="version_delete_text">Elle est effacée du téléphone ; la photo d\'origine reste sur la carte.</string>
+    <string name="version_deleted">Version « %1$s » supprimée</string>
+    <string name="version_delete_failed">Impossible de supprimer la version « %1$s »</string>
     <string name="look_custom_name">Perso %1$d</string>
     <string name="look_custom_desc">Votre recette.</string>
     <string name="look_created">Look « %1$s » créé</string>
@@ -474,6 +484,11 @@
     <string name="rec_pc_hint">Touchez l\'image sur la couleur à garder.</string>
     <string name="look_pick_neutral">Couleur trop neutre : touchez une zone colorée.</string>
     <string name="look_pick_done">Couleur gardée</string>
+    <plurals name="gallery_versions">
+        <item quantity="one">%1$d version au look</item>
+        <item quantity="many">%1$d versions au look</item>
+        <item quantity="other">%1$d versions au look</item>
+    </plurals>
     <plurals name="studio_status">
         <item quantity="one">Studio « %1$s » : %2$d fichier</item>
         <item quantity="many">Studio « %1$s » : %2$d fichiers</item>

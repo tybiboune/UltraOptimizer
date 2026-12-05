@@ -405,6 +405,16 @@
     <string name="look_saving">Applying the look…</string>
     <string name="look_review_hint">Change the look afterwards: the original is kept, nothing is lost.</string>
     <string name="look_review_save">Save this version</string>
+    <string name="viewer_original">Original</string>
+    <string name="viewer_add_look">Add a look</string>
+    <string name="viewer_add_look_short">+ Look</string>
+    <string name="viewer_photo_version">Photo %1$d of %2$d · %3$s</string>
+    <string name="viewer_versions">Versions of this photo</string>
+    <string name="viewer_hold_original">Touch and hold the image to see the original.</string>
+    <string name="version_delete_title">Delete the “%1$s” version?</string>
+    <string name="version_delete_text">It is erased from the phone; the original photo stays on the card.</string>
+    <string name="version_deleted">“%1$s” version deleted</string>
+    <string name="version_delete_failed">Could not delete the “%1$s” version</string>
     <string name="look_custom_name">Custom %1$d</string>
     <string name="look_custom_desc">Your own recipe.</string>
     <string name="look_created">“%1$s” look created</string>
@@ -474,6 +484,10 @@
     <string name="rec_pc_hint">Tap the picture on the colour to keep.</string>
     <string name="look_pick_neutral">Colour too neutral: tap a coloured area.</string>
     <string name="look_pick_done">Colour kept</string>
+    <plurals name="gallery_versions">
+        <item quantity="one">%1$d look version</item>
+        <item quantity="other">%1$d look versions</item>
+    </plurals>
     <plurals name="studio_status">
         <item quantity="one">Studio “%1$s”: %2$d file</item>
         <item quantity="other">Studio “%1$s”: %2$d files</item>

@@ -151,7 +151,7 @@ internal fun LooksPanel(
 }
 
 @Composable
-private fun LookCard(name: String, thumb: ImageBitmap?, selected: Boolean, onClick: () -> Unit) {
+internal fun LookCard(name: String, thumb: ImageBitmap?, selected: Boolean, onClick: () -> Unit) {
     Column(Modifier.width(76.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick)
         .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = name; this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally) {

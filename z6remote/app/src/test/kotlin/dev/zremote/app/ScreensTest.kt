@@ -64,6 +64,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.assertIsSelected
+import dev.zremote.camera.Looks
+import dev.zremote.app.ui.LookState
+import dev.zremote.app.ui.LookVersion
 import androidx.compose.ui.test.isHeading
 import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.GalleryActions
@@ -176,6 +180,10 @@ class ScreensTest {
         override suspend fun info(handle: Int) = ObjectInfo(0x00010001, if (handle % 2 == 0) ObjectFormat.JPEG else ObjectFormat.UNDEFINED,
             compressedSize = 9_876_543, imageWidth = 6048, imageHeight = 4032,
             filename = "DSC_%04d.%s".format(handle, if (handle % 2 == 0) "JPG" else "NEF"), captureDate = "20261201T101530")
+        override suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap =
+            Bitmap.createBitmap(64, 43, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF7A5C3A.toInt()) }.asImageBitmap()
+        override fun addLook(handle: Int, look: String) { calls += "addLook $handle $look" }
+        override fun deleteVersion(version: LookVersion) { calls += "deleteVersion ${version.id}" }
     }
 
     /** Propriétés telles que les expose le simulateur (même source que les tests du cœur). */
@@ -423,6 +431,50 @@ class ScreensTest {
         compose.onNodeWithTag("viewer").assertDoesNotExist()
         compose.onNodeWithContentDescription("Tout").performClick()
         assertEquals(listOf("download 19", "auto ALL"), g.calls)
+    }
+
+    /** Photo et versions au look gardées sur le téléphone : pastille dans la grille, passage d'une version à l'autre, ajout, suppression. */
+    @Test
+    fun galerieVersions() {
+        val g = FakeGallery(frame())
+        val looks = LookState()
+        val choices = looks.all.filter { it.id != Looks.NATURAL }
+        val ui = GalleryUi(handles = (20 downTo 9).toList(), looks = looks,
+            versions = mapOf("DSC_0018" to listOf(LookVersion(7, "chrome", "Chrome doux"), LookVersion(4, "nbd", "Noir et blanc"))))
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Photo 19").assertExists()
+        compose.onNodeWithContentDescription("Photo 18, 2 versions au look").performClick()
+        compose.waitForIdle()
+        // L'original d'abord ; un toucher montre une version (le titre la nomme, plus de téléchargement)
+        compose.onNodeWithContentDescription("Original").assertIsSelected()
+        compose.onNodeWithContentDescription("Télécharger").assertExists()
+        compose.onNodeWithContentDescription("Chrome doux").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Chrome doux").assertIsSelected()
+        compose.onNodeWithText("Photo 3 sur 12 · Chrome doux").assertExists()
+        compose.onNodeWithContentDescription("Télécharger").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/visionneuse_versions.png")
+        // La corbeille vise la version montrée, effacée du téléphone seulement
+        compose.onNodeWithContentDescription("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer la version « Chrome doux » ?").assertExists()
+        compose.onNodeWithText("Elle est effacée du téléphone ; la photo d'origine reste sur la carte.").assertExists()
+        compose.onAllNodesWithText("Supprimer").onLast().performClick()
+        // Ajouter un look : vignettes rendues sur la photo, aperçu, enregistrement
+        compose.onNodeWithContentDescription("Ajouter un look").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("look_picker").assertExists()
+        compose.onNodeWithText("Maintenir le doigt sur l'image : l'original.").assertExists()
+        compose.onNodeWithTag("versions").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/visionneuse_ajout_look.png")
+        compose.onNodeWithContentDescription(choices[2].name.toString()).performScrollTo().performClick()
+        compose.onNodeWithText("Enregistrer cette version").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("look_picker").assertDoesNotExist()
+        // Retour à l'original
+        compose.onNodeWithContentDescription("Original").performClick()
+        compose.onNodeWithText("Photo 3 sur 12").assertExists()
+        assertEquals(listOf("deleteVersion 7", "addLook 18 ${choices[2].id}"), g.calls)
     }
 
     @Test
