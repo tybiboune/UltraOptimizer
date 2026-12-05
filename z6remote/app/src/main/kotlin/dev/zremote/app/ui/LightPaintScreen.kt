@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,7 +64,6 @@ import dev.zremote.camera.LpCursor
 import dev.zremote.camera.LpPace
 import dev.zremote.camera.LpPoint
 import dev.zremote.camera.LpPreset
-import java.util.Locale
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -135,10 +135,11 @@ private fun DrawingArea(lp: LightPaintUi, actions: CameraActions) {
 private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier) {
     val d = lp.drawing
     val plan = remember(d, lp.pace, lp.durationS) { d.plan(lp.pace, lp.durationS * 1_000L) }
+    val locale = LocalConfiguration.current.locales[0]
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = ZGap) {
         Text(stringResource(R.string.lp_title), style = MaterialTheme.typography.titleSmall, color = Color.White)
         ZNote(if (plan == null) stringResource(R.string.lp_draw_hint)
-            else stringResource(R.string.lp_info, String.format(Locale.getDefault(), "%.1f", plan.totalMs / 1000.0), d.strokes.size))
+            else stringResource(R.string.lp_info, String.format(locale, "%.1f", plan.totalMs / 1000.0), d.strokes.size))
         ZButtons {
             ZButton(stringResource(R.string.lp_undo), { actions.lpDraw(LightDrawing(d.strokes.dropLast(1), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
             ZButton(stringResource(R.string.lp_clear), { actions.lpDraw(LightDrawing(emptyList(), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
@@ -182,6 +183,7 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, actions: CameraActions
     val waiting = !run.open && t >= 0                     // compte à rebours fini, obturateur pas encore ouvert
     val c: LpCursor = if (waiting) plan.at(-1) else plan.at(t)
     val live = run.frozenAtMs == null
+    val locale = LocalConfiguration.current.locales[0]
     KeepBright(live)
     // Bips : secondes du compte à rebours, allumer, éteindre, fin
     val cue = when { t < 0 -> "n${(-t + 999) / 1000}"; waiting -> "wait"; c.end -> "end"; c.on -> "on${c.stroke}"; else -> "off${c.stroke}" }
@@ -198,11 +200,11 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, actions: CameraActions
                 c.end -> Triple(stringResource(R.string.lp_done), Color.Gray, "")
                 c.on -> Triple(stringResource(R.string.lp_on), LightInk, stringResource(R.string.lp_follow))
                 else -> Triple(stringResource(R.string.lp_off), Color.Gray,
-                    stringResource(R.string.lp_move, String.format(Locale.getDefault(), "%.1f", c.moveLeftMs / 1000.0)))
+                    stringResource(R.string.lp_move, String.format(locale, "%.1f", c.moveLeftMs / 1000.0)))
             }
             Text(word, style = state, color = ink)
             Text(note, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA))
-            val clock = String.format(Locale.getDefault(), "%.1f / %.1f s", (if (run.open) t else 0L).coerceAtLeast(0) / 1000.0, plan.totalMs / 1000.0)
+            val clock = String.format(locale, "%.1f / %.1f s", (if (run.open) t else 0L).coerceAtLeast(0) / 1000.0, plan.totalMs / 1000.0)
             Text(stringResource(if (run.rehearsal) R.string.lp_rehearsal else R.string.lp_bulb) + " · " + clock,
                 style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA))
         }

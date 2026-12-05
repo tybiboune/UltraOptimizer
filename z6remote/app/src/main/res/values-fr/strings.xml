@@ -639,7 +639,7 @@
     <string name="detector_failed">Reconnaissance des visages et des poses indisponible sur ce téléphone</string>
     <string name="menu_lp">Pinceau lumineux</string>
     <string name="lp_title">Pinceau lumineux synchronisé</string>
-    <string name="lp_help">Tracez la figure sur la visée figée, répétez, puis lancez : pendant la pose B, l\'écran tourné vers le modèle montre où porter la lumière et quand l\'allumer ou l\'éteindre. Boîtier en mode M.</string>
+    <string name="lp_help">Tracez la figure sur la visée figée, répétez, puis lancez : pendant la pose B, l\'écran tourné vers le modèle montre où porter la lumière et quand l\'allumer ou l\'éteindre. L\'appli passe le boîtier en M, vue par vue, ISO fixe et pose B, puis rétablit ses réglages.</string>
     <string name="lp_open">Dessiner</string>
     <string name="lp_undo">Annuler</string>
     <string name="lp_clear">Effacer</string>
@@ -668,7 +668,8 @@
     <string name="lp_done">FINI</string>
     <string name="lp_rehearsal">Répétition</string>
     <string name="lp_bulb">Pose B</string>
-    <string name="lp_needs_m">Le pinceau lumineux demande la pose B : passez le boîtier en mode M</string>
+    <string name="lp_needs_m">Pose B indisponible : le boîtier refuse le mode M à distance, tournez son sélecteur de mode sur M</string>
+    <string name="lp_preparing">Réglage du boîtier : M, vue par vue, ISO fixe</string>
     <string name="seq_lp">Pinceau lumineux</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Pinceau lumineux : pose de %1$s s</string>
     <string name="lp_description">Zone de dessin</string>

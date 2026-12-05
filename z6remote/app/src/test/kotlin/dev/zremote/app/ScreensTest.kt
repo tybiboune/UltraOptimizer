@@ -966,22 +966,20 @@ class ScreensTest {
     fun declencheurVisageEtGeste() {
         val rec = Recorder()
         val click = androidx.compose.ui.semantics.SemanticsActions.OnClick
-        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
-        compose.onNodeWithContentDescription("Exposition").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("Déclench. auto : Mouvement").performSemanticsAction(click)
-        compose.waitForIdle()
+        // Les séquences (dont le déclencheur auto) se règlent dans la page Outils
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED), rec) {} } } }
         compose.onNodeWithContentDescription("Geste").performSemanticsAction(click)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Geste : Main levée").assertExists()
         compose.onNodeWithContentDescription("Compte à rebours : 3 s").assertExists()
         compose.onNodeWithContentDescription("Visage").performSemanticsAction(click)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Attendre : Les deux").assertExists()
-        compose.onNodeWithContentDescription("Visages : Tous").assertExists()
         compose.onNodeWithContentDescription("Geste : Main levée").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Visages : Tous").assertExists()
+        compose.onNodeWithContentDescription("Attendre : Les deux").performScrollTo()
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/declencheur_visage.png")
-        compose.onAllNodes(hasText("Surveiller") or hasContentDescription("Surveiller")).onFirst().performSemanticsAction(click)
+        compose.onNodeWithText("Surveiller").performScrollTo().performClick()
         assertEquals(listOf("auto FACE 3 true true true HAND_UP 3000"), rec.calls)
     }
 

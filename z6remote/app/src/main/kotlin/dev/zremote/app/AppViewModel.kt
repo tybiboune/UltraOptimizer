@@ -1070,18 +1070,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             }
             return
         }
-        if (!controller.bulbAvailable()) { _messages.tryEmit(str(R.string.lp_needs_m)); return }
         val title = str(R.string.seq_lp)
         val secs = String.format(java.util.Locale.getDefault(), "%.1f", plan.totalMs / 1000.0)
         startSequence(title) { update ->
-            lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false)) }
+            // Modes exigés, imposés le temps de la pose : M (pose B n'existe qu'en M), vue par vue, ISO fixe ;
+            // la vitesse passe sur Bulb dans longExposure. Tout est rétabli ensuite.
+            update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
+            val before = controller.forceSettings(listOf(
+                dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE to PtpValue.Num(1),
+                dev.zremote.ptp.Prop.STILL_CAPTURE_MODE to PtpValue.Num(1),
+                dev.zremote.ptp.NikonProp.ISO_AUTO to PtpValue.Num(0),
+            ))
             try {
+                if (!controller.bulbAvailable()) throw java.io.IOException(str(R.string.lp_needs_m))
+                lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false)) }
                 update(SequenceStatus.Running(title, str(R.string.lp_get_ready)))
                 delay(LP_LEAD_MS)
                 update(SequenceStatus.Running(title, str(R.string.lp_bulb) + " · $secs s"))
                 controller.longExposure(plan.totalMs) { lpUpdate { it.copy(run = it.run?.copy(startAtMs = nowMs(), open = true)) } }
             } finally {
                 lpUpdate { it.copy(run = null) }
+                withContext(kotlinx.coroutines.NonCancellable) { controller.restoreSettings(before) }
             }
             str(R.string.seq_lp_done, secs)
         }

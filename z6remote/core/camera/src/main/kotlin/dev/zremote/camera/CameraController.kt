@@ -494,6 +494,25 @@ class CameraController(
         }
     }
 
+    /**
+     * Réglages imposés le temps d'une prise (pinceau lumineux : mode M, vue par vue, ISO auto coupé), dans l'ordre
+     * donné : chacun n'est changé que si le boîtier l'accepte. Renvoie les valeurs d'origine, pour [restoreSettings].
+     */
+    suspend fun forceSettings(wanted: List<Pair<Int, PtpValue>>): List<Pair<Int, PtpValue>> {
+        val before = ArrayList<Pair<Int, PtpValue>>()
+        for ((code, v) in wanted) {
+            val d = _properties.value[code] ?: continue
+            if (d.current == v || v !in d.allowedValues().orEmpty()) continue
+            runCatching { setProperty(code, v) }.onSuccess { before += code to d.current }
+        }
+        return before
+    }
+
+    /** Rétablit les valeurs rendues par [forceSettings], dans l'ordre inverse. */
+    suspend fun restoreSettings(before: List<Pair<Int, PtpValue>>) {
+        for ((code, v) in before.asReversed()) runCatching { setProperty(code, v) }
+    }
+
     /** Pose B possible (boîtier en mode M) : sinon [longExposure] échoue. */
     fun bulbAvailable(): Boolean {
         val code = shutterCode ?: return false

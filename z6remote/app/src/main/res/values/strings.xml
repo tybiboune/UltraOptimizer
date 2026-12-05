@@ -639,7 +639,7 @@
     <string name="detector_failed">Face and pose recognition unavailable on this phone</string>
     <string name="menu_lp">Light painting</string>
     <string name="lp_title">Synchronised light painting</string>
-    <string name="lp_help">Draw the figure on the frozen live view, rehearse, then shoot: during the bulb exposure the screen, turned toward the model, shows where to move the light and when to switch it on or off. Camera in M mode.</string>
+    <string name="lp_help">Draw the figure on the frozen live view, rehearse, then shoot: during the bulb exposure the screen, turned toward the model, shows where to move the light and when to switch it on or off. The app sets the camera to M, single frame, fixed ISO and bulb, then restores its settings.</string>
     <string name="lp_open">Draw</string>
     <string name="lp_undo">Undo</string>
     <string name="lp_clear">Clear</string>
@@ -668,7 +668,8 @@
     <string name="lp_done">DONE</string>
     <string name="lp_rehearsal">Rehearsal</string>
     <string name="lp_bulb">Bulb</string>
-    <string name="lp_needs_m">Light painting needs bulb: set the camera to M mode</string>
+    <string name="lp_needs_m">Bulb unavailable: the camera refuses M mode from the phone, turn its mode dial to M</string>
+    <string name="lp_preparing">Setting the camera: M, single frame, fixed ISO</string>
     <string name="seq_lp">Light painting</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Light painting: %1$s s exposure</string>
     <string name="lp_description">Drawing area</string>

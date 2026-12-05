@@ -16,7 +16,9 @@
   2 min). **Répéter** joue le guide sans déclencher ; **Lancer la pose** laisse 3 s pour se placer, puis ouvre une pose B
   de la durée du tracé : l'écran, tourné vers le modèle (en **miroir**, luminosité au maximum, fond noir), montre le point
   à suivre, la part déjà tracée, la suite en pointillés, et quand **allumer** ou **éteindre** pour passer au trait suivant,
-  avec un bip à chaque changement. Le guide démarre à l'ouverture effective de l'obturateur. Boîtier en mode M.
+  avec un bip à chaque changement. Le guide démarre à l'ouverture effective de l'obturateur. Les modes exigés sont
+  imposés le temps de la pose : **M**, **vue par vue**, **ISO auto coupé**, vitesse **Bulb** ; tout est rétabli
+  ensuite. Si le boîtier refuse le mode M à distance (sélecteur de mode), l'appli demande de le tourner sur M.
 - Maquette : `docs/maquettes/pinceau-declencheur.html`.
 - **Double exposition (niveaux Avancé et Pro)** : la première vue (prise depuis la tuile « Double expo », ou n'importe
   quelle photo de la galerie via le bouton ◎◎) est fusionnée **en direct** avec la visée : ce que l'on voit est déjà le
