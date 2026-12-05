@@ -15,6 +15,7 @@ import dev.zremote.app.ui.UiLevel
 import dev.zremote.app.ui.VoiceMode
 import dev.zremote.camera.AutoTransfer
 import dev.zremote.camera.CameraController
+import dev.zremote.camera.NikonPairing
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.ReconnectPolicy
 import dev.zremote.camera.PeakingLevel
@@ -36,9 +37,13 @@ import dev.zremote.sim.PtpIpSimulator
 import dev.zremote.ptpip.PTPIP_PORT
 import dev.zremote.ptpip.PtpIpClient
 import dev.zremote.ptpip.PtpIpConfig
+import dev.zremote.ptpip.PtpIpInitFailedException
 import dev.zremote.ptpip.PtpTransport
 import dev.zremote.ptpip.PtpUsbClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +72,8 @@ data class Settings(
     val routerMode: Boolean = false,
     val handling: Handling = Handling(),
     val looks: LookState = LookState(),
+    /** Priorité des commandes au téléphone (ChangeCameraMode) ; sinon le boîtier garde la main. */
+    val phonePriority: Boolean = true,
 )
 
 /**
@@ -111,6 +118,7 @@ class CameraSession(private val app: Application) {
                     e.split('=').takeIf { it.size == 2 }?.let { (id, h) -> h.toFloatOrNull()?.let { id to it } }
                 }?.toMap() ?: emptyMap(),
             ),
+            phonePriority = prefs.getBoolean("phonePriority", true),
         ),
     )
 
@@ -118,12 +126,14 @@ class CameraSession(private val app: Application) {
         prefs.getString(key, null)?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: def
 
     fun updateSettings(f: (Settings) -> Settings) {
+        val before = settings.value.phonePriority
         val s = settings.updateAndGet(f)
+        if (s.phonePriority != before) scope.launch { runCatching { controller.setHostControl(s.phonePriority) } }
         prefs.edit {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode); remove("immersive")
+            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority)
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
             putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
@@ -136,14 +146,42 @@ class CameraSession(private val app: Application) {
 
     private fun MutableStateFlow<Settings>.updateAndGet(f: (Settings) -> Settings): Settings { update(f); return value }
 
-    /** GUID stable : si l'appairage Nikon repose sur l'identité de l'initiateur, il doit survivre aux redémarrages. */
+    /**
+     * GUID stable : le boîtier lie l'appairage d'un profil au GUID de l'hôte. Celui déjà retenu est gardé ; sinon il est
+     * tiré de l'identifiant Android de l'appli (stable pour ce téléphone, même après réinstallation ou effacement des
+     * données) : l'appairage n'est jamais à refaire, ni le profil du boîtier à recréer.
+     */
     private val guid: ByteArray by lazy {
         prefs.getString("guid", null)?.let { h -> ByteArray(16) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
-            ?: PtpIpConfig.randomGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
+            ?: stableGuid().also { g -> prefs.edit { putString("guid", g.joinToString("") { "%02x".format(it) }) } }
+    }
+
+    @android.annotation.SuppressLint("HardwareIds")
+    private fun stableGuid(): ByteArray {
+        val id = android.provider.Settings.Secure.getString(app.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        if (id.isNullOrBlank()) return PtpIpConfig.randomGuid()
+        return java.security.MessageDigest.getInstance("SHA-256").digest("zremote-ptpip:$id".toByteArray()).copyOf(16)
+    }
+
+    /**
+     * Ouverture de l'appli : si le téléphone est déjà sur le Wi-Fi du boîtier retenu (réseau enregistré), connexion
+     * sans rien toucher. Rend vrai si elle est lancée.
+     */
+    fun autoConnect(): Boolean {
+        val s = settings.value
+        if (demo != null || usbDevice != null || s.routerMode || s.ssid.isBlank()) return false
+        val st = controller.state.value
+        if (st !is ControllerState.Idle && st !is ControllerState.Failed) return false
+        if (wifi.existing(s.ssid, s.host.trim().ifEmpty { "192.168.1.1" }) == null) return false
+        connect(s.ssid, s.host, "")
+        log("ouverture de l'appli : téléphone déjà sur « ${s.ssid} », connexion automatique")
+        return true
     }
 
     /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
-    val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000))
+    val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000)).also { c ->
+        c.hostControl = settings.value.phonePriority // avant toute connexion : pas de course avec la première session
+    }
     val runner = SequenceRunner(scope)
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
     val presets = PresetStore(app)
@@ -232,7 +270,7 @@ class CameraSession(private val app: Application) {
         scope.launch {
             try {
                 demo?.close()
-                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer()))
+                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer(), bodyPriority = true, vendorCodesOp = true))
                 usbDevice = null; link.value = Link.DEMO
                 controller.connect()
             } finally {
@@ -294,18 +332,127 @@ class CameraSession(private val app: Application) {
         val direct = !s.routerMode && s.ssid.isNotBlank()
         val standby = (controller.state.value as? ControllerState.Reconnecting)?.standby == true
         if (direct && standby && wifi.visible(s.ssid) == false) throw IOException("${s.ssid} hors de portée (boîtier en veille)")
-        val factory = if (!direct) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
-        val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
-        try {
-            client.connect()
-        } catch (t: Throwable) {
-            client.close(); throw t
+        val key = "paired:" + (if (direct) s.ssid else s.host.trim())
+        log(if (direct) "Wi-Fi direct « ${s.ssid} », hôte ${s.host.trim()}" else "Mode routeur, hôte ${s.host.trim().ifEmpty { "?" }}")
+
+        var host = s.host.trim(); var port = PTPIP_PORT
+        var discovered = false
+
+        /** Réseau du boîtier (redemandé s'il a été perdu, p. ex. Wi-Fi du boîtier redémarré) ; mDNS au premier essai. */
+        suspend fun route(): Pair<SocketFactory, Pair<String, Int>> {
+            val n = if (direct) {
+                val had = wifi.connected
+                wifi.onStep = ::log
+                wifi.connect(s.ssid, passphrase.ifEmpty { null }, s.host.trim().ifEmpty { "192.168.1.1" }, askUser = { wifiPanel.tryEmit(passphrase) })
+                    .also { if (!had) log("Wi-Fi obtenu, téléphone ${wifi.localAddresses(it)}") }
+            } else wifi.active()
+            n?.takeUnless { discovered }?.let { net ->
+                discovered = true
+                val found = wifi.discoverPtp(net)
+                if (found.isEmpty()) log("mDNS : aucun service PTP annoncé")
+                found.forEach { log("mDNS : $it") }
+                found.firstOrNull { it.ip != null }?.let { sv ->
+                    if (sv.ip != host) log("adresse annoncée ${sv.ip} utilisée")
+                    host = sv.ip!!; port = sv.port ?: PTPIP_PORT
+                    when (sv.needsPairing) {
+                        true -> if (prefs.getBoolean(key, false)) { log("le boîtier demande un appairage"); prefs.edit { remove(key) } }
+                        false -> prefs.edit { putBoolean(key, true) }
+                        null -> {}
+                    }
+                }
+            }
+            if (host.isEmpty()) throw IOException(app.getString(R.string.err_no_host))
+            return (if (direct) n!!.socketFactory else SocketFactory.getDefault()) to (host to port)
         }
-        return client
+
+        /** Connexion PTP/IP ; refus ou absence de route réessayés jusqu'à [deadlineMs] (service pas encore prêt). */
+        suspend fun dial(deadlineMs: Long, pause: Long): PtpIpClient {
+            val end = System.currentTimeMillis() + deadlineMs
+            var n = 0
+            while (true) {
+                n++
+                var c: PtpIpClient? = null
+                try {
+                    val (factory, target) = route()
+                    c = PtpIpClient(PtpIpConfig(target.first, target.second, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
+                    c.connect(); log("PTP/IP ${target.first}:${target.second} : session d'initialisation acceptée (essai $n)"); return c
+                } catch (e: CancellationException) {
+                    c?.close(); throw e
+                } catch (t: Throwable) {
+                    c?.close()
+                    log("essai $n : ${t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
+                    // Raison 1 : le profil du boîtier est appairé à un autre hôte → appairage à refaire
+                    if (t is PtpIpInitFailedException) { prefs.edit { remove(key) }; throw t }
+                    // Réseau du boîtier perdu (Wi-Fi redémarré : ENONET, ENETUNREACH…) : le redemander à Android
+                    if (direct && (!wifi.connected || (t is java.net.SocketException && t !is java.net.ConnectException))) {
+                        log("réseau du boîtier perdu : nouvelle demande au prochain essai")
+                        wifi.release()
+                    }
+                    if (System.currentTimeMillis() + pause > end) throw t
+                    delay(pause)
+                }
+            }
+        }
+
+        val client = dial(if (standby) 0 else 20_000, 2_000)
+        if (prefs.getBoolean(key, false)) { log("déjà appairé avec ce boîtier : pas de code à valider"); return client }
+        val outcome = try {
+            NikonPairing.pair(client, ::askPairingCode, { pairing.value?.done?.await() }, log = ::log)
+        } catch (t: Throwable) {
+            log("appairage interrompu : ${t.javaClass.simpleName} ${t.message.orEmpty()}")
+            client.close(); throw t
+        } finally {
+            pairing.value = null
+        }
+        prefs.edit { putBoolean(key, true) }
+        if (outcome == NikonPairing.Outcome.NOT_NEEDED) return client
+        // Appairé : fermer sans CloseSession ; le boîtier redémarre son Wi-Fi, puis on se reconnecte avec le même GUID
+        client.close()
+        log("sockets fermés sans CloseSession ; attente du boîtier")
+        delay(3_000)
+        return dial(120_000, 3_000)
+    }
+
+    /** Demande d'ouvrir les réglages Wi-Fi (clé à copier) : Android n'a pas rejoint le réseau du boîtier seul. */
+    val wifiPanel = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Journal de la dernière connexion (étapes datées), affiché et partageable en cas d'échec. */
+    val connectLog = MutableStateFlow<List<String>>(emptyList())
+    private var logStart = 0L
+
+    private fun log(line: String) {
+        val now = System.currentTimeMillis()
+        if (connectLog.value.isEmpty()) logStart = now
+        connectLog.update { (it + "+%.1f s  %s".format((now - logStart) / 1000.0, line)).takeLast(120) }
+    }
+
+    /** Demande d'appairage en cours (code à comparer avec celui du boîtier), affichée par l'interface. */
+    class PairingPrompt(val code: String) {
+        val answer = CompletableDeferred<Boolean>()
+        val done = CompletableDeferred<Unit>()
+        val confirmed = MutableStateFlow(false)
+        fun reply(ok: Boolean) { confirmed.value = ok; answer.complete(ok) }
+    }
+
+    val pairing = MutableStateFlow<PairingPrompt?>(null)
+
+    private suspend fun askPairingCode(code: String): Boolean {
+        val p = PairingPrompt(code)
+        pairing.value = p
+        return p.answer.await()
+    }
+
+    /** Oublie l'appairage Wi-Fi (le boîtier le redemandera à la prochaine connexion). */
+    fun forgetPairing() {
+        val s = settings.value
+        prefs.edit { remove("paired:" + s.ssid); remove("paired:" + s.host.trim()) }
     }
 
     /** Réseaux Wi-Fi visibles par le téléphone (pour retrouver celui du boîtier). */
     suspend fun nearbyNetworks(): List<String> = wifi.nearbyNetworks()
+
+    /** Cause probable d'un balayage vide. */
+    val scanIssue get() = wifi.lastScanIssue
 
     fun connect(ssid: String, host: String, pass: String, routerMode: Boolean = false) {
         demo?.close(); demo = null
@@ -315,6 +462,7 @@ class CameraSession(private val app: Application) {
         passphrase = if (routerMode) "" else pass.ifEmpty { keys.get(net).orEmpty() }
         if (!routerMode && pass.isNotEmpty()) keys.put(net, pass)
         updateSettings { it.copy(ssid = net, host = host.trim(), routerMode = routerMode) }
+        connectLog.value = emptyList()
         controller.connect()
     }
 

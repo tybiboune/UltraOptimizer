@@ -58,10 +58,44 @@ class NikonCamera(val client: PtpTransport) {
         return propValue(code, dataType)
     }
 
+    /**
+     * Pilotage par l'hôte (ChangeCameraMode 0x90C2, « full PC control mode » selon libgphoto2) : [host] vrai, le
+     * téléphone a la main sur les réglages (le boîtier les rend modifiables) ; faux, les commandes du boîtier reprennent
+     * la priorité. Rend false si le boîtier refuse (ChangeCameraModeFailed) ou ne connaît pas l'opération.
+     * Hypothèse H27, à valider sur Z6 III.
+     */
+    suspend fun changeCameraMode(host: Boolean): Boolean {
+        if (!supports(NikonOp.CHANGE_CAMERA_MODE)) return false
+        return client.transaction(NikonOp.CHANGE_CAMERA_MODE, listOf(if (host) 1 else 0)).isOk
+    }
+
     /** Propriétés Nikon propriétaires annoncées par GetVendorPropCodes (tableau u16). */
     suspend fun vendorPropCodes(): List<Int> {
         requireOp(NikonOp.GET_VENDOR_PROP_CODES)
         return PtpReader(client.call(NikonOp.GET_VENDOR_PROP_CODES).data).u16Array()
+    }
+
+    /**
+     * Codes de réglages propres au boîtier par GetVendorCodes (0x9439, Z récents dont le Z6 III, qui n'ont plus 0x90CA).
+     * Tableau de codes 32 bits (codes étendus 0x1Dxxx compris) ou, à défaut, 16 bits, selon la taille reçue.
+     */
+    suspend fun vendorCodes(): List<Int> = parseVendorCodes(vendorCodesRaw(0))
+
+    /** Réponse brute de GetVendorCodes (diagnostic : format encore à confirmer sur Z6 III). */
+    suspend fun vendorCodesRaw(param: Int): ByteArray {
+        requireOp(NikonOp.GET_VENDOR_CODES)
+        return client.call(NikonOp.GET_VENDOR_CODES, param).data
+    }
+
+    private fun parseVendorCodes(data: ByteArray): List<Int> {
+        if (data.size < 4) return emptyList()
+        val r = PtpReader(data)
+        val n = r.u32Unsigned()
+        return when (data.size.toLong()) {
+            4 + 4 * n -> List(n.toInt()) { r.u32() }
+            4 + 2 * n -> List(n.toInt()) { r.u16() }
+            else -> emptyList()
+        }
     }
 
     /** Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). */
@@ -180,6 +214,10 @@ class NikonCamera(val client: PtpTransport) {
         else try { client.call(NikonOp.GET_LARGE_THUMB, handle).data.takeIf { it.isNotEmpty() } ?: thumbnail(handle) }
         catch (_: dev.zremote.ptpip.PtpResponseException) { thumbnail(handle) }
 
+    /** Les [length] premiers octets d'un fichier (GetPartialObject), pour en lire l'EXIF ; null si le boîtier ne sait pas. */
+    suspend fun head(handle: Int, length: Int): ByteArray? =
+        if (!supports(Op.GET_PARTIAL_OBJECT) || length <= 0) null else client.call(Op.GET_PARTIAL_OBJECT, handle, 0, length).data
+
     /** Supprime un fichier de la carte (DeleteObject standard, format 0 = tout format). */
     suspend fun deleteObject(handle: Int) {
         requireOp(Op.DELETE_OBJECT)
@@ -228,6 +266,9 @@ data class CaptureTiming(val commandMs: Long, val totalMs: Long)
 class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
     /** Largeur et hauteur du JPEG, ou null si illisibles. */
     val size: Pair<Int, Int>? by lazy { JpegInfo.size(jpeg) }
+
+    /** Repère du boîtier (image entière, zone affichée) lu dans l'en-tête (hypothèse H28), null si illisible. */
+    val space: LvSpace? by lazy { LvSpace.parse(header) }
 
     /** Zone AF du boîtier lue dans l'en-tête (hypothèse H24), null si absente ou incohérente. */
     val af: AfFrame? by lazy { AfFrame.parse(header) }

@@ -1,5 +1,96 @@
 # Version suivante (en cours)
 
+- **Looks réglables après la prise, en relecture comme dans la galerie** : bouton « Ajuster » sous la rangée de looks —
+  intensité et recette complète (couleur, couleur partielle, teintes, tonalité, virage, matière, optique et fuites de
+  lumière, cadre), aperçu en direct ; l'enregistrement rend la photo en pleine définition avec ces réglages, sans
+  toucher au look de la visée ; « Revenir à l'origine » et « Enregistrer comme nouveau look ».
+- **Pleine définition au zoom dans la visionneuse** : au-delà de ×1,3, la zone visible est décodée depuis le fichier
+  complet (JPEG de la carte rapatrié une fois en cache, 8 derniers gardés ; versions au look depuis le téléphone), à la
+  définition de l'écran, après chaque geste ; pastille « HD » pendant le chargement. Avant, l'aperçu du boîtier (~1–2 Mpx)
+  ou la version à 2048 px étaient simplement agrandis. Un look ajouté réutilise le JPEG déjà rapatrié.
+- **Appairage Wi-Fi une fois pour toutes** : GUID de l'hôte tiré de l'identifiant Android de l'appli quand aucun n'est
+  retenu (stable même après réinstallation ou effacement des données ; le GUID déjà appairé est gardé) ; à l'ouverture
+  de l'appli, connexion automatique si le téléphone est déjà sur le Wi-Fi du boîtier retenu.
+- **Galerie : versions au look visibles** : la vignette d'une version restait noire et la visionneuse montrait
+  l'original — la lecture des dimensions (`inJustDecodeBounds`, qui rend toujours null) était prise pour un échec.
+- **Recherche des réseaux Wi-Fi** : si elle ne trouve rien sous Android 13+, la localisation est demandée (certains
+  constructeurs l'exigent malgré « Appareils à proximité ») puis la recherche est relancée.
+- **Wi-Fi du boîtier rejoint dans les réglages du téléphone** (certains téléphones, dont Honor sous Android 15, ne
+  rejoignent pas le boîtier sur demande de l'appli) : un réseau Wi-Fi déjà rejoint dans le sous-réseau du boîtier et sans
+  Internet est utilisé tel quel ; à défaut la demande à Android est limitée à 20 s, puis le panneau Wi-Fi s'ouvre (clé
+  copiée) et l'appli reprend dès que le téléphone est sur le réseau. Après l'appairage, l'appli attend que le téléphone
+  revienne seul sur le réseau enregistré. Veille : une recherche Wi-Fi vide ne fait plus croire le boîtier hors de portée.
+- **Reconnexion après appairage, d'après le journal du Z6 III** : le boîtier refuse les connexions ~20 s puis coupe son
+  Wi-Fi (ENONET) ; l'appli redemande alors le réseau à Android et réessaie jusqu'à 2 min au lieu d'abandonner. Recherche
+  mDNS limitée au premier essai (rien n'est annoncé en connexion directe). Recherche des réseaux : cause affichée quand
+  elle ne donne rien (localisation coupée, permission, Wi-Fi coupé).
+- **Diagnostic Wi-Fi** : journal daté de chaque étape (réseau obtenu, adresses, annonces mDNS du boîtier, essais PTP/IP,
+  étapes de l'appairage), affiché sous l'échec et partageable ; bouton « Refaire l'appairage ». Le boîtier est cherché en
+  mDNS (`_ptp._tcp`) : adresse réelle et état d'appairage annoncé (`apps=PAIR` / `$DSC`) pris en compte ; en mode routeur,
+  l'adresse IP peut rester vide. Connexion refusée ou sans route réessayée 20 s (90 s après l'appairage, le temps que le
+  boîtier redémarre son Wi-Fi), réseau du boîtier redemandé s'il a été perdu.
+- **Appairage Wi-Fi automatique des Z récents** (Z6 III, d'après libgphoto2 et NikonLink) : à la première connexion
+  d'un profil, l'appli ouvre la session, lit le code d'appairage (0x952B, mode appairage 0x9439/9 en secours), l'affiche
+  en grand pour comparaison, renvoie l'accord (0x935A), détecte la validation sur le boîtier (DeviceInfoChanged), puis
+  ferme sans CloseSession et se reconnecte seule avec le même GUID. Appairage retenu par réseau ; refus « profil appairé
+  ailleurs » (InitFail 1) expliqué et appairage oublié. Guide : « Connexion à l'ordinateur » (pas SnapBridge ni ML-L7),
+  aide enrichie (une seule appli à la fois). Simulateur et tests.
+- **Zones AF et modes AF des hybrides Z** (codes relevés dans libgphoto2) : la zone AF passe aussi par la propriété
+  standard FocusMeteringMode (0x501C) et, sur 0xD05D (StillFocusMeteringMode des Z) comme sur 0xD061 (StillFocusMode),
+  la table se choisit sur les valeurs du boîtier — valeurs Z 0x80xx (précision, point sélectif, dynamique, zone large
+  S/L/C1/C2, suivi 3D, auto ; AF-S, AF-C, AF-F, MF) ou valeurs des reflex. Les scènes prennent le premier code qui propose
+  la zone voulue. Codes des Z récents (mode silencieux 0x1D011, type d'obturateur, zones C1/C2…) relevés dans le rapport.
+- **Plus rien hors d'atteinte dans le menu rapide** : sous le niveau Pro, chaque page (AF, exposition, image) finit par
+  une tuile « Plus de réglages » qui passe au niveau suivant — zone AF (suivi 3D…), détection du sujet, MF et réglages
+  du boîtier en Avancé ; réglages fins de l'AF en Pro.
+- **Rapport du boîtier enrichi** : valeurs autorisées de chaque réglage lu, réglages refusés avec leur code, réponse
+  brute de GetVendorCodes — pour caler les correspondances Z6 III restantes.
+- **Tous les réglages du Z6 III accessibles** : le boîtier ne liste plus ses réglages Nikon par GetVendorPropCodes
+  (0x90CA, absent) mais par GetVendorCodes (0x9439), désormais lu ; surtout, chaque réglage connu de l'application est
+  essayé directement, annoncé ou non. Vitesse, ISO auto, zones AF, Picture Control… réapparaissent, en M comme ailleurs.
+- **Conseils d'exposition de photographe** : le levier dépend du mode, selon le triangle d'exposition enseigné en école.
+  En P, A, S (ou M avec ISO auto), la mesure est trompée : correction d'exposition (2/3 IL). En M : trop clair → retour
+  vers l'ISO de base, puis vitesse plus rapide, puis fermer (jusqu'à f/11, diffraction) ; trop sombre → vitesse plus lente
+  tant qu'elle reste sûre à main levée (1/60 s), puis ISO jusqu'à 3200, puis ouvrir, puis ISO au-delà. Sans écrêtage, en
+  A ou P sans ISO auto : vitesse sous 1/60 s → monter l'ISO (bougé) ; ISO ≥ 1600 à plus de 1/1000 s → le baisser (bruit).
+  Chaque conseil s'applique d'un geste avec la valeur exacte.
+- **Toucher pour mettre au point corrigé** (USB et Wi-Fi) : le point touché est traduit dans le repère de l'image entière
+  donné par l'en-tête de visée (6048×4032 sur Z6 III), loupe comprise, et non plus dans celui du petit JPEG de visée,
+  qui envoyait le collimateur dans le coin supérieur gauche. L'en-tête des hybrides Z, décalé de 8 octets (taille de
+  l'en-tête et des données en tête), est reconnu — relevé sur Z6 III firmware 2.00 grâce au rapport du boîtier (H28
+  confirmée). Le cadre AF affiché suit la même lecture. Un refus du déplacement du collimateur (zone AF automatique)
+  n'empêche plus l'autofocus.
+- **Rapport du boîtier** dans le diagnostic partagé : opérations reconnues, priorité obtenue, réglages restés en lecture
+  seule, repère et en-tête de visée, résultat du dernier toucher — de quoi corriger à distance ce qui coince sur le boîtier.
+- **Priorité des commandes au téléphone** (USB et Wi-Fi) : à la connexion, l'application demande au boîtier de lui
+  céder la main (opération Nikon ChangeCameraMode, comme les logiciels de pilotage sur ordinateur) ; les réglages qu'il
+  gardait en lecture seule deviennent modifiables depuis le téléphone. Il la reprend à la déconnexion. Outils › Priorité
+  des commandes : Téléphone (par défaut) ou Boîtier. Si le boîtier refuse, un message le dit. Le mode d'exposition
+  (P, S, A, M) peut rester fixé par la molette. Hypothèse H27, à confirmer sur Z6 III.
+- **Versions d'une photo** : avec « Look + original », les deux sont associées dans la galerie (pastille ambrée sur la
+  vignette, nombre de versions). Dans la visionneuse, une rangée « Original · versions » sous la photo : un toucher passe
+  de l'une à l'autre, le choix suit d'une photo à l'autre, maintenir le doigt sur une version montre l'original. La
+  corbeille efface la version montrée (téléphone seulement), le téléchargement ne vise que l'original.
+- **Ajouter un look après coup** : « + Look » dans la visionneuse, choix parmi les vignettes avec aperçu immédiat sur la
+  photo, puis rendu en pleine définition depuis l'original de la carte ; un look déjà enregistré est remplacé.
+- **Galerie ouverte pendant la prise** : la nouvelle vue y paraît aussitôt, en tête.
+- **Outils uniformisés** : bracketing, timelapse, pose longue et empilement se règlent et se lancent dans le menu
+  rapide même (choix, crans, bouton de départ ambre), sans page à part. La page Outils reprend les mêmes cellules
+  (séquences, scènes, niveau d'interface, préréglages, studio, transfert, diagnostic) : plus de formulaires de l'ancien style.
+- **Bracketing à tous les niveaux** (Simple compris), **empilement de mises au point dès le mode Avancé**, en tuiles
+  du menu rapide (plus réglage fin caché).
+- **Partout le même style** : recette des looks (curseurs en cellules « Nom · valeur »), confirmations (suppression,
+  déconnexion, câble USB), barre de sélection et transferts de la galerie, écran de connexion (boutons, champs, mode
+  routeur), pastille de séquence.
+- **Flou corrigé** : « Flou artistique » diffuse vraiment l'image (mélange avec sa version floue, au lieu d'un simple
+  contraste local) ; le flou de « Miniature » est près de trois fois plus fort. GPU et CPU identiques.
+- **Galerie** : pincer la grille agrandit ou réduit les vignettes (1 à 8 par rangée ; aussi par actions d'accessibilité).
+- **Visionneuse plein écran** : toucher une photo l'ouvre ; glisser passe à la voisine, pincer agrandit jusqu'à ×8 et
+  déplace, double appui ×1 ↔ ×2,5. Comme en visée, DISP fait passer les informations de image seule → essentielles
+  (mode, vitesse, ouverture, ISO, correction) → complètes (focale, objectif, mesure, flash, fichier, histogramme) ;
+  AF superpose la zone de mise au point enregistrée par le boîtier. Photos en portrait redressées (orientation EXIF).
+  - EXIF lu en tête du fichier (256 Ko au plus, GetPartialObject), JPEG comme NEF ; zone AF tirée du MakerNote
+    Nikon (AFInfo2, hypothèse H26 à confirmer sur Z6 III). Le simulateur écrit le même EXIF.
 - **Looks : 34 rendus** au lieu de 14 : vingt nouveaux, inspirés des simulations de film décrites dans
   `docs/recherche/fujifilm-looks.md` (noms et réglages propres) : Négatif neutre, Négatif portrait, Négatif grand
   public, Nostalgie couleur, Réaliste, Diapo douce, Diapo intense, Ciné neutre, N&B portrait, Périmé vert / rouge /

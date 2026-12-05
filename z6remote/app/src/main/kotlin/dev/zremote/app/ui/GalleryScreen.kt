@@ -46,6 +46,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,13 +75,28 @@ import java.util.Locale
 @Composable
 fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Vignettes par rangée : pincer pour en changer ; informations et zone AF de la visionneuse, gardées
+    var columns by rememberSaveable { mutableIntStateOf(3) }
+    var viewerInfo by rememberSaveable { mutableIntStateOf(1) }
+    var viewerAf by rememberSaveable { mutableStateOf(true) }
+    // Look montré dans la visionneuse quand une photo en a une version (null : l'original)
+    var viewerLook by rememberSaveable { mutableStateOf<String?>(null) }
+    var dropVersion by remember { mutableStateOf<LookVersion?>(null) }
+    val haptic = LocalHapticFeedback.current
+    fun resize(delta: Int) {
+        val n = (columns + delta).coerceIn(1, MAX_COLUMNS)
+        if (n != columns) { columns = n; haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    }
     // Sélection multiple (appui long) ; les fichiers disparus de la carte en sortent d'eux-mêmes
     var selection by rememberSaveable { mutableStateOf(listOf<Int>()) }
     val present = ui.handles.orEmpty().toSet()
     val chosen = selection.filter { it in present }
     var confirm by rememberSaveable { mutableStateOf<List<Int>?>(null) }
     BackHandler { if (chosen.isNotEmpty()) selection = emptyList() else actions.back() }
+    val bigger = stringResource(R.string.gallery_bigger)
+    val smaller = stringResource(R.string.gallery_smaller)
     fun toggle(h: Int) { selection = if (h in chosen) chosen - h else chosen + h }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (chosen.isEmpty()) {
@@ -80,16 +106,12 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                     IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Amber.copy(alpha = 0.14f)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = Color.White) }
                     Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() }) {
-                        Text(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all))
-                    }
-                    TextButton(onClick = { confirm = chosen }) {
-                        Icon(ZIcons.Delete, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
-                        Text(stringResource(R.string.gallery_delete), Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.error)
-                    }
+                    ZButton(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all),
+                        { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() })
+                    ZButton(stringResource(R.string.gallery_delete), { confirm = chosen }, Modifier.padding(start = 5.dp, end = 4.dp), danger = true)
                 }
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -102,7 +124,14 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                 ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 ui.handles == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 ui.handles.isEmpty() -> Text(stringResource(R.string.gallery_empty), Modifier.padding(16.dp))
-                else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                else -> LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("gallery_grid")
+                    .pinchColumns(::resize)
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction(bigger) { resize(-1); true },
+                            CustomAccessibilityAction(smaller) { resize(+1); true },
+                        )
+                    },
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -112,36 +141,48 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                         }
                     }
                     items(ui.handles, key = { it }) { h ->
-                        Thumb(h, actions, h in chosen, onLongClick = { toggle(h) }) { if (chosen.isEmpty()) selected = h else toggle(h) }
+                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
+                            if (chosen.isEmpty()) selected = h else toggle(h)
+                        }
                     }
                 }
             }
         }
     }
-    selected?.let { h -> DetailDialog(h, actions, onDelete = { confirm = listOf(h) }, onDismiss = { selected = null }) }
+    selected?.takeIf { ui.handles.orEmpty().isNotEmpty() }?.let { h ->
+        PhotoViewer(ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
+            onDelete = { confirm = listOf(it) }, onClose = { selected = null },
+            versions = ui.versions, looks = ui.looks, rendering = ui.rendering, preferred = viewerLook, onPreferred = { viewerLook = it },
+            onDeleteVersion = { dropVersion = it })
+    }
+    }
+    dropVersion?.let { v ->
+        ZConfirm(stringResource(R.string.version_delete_title, v.name), stringResource(R.string.gallery_delete),
+            { actions.deleteVersion(v); dropVersion = null }, { dropVersion = null }, stringResource(R.string.cancel_action), danger = true) {
+            ZNote(stringResource(R.string.version_delete_text))
+        }
+    }
     confirm?.let { targets ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size)) },
-            text = { Text(stringResource(R.string.delete_confirm_text)) },
-            confirmButton = {
-                TextButton(onClick = { actions.delete(targets); selection = emptyList(); confirm = null }) {
-                    Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel_action)) } },
-        )
+        ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size), stringResource(R.string.gallery_delete),
+            { actions.delete(targets); selection = emptyList(); confirm = null }, { confirm = null }, stringResource(R.string.cancel_action), danger = true) {
+            ZNote(stringResource(R.string.delete_confirm_text))
+        }
     }
 }
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
-    val photoDescription = stringResource(R.string.photo_description, handle)
+private fun Thumb(
+    handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, versions: Map<String, List<LookVersion>>,
+    modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit,
+) {
     val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
+    val looked = info?.let { versions[versionKey(it.filename)]?.size } ?: 0
+    val photoDescription = stringResource(R.string.photo_description, handle) +
+        (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "")
     Box(
-        Modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(if (checked) Modifier.border(2.5.dp, Amber, MaterialTheme.shapes.small) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = photoDescription; selected = checked },
@@ -150,7 +191,13 @@ private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, onLong
         if (checked) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).background(Amber, CircleShape), contentAlignment = Alignment.Center) {
             Icon(ZIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
         }
-        info?.let { i ->
+        // Versions au look gardées sur le téléphone : pastille ambrée, le nombre si la place le permet
+        if (looked > 0) Row(Modifier.align(Alignment.TopEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ZIcons.Look, null, Modifier.size(11.dp), tint = Amber)
+            if (tag) Text("$looked", Modifier.padding(start = 3.dp), color = Amber, style = MaterialTheme.typography.labelSmall)
+        }
+        if (tag) info?.let { i ->
             val tag = i.filename.substringAfterLast('.', "").uppercase()
             Text(tag, Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                 color = if (i.format == ObjectFormat.JPEG) Color.White else Amber, style = MaterialTheme.typography.labelSmall)
@@ -159,39 +206,12 @@ private fun Thumb(handle: Int, actions: GalleryActions, checked: Boolean, onLong
 }
 
 @Composable
-private fun DetailDialog(handle: Int, actions: GalleryActions, onDelete: () -> Unit, onDismiss: () -> Unit) {
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
-    val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(info?.filename ?: "…") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                image?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1.5f), contentScale = ContentScale.Fit) }
-                info?.let { i ->
-                    Text("${i.imageWidth} × ${i.imageHeight} · ${sizeText(i.compressedSize)}", style = MaterialTheme.typography.bodySmall)
-                    Text(formatDate(i.captureDate, locale), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { actions.download(handle); onDismiss() }) { Text(stringResource(R.string.download)) } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { onDismiss(); onDelete() }) { Text(stringResource(R.string.gallery_delete), color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-            }
-        },
-    )
-}
-
-@Composable
 private fun TransferList(items: List<TransferItem>, onClear: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val active = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
             Text(if (active > 0) stringResource(R.string.transfers_active, active) else stringResource(R.string.transfers), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = onClear) { Text(stringResource(R.string.clear_finished)) }
+            ZButton(stringResource(R.string.clear_finished), onClear)
         }
         items.take(4).forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -224,4 +244,29 @@ fun sizeText(bytes: Long): String = when {
 fun formatDate(ptp: String, locale: Locale): String {
     val d = runCatching { java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT).parse(ptp.take(15)) }.getOrNull() ?: return ptp
     return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM, locale).format(d)
+}
+
+/** Vignettes par rangée, au plus. */
+private const val MAX_COLUMNS = 8
+
+/**
+ * Pincer la grille : écarter les doigts agrandit les vignettes (une colonne de moins), les rapprocher les réduit.
+ * Vu avant la grille (passe initiale) : deux doigts ne font ni défiler ni ouvrir une photo ; un doigt reste à elle.
+ */
+private fun Modifier.pinchColumns(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var scale = 1f
+        do {
+            val ev = awaitPointerEvent(PointerEventPass.Initial)
+            if (ev.changes.count { it.pressed } >= 2) {
+                scale *= ev.calculateZoom()
+                when {
+                    scale > 1.25f -> { onStep(-1); scale = 1f }
+                    scale < 0.8f -> { onStep(+1); scale = 1f }
+                }
+                ev.changes.forEach { it.consume() }
+            }
+        } while (ev.changes.any { it.pressed })
+    }
 }

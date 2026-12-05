@@ -122,6 +122,12 @@ object NikonOp {
     const val START_MOVIE_REC_IN_CARD = 0x920A
     const val END_MOVIE_REC = 0x920B
     const val TERMINATE_CAPTURE = 0x920C
+    /** Liste des codes propres au boîtier (Z récents, à la place de GetVendorPropCodes) : paramètre 0 = réglages. */
+    const val GET_VENDOR_CODES = 0x9439
+    /** Appairage Wi-Fi (Z récents) : code à 4 chiffres affiché par le boîtier (u32 nombre + un octet par chiffre). */
+    const val GET_PAIRING_CODE = 0x952B
+    /** Appairage Wi-Fi : résultat de la comparaison des codes (0x2001 correspond, 0x2002 refus). */
+    const val SET_PAIRING_RESULT = 0x935A
 }
 
 /**

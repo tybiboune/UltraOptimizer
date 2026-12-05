@@ -106,6 +106,7 @@ class FocusTest {
 
     @Test
     fun `AF-S - la mise au point reste ou on l'a faite`() = run { ctl, cam ->
+        ctl.liveView().first() // le toucher se fait sur la visée : son en-tête donne le repère du boîtier
         clock.set(2_000)
         val (bx, by) = ball(2_000)
         assertTrue(ctl.focusAt(bx, by))
@@ -123,6 +124,7 @@ class FocusTest {
 
     @Test
     fun `suivi 3D - toucher le sujet l'accroche, toucher ailleurs le decroche`() = run { ctl, cam ->
+        ctl.liveView().first() // le toucher se fait sur la visée : son en-tête donne le repère du boîtier
         ctl.setServo(AfServo.CONTINUOUS); ctl.setAfArea(AfArea.TRACKING_3D)
         clock.set(1_000)
         val (bx, by) = ball(1_000)
@@ -148,6 +150,24 @@ class FocusTest {
         assertEquals(start - 700, cam.focusPosition)
         assertTrue(ctl.manualFocus(20_000))
         assertFalse(ctl.manualFocus(100)) // butée
+    }
+
+    /** Loupe : la zone affichée est un détail de l'image entière ; un toucher et la zone AF s'y rapportent. */
+    @Test
+    fun `repere de visee - image entiere et loupe`() {
+        fun header(vararg v: Pair<Int, Int>) = ByteArray(64).also { b -> v.forEach { (o, x) -> b[o] = (x shr 8).toByte(); b[o + 1] = x.toByte() } }
+        val full = assertNotNull(LvSpace.parse(header(4 to 6048, 6 to 4032)))   // zone affichée absente : l'image entière
+        assertEquals(3024 to 2016, full.toCamera(0.5f, 0.5f))
+        assertEquals(6047 to 4031, full.toCamera(1f, 1f))
+        // Loupe ×4 centrée sur (4000, 1000) : 1512 × 1008 affichés
+        val h = header(4 to 6048, 6 to 4032, 8 to 1512, 10 to 1008, 12 to 4000, 14 to 1000, 16 to 300, 18 to 300, 20 to 4000, 22 to 1000)
+        val zoom = assertNotNull(LvSpace.parse(h))
+        assertEquals(4000 to 1000, zoom.toCamera(0.5f, 0.5f))
+        assertEquals(3244 to 496, zoom.toCamera(0f, 0f))
+        val af = assertNotNull(AfFrame.parse(h))
+        assertEquals(0.5f, af.cx, 1e-3f); assertEquals(0.5f, af.cy, 1e-3f)
+        assertEquals(300f / 1512, af.w, 1e-3f)
+        assertNull(LvSpace.parse(header(4 to 10, 6 to 10)))
     }
 
     @Test
@@ -176,5 +196,47 @@ class FocusTest {
         assertEquals(setOf(handles[0]), ctl.deleteObjects(listOf(handles[0])).failed.keys) // déjà supprimé
         assertEquals(listOf(handles[2], handles[3]), ctl.deleteObjects(listOf(handles[2], handles[3])).deleted)
         assertEquals(listOf(handles[1]), ctl.objectHandles())
+    }
+
+    @Test
+    fun `en-tete Z6 III releve sur le boitier`() {
+        // Rapport du boîtier, firmware 2.00 : en-tête décalé de 8 octets (taille de l'en-tête, des données)
+        val h = ("0000017800012594028001A817A00FC017A00FC00BD007E00125013C019D013800000000000000000000000000000E10" +
+            "000100000167D0A80163957CFFFFFFFF").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertEquals(8, lvBase(h))
+        val s = LvSpace.parse(h)!!
+        assertEquals(LvSpace(6048, 4032, 6048, 4032, 3024, 2016), s)
+        assertEquals(2292 to 2108, s.toCamera(0.379f, 0.523f))
+        val f = AfFrame.parse(h)!!
+        assertEquals(413f / 6048, f.cx, 1e-4f)
+        assertEquals(312f / 4032, f.cy, 1e-4f)
+        assertEquals(293f / 6048, f.w, 1e-4f)
+        assertFalse(f.driving)
+    }
+
+    @Test
+    fun `zone AF des hybrides Z par FocusMeteringMode 0x501C`() {
+        fun d(code: Int, cur: Long, vararg v: Long) = dev.zremote.ptp.DevicePropDesc(code, dev.zremote.ptp.DataType.UINT16, true,
+            dev.zremote.ptp.PtpValue.Num(cur), dev.zremote.ptp.PtpValue.Num(cur), dev.zremote.ptp.PropForm.Enumeration(v.map { dev.zremote.ptp.PtpValue.Num(it) }))
+        val z = d(Prop.FOCUS_METERING_MODE, 0x8010, 0x8017, 0x8010, 0x0002, 0x8018, 0x8019, 0x801E, 0x801F, 0x8012, 0x8011)
+        val d05d = d(NikonProp.AF_AREA_MODE, 7, 0x40, 0x41)        // valeurs inconnues : ignorée
+        val props = mapOf(z.code to z, d05d.code to d05d)
+        assertEquals(Prop.FOCUS_METERING_MODE, Focus.areaCode(props))
+        assertEquals(listOf(AfArea.PINPOINT, AfArea.SINGLE, AfArea.DYNAMIC_M, AfArea.WIDE_S, AfArea.WIDE_L, AfArea.WIDE_C1, AfArea.WIDE_C2,
+            AfArea.TRACKING_3D, AfArea.AUTO), Focus.areaOptions(Prop.FOCUS_METERING_MODE, z))
+        assertEquals(AfArea.SINGLE, Focus.snapshot(props).area)
+        assertEquals(dev.zremote.ptp.PtpValue.Num(0x8012), Focus.areaValue(AfArea.TRACKING_3D, z))
+        assertEquals("3D tracking", Tr.run { override = "en"; try { PropFormat.format(Prop.FOCUS_METERING_MODE, dev.zremote.ptp.PtpValue.Num(0x8012)) } finally { override = null } })
+        // Sans 0x501C : la propriété Nikon
+        assertEquals(NikonProp.AF_AREA_MODE, Focus.areaCode(mapOf(d05d.code to d05d)))
+        // 0xD05D des Z (StillFocusMeteringMode) aux valeurs standard : même table que 0x501C
+        val zD05d = d(NikonProp.AF_AREA_MODE, 0x8012, 0x8010, 0x0002, 0x8012, 0x8011)
+        assertEquals(listOf(AfArea.SINGLE, AfArea.DYNAMIC_M, AfArea.TRACKING_3D, AfArea.AUTO), Focus.areaOptions(NikonProp.AF_AREA_MODE, zD05d))
+        assertEquals(AfArea.TRACKING_3D, Focus.snapshot(mapOf(zD05d.code to zD05d)).area)
+        // 0xD061 des Z aux valeurs standard : AF-S, AF-C, AF-F, MF
+        val zD061 = d(NikonProp.STILL_FOCUS_MODE, 0x8011, 0x8010, 0x8011, 0x8013, 1)
+        assertEquals(listOf(AfServo.SINGLE, AfServo.CONTINUOUS, AfServo.FULL_TIME, AfServo.MANUAL), Focus.servoOptions(NikonProp.STILL_FOCUS_MODE, zD061))
+        assertEquals(AfServo.CONTINUOUS, Focus.snapshot(mapOf(zD061.code to zD061)).servo)
+        assertEquals(dev.zremote.ptp.PtpValue.Num(1), Focus.servoValue(NikonProp.STILL_FOCUS_MODE, AfServo.MANUAL, zD061))
     }
 }

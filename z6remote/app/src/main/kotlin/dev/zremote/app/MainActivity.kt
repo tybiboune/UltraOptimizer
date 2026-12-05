@@ -30,6 +30,7 @@ import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.ConnectScreen
 import dev.zremote.app.ui.GalleryScreen
 import dev.zremote.app.ui.ZRemoteTheme
+import dev.zremote.app.ui.PairingDialog
 import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.camera.ControllerState
 
@@ -47,6 +48,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleUsbIntent(intent)
         setContent { ZRemoteTheme { App(vm) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.autoConnect()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -99,6 +105,10 @@ private fun App(vm: AppViewModel) {
     val usbOffer by vm.usbOffer.collectAsStateWithLifecycle()
     usbOffer?.let { name -> UsbOfferDialog(name, onAccept = vm::acceptUsb, onDismiss = vm::declineUsb) }
 
+    // Appairage Wi-Fi demandé par le boîtier (une fois par profil réseau)
+    val pairing by vm.pairing.collectAsStateWithLifecycle()
+    pairing?.let { PairingDialog(it, onCancel = vm::disconnect) }
+
     // Import / export (presets, scénarios, LUT, sauvegardes) via le sélecteur de fichiers du système
     val pendingExport = remember { mutableStateOf<FileRequest.Export?>(null) }
     val shareTitle = stringResource(R.string.share_title)
@@ -135,6 +145,21 @@ private fun App(vm: AppViewModel) {
         }
     }
 
+    val panelText = stringResource(R.string.wifi_panel)
+    val panelKeyText = stringResource(R.string.wifi_panel_key)
+    // Android n'a pas rejoint le réseau du boîtier : réglages Wi-Fi, clé dans le presse-papiers ; l'appli reprend d'elle-même
+    LaunchedEffect(Unit) {
+        vm.wifiPanel.collect { key ->
+            if (key.isNotEmpty()) context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText("Wi-Fi", key))
+            val panel = android.content.Intent(android.provider.Settings.Panel.ACTION_WIFI)
+            runCatching { context.startActivity(panel) }.onFailure {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
+            }
+            snackbar.showSnackbar(if (key.isNotEmpty()) panelKeyText else panelText)
+        }
+    }
+
     if ((state is ControllerState.Connected || state is ControllerState.Reconnecting) && screen == Screen.GALLERY) {
         val ui by vm.galleryUi.collectAsStateWithLifecycle()
         GalleryScreen(ui, vm, snackbar)
@@ -167,8 +192,20 @@ private fun App(vm: AppViewModel) {
             onConnect = { r -> withPermissions(permissionsFor(!r.routerMode)) { vm.connect(r) } },
             onDemo = vm::startDemo,
             onUsb = vm::acceptUsb,
-            onScan = { withPermissions(wifiPermissionList.toTypedArray(), vm::scanWifi) },
+            onScan = {
+                withPermissions(wifiPermissionList.toTypedArray()) {
+                    vm.scanWifi(onEmpty = {
+                        // Liste vide sous Android 13+ : localisation demandée une fois, puis nouvelle recherche
+                        val loc = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (Build.VERSION.SDK_INT >= 33 && loc.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }) {
+                            withPermissions(loc) { vm.scanWifi() }
+                        }
+                    })
+                }
+            },
             onForget = vm::forgetCamera,
+            onShareLog = vm::shareConnectLog,
+            onRedoPairing = vm::redoPairing,
             passphrase = passphrase)
     }
 }

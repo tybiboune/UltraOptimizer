@@ -112,6 +112,70 @@ class CameraController(
     /** Taille de la dernière image de visée : repère des coordonnées de mise au point. */
     @Volatile var lastFrameSize: Pair<Int, Int>? = null
         private set
+    /** Repère du boîtier lu dans le dernier en-tête de visée (image entière, zone affichée) : celui de ChangeAfArea. */
+    @Volatile var lastSpace: LvSpace? = null
+        private set
+    @Volatile private var lastHeader: ByteArray? = null
+    @Volatile private var lastFocus: String? = null
+
+    /**
+     * Priorité des commandes voulue : vrai, le téléphone pilote (le boîtier rend ses réglages modifiables à distance) ;
+     * faux, les commandes du boîtier gardent la main. Appliquée à chaque connexion ; [setHostControl] l'applique aussitôt.
+     */
+    @Volatile var hostControl: Boolean = true
+    private val _control = MutableStateFlow<Boolean?>(null)
+    /** Priorité obtenue du boîtier : vrai = téléphone, faux = boîtier, null = pas de bascule possible (opération absente ou refusée). */
+    val control: StateFlow<Boolean?> = _control.asStateFlow()
+
+    /** Rapport technique du boîtier (à partager depuis le diagnostic) : opérations, priorité, réglages figés, repère de visée. */
+    fun report(): String = buildString {
+        fun hex(v: Int) = "%04X".format(v)
+        appendLine("--- Boîtier ---")
+        val st = _state.value
+        appendLine("État : " + when (st) {
+            ControllerState.Idle -> "inactif"; ControllerState.Connecting -> "connexion"; is ControllerState.Connected -> "connecté"
+            is ControllerState.Reconnecting -> "reconnexion"; is ControllerState.Failed -> "échec"
+        })
+        if (st is ControllerState.Connected) {
+            val i = st.info
+            appendLine("${i.manufacturer} ${i.model} ${i.deviceVersion} (ext ${i.vendorExtensionId}/${i.vendorExtensionVersion})")
+            appendLine("Opérations : " + i.operationsSupported.sorted().joinToString(" ") { hex(it) })
+        }
+        appendLine("Priorité : voulue ${if (hostControl) "téléphone" else "boîtier"}, obtenue ${_control.value ?: "aucune"}")
+        val p = _properties.value
+        (st as? ControllerState.Connected)?.let { c ->
+            appendLine("Réglages annoncés : " + c.info.devicePropertiesSupported.sorted().joinToString(" ") { hex(it) })
+        }
+        appendLine("Codes annoncés (toutes sources) : " + announced.sorted().joinToString(" ") { "%X".format(it) })
+        if (vendorRaw.isNotEmpty()) appendLine("GetVendorCodes : $vendorRaw")
+        appendLine("Réglages refusés : " + refused.toSortedMap().entries.joinToString(" ") { (c, r) -> "%X=%s".format(c, r) })
+        appendLine("Réglages lus : " + p.keys.sorted().joinToString(" ") { "%X".format(it) })
+        p.toSortedMap().forEach { (c, d) ->
+            val vals = when (val f = d.form) {
+                is dev.zremote.ptp.PropForm.Enumeration -> f.values.take(40).joinToString(",") { v -> (v as? PtpValue.Num)?.value?.toString() ?: "…" }
+                is dev.zremote.ptp.PropForm.Range -> "${f.min}..${f.max}/${f.step}"
+                else -> "-"
+            }
+            appendLine("  %X t%X %s = %s [%s]".format(c, d.dataType, if (d.writable) "rw" else "ro", (d.current as? PtpValue.Num)?.value ?: "…", vals))
+        }
+        appendLine("Réglages : ${p.size}, en lecture seule : " + p.values.filter { !it.writable }.map { hex(it.code) }.sorted().joinToString(" "))
+        appendLine("Visée : JPEG ${lastFrameSize?.let { "${it.first}x${it.second}" } ?: "-"}, repère ${lastSpace ?: "-"}")
+        lastHeader?.let { h -> appendLine("En-tête (${h.size} o) : " + h.take(96).joinToString("") { "%02X".format(it) }) }
+        appendLine("Dernier toucher : ${lastFocus ?: "-"}")
+        lastSpace?.let { appendLine("Cadre AF : " + (lastHeader?.let(AfFrame::parse) ?: "-")) }
+    }
+
+    /** Change la priorité des commandes ; connecté, elle s'applique aussitôt et les réglages sont relus (modifiables ou non). */
+    suspend fun setHostControl(on: Boolean) {
+        hostControl = on
+        val cam = camera ?: return
+        applyControl(cam)
+        loadProperties(cam)
+    }
+
+    private suspend fun applyControl(cam: NikonCamera) {
+        _control.value = runCatching { cam.changeCameraMode(hostControl) }.getOrDefault(false).let { ok -> if (ok) hostControl else null }
+    }
 
     /** Code de la vitesse d'obturation : propriété Nikon si disponible, sinon standard. */
     val shutterCode: Int? get() = SHUTTER_CODES.firstOrNull { it in _properties.value }
@@ -125,7 +189,12 @@ class CameraController(
     suspend fun disconnect() {
         val cam = camera
         withContext(NonCancellable) {
-            withTimeoutOrNull(2_000) { runCatching { cam?.client?.transaction(dev.zremote.ptp.Op.CLOSE_SESSION) } }
+            withTimeoutOrNull(2_000) {
+                // Le boîtier reprend la main avant la fermeture de session
+                if (_control.value == true) runCatching { cam?.changeCameraMode(false) }
+                runCatching { cam?.client?.transaction(dev.zremote.ptp.Op.CLOSE_SESSION) }
+            }
+            _control.value = null
             loop?.cancelAndJoin()
             loop = null
             cam?.client?.close()
@@ -147,6 +216,7 @@ class CameraController(
                 client = openClient()
                 val cam = NikonCamera(client)
                 val info = cam.open()
+                applyControl(cam)
                 loadProperties(cam)
                 camera = cam
                 everConnected = true
@@ -222,14 +292,37 @@ class CameraController(
         }
     }
 
+    /** Réglages annoncés par le boîtier (DeviceInfo, GetVendorPropCodes, GetVendorCodes) : pour le rapport. */
+    @Volatile private var announced: Set<Int> = emptySet()
+    /** Réglages connus refusés par le boîtier, avec la raison ; réponse brute de GetVendorCodes (rapport). */
+    @Volatile private var refused: Map<Int, String> = emptyMap()
+    @Volatile private var vendorRaw: String = ""
+
+    private fun failure(e: Throwable) = (e as? PtpResponseException)?.let { "%04X".format(it.code) } ?: e.javaClass.simpleName
+
+    /**
+     * Lit chaque réglage connu de l'application. Les codes annoncés par le boîtier ne servent qu'au rapport : le Z6 III
+     * n'annonce pas tous ses réglages Nikon (pas de GetVendorPropCodes), chacun est donc essayé directement ; un code
+     * inconnu du boîtier est refusé aussitôt (DevicePropNotSupported) et simplement écarté.
+     */
     private suspend fun loadProperties(cam: NikonCamera) {
-        val available = cam.deviceInfo.devicePropertiesSupported.toSet() +
-            (if (cam.supports(NikonOp.GET_VENDOR_PROP_CODES)) runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) else emptyList())
-        // Les réglages AF Nikon ne sont pas tous annoncés (codes 32 bits) : ils sont essayés directement.
-        val loaded = propertyCodes.filter { it in available || it in Focus.CODES }
-            .mapNotNull { code -> runCatching { cam.propDesc(code) }.getOrNull()?.let { code to it } }
+        announced = cam.deviceInfo.devicePropertiesSupported.toSet() +
+            (if (cam.supports(NikonOp.GET_VENDOR_PROP_CODES)) runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) else emptyList()) +
+            (if (cam.supports(NikonOp.GET_VENDOR_CODES)) runCatching { cam.vendorCodes() }.getOrDefault(emptyList()) else emptyList())
+        val refused = mutableMapOf<Int, String>()
+        val loaded = propertyCodes.distinct()
+            .mapNotNull { code -> runCatching { cam.propDesc(code) }.onFailure { refused[code] = failure(it) }.getOrNull()?.let { code to it } }
             .toMap()
         _properties.value = loaded
+        this.refused = refused
+        if (cam.supports(NikonOp.GET_VENDOR_CODES) && vendorRaw.isEmpty()) {
+            val parts = mutableListOf<String>()
+            for (p in 0..1) {
+                val r = try { cam.vendorCodesRaw(p) } catch (e: CancellationException) { throw e } catch (e: Throwable) { e }
+                parts += "($p) " + if (r is ByteArray) "${r.size} o " + r.take(48).joinToString("") { "%02X".format(it) } else failure(r as Throwable)
+            }
+            vendorRaw = parts.joinToString(" ; ")
+        }
     }
 
     private suspend fun refresh(cam: NikonCamera, code: Int) {
@@ -269,9 +362,14 @@ class CameraController(
      */
     suspend fun focusAt(nx: Float, ny: Float): Boolean {
         val cam = cam()
-        val (w, h) = lastFrameSize ?: (640 to 480)
+        // Repère du boîtier (en-tête de visée) ; à défaut, celui du JPEG de visée
+        val space = lastSpace ?: (lastFrameSize ?: (640 to 480)).let { (w, h) -> LvSpace(w, h, w, h, w / 2, h / 2) }
         if (cam.supports(NikonOp.CHANGE_AF_AREA)) {
-            cam.changeAfArea((nx * w).toInt().coerceIn(0, w - 1), (ny * h).toInt().coerceIn(0, h - 1))
+            val (x, y) = space.toCamera(nx, ny)
+            // Un refus (zone AF automatique, boîtier occupé) n'empêche pas l'autofocus
+            val r = runCatching { cam.changeAfArea(x, y) }
+                .fold({ "OK" }, { e -> (e as? PtpResponseException)?.let { "0x%04X".format(it.code) } ?: e.javaClass.simpleName })
+            lastFocus = "(%.3f, %.3f) -> (%d, %d) %s : %s".format(java.util.Locale.ROOT, nx, ny, x, y, space, r)
         }
         // En MF, le toucher ne fait que placer le collimateur (loupe, peaking) : pas d'autofocus
         if (Focus.snapshot(_properties.value).servo == AfServo.MANUAL) return true
@@ -286,8 +384,8 @@ class CameraController(
     }
 
     suspend fun setAfArea(area: AfArea) {
-        val d = _properties.value[NikonProp.AF_AREA_MODE] ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_area")))
-        setProperty(NikonProp.AF_AREA_MODE, Focus.areaValue(area, d) ?: error(Tr.t("err.af_value", Focus.areaLabel(area))))
+        val code = Focus.areaCode(_properties.value) ?: error(Tr.t("err.prop_unavailable", Tr.t("label.af_area")))
+        setProperty(code, Focus.areaValue(area, _properties.value.getValue(code)) ?: error(Tr.t("err.af_value", Focus.areaLabel(area))))
     }
 
     suspend fun setSubject(subject: AfSubject) {
@@ -346,8 +444,10 @@ class CameraController(
     suspend fun applyScene(scene: Scene): SceneReport {
         cam()
         val outcomes = scene.steps.map { step ->
-            val code = step.codes.firstOrNull { it in _properties.value }
-                ?: return@map StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
+            // Plusieurs codes possibles (zone AF : 0x501C ou 0xD05D) : le premier qui propose une valeur voulue
+            val present = step.codes.filter { it in _properties.value }
+            if (present.isEmpty()) return@map StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
+            val code = present.firstOrNull { step.pick(_properties.value.getValue(it)) != null } ?: present.first()
             val d = _properties.value.getValue(code)
             val target = step.pick(d) ?: return@map StepOutcome.Skipped(code, Tr.t("skip.no_value"))
             when {
@@ -423,6 +523,16 @@ class CameraController(
     /** Aperçu grand format d'une prise, pour la relecture. */
     suspend fun preview(handle: Int): ByteArray = cam().largeThumbnail(handle)
 
+    private val metaCache = java.util.concurrent.ConcurrentHashMap<Int, ShotMeta>()
+
+    /** Réglages de prise et zone AF d'un fichier, lus dans son EXIF (début du fichier seulement) ; mis en cache. */
+    suspend fun shotMeta(handle: Int): ShotMeta? {
+        metaCache[handle]?.let { return it }
+        val size = objectInfo(handle).compressedSize
+        val bytes = cam().head(handle, minOf(size, EXIF_HEAD.toLong()).toInt()) ?: return null
+        return ExifReader.read(bytes)?.also { metaCache[handle] = it }
+    }
+
     suspend fun download(handle: Int, out: java.io.OutputStream, progress: (Long) -> Unit = {}) {
         val info = objectInfo(handle)
         cam().download(handle, info.compressedSize, out, progress = progress)
@@ -475,6 +585,8 @@ class CameraController(
                             if (!started) { cam.startLiveView(); started = true }
                             val f = cam.liveViewFrame()
                             f.size?.let { lastFrameSize = it }
+                            f.space?.let { lastSpace = it }
+                            lastHeader = f.header
                             send(f)
                         } catch (e: PtpResponseException) {
                             when (e.code) {
@@ -496,10 +608,19 @@ class CameraController(
 
     companion object {
         val SHUTTER_CODES = listOf(NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME)
+        /**
+         * Codes libgphoto2 des Z récents, lus pour le rapport (valeurs à relever sur Z6 III avant d'en faire des tuiles) :
+         * SilentMode 0x1D011, type d'obturateur 0xD20D, AF sans sujet détecté 0x1D014, zones larges C1/C2 0x1D046/7,
+         * détection des visages 0xD09D.
+         */
+        val PROBE_PROPERTIES = listOf(0x1D011, 0xD20D, 0x1D014, 0x1D046, 0x1D047, 0xD09D)
         val DEFAULT_PROPERTIES = listOf(
             Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME, Prop.EXPOSURE_INDEX,
             Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, Prop.BATTERY_LEVEL,
-            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, NikonProp.AF_SUBJECT_DETECTION, NikonProp.EXPOSURE_INDICATE,
-        ) + CameraSettings.CODES
+            NikonProp.STILL_FOCUS_MODE, NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE, NikonProp.AF_SUBJECT_DETECTION, NikonProp.EXPOSURE_INDICATE,
+        ) + CameraSettings.CODES + PROBE_PROPERTIES
     }
 }
+
+/** Octets lus en tête de fichier pour l'EXIF : le segment APP1 d'un JPEG (64 Ko au plus), les IFD et le MakerNote d'un NEF. */
+private const val EXIF_HEAD = 256 * 1024

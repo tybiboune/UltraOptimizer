@@ -142,7 +142,8 @@ data class CameraUi(
     val overlay: ImageBitmap? = null,
     val histogram: Histogram? = null,
     /** Suggestion d'exposition tirée de l'image (−1 baisser, +1 monter), ou null. */
-    val exposureHint: Int? = null,
+    /** Conseil d'exposition du moment (levier adapté au mode), ou null. */
+    val advice: dev.zremote.camera.ExposureAdvice? = null,
     val assists: Assists = Assists(),
     val handling: Handling = Handling(),
     val fps: Double = 0.0,
@@ -166,6 +167,9 @@ data class CameraUi(
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
     val presets: List<Preset> = emptyList(),
+    /** Priorité des commandes voulue (téléphone) et obtenue du boîtier (vrai : téléphone, faux : boîtier, null : pas de bascule). */
+    val phonePriority: Boolean = true,
+    val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
     val recordingSince: Long? = null,
@@ -192,6 +196,10 @@ data class ConnectUi(
     val scanning: Boolean = false,
     /** Clé Wi-Fi retenue pour [ssid] : reconnexion d'un appui. */
     val savedKey: Boolean = false,
+    /** Journal daté de la dernière tentative (diagnostic). */
+    val log: List<String> = emptyList(),
+    /** Cause probable d'une recherche Wi-Fi vide (localisation coupée, permission…). */
+    val scanIssue: String? = null,
 )
 
 /** Réseau Wi-Fi vu par le téléphone ; [likelyCamera] si son nom ressemble à celui d'un boîtier Nikon. */
@@ -210,7 +218,25 @@ data class GalleryUi(
     val error: String? = null,
     val transfers: List<TransferItem> = emptyList(),
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
+    /** Versions au look gardées sur le téléphone, par prise (clé : nom du fichier sans extension, en capitales). */
+    val versions: Map<String, List<LookVersion>> = emptyMap(),
+    /** Looks proposés pour une nouvelle version. */
+    val looks: LookState = LookState(),
+    /** Versions en cours de rendu. */
+    val rendering: Int = 0,
 )
+
+/** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
+data class LookVersion(val id: Long, val look: String, val name: String)
+
+/** Fichier en pleine définition montré au zoom : une photo de la carte, ou une version au look du téléphone. */
+sealed interface HdSource {
+    data class Card(val handle: Int) : HdSource
+    data class Version(val id: Long) : HdSource
+}
+
+/** Clé des versions d'un fichier de la carte. */
+internal fun versionKey(filename: String) = filename.substringBeforeLast('.').uppercase(java.util.Locale.ROOT)
 
 interface CameraActions {
     fun capture()
@@ -246,6 +272,8 @@ interface CameraActions {
     fun pickLookColor(nx: Float, ny: Float) {}
     /** Relecture : enregistre la dernière prise avec le look [id]. */
     fun saveShotWithLook(id: String) {}
+    /** Comme [saveShotWithLook], avec la recette et l'intensité retouchées après la prise. */
+    fun saveShotWithLookAs(id: String, params: LookParams, k: Float) { saveShotWithLook(id) }
     fun openGallery() {}
     fun startSelfTimer(seconds: Int) {}
     fun startInterval(plan: IntervalPlan) {}
@@ -259,6 +287,8 @@ interface CameraActions {
     fun importPresets() {}
     fun exportPresets() {}
     fun setAutoTransfer(mode: AutoTransfer) {}
+    /** Priorité des commandes : téléphone (vrai) ou boîtier. */
+    fun setPhonePriority(on: Boolean) {}
     // Pro
     fun toggleRecording() {}
     fun importLut() {}
@@ -299,6 +329,24 @@ interface GalleryActions {
     fun clearFinished()
     suspend fun thumbnail(handle: Int): ImageBitmap?
     suspend fun info(handle: Int): ObjectInfo?
+    /** Aperçu grand format pour la visionneuse ; à défaut, la vignette. */
+    suspend fun preview(handle: Int): ImageBitmap? = thumbnail(handle)
+    /** Réglages de prise et zone AF lus dans l'EXIF du fichier, ou null. */
+    suspend fun shot(handle: Int): dev.zremote.camera.ShotMeta? = null
     /** Supprime des fichiers de la carte (après confirmation). */
     fun delete(handles: List<Int>) {}
+    /** Dimensions de l'image en pleine définition de [src] (fichier rapatrié au besoin), ou null si indisponible. */
+    suspend fun hdSize(src: HdSource): androidx.compose.ui.unit.IntSize? = null
+    /** Zone [region] (pixels de l'image pleine définition) de [src], sous-échantillonnée par [sample] (puissance de 2). */
+    suspend fun hdRegion(src: HdSource, region: android.graphics.Rect, sample: Int): ImageBitmap? = null
+    /** Image d'une version au look ([max] pixels sur le grand côté). */
+    suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? = null
+    /** Rend la photo [handle] au look [look] en pleine définition et l'ajoute à ses versions. */
+    fun addLook(handle: Int, look: String) {}
+    /** Comme [addLook], avec la recette [params] et l'intensité [k] (0..1) retouchées dans la galerie. */
+    fun addLookWith(handle: Int, look: String, params: LookParams, k: Float) { addLook(handle, look) }
+    /** Enregistre une recette retouchée comme nouveau look personnel. */
+    fun saveLookAs(params: LookParams) {}
+    /** Efface une version du téléphone (la photo reste sur la carte). */
+    fun deleteVersion(version: LookVersion) {}
 }

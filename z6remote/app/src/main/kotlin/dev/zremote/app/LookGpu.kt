@@ -599,10 +599,12 @@ void main(){
   inF=step(lo.x,uv.x)*step(uv.x,hi.x)*step(lo.y,uv.y)*step(uv.y,hi.y);suv=clamp((uv-lo)/(hi-lo),0.,1.);}
  vec3 so=frame1>.5?texture(img,suv).rgb:o,src=so;
  // Miniature : flou croissant au-dessus et au-dessous d'une bande nette
- if(tilt>0.){float r=tilt*.016*smoothstep(.05,.38,abs(suv.y-tiltY));if(r>.0004)src=ring(suv,r);}
+ if(tilt>0.){float r=tilt*.045*smoothstep(.05,.38,abs(suv.y-tiltY));if(r>.0004)src=ring(suv,r);}
+ // Clarté négative : diffusion, l'image entière se mêle à sa version floue (flou artistique)
+ vec3 soft=clar<0.?ring(suv,.02):src;if(clar<0.)src=mix(src,soft,min(-clar*1.1,.9));
  vec3 c=texture(lut,clamp(src,0.,1.)*(32./33.)+.5/33.).rgb;
  // Clarté : contraste local des tons moyens (négatif : adoucit)
- if(clar!=0.){float yb=luma(ring(suv,.014)),yo=luma(src);c+=(yo-yb)*clar*1.8*(1.-abs(yo*2.-1.)*.6);}
+ if(clar>0.){float yb=luma(ring(suv,.014)),yo=luma(src);c+=(yo-yb)*clar*1.8*(1.-abs(yo*2.-1.)*.6);}
  // Lueur : les hautes lumières diffusent largement, en blanc (seuil glowT)
  if(glow>0.){vec3 g=max(ring(suv,.025)-glowT,0.)*.5+max(ring(suv,.06)-glowT,0.)*.5;c=1.-(1.-c)*(1.-clamp(g/max(1.-glowT,.01)*glow*1.4,0.,1.));}
  // Film périmé : voile irrégulier teinté, fixe sur l'image

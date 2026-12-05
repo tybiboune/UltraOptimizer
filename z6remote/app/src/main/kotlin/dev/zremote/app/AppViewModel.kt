@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
@@ -13,11 +14,11 @@ import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.CameraActions
 import dev.zremote.app.ui.CameraUi
 import dev.zremote.app.ui.ConnectUi
-import dev.zremote.app.ui.exposureHint
 import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.LookVersion
 import dev.zremote.app.ui.Handling
 import dev.zremote.app.ui.UiLevel
 import dev.zremote.camera.AfArea
@@ -90,6 +91,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -124,6 +126,8 @@ private data class LocalUi(
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
     private val session = (app as ZRemoteApp).session
     val controller = session.controller
+    val pairing = session.pairing
+    val wifiPanel = session.wifiPanel
     private val local = MutableStateFlow(LocalUi())
     private val liveViewVisible = MutableStateFlow(false)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -135,6 +139,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val galleryHandles = MutableStateFlow<List<Int>?>(null)
     private val galleryError = MutableStateFlow<String?>(null)
     private val thumbs = LruCache<Int, ImageBitmap>(200)
+    private val previews = LruCache<Int, ImageBitmap>(6)
+    /** Album du téléphone : versions au look (remplaçable dans les essais). */
+    internal var album: PhotoAlbum = MediaStoreAlbum(app)
+    private val albumFiles = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    private val versionImages = LruCache<String, ImageBitmap>(24)
 
     // --- Câble USB : proposition de bascule quand un boîtier est branché ---
 
@@ -169,10 +178,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private val nearby = MutableStateFlow<List<dev.zremote.app.ui.NearbyNetwork>?>(null)
     private val scanning = MutableStateFlow(false)
+    private val scanIssue = MutableStateFlow<String?>(null)
 
-    val connectUi: StateFlow<ConnectUi> = combine(session.settings, controller.state, usbCamera, nearby, scanning) { s, st, usb, near, scan ->
+    val connectUi: StateFlow<ConnectUi> = combine(combine(session.settings, controller.state, ::Pair), usbCamera, combine(nearby, scanIssue, ::Pair), scanning, session.connectLog) { (s, st), usb, (near, issue), scan, log ->
         ConnectUi(s.ssid, s.host, st is ControllerState.Connecting, (st as? ControllerState.Failed)?.cause?.let(::describe), usb,
-            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid))
+            routerMode = s.routerMode, nearby = near, scanning = scan, savedKey = session.hasKey(s.ssid), log = log, scanIssue = issue)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ConnectUi(session.settings.value.ssid, session.settings.value.host, false, null))
 
     private val extras = combine(session.runner.status, session.presets.presets, session.transfers.items) { a, b, c -> Triple(a, b, c) }
@@ -208,39 +218,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     private val pro = combine(controller.recording, studioUi, camerasUi, session.lut) { r, st, c, l -> Pro(r, st, c, l?.title?.ifBlank { "LUT" }) }
-    private val finish = combine(diagnostic, ble) { d, b -> d to b }
+    private val finish = combine(diagnostic, ble, controller.control) { d, b, c -> Triple(d, b, c) }
     private val extrasAndPro = combine(extras, pro, finish) { a, b, c -> Triple(a, b, c) }
 
     val cameraUi: StateFlow<CameraUi> = combine(controller.state, controller.properties, local, session.settings, extrasAndPro) { st, props, l, s, (ex, p, fin) ->
         val (seq, presets, items) = ex
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
-            histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
+            histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
             looks = s.looks, original = l.original, lookBusy = l.lookBusy,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
-            diagnostic = fin.first, ble = fin.second,
+            diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
-    val galleryUi: StateFlow<GalleryUi> = combine(galleryHandles, galleryError, session.transfers.items, session.settings) { h, e, items, s ->
-        GalleryUi(h, e, items.reversed(), s.autoTransfer)
+    private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged()) { a, b -> a to b }
+
+    val galleryUi: StateFlow<GalleryUi> = combine(galleryHandles, galleryError, session.transfers.items, session.settings, albumUi) { h, e, items, s, (files, busy) ->
+        val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
+            LookVersion(v.id, v.look, s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
+        }
+        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
         refreshDiagnostic()
+        // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
+        viewModelScope.launch {
+            controller.state.filterIsInstance<ControllerState.Connected>().distinctUntilChanged { a, b -> a.session == b.session }.collect {
+                if (session.settings.value.phonePriority && controller.control.value == null) _messages.tryEmit(str(R.string.control_refused))
+            }
+        }
         viewModelScope.launch {
             controller.notices.collect { n ->
                 when (n) {
                     is CameraNotice.Warning -> _messages.tryEmit(n.message)
                     is CameraNotice.ObjectRemoved -> {
-                        galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle)
+                        galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle); previews.remove(n.handle)
                         local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
                     }
                     is CameraNotice.ObjectAdded -> {
                         local.update { it.copy(lastHandle = n.handle) }
+                        // Galerie ouverte : la nouvelle vue y paraît aussitôt
+                        galleryHandles.update { l -> if (l == null || n.handle in l) l else listOf(n.handle) + l }   // la plus récente en tête
                         lookShot(n.handle)
                         // Vignette de la dernière prise, à côté du déclencheur
                         launch { thumbnail(n.handle)?.let { b -> local.update { if (it.lastHandle == n.handle) it.copy(lastShot = b) else it } } }
@@ -328,11 +351,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     fun forgetCamera() { nearby.value = null; session.forgetCamera() }
 
     /** Recherche des réseaux Wi-Fi alentour (permission déjà accordée ou refusée : liste vide). */
-    fun scanWifi() {
+    /** [onEmpty] : appelé si rien n'est trouvé (Android 13+ : certains constructeurs exigent alors la localisation). */
+    fun scanWifi(onEmpty: (() -> Unit)? = null) {
         if (scanning.value) return
         scanning.value = true
         viewModelScope.launch {
-            try { nearby.value = dev.zremote.app.ui.NearbyNetwork.sorted(session.nearbyNetworks()) } finally { scanning.value = false }
+            try {
+                nearby.value = dev.zremote.app.ui.NearbyNetwork.sorted(session.nearbyNetworks())
+                scanIssue.value = when (session.scanIssue) {
+                    WifiConnector.ScanIssue.PERMISSION -> str(R.string.scan_permission)
+                    WifiConnector.ScanIssue.LOCATION_OFF -> str(R.string.scan_location)
+                    WifiConnector.ScanIssue.WIFI_OFF -> str(R.string.scan_wifi_off)
+                    else -> null
+                }
+            } finally { scanning.value = false }
+            if (nearby.value.isNullOrEmpty()) onEmpty?.invoke()
         }
     }
 
@@ -492,7 +525,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Source pleine définition d'une prise : le JPEG ; pour un RAW seul, l'aperçu qu'il contient. */
     private suspend fun shotSource(handle: Int, info: ObjectInfo): Shot {
         lastSource?.takeIf { it.handle == handle }?.let { return it }
-        val bytes = if (info.format == ObjectFormat.JPEG) java.io.ByteArrayOutputStream().also { controller.download(handle, it) }.toByteArray()
+        val bytes = if (info.format == ObjectFormat.JPEG) withContext(Dispatchers.IO) { fullFile(handle, info).readBytes() }
         else controller.preview(handle)
         return Shot(handle, info, bytes).also { lastSource = it }
     }
@@ -503,12 +536,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         try {
             val out = withContext(Dispatchers.Default) { LookImaging.renderJpeg(shot.bytes, params, k) }
             withContext(Dispatchers.IO) {
-                LookAlbum.save(getApplication<Application>(), LookAlbum.name(shot.info.filename, look.id), out)
+                album.save(LookAlbum.name(shot.info.filename, look.id), out)
                 val jpeg = shot.info.format == ObjectFormat.JPEG
                 if (keepOriginal && jpeg && !session.transfers.accepts(session.settings.value.autoTransfer, shot.info)) {
-                    LookAlbum.save(getApplication<Application>(), shot.info.filename, shot.bytes)
+                    album.save(shot.info.filename, shot.bytes)
                 }
             }
+            reloadAlbum()
             _messages.tryEmit(str(R.string.look_saved, look.name.toString()))
         } finally {
             local.update { it.copy(lookBusy = it.lookBusy - 1) }
@@ -541,13 +575,111 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun saveShotWithLook(id: String) {
-        val handle = lastSource?.handle ?: local.value.lastHandle ?: return
-        val st = session.settings.value.looks
-        val look = st.look(id)
-        val params = if (id == st.current) st.params else look.params
+        addLook(lastSource?.handle ?: local.value.lastHandle ?: return, id)
+    }
+
+    override fun saveShotWithLookAs(id: String, params: LookParams, k: Float) {
+        addLookWith(lastSource?.handle ?: local.value.lastHandle ?: return, id, params, k)
+    }
+
+    /** Version au look [look] rendue avec une recette retouchée après la prise (le look lui-même ne change pas). */
+    override fun addLookWith(handle: Int, look: String, params: LookParams, k: Float) {
+        val l = session.settings.value.looks.look(look)
+        if (params.neutral || k <= 0f) return
         launchAction(str(R.string.look_review_save)) {
             val info = controller.objectInfo(handle)
-            saveLooked(shotSource(handle, info), look, params, st.k(id) / 100f, keepOriginal = false)
+            saveLooked(shotSource(handle, info), l, params, k, keepOriginal = false)
+        }
+    }
+
+    /** Nouvelle version d'une prise au look [id] (recette retouchée comprise s'il est en cours), rendue depuis l'original. */
+    override fun addLook(handle: Int, look: String) {
+        val st = session.settings.value.looks
+        val l = st.look(look)
+        if (l.id == dev.zremote.camera.Looks.NATURAL) return
+        val params = if (l.id == st.current) st.params else st.base(l.id)
+        launchAction(str(R.string.look_review_save)) {
+            val info = controller.objectInfo(handle)
+            saveLooked(shotSource(handle, info), l, params, st.k(l.id) / 100f, keepOriginal = false)
+        }
+    }
+
+    /** Relit l'album du téléphone (versions au look). */
+    private suspend fun reloadAlbum() {
+        albumFiles.value = withContext(Dispatchers.IO) { runCatching { album.list() }.getOrDefault(albumFiles.value) }
+    }
+
+    // --- Pleine définition au zoom : fichiers JPEG de la carte rapatriés en cache, décodés par zones ---
+
+    private val fullDir by lazy { java.io.File(getApplication<Application>().cacheDir, "full").apply { mkdirs() } }
+    private val hdLock = kotlinx.coroutines.sync.Mutex()
+    private val decoders = object : LruCache<dev.zremote.app.ui.HdSource, android.graphics.BitmapRegionDecoder>(2) {
+        override fun entryRemoved(evicted: Boolean, key: dev.zremote.app.ui.HdSource, old: android.graphics.BitmapRegionDecoder, new: android.graphics.BitmapRegionDecoder?) {
+            if (old !== new) old.recycle()
+        }
+    }
+
+    /** JPEG complet d'une prise, rapatrié une fois dans le cache (les 8 derniers sont gardés). */
+    private suspend fun fullFile(handle: Int, info: ObjectInfo): java.io.File {
+        val f = java.io.File(fullDir, "$handle-${info.filename}")
+        if (f.length() == info.compressedSize && info.compressedSize > 0) return f.also { it.setLastModified(System.currentTimeMillis()) }
+        val tmp = java.io.File(fullDir, f.name + ".part")
+        try {
+            tmp.outputStream().buffered().use { controller.download(handle, it) }
+            check(tmp.renameTo(f)) { "cache" }
+        } finally { tmp.delete() }
+        fullDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(8)?.forEach { it.delete() }
+        return f
+    }
+
+    private suspend fun decoder(src: dev.zremote.app.ui.HdSource): android.graphics.BitmapRegionDecoder? {
+        decoders[src]?.let { return it }
+        val d = withContext(Dispatchers.IO) {
+            runCatching {
+                when (src) {
+                    is dev.zremote.app.ui.HdSource.Card -> {
+                        val info = controller.objectInfo(src.handle)
+                        if (info.format != ObjectFormat.JPEG) return@runCatching null
+                        regionDecoder(fullFile(src.handle, info).inputStream())
+                    }
+                    is dev.zremote.app.ui.HdSource.Version -> album.open(src.id)?.let(::regionDecoder)
+                }
+            }.getOrNull()
+        } ?: return null
+        decoders.put(src, d)
+        return d
+    }
+
+    @Suppress("DEPRECATION")
+    private fun regionDecoder(input: java.io.InputStream): android.graphics.BitmapRegionDecoder? = input.use {
+        if (android.os.Build.VERSION.SDK_INT >= 31) android.graphics.BitmapRegionDecoder.newInstance(it)
+        else android.graphics.BitmapRegionDecoder.newInstance(it, false)
+    }
+
+    override suspend fun hdSize(src: dev.zremote.app.ui.HdSource): androidx.compose.ui.unit.IntSize? = hdLock.withLock {
+        decoder(src)?.let { androidx.compose.ui.unit.IntSize(it.width, it.height) }
+    }
+
+    override suspend fun hdRegion(src: dev.zremote.app.ui.HdSource, region: android.graphics.Rect, sample: Int): ImageBitmap? = hdLock.withLock {
+        val d = decoder(src) ?: return@withLock null
+        withContext(Dispatchers.Default) {
+            runCatching { d.decodeRegion(region, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap() }.getOrNull()
+        }
+    }
+
+    override suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? {
+        val key = "${version.id}/$max"
+        return versionImages[key] ?: withContext(Dispatchers.IO) { runCatching { album.image(version.id, max)?.asImageBitmap() }.getOrNull() }
+            ?.also { versionImages.put(key, it) }
+    }
+
+    override fun deleteVersion(version: LookVersion) {
+        launchAction(str(R.string.gallery_delete)) {
+            hdLock.withLock { decoders.remove(dev.zremote.app.ui.HdSource.Version(version.id)) }
+            val ok = withContext(Dispatchers.IO) { album.delete(version.id) }
+            versionImages.snapshot().keys.filter { it.startsWith("${version.id}/") }.forEach { versionImages.remove(it) }
+            reloadAlbum()
+            _messages.tryEmit(str(if (ok) R.string.version_deleted else R.string.version_delete_failed, version.name))
         }
     }
 
@@ -735,8 +867,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Diagnostic et Bluetooth ---
 
     override fun shareDiagnostic() {
-        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText()))
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + connectLogText()))
     }
+
+    private fun connectLogText() = session.connectLog.value.takeIf { it.isNotEmpty() }
+        ?.joinToString("\n", "\n\n${str(R.string.log_title)} (${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL})\n").orEmpty()
+
+    /** Journal de connexion seul, depuis l'écran de connexion (échec). */
+    fun shareConnectLog() {
+        val s = session.settings.value
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — ${str(R.string.log_title)}",
+            "${connectUi.value.error.orEmpty()}\nSSID ${s.ssid}, hôte ${s.host}, routeur ${s.routerMode}" + connectLogText()))
+    }
+
+    /** Retour au premier plan : reconnexion automatique si le téléphone est sur le Wi-Fi du boîtier retenu. */
+    fun autoConnect() { session.autoConnect() }
+
+    fun redoPairing() { session.forgetPairing(); _messages.tryEmit(str(R.string.pair_redo_done)) }
 
     override fun clearDiagnostic() { crash.clear(); refreshDiagnostic() }
 
@@ -789,12 +936,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun setAutoTransfer(mode: AutoTransfer) = session.updateSettings { it.copy(autoTransfer = mode) }
 
+    override fun setPhonePriority(on: Boolean) = session.updateSettings { it.copy(phonePriority = on) }
+
     override fun openGallery() { screen.value = Screen.GALLERY; refresh() }
 
     override fun back() { screen.value = Screen.CAMERA }
 
     override fun refresh() {
         galleryError.value = null
+        viewModelScope.launch { reloadAlbum() }
         viewModelScope.launch {
             runCatching { controller.objectHandles() }
                 .onSuccess { galleryHandles.value = it }
@@ -820,7 +970,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         launchAction(str(R.string.act_delete)) {
             val r = if (targets.isEmpty()) DeleteReport(emptyList(), emptyMap()) else controller.deleteObjects(targets)
             galleryHandles.update { it?.minus(r.deleted.toSet()) }
-            r.deleted.forEach { thumbs.remove(it) }
+            r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
             val parts = buildList {
                 if (r.deleted.isNotEmpty()) add(plural(R.plurals.deleted_files, r.deleted.size, r.deleted.size))
                 if (r.failed.isNotEmpty()) add(plural(R.plurals.delete_failed, r.failed.size, r.failed.size, r.failed.values.distinct().joinToString(", ")))
@@ -843,6 +993,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
     }.getOrNull()?.also { thumbs.put(handle, it) }
 
+    override suspend fun preview(handle: Int): ImageBitmap? = previews[handle] ?: runCatching {
+        val bytes = controller.preview(handle)
+        withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    }.getOrNull()?.also { previews.put(handle, it) } ?: thumbnail(handle)
+
+    override suspend fun shot(handle: Int): dev.zremote.camera.ShotMeta? = runCatching { controller.shotMeta(handle) }.getOrNull()
+
     override suspend fun info(handle: Int): ObjectInfo? = runCatching { controller.objectInfo(handle) }.getOrNull()
 
     private fun launchAction(label: String, block: suspend () -> Unit) {
@@ -859,7 +1016,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private fun describe(t: Throwable): String = when (t) {
         is java.net.ConnectException, is java.net.SocketTimeoutException -> str(R.string.err_unreachable, t.message ?: "")
-        is dev.zremote.ptpip.PtpIpInitFailedException -> str(R.string.err_refused)
+        is dev.zremote.ptpip.PtpIpInitFailedException -> str(if (t.reason == 1) R.string.err_paired_elsewhere else R.string.err_refused)
+        is dev.zremote.camera.PairingRefusedException -> str(R.string.pair_cancelled)
         else -> t.message ?: t.javaClass.simpleName
     }
 }

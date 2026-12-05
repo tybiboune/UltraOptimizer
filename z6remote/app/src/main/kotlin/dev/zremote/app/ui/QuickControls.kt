@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -436,13 +435,15 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
     LaunchedEffect(Unit) { image = actions.lastShotPreview(); failed = image == null }
     // Changer de look après coup : le look choisi est rendu sur l'aperçu ; l'enregistrement repart de l'original
     var picked by remember { mutableStateOf(ui.looks.current) }
+    val edits = remember { LookEdits() }
     val base = image ?: ui.lastShot
-    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, ui.looks) {
+    val st = ui.looks
+    val p = edits.params(st, picked); val k = edits.k(st, picked)
+    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, p, k) {
         val b = base ?: return@produceState
-        val st = ui.looks
-        val p = if (picked == st.current) st.params else st.base(picked)
-        value = if (p.neutral) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, st.k(picked) / 100f).asImageBitmap() }.getOrNull()
+        kotlinx.coroutines.delay(60) // curseur en mouvement : seul le dernier réglage est rendu
+        value = if (p.neutral || k <= 0) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, k / 100f).asImageBitmap() }.getOrNull()
         }
     }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -476,8 +477,9 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
                 .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y + pull },
                 contentScale = ContentScale.Fit)
         }
-        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it }, onSave = { actions.saveShotWithLook(picked) },
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp))
+        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it },
+            onSave = { if (edits.edited(picked)) actions.saveShotWithLookAs(picked, p, k / 100f) else actions.saveShotWithLook(picked) },
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp), edits = edits, onSaveNew = actions::saveLookAs)
         if (image == null) {
             Glass(Modifier.align(Alignment.Center).padding(24.dp), shape = CircleShape) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -503,7 +505,7 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ErrorRed))
                 Text("${seq.title} · ${seq.detail}", Modifier.padding(start = 8.dp).weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = actions::cancelSequence) { Text(stringResource(R.string.stop), color = Amber) }
+                ZButton(stringResource(R.string.stop), actions::cancelSequence, Modifier.padding(4.dp), quiet = true)
             }
         }
         is SequenceStatus.Finished -> Glass(shape = CircleShape) {
@@ -511,7 +513,7 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge, color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = actions::dismissSequence) { Text(stringResource(R.string.ok), color = Amber) }
+                ZButton(stringResource(R.string.ok), actions::dismissSequence, Modifier.padding(4.dp), quiet = true)
             }
         }
     }

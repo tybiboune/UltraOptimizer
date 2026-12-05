@@ -472,8 +472,9 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
             m
         } else null
         val sharp = if (p.clar != 0f || p.tilt > 0f) shrink(px, w, h, 320, 0f) else null
-        val clar = if (p.clar != 0f && sharp != null) Map3(sharp.map.copyOf(), sharp.w, sharp.h).also { blur(it, .014f) } else null
-        val tilt = if (p.tilt > 0f && sharp != null) sharp.also { blur(it, .016f * p.tilt) } else null
+        // Clarté positive : contraste local (rayon 1,4 %) ; négative : diffusion de l'image entière (rayon 2 %)
+        val clar = if (p.clar != 0f && sharp != null) Map3(sharp.map.copyOf(), sharp.w, sharp.h).also { blur(it, if (p.clar < 0f) .02f else .014f) } else null
+        val tilt = if (p.tilt > 0f && sharp != null) sharp.also { blur(it, .045f * p.tilt) } else null
         return Maps(halo, glow, clar, tilt)
     }
 
@@ -526,11 +527,17 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
                     sample(t.map, t.w, t.h, u, v, tmp)
                     ir = mixf(sr, tmp[0], tiltF); ig = mixf(sg, tmp[1], tiltF); ib = mixf(sb, tmp[2], tiltF)
                 }
+                if (p.clar < 0f) maps?.clar?.let { m ->
+                    // Diffusion (flou artistique) : l'image se mêle à sa version floue, avant la couleur
+                    sample(m.map, m.w, m.h, u, v, tmp)
+                    val s = min(-p.clar * 1.1f, .9f)
+                    ir = mixf(ir, tmp[0], s); ig = mixf(ig, tmp[1], s); ib = mixf(ib, tmp[2], s)
+                }
                 lutAt(ir, ig, ib, out)
                 var r = out[0]; var g = out[1]; var b = out[2]
                 if (maps != null) {
-                    maps.clar?.let { m ->
-                        // Clarté : contraste local des tons moyens (négatif : adoucit)
+                    if (p.clar > 0f) maps.clar?.let { m ->
+                        // Clarté : contraste local des tons moyens
                         sample(m.map, m.w, m.h, u, v, tmp)
                         val y0l = ir * .299f + ig * .587f + ib * .114f
                         val yb = tmp[0] * .299f + tmp[1] * .587f + tmp[2] * .114f

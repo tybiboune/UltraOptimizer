@@ -63,6 +63,12 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.assertIsSelected
+import dev.zremote.camera.Looks
+import dev.zremote.app.ui.LookState
+import dev.zremote.app.ui.LookVersion
+import androidx.compose.ui.test.isHeading
 import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryScreen
@@ -122,6 +128,7 @@ class ScreensTest {
         override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
         override fun startBurst() { calls += "burst" }
         override fun startSelfTimer(seconds: Int) { calls += "timer $seconds" }
+        override fun setPhonePriority(on: Boolean) { calls += "priority $on" }
         var preview: ImageBitmap? = null
         override suspend fun lastShotPreview(): ImageBitmap? = preview
         override fun focusAndCapture(nx: Float, ny: Float) { calls += "focus+photo %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
@@ -169,9 +176,15 @@ class ScreensTest {
         override fun clearFinished() { calls += "clear" }
         override fun delete(handles: List<Int>) { calls += "delete $handles" }
         override suspend fun thumbnail(handle: Int) = thumb
+        override suspend fun shot(handle: Int) = dev.zremote.camera.ShotMeta(exposureS = 1 / 250.0, fNumber = 4.0, iso = 400, biasEv = -1 / 3.0,
+            focalMm = 50.0, focal35 = 75, program = 3, metering = 5, lens = "NIKKOR Z 24-70mm f/4 S", af = dev.zremote.camera.AfBox(0.62f, 0.45f, 0.1f, 0.15f))
         override suspend fun info(handle: Int) = ObjectInfo(0x00010001, if (handle % 2 == 0) ObjectFormat.JPEG else ObjectFormat.UNDEFINED,
             compressedSize = 9_876_543, imageWidth = 6048, imageHeight = 4032,
             filename = "DSC_%04d.%s".format(handle, if (handle % 2 == 0) "JPG" else "NEF"), captureDate = "20261201T101530")
+        override suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap =
+            Bitmap.createBitmap(64, 43, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF7A5C3A.toInt()) }.asImageBitmap()
+        override fun addLook(handle: Int, look: String) { calls += "addLook $handle $look" }
+        override fun deleteVersion(version: LookVersion) { calls += "deleteVersion ${version.id}" }
     }
 
     /** Propriétés telles que les expose le simulateur (même source que les tests du cœur). */
@@ -302,8 +315,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Portrait").performClick()
         compose.onNodeWithContentDescription("Outils").performClick()       // page Outils : le niveau d'interface y est
         compose.waitForIdle()
-        compose.onNodeWithText("Simple").performClick()
-        compose.onNodeWithText("Avancé").performClick()
+        compose.onNodeWithContentDescription("Avancé").performClick()   // niveaux en cellules, comme le menu
         assertEquals(listOf("capture", "scene portrait", "level ADVANCED"), rec.calls)
     }
 
@@ -360,15 +372,16 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED).copy(
             presets = listOf(Preset("Paysage perso", listOf(PresetValue(Prop.F_NUMBER, 800), PresetValue(Prop.EXPOSURE_INDEX, 100)))),
         ), rec) {} } } }
-        compose.onNodeWithText("Intervalle (s)").performTextReplacement("5")
-        compose.onNodeWithText("Vues (0 = ∞)").performTextReplacement("2881")
-        compose.onNodeWithText("Durée : 4 h 00 min · vidéo de 115.2 s à 25 i/s").assertExists()
+        // Séquences réglées par crans, comme les sous-réglages du menu rapide
+        compose.onNodeWithContentDescription("Intervalle : 5 s").performCustomAccessibilityActionWithLabel("Intervalle : cran suivant")
+        compose.onNodeWithContentDescription("Vues : 100").performCustomAccessibilityActionWithLabel("Vues : cran suivant")
+        compose.onNodeWithText("Durée : 14 min 54 s · vidéo de 6.0 s à 25 i/s", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_avance.png")
-        compose.onNodeWithText("Démarrer le timelapse").performClick()
-        compose.onNode(hasText("5") and !hasSetTextAction()).performScrollTo().performClick()  // puce « 5 vues »
+        compose.onNodeWithText("Démarrer le timelapse").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("5").performScrollTo().performClick()  // bracketing : 5 vues
         compose.onNodeWithText("Lancer 5 vues").performScrollTo().performClick()
         compose.onNodeWithText("f/8 · ISO 100").performScrollTo().assertExists()
-        assertEquals("interval ${IntervalPlan(5_000, 2881)}", rec.calls[0])
+        assertEquals("interval ${IntervalPlan(6_000, 150)}", rec.calls[0])
         assertEquals("bracket ${BracketPlan(5, 1.0)}", rec.calls[1])
     }
 
@@ -376,8 +389,25 @@ class ScreensTest {
     fun outilsSimple() {
         compose.setContent { ZRemoteTheme { ToolsContent(connected(UiLevel.SIMPLE), Recorder()) {} } }
         compose.onNodeWithText("Démarrer le timelapse").assertExists()
-        compose.onNodeWithText("Bracketing d'exposition (HDR)").assertDoesNotExist()
-        compose.onNodeWithText("Pose B (s, option)").assertDoesNotExist()
+        compose.onNodeWithText("Bracketing d'exposition (HDR)", substring = true).performScrollTo().assertExists()   // à tous les niveaux
+        compose.onNodeWithText("Pose longue", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pose B", substring = true).assertDoesNotExist()
+    }
+
+    /** Priorité des commandes : téléphone par défaut ; le refus du boîtier est signalé ; retour au boîtier. */
+    @Test
+    fun prioriteDesCommandes() {
+        val rec = Recorder()
+        var ui by mutableStateOf(connected(UiLevel.SIMPLE).copy(control = true))
+        compose.setContent { ZRemoteTheme { ToolsContent(ui, rec) {} } }
+        compose.onNodeWithContentDescription("Téléphone").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Le mode d'exposition (P, S, A, M) peut rester fixé par la molette.", substring = true).assertExists()
+        ui = ui.copy(control = null)
+        compose.onNodeWithText("Le boîtier n'a pas cédé la priorité au téléphone", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Boîtier").performClick()
+        ui = ui.copy(phonePriority = false, control = false)
+        compose.onNodeWithText("Le boîtier garde ses commandes", substring = true).performScrollTo().assertExists()
+        assertEquals(listOf("priority false"), rec.calls)
     }
 
     @Test
@@ -395,12 +425,73 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie.png")
+        // Visionneuse plein écran : informations de prise comme en visée, zone AF, puis complètes avec l'histogramme
         compose.onNodeWithContentDescription("Photo 19").performClick()
-        compose.onNodeWithText("6048 × 4032 · 9.4 Mo").assertExists()
-        compose.onNodeWithText("01/12/2026 10:15:30").assertExists()
-        compose.onNodeWithText("Télécharger").performClick()
-        compose.onNodeWithText("Tout").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("viewer").assertIsDisplayed()
+        compose.onNodeWithText("Photo 2 sur 12").assertExists()
+        // La page voisine est préparée : chaque valeur peut y figurer aussi
+        listOf("A", "1/250", "f/4", "ISO 400", "−0,3").forEach { compose.onAllNodesWithText(it).onFirst().assertExists() }
+        compose.onNodeWithText("6048 × 4032", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Infos : essentielles").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("DSC_0019.NEF  ·  6048 × 4032  ·  9.4 Mo  ·  01/12/2026 10:15:30").assertExists()
+        compose.onAllNodesWithText("50 mm (75 mm éq. 24×36)  ·  NIKKOR Z 24-70mm f/4 S").onFirst().assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/visionneuse.png")
+        compose.onNodeWithContentDescription("Zone AF : affichée").performClick()
+        compose.onNodeWithContentDescription("Zone AF : masquée").assertExists()
+        compose.onNodeWithContentDescription("Infos : complètes, avec histogramme").performClick()   // → image seule
+        compose.onAllNodesWithText("1/250").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Télécharger").performClick()
+        compose.onNodeWithContentDescription("Fermer").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("viewer").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Tout").performClick()
         assertEquals(listOf("download 19", "auto ALL"), g.calls)
+    }
+
+    /** Photo et versions au look gardées sur le téléphone : pastille dans la grille, passage d'une version à l'autre, ajout, suppression. */
+    @Test
+    fun galerieVersions() {
+        val g = FakeGallery(frame())
+        val looks = LookState()
+        val choices = looks.all.filter { it.id != Looks.NATURAL }
+        val ui = GalleryUi(handles = (20 downTo 9).toList(), looks = looks,
+            versions = mapOf("DSC_0018" to listOf(LookVersion(7, "chrome", "Chrome doux"), LookVersion(4, "nbd", "Noir et blanc"))))
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Photo 19").assertExists()
+        compose.onNodeWithContentDescription("Photo 18, 2 versions au look").performClick()
+        compose.waitForIdle()
+        // L'original d'abord ; un toucher montre une version (le titre la nomme, plus de téléchargement)
+        compose.onNodeWithContentDescription("Original").assertIsSelected()
+        compose.onNodeWithContentDescription("Télécharger").assertExists()
+        compose.onNodeWithContentDescription("Chrome doux").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Chrome doux").assertIsSelected()
+        compose.onNodeWithText("Photo 3 sur 12 · Chrome doux").assertExists()
+        compose.onNodeWithContentDescription("Télécharger").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/visionneuse_versions.png")
+        // La corbeille vise la version montrée, effacée du téléphone seulement
+        compose.onNodeWithContentDescription("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer la version « Chrome doux » ?").assertExists()
+        compose.onNodeWithText("Elle est effacée du téléphone ; la photo d'origine reste sur la carte.").assertExists()
+        compose.onAllNodesWithText("Supprimer").onLast().performClick()
+        // Ajouter un look : vignettes rendues sur la photo, aperçu, enregistrement
+        compose.onNodeWithContentDescription("Ajouter un look").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("look_picker").assertExists()
+        compose.onNodeWithText("Maintenir le doigt sur l'image : l'original.").assertExists()
+        compose.onNodeWithTag("versions").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/visionneuse_ajout_look.png")
+        compose.onNodeWithContentDescription(choices[2].name.toString()).performScrollTo().performClick()
+        compose.onNodeWithText("Enregistrer cette version").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("look_picker").assertDoesNotExist()
+        // Retour à l'original
+        compose.onNodeWithContentDescription("Original").performClick()
+        compose.onNodeWithText("Photo 3 sur 12").assertExists()
+        assertEquals(listOf("deleteVersion 7", "addLook 18 ${choices[2].id}"), g.calls)
     }
 
     @Test
@@ -431,12 +522,58 @@ class ScreensTest {
         compose.onAllNodesWithText("Supprimer").onLast().performClick()
         assertEquals(listOf("delete [19, 18]"), g.calls)
         compose.onNodeWithText("Galerie du boîtier").assertExists() // sélection vidée
-        // Suppression depuis la fiche d'une photo
-        compose.onNodeWithContentDescription("Photo 12").performClick()
-        compose.onNodeWithText("Supprimer").performClick()
+        // Suppression depuis la visionneuse
+        compose.onNodeWithContentDescription("Photo 12").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Supprimer").performClick()
         compose.onNodeWithText("Supprimer 1 fichier ?").assertExists()
         compose.onNodeWithText("Annuler").performClick()
         assertEquals(1, g.calls.size)
+    }
+
+    /** Séquences dans le menu rapide : réglées et lancées sur place, sans page à part. */
+    @Test
+    fun menuSequences() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
+        compose.onNodeWithContentDescription("Exposition").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Bracketing : 3 × 1").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("7").performClick()
+        compose.onNodeWithContentDescription("Écart : 1").performCustomAccessibilityActionWithLabel("Écart : cran suivant")
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_bracketing.png")
+        compose.onNodeWithText("Lancer 7 vues").performClick()
+        compose.onNodeWithContentDescription("Timelapse : 5 s").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Intervalle : 5 s").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_timelapse.png")
+        compose.onNodeWithText("Démarrer le timelapse").performClick()
+        assertEquals(listOf("bracket ${BracketPlan(7, 2.0)}", "interval ${IntervalPlan(5_000, 100)}"), rec.calls)
+    }
+
+    /** Pincer la grille : écarter agrandit les vignettes, rapprocher les réduit ; aussi par actions d'accessibilité. */
+    @Test
+    fun galeriePincer() {
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList()), FakeGallery(frame())) } }
+        compose.waitForIdle()
+        fun width() = compose.onNodeWithContentDescription("Photo 20").fetchSemanticsNode().size.width
+        val three = width()
+        val grid = compose.onNodeWithTag("gallery_grid")
+        grid.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(260f, 0f), center + Offset(40f, 0f), center + Offset(260f, 0f), 400) }
+        compose.waitForIdle()
+        val two = width()
+        assertTrue("$three → $two", two > three * 2)   // grand écart : deux crans, une seule colonne
+        grid.performCustomAccessibilityActionWithLabel("Vignettes plus petites")
+        compose.waitForIdle()
+        grid.performCustomAccessibilityActionWithLabel("Vignettes plus petites")
+        compose.waitForIdle()
+        assertEquals(three, width())
+        grid.performTouchInput { pinch(center - Offset(300f, 0f), center - Offset(20f, 0f), center + Offset(300f, 0f), center + Offset(20f, 0f), 400) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_petites.png")
+        assertTrue(width() < three * 0.7f)
     }
 
     @Test
@@ -467,7 +604,7 @@ class ScreensTest {
         compose.onNodeWithText("Lancer l'empilement").performScrollTo().performClick()
         compose.onAllNodesWithText("Lancer")[1].performScrollTo().performClick() // modèle « Orage »
         compose.onNodeWithText("Séance").performScrollTo().performTextReplacement("Catalogue")
-        compose.onNodeWithText("FTP").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("FTP").performScrollTo().performClick()
         compose.onNodeWithText("Serveur").performScrollTo().performTextReplacement("nas.local")
         compose.onNodeWithText("Mot de passe").performScrollTo().performTextReplacement("s3cret")
         compose.onNodeWithText("Ouvrir la séance").performScrollTo().performClick()
@@ -476,7 +613,7 @@ class ScreensTest {
         assertEquals("script Orage", rec.calls[1])
         assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[2])
         assertEquals("all", rec.calls[3])
-        compose.onNodeWithText("Empilement de mises au point").performScrollTo()
+        compose.onNodeWithText("Empilement de mises au point", substring = true).performScrollTo()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_pro.png")
     }
 
@@ -814,8 +951,8 @@ class ScreensTest {
         compose.onNodeWithTag("pick-hint").assertExists()
         compose.onNodeWithText("Touchez l'image sur la couleur à garder.").assertExists()
         // La section « Couleur partielle » précède la couleur générale
-        val partial = compose.onNodeWithText("COULEUR PARTIELLE").fetchSemanticsNode().positionInRoot.y
-        val color = compose.onNodeWithText("COULEUR").fetchSemanticsNode().positionInRoot.y
+        val partial = compose.onNode(hasText("Couleur partielle") and isHeading()).fetchSemanticsNode().positionInRoot.y
+        val color = compose.onNode(hasText("Couleur") and isHeading()).fetchSemanticsNode().positionInRoot.y
         assertTrue("ordre des sections", partial < color)
         Thread.sleep(400); compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/looks_couleur_partielle.png")
