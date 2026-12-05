@@ -431,7 +431,7 @@ private fun ErrorHelp(error: String, log: List<String> = emptyList(), onShareLog
             }
             AnimatedVisibility(open) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4, R.string.wifi_help_5, R.string.wifi_help_6).forEach {
+                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4, R.string.wifi_help_5, R.string.wifi_help_6, R.string.wifi_help_7).forEach {
                         Row {
                             Text("•", Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)

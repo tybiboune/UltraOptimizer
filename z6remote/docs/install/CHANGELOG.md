@@ -1,5 +1,10 @@
 # Version suivante (en cours)
 
+- **Wi-Fi du boîtier rejoint dans les réglages du téléphone** (certains téléphones, dont Honor sous Android 15, ne
+  rejoignent pas le boîtier sur demande de l'appli) : un réseau Wi-Fi déjà rejoint dans le sous-réseau du boîtier et sans
+  Internet est utilisé tel quel ; à défaut la demande à Android est limitée à 20 s, puis le panneau Wi-Fi s'ouvre (clé
+  copiée) et l'appli reprend dès que le téléphone est sur le réseau. Après l'appairage, l'appli attend que le téléphone
+  revienne seul sur le réseau enregistré. Veille : une recherche Wi-Fi vide ne fait plus croire le boîtier hors de portée.
 - **Reconnexion après appairage, d'après le journal du Z6 III** : le boîtier refuse les connexions ~20 s puis coupe son
   Wi-Fi (ENONET) ; l'appli redemande alors le réseau à Android et réessaie jusqu'à 2 min au lieu d'abandonner. Recherche
   mDNS limitée au premier essai (rien n'est annoncé en connexion directe). Recherche des réseaux : cause affichée quand

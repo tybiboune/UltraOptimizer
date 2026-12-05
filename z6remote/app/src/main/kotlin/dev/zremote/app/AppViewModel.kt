@@ -126,6 +126,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val session = (app as ZRemoteApp).session
     val controller = session.controller
     val pairing = session.pairing
+    val wifiPanel = session.wifiPanel
     private val local = MutableStateFlow(LocalUi())
     private val liveViewVisible = MutableStateFlow(false)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)

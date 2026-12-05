@@ -316,8 +316,9 @@ class CameraSession(private val app: Application) {
         suspend fun route(): Pair<SocketFactory, Pair<String, Int>> {
             val n = if (direct) {
                 val had = wifi.connected
-                if (!had) log("demande du réseau « ${s.ssid} » à Android")
-                wifi.connect(s.ssid, passphrase.ifEmpty { null }).also { if (!had) log("Wi-Fi obtenu, téléphone ${wifi.localAddresses(it)}") }
+                wifi.onStep = ::log
+                wifi.connect(s.ssid, passphrase.ifEmpty { null }, s.host.trim().ifEmpty { "192.168.1.1" }, askUser = { wifiPanel.tryEmit(passphrase) })
+                    .also { if (!had) log("Wi-Fi obtenu, téléphone ${wifi.localAddresses(it)}") }
             } else wifi.active()
             n?.takeUnless { discovered }?.let { net ->
                 discovered = true
@@ -385,6 +386,9 @@ class CameraSession(private val app: Application) {
         delay(3_000)
         return dial(120_000, 3_000)
     }
+
+    /** Demande d'ouvrir les réglages Wi-Fi (clé à copier) : Android n'a pas rejoint le réseau du boîtier seul. */
+    val wifiPanel = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     /** Journal de la dernière connexion (étapes datées), affiché et partageable en cas d'échec. */
     val connectLog = MutableStateFlow<List<String>>(emptyList())

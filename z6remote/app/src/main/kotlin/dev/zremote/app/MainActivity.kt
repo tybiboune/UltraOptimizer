@@ -140,6 +140,21 @@ private fun App(vm: AppViewModel) {
         }
     }
 
+    val panelText = stringResource(R.string.wifi_panel)
+    val panelKeyText = stringResource(R.string.wifi_panel_key)
+    // Android n'a pas rejoint le réseau du boîtier : réglages Wi-Fi, clé dans le presse-papiers ; l'appli reprend d'elle-même
+    LaunchedEffect(Unit) {
+        vm.wifiPanel.collect { key ->
+            if (key.isNotEmpty()) context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText("Wi-Fi", key))
+            val panel = android.content.Intent(android.provider.Settings.Panel.ACTION_WIFI)
+            runCatching { context.startActivity(panel) }.onFailure {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
+            }
+            snackbar.showSnackbar(if (key.isNotEmpty()) panelKeyText else panelText)
+        }
+    }
+
     if ((state is ControllerState.Connected || state is ControllerState.Reconnecting) && screen == Screen.GALLERY) {
         val ui by vm.galleryUi.collectAsStateWithLifecycle()
         GalleryScreen(ui, vm, snackbar)

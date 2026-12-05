@@ -24,15 +24,73 @@ import kotlinx.coroutines.withTimeoutOrNull
  * (une reconnexion PTP/IP ne redemande pas l'accord de l'utilisateur).
  */
 class WifiConnector(private val context: Context) {
+    private companion object { val IPV4 = Regex("\\d{1,3}(\\.\\d{1,3}){3}") }
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var network: Network? = null
     private var ssid: String? = null
 
-    suspend fun connect(ssid: String, passphrase: String?, timeoutMs: Long = 30_000): Network {
-        network?.takeIf { this.ssid == ssid }?.let { return it }
+    /** Réseau adopté (rejoint par le téléphone lui-même, p. ex. dans ses réglages) plutôt que demandé par l'appli. */
+    @Volatile private var adopted = false
+
+    /** Le téléphone a déjà rejoint le réseau du boîtier une fois (il y revient seul après une coupure). */
+    @Volatile var everAdopted = false
+        private set
+
+    /** Étapes notables (journal de connexion). */
+    var onStep: (String) -> Unit = {}
+
+    /**
+     * Réseau Wi-Fi du boîtier déjà rejoint par le téléphone : même sous-réseau que [host] et sans accès Internet validé
+     * (écarte une box domestique en 192.168.1.x) ; si Android révèle le SSID, il doit être [ssid].
+     */
+    @Suppress("DEPRECATION")
+    fun existing(ssid: String, host: String): Network? {
+        val target = host.takeIf { IPV4.matches(it) }?.let { runCatching { java.net.InetAddress.getByName(it) }.getOrNull() } ?: return null
+        return cm.allNetworks.firstOrNull { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@firstOrNull false
+            val seen = (caps.transportInfo as? android.net.wifi.WifiInfo)?.ssid?.removeSurrounding("\"")
+            if (seen != null && seen != WifiManager.UNKNOWN_SSID && seen != "<unknown ssid>" && seen != ssid) return@firstOrNull false
+            cm.getLinkProperties(n)?.linkAddresses?.any { la -> sameSubnet(la.address, target, la.prefixLength) } == true
+        }
+    }
+
+    private fun sameSubnet(a: java.net.InetAddress, b: java.net.InetAddress, prefix: Int): Boolean {
+        val x = a.address; val y = b.address
+        if (x.size != 4 || y.size != 4) return false
+        val bits = prefix.coerceIn(8, 32)
+        val mask = if (bits == 32) -1 else ((-1) shl (32 - bits))
+        fun v(z: ByteArray) = z.fold(0) { acc, by -> (acc shl 8) or (by.toInt() and 0xFF) }
+        return v(x) and mask == v(y) and mask
+    }
+
+    private fun adopt(n: Network): Network { network = n; adopted = true; everAdopted = true; return n }
+
+    /** Attend que le téléphone rejoigne lui-même le réseau du boîtier (réglages Wi-Fi, reconnexion automatique). */
+    suspend fun awaitExisting(ssid: String, host: String, timeoutMs: Long): Network? = withTimeoutOrNull(timeoutMs) {
+        while (true) { existing(ssid, host)?.let { return@withTimeoutOrNull adopt(it) }; kotlinx.coroutines.delay(1_000) }
+        @Suppress("UNREACHABLE_CODE") null
+    }
+
+    /**
+     * Réseau du boîtier, par ordre de préférence : déjà rejoint par le téléphone ; retour automatique après une coupure
+     * (si le téléphone l'avait rejoint lui-même) ; demande à Android ([WifiNetworkSpecifier], [specifierTimeoutMs]) ;
+     * à défaut, [askUser] (ouverture des réglages Wi-Fi) puis attente que l'utilisateur le rejoigne ([userTimeoutMs]).
+     */
+    suspend fun connect(
+        ssid: String, passphrase: String?, host: String,
+        askUser: () -> Unit = {}, specifierTimeoutMs: Long = 20_000, userTimeoutMs: Long = 90_000,
+    ): Network {
+        network?.takeIf { this.ssid == ssid && (!adopted || cm.getLinkProperties(it) != null) }?.let { return it }
         release()
         this.ssid = ssid
+        existing(ssid, host)?.let { onStep("réseau du boîtier déjà rejoint par le téléphone"); return adopt(it) }
+        if (everAdopted) {
+            onStep("attente du retour automatique du téléphone sur « $ssid »")
+            awaitExisting(ssid, host, 30_000)?.let { return it }
+        }
+        onStep("demande du réseau « $ssid » à Android")
         val spec = WifiNetworkSpecifier.Builder().setSsid(ssid).apply {
             if (!passphrase.isNullOrEmpty()) setWpa2Passphrase(passphrase)
         }.build()
@@ -49,11 +107,19 @@ class WifiConnector(private val context: Context) {
         }
         callback = cb
         cm.requestNetwork(request, cb)
-        return try {
-            withTimeout(timeoutMs) { result.await() }
+        val viaApp = try {
+            withTimeoutOrNull(specifierTimeoutMs) { result.await() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            release(); throw e
         } catch (t: Throwable) {
-            release(); throw t
+            onStep("Android n'a pas rejoint le réseau : ${t.message}"); null
         }
+        if (viaApp != null) return viaApp
+        release()
+        this.ssid = ssid
+        onStep("ouverture des réglages Wi-Fi : touchez « $ssid »")
+        askUser()
+        return awaitExisting(ssid, host, userTimeoutMs) ?: throw IllegalStateException(context.getString(R.string.err_wifi, ssid))
     }
 
     /**
@@ -67,7 +133,7 @@ class WifiConnector(private val context: Context) {
      * à Android que lorsqu'il réapparaît (pas de fenêtre système de recherche à répétition).
      * Nul si on ne peut pas le savoir (permission absente).
      */
-    suspend fun visible(ssid: String, waitMs: Long = 3_000): Boolean? = scan(waitMs)?.contains(ssid)
+    suspend fun visible(ssid: String, waitMs: Long = 3_000): Boolean? = scan(waitMs)?.takeIf { it.isNotEmpty() }?.contains(ssid)
 
     /** Pourquoi le dernier balayage n'a rien donné (null : pas de problème identifié). */
     enum class ScanIssue { PERMISSION, LOCATION_OFF, WIFI_OFF, EMPTY }
@@ -118,7 +184,7 @@ class WifiConnector(private val context: Context) {
         cm.getLinkProperties(n)?.linkAddresses?.joinToString(", ") { it.address.hostAddress.orEmpty() }.orEmpty().ifEmpty { "?" }
 
     /** Le réseau obtenu est-il toujours là ? (le boîtier coupe son Wi-Fi après l'appairage) */
-    val connected: Boolean get() = network != null
+    val connected: Boolean get() = network?.let { cm.getLinkProperties(it) != null } == true
 
     /**
      * Services PTP/IP annoncés en mDNS sur [n] (adresse, port, état d'appairage) ; liste vide si rien n'a répondu.
@@ -153,6 +219,7 @@ class WifiConnector(private val context: Context) {
         callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         callback = null
         network = null
+        adopted = false
         ssid = null
     }
 }

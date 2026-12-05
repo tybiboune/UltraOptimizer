@@ -66,9 +66,10 @@
     <string name="wifi_help">Ça ne se connecte pas ?</string>
     <string name="wifi_help_1">Le boîtier est allumé et affiche toujours son réseau (pas en veille).</string>
     <string name="wifi_help_2">La clé est saisie à l\'identique, majuscules comprises.</string>
-    <string name="wifi_help_3">Android demande d\'autoriser la connexion à l\'appareil : acceptez.</string>
+    <string name="wifi_help_3">Si Android ne rejoint pas le boîtier seul, ZRemote ouvre les réglages Wi-Fi : touchez-y le réseau du boîtier.</string>
     <string name="wifi_help_4">Le téléphone est à quelques mètres du boîtier.</string>
     <string name="wifi_help_5">SnapBridge et les autres applis photo sont fermées : le boîtier n\'accepte qu\'une appli à la fois.</string>
+    <string name="wifi_help_7">Le téléphone repasse seul en données mobiles ? Désactivez « Wi-Fi+ » / « Basculer vers les données mobiles » pour le réseau du boîtier.</string>
     <string name="wifi_help_6">Refusé après un appairage ailleurs ? Sur le boîtier, supprimez le profil puis recréez-le.</string>
     <string name="err_no_host">boîtier introuvable sur ce réseau : saisissez son adresse IP</string>
     <string name="log_title">Journal de connexion</string>
@@ -78,6 +79,8 @@
     <string name="scan_permission">La recherche demande l\'autorisation « Appareils à proximité » : accordez-la dans les réglages de l\'appli, ou saisissez le nom du réseau.</string>
     <string name="scan_location">Aucun réseau listé : activez la localisation du téléphone (certains téléphones l\'exigent pour chercher le Wi-Fi), ou saisissez le nom du réseau.</string>
     <string name="scan_wifi_off">Le Wi-Fi du téléphone est coupé : activez-le, puis relancez la recherche.</string>
+    <string name="wifi_panel">Touchez le réseau du boîtier : ZRemote reprend de lui-même.</string>
+    <string name="wifi_panel_key">Touchez le réseau du boîtier (clé copiée : collez-la si demandé). ZRemote reprend de lui-même.</string>
     <string name="pair_title">Appairer le boîtier</string>
     <string name="pair_compare">Le boîtier affiche un code. Est-ce le même ?</string>
     <string name="pair_note">Une seule fois pour ce profil de connexion.</string>
