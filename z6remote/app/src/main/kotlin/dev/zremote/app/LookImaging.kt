@@ -187,6 +187,8 @@ interface PhotoAlbum {
     fun list(): List<Pair<Long, String>>
     /** Image réduite ([max] pixels sur le grand côté), ou null. */
     fun image(id: Long, max: Int): Bitmap?
+    /** Flux du fichier complet (décodage en pleine définition par zones), ou null. */
+    fun open(id: Long): java.io.InputStream? = null
     fun delete(id: Long): Boolean
 }
 
@@ -230,6 +232,8 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
         val sample = sampleFor(bounds.outWidth, bounds.outHeight, max)
         return resolver.openInputStream(uri(id))?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
     }
+
+    override fun open(id: Long): java.io.InputStream? = context.contentResolver.openInputStream(uri(id))
 
     override fun delete(id: Long) = context.contentResolver.delete(uri(id), null, null) > 0
 

@@ -1,5 +1,9 @@
 # Version suivante (en cours)
 
+- **Pleine définition au zoom dans la visionneuse** : au-delà de ×1,3, la zone visible est décodée depuis le fichier
+  complet (JPEG de la carte rapatrié une fois en cache, 8 derniers gardés ; versions au look depuis le téléphone), à la
+  définition de l'écran, après chaque geste ; pastille « HD » pendant le chargement. Avant, l'aperçu du boîtier (~1–2 Mpx)
+  ou la version à 2048 px étaient simplement agrandis. Un look ajouté réutilise le JPEG déjà rapatrié.
 - **Appairage Wi-Fi une fois pour toutes** : GUID de l'hôte tiré de l'identifiant Android de l'appli quand aucun n'est
   retenu (stable même après réinstallation ou effacement des données ; le GUID déjà appairé est gardé) ; à l'ouverture
   de l'appli, connexion automatique si le téléphone est déjà sur le Wi-Fi du boîtier retenu.

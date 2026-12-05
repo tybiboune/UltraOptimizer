@@ -229,6 +229,12 @@ data class GalleryUi(
 /** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
 data class LookVersion(val id: Long, val look: String, val name: String)
 
+/** Fichier en pleine définition montré au zoom : une photo de la carte, ou une version au look du téléphone. */
+sealed interface HdSource {
+    data class Card(val handle: Int) : HdSource
+    data class Version(val id: Long) : HdSource
+}
+
 /** Clé des versions d'un fichier de la carte. */
 internal fun versionKey(filename: String) = filename.substringBeforeLast('.').uppercase(java.util.Locale.ROOT)
 
@@ -327,6 +333,10 @@ interface GalleryActions {
     suspend fun shot(handle: Int): dev.zremote.camera.ShotMeta? = null
     /** Supprime des fichiers de la carte (après confirmation). */
     fun delete(handles: List<Int>) {}
+    /** Dimensions de l'image en pleine définition de [src] (fichier rapatrié au besoin), ou null si indisponible. */
+    suspend fun hdSize(src: HdSource): androidx.compose.ui.unit.IntSize? = null
+    /** Zone [region] (pixels de l'image pleine définition) de [src], sous-échantillonnée par [sample] (puissance de 2). */
+    suspend fun hdRegion(src: HdSource, region: android.graphics.Rect, sample: Int): ImageBitmap? = null
     /** Image d'une version au look ([max] pixels sur le grand côté). */
     suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? = null
     /** Rend la photo [handle] au look [look] en pleine définition et l'ajoute à ses versions. */

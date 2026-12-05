@@ -1,5 +1,8 @@
 package dev.zremote.app.ui
 
+import androidx.compose.foundation.layout.offset
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -199,6 +202,15 @@ private fun ViewerPage(
     }
     var holding by remember { mutableStateOf(false) }
     val image = when { holding -> original; picking -> picked ?: original; shown != null -> versionImage ?: original; else -> original }
+    // Fichier en pleine définition de l'image montrée, décodé par zones une fois agrandie
+    val hdSrc: HdSource? = when {
+        picking -> null
+        holding || shown == null -> HdSource.Card(handle)
+        versionImage != null -> HdSource.Version(shown.id)
+        else -> null
+    }
+    var hdTile by remember(hdSrc) { mutableStateOf<HdTile?>(null) }
+    var hdLoading by remember { mutableStateOf(false) }
     val canHold by rememberUpdatedState(shown != null || picking)
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -220,6 +232,31 @@ private fun ViewerPage(
             val mx = ((fitPx.width * z - box.width) / 2f).coerceAtLeast(0f)
             val my = ((fitPx.height * z - box.height) / 2f).coerceAtLeast(0f)
             return Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my))
+        }
+        val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val wantHd = active && hdSrc != null && zoom > HD_ZOOM
+        LaunchedEffect(hdSrc, wantHd, rotation, fitPx, iw) {
+            if (!wantHd || hdSrc == null) { hdTile = null; hdLoading = false; return@LaunchedEffect }
+            hdLoading = true
+            val full = actions.hdSize(hdSrc)
+            hdLoading = false
+            if (full == null) return@LaunchedEffect
+            // Après chaque geste (180 ms de calme), la zone visible est décodée à la définition de l'écran
+            snapshotFlow { zoom to pan }.collectLatest { (z, p) ->
+                delay(180)
+                val region = hdRegion(screen, fitPx, z, p, rotation) ?: return@collectLatest
+                // L'aperçu suffit tant qu'il a au moins un pixel par pixel d'écran
+                if (iw / ((if (upright) fitPx.width else fitPx.height) * z) >= 1f) { hdTile = null; return@collectLatest }
+                val r = android.graphics.Rect((region.left * full.width).toInt(), (region.top * full.height).toInt(),
+                    (region.right * full.width).toInt().coerceAtMost(full.width), (region.bottom * full.height).toInt().coerceAtMost(full.height))
+                if (r.width() < 2 || r.height() < 2) return@collectLatest
+                val shownPx = (region.width * (if (upright) fitPx.width else fitPx.height) * z).coerceAtLeast(1f)
+                var sample = 1
+                while (r.width() / (sample * 2f) >= shownPx) sample *= 2
+                hdLoading = true
+                val bmp = try { actions.hdRegion(hdSrc, r, sample) } finally { hdLoading = false }
+                if (bmp != null) hdTile = HdTile(bmp, region)
+            }
         }
         Box(
             Modifier.fillMaxSize()
@@ -262,11 +299,22 @@ private fun ViewerPage(
                 // L'image telle que le capteur l'a vue, tournée pour être droite ; la zone AF tourne avec elle
                 Box(Modifier.align(Alignment.Center).requiredSize(if (upright) fitW else fitH, if (upright) fitH else fitW).graphicsLayer { rotationZ = rotation.toFloat() }) {
                     image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                    hdTile?.let { t ->
+                        val bw = if (upright) fitW else fitH; val bh = if (upright) fitH else fitW
+                        Image(t.bitmap, null, Modifier.offset(bw * t.area.left, bh * t.area.top).size(bw * t.area.width, bh * t.area.height),
+                            contentScale = ContentScale.FillBounds)
+                    }
                     if (showAf) meta?.af?.let { AfMark(it, zoom, Modifier.fillMaxSize()) }
                 }
             }
         }
         if (image == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.dp, color = Amber)
+        // Pleine définition en cours (premier rapatriement du fichier, ou nouvelle zone)
+        if (hdLoading && zoom > HD_ZOOM) Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 76.dp, end = 12.dp)
+            .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Amber)
+            Text("HD", Modifier.padding(start = 6.dp), color = Color.White.copy(alpha = 0.85f), style = CapsLabel.copy(fontSize = 11.sp, letterSpacing = 0.sp))
+        }
         if (showAf && chrome && meta != null && meta?.af == null) {
             Text(stringResource(R.string.viewer_af_none), Modifier.align(Alignment.TopCenter).padding(top = 76.dp).windowInsetsPadding(WindowInsets.safeDrawing)
                 .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 5.dp),
@@ -286,6 +334,31 @@ private fun ViewerPage(
 
 /** Définition des versions dans la visionneuse (grand côté, en pixels). */
 private const val VERSION_PX = 2048
+
+/** Au-delà de ce zoom, la zone visible est décodée depuis le fichier en pleine définition. */
+private const val HD_ZOOM = 1.3f
+
+/** Zone de l'image en pleine définition ([area] : fractions de l'image non tournée). */
+private class HdTile(val bitmap: ImageBitmap, val area: androidx.compose.ui.geometry.Rect)
+
+/**
+ * Zone visible, en fractions de l'image non tournée : l'écran [screen] ramené dans la boîte ajustée [fit] (agrandie de
+ * [zoom] autour de son centre, décalée de [pan]), puis la rotation d'affichage ([rotation], sens horaire) défaite.
+ */
+internal fun hdRegion(screen: Size, fit: Size, zoom: Float, pan: Offset, rotation: Int): androidx.compose.ui.geometry.Rect? {
+    fun lx(sx: Float) = (fit.width / 2 + (sx - screen.width / 2 - pan.x) / zoom).coerceIn(0f, fit.width) / fit.width
+    fun ly(sy: Float) = (fit.height / 2 + (sy - screen.height / 2 - pan.y) / zoom).coerceIn(0f, fit.height) / fit.height
+    val u0 = lx(0f); val u1 = lx(screen.width); val v0 = ly(0f); val v1 = ly(screen.height)
+    if (u1 - u0 <= 0f || v1 - v0 <= 0f) return null
+    fun map(u: Float, v: Float): Offset = when ((rotation % 360 + 360) % 360) {
+        90 -> Offset(v, 1 - u)
+        180 -> Offset(1 - u, 1 - v)
+        270 -> Offset(1 - v, u)
+        else -> Offset(u, v)
+    }
+    val a = map(u0, v0); val b = map(u1, v1)
+    return androidx.compose.ui.geometry.Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
+}
 
 /** L'original, puis les versions au look de la photo ; enfin, l'ajout d'un look. */
 @Composable

@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
@@ -524,7 +525,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Source pleine définition d'une prise : le JPEG ; pour un RAW seul, l'aperçu qu'il contient. */
     private suspend fun shotSource(handle: Int, info: ObjectInfo): Shot {
         lastSource?.takeIf { it.handle == handle }?.let { return it }
-        val bytes = if (info.format == ObjectFormat.JPEG) java.io.ByteArrayOutputStream().also { controller.download(handle, it) }.toByteArray()
+        val bytes = if (info.format == ObjectFormat.JPEG) withContext(Dispatchers.IO) { fullFile(handle, info).readBytes() }
         else controller.preview(handle)
         return Shot(handle, info, bytes).also { lastSource = it }
     }
@@ -594,6 +595,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         albumFiles.value = withContext(Dispatchers.IO) { runCatching { album.list() }.getOrDefault(albumFiles.value) }
     }
 
+    // --- Pleine définition au zoom : fichiers JPEG de la carte rapatriés en cache, décodés par zones ---
+
+    private val fullDir by lazy { java.io.File(getApplication<Application>().cacheDir, "full").apply { mkdirs() } }
+    private val hdLock = kotlinx.coroutines.sync.Mutex()
+    private val decoders = object : LruCache<dev.zremote.app.ui.HdSource, android.graphics.BitmapRegionDecoder>(2) {
+        override fun entryRemoved(evicted: Boolean, key: dev.zremote.app.ui.HdSource, old: android.graphics.BitmapRegionDecoder, new: android.graphics.BitmapRegionDecoder?) {
+            if (old !== new) old.recycle()
+        }
+    }
+
+    /** JPEG complet d'une prise, rapatrié une fois dans le cache (les 8 derniers sont gardés). */
+    private suspend fun fullFile(handle: Int, info: ObjectInfo): java.io.File {
+        val f = java.io.File(fullDir, "$handle-${info.filename}")
+        if (f.length() == info.compressedSize && info.compressedSize > 0) return f.also { it.setLastModified(System.currentTimeMillis()) }
+        val tmp = java.io.File(fullDir, f.name + ".part")
+        try {
+            tmp.outputStream().buffered().use { controller.download(handle, it) }
+            check(tmp.renameTo(f)) { "cache" }
+        } finally { tmp.delete() }
+        fullDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(8)?.forEach { it.delete() }
+        return f
+    }
+
+    private suspend fun decoder(src: dev.zremote.app.ui.HdSource): android.graphics.BitmapRegionDecoder? {
+        decoders[src]?.let { return it }
+        val d = withContext(Dispatchers.IO) {
+            runCatching {
+                when (src) {
+                    is dev.zremote.app.ui.HdSource.Card -> {
+                        val info = controller.objectInfo(src.handle)
+                        if (info.format != ObjectFormat.JPEG) return@runCatching null
+                        regionDecoder(fullFile(src.handle, info).inputStream())
+                    }
+                    is dev.zremote.app.ui.HdSource.Version -> album.open(src.id)?.let(::regionDecoder)
+                }
+            }.getOrNull()
+        } ?: return null
+        decoders.put(src, d)
+        return d
+    }
+
+    @Suppress("DEPRECATION")
+    private fun regionDecoder(input: java.io.InputStream): android.graphics.BitmapRegionDecoder? = input.use {
+        if (android.os.Build.VERSION.SDK_INT >= 31) android.graphics.BitmapRegionDecoder.newInstance(it)
+        else android.graphics.BitmapRegionDecoder.newInstance(it, false)
+    }
+
+    override suspend fun hdSize(src: dev.zremote.app.ui.HdSource): androidx.compose.ui.unit.IntSize? = hdLock.withLock {
+        decoder(src)?.let { androidx.compose.ui.unit.IntSize(it.width, it.height) }
+    }
+
+    override suspend fun hdRegion(src: dev.zremote.app.ui.HdSource, region: android.graphics.Rect, sample: Int): ImageBitmap? = hdLock.withLock {
+        val d = decoder(src) ?: return@withLock null
+        withContext(Dispatchers.Default) {
+            runCatching { d.decodeRegion(region, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap() }.getOrNull()
+        }
+    }
+
     override suspend fun versionImage(version: LookVersion, max: Int): ImageBitmap? {
         val key = "${version.id}/$max"
         return versionImages[key] ?: withContext(Dispatchers.IO) { runCatching { album.image(version.id, max)?.asImageBitmap() }.getOrNull() }
@@ -602,6 +661,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun deleteVersion(version: LookVersion) {
         launchAction(str(R.string.gallery_delete)) {
+            hdLock.withLock { decoders.remove(dev.zremote.app.ui.HdSource.Version(version.id)) }
             val ok = withContext(Dispatchers.IO) { album.delete(version.id) }
             versionImages.snapshot().keys.filter { it.startsWith("${version.id}/") }.forEach { versionImages.remove(it) }
             reloadAlbum()
