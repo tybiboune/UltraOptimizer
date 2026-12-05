@@ -71,4 +71,30 @@ class ControlModeTest {
             }
         }
     }
+
+    @Test
+    fun `reglages Nikon sans GetVendorPropCodes - Z6 III`() {
+        val cam = FakeCamera(vendorCodesOp = true)
+        PtpIpSimulator(cam).use { sim ->
+            runBlocking {
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val ctl = CameraController(scope, {
+                    PtpIpClient(PtpIpConfig("127.0.0.1", sim.port, readTimeoutMs = 5_000)).also { c -> try { c.connect() } catch (t: Throwable) { c.close(); throw t } }
+                }, ReconnectPolicy(5, 20, 100), heartbeatMs = 200)
+                try {
+                    ctl.connect()
+                    withTimeout(5_000) { ctl.state.filterIsInstance<ControllerState.Connected>().first() }
+                    val p = ctl.properties.value
+                    // Vitesse, asservissement et zone AF : codes Nikon absents de DeviceInfo, lus quand même
+                    for (c in listOf(dev.zremote.ptp.NikonProp.SHUTTER_SPEED, dev.zremote.ptp.NikonProp.STILL_FOCUS_MODE, dev.zremote.ptp.NikonProp.AF_AREA_MODE))
+                        assertTrue(c in p, "%X absent".format(c))
+                    val r = ctl.report()
+                    assertTrue("D100" in r.substringAfter("Codes annoncés"), r)
+                    assertTrue("Réglages lus : " in r, r)
+                } finally {
+                    ctl.disconnect(); scope.cancel()
+                }
+            }
+        }
+    }
 }

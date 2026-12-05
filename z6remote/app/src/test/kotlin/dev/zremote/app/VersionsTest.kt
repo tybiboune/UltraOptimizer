@@ -81,6 +81,8 @@ class VersionsTest {
             until("liste de la carte") { vm.galleryUi.value.handles != null }
             // Galerie ouverte : une nouvelle prise y paraît aussitôt, en tête
             val before = vm.galleryUi.value.handles!!
+            // Une prise demandée pendant la précédente est ignorée : attendre qu'elle soit finie (CI lente)
+            until("fin de la première prise") { !vm.cameraUi.value.capturing }
             vm.capture()
             until("nouvelle prise dans la galerie", state = { "${album.names()} ${vm.galleryUi.value.handles} ${vm.cameraUi.value.capturing} ${vm.cameraUi.value.status}" }) {
                 vm.galleryUi.value.handles!!.size == before.size + 1

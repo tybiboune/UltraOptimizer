@@ -95,10 +95,26 @@ object Focus {
 }
 
 /**
- * Repère de la visée Nikon, lu dans l'en-tête (hypothèse H28, SDK Nikon, gros-boutiste) : taille de l'image entière en
- * 4..7 — repère de la zone AF et de ChangeAfArea, bien plus grand que le JPEG de visée — puis zone affichée (largeur,
- * hauteur, centre x, y) en 8..15, plus petite quand la loupe agrandit. Un point touché sur l'écran (0..1 dans la
- * zone affichée) se traduit ainsi dans le repère du boîtier.
+ * Début des champs de l'en-tête de visée Nikon (gros-boutiste) : 0 sur les reflex (SDK Nikon), 8 sur les hybrides Z,
+ * dont l'en-tête commence par sa propre taille et celle des données (relevé sur Z6 III, firmware 2.00 : 00000178
+ * 00012594 puis visée 640×424 et image entière 6048×4032). Les champs suivent dans le même ordre : taille du JPEG de
+ * visée (+0), image entière (+4), zone affichée (+8..+15), zone AF (+16..+23), mise au point en cours (+30).
+ * Un en-tête commençant par 0 (poids fort de sa taille) est d'abord lu comme celui d'un Z. Retient le premier début
+ * où l'image entière est plausible et contient la visée ; null sinon.
+ */
+internal fun lvBase(h: ByteArray): Int? = (if (h.size >= 2 && lvU16(h, 0) == 0) listOf(8, 0) else listOf(0, 8)).firstOrNull { b ->
+    if (h.size < b + 24) return@firstOrNull false
+    val lw = lvU16(h, b); val lh = lvU16(h, b + 2); val w = lvU16(h, b + 4); val ht = lvU16(h, b + 6)
+    w >= 64 && ht >= 64 && w >= lw && ht >= lh
+}
+
+internal fun lvU16(h: ByteArray, o: Int) = ((h[o].toInt() and 0xFF) shl 8) or (h[o + 1].toInt() and 0xFF)
+
+/**
+ * Repère de la visée Nikon, lu dans l'en-tête (hypothèse H28, vérifiée sur Z6 III) : taille de l'image entière —
+ * repère de la zone AF et de ChangeAfArea, bien plus grand que le JPEG de visée — puis zone affichée (largeur, hauteur,
+ * centre x, y), plus petite quand la loupe agrandit. Un point touché sur l'écran (0..1 dans la zone affichée) se
+ * traduit ainsi dans le repère du boîtier. Positions : voir [lvBase].
  */
 data class LvSpace(val w: Int, val h: Int, val dw: Int, val dh: Int, val dcx: Int, val dcy: Int) {
     /** Point de l'écran (0..1 dans la zone affichée) → coordonnées du boîtier, bornées à l'image entière. */
@@ -110,11 +126,9 @@ data class LvSpace(val w: Int, val h: Int, val dw: Int, val dh: Int, val dcx: In
 
     companion object {
         fun parse(header: ByteArray): LvSpace? {
-            if (header.size < 16) return null
-            fun u16(o: Int) = ((header[o].toInt() and 0xFF) shl 8) or (header[o + 1].toInt() and 0xFF)
-            val w = u16(4); val h = u16(6)
-            if (w < 64 || h < 64) return null
-            val dw = u16(8); val dh = u16(10); val dcx = u16(12); val dcy = u16(14)
+            val b = lvBase(header) ?: return null
+            val w = lvU16(header, b + 4); val h = lvU16(header, b + 6)
+            val dw = lvU16(header, b + 8); val dh = lvU16(header, b + 10); val dcx = lvU16(header, b + 12); val dcy = lvU16(header, b + 14)
             // Zone affichée absente ou incohérente : l'image entière
             val ok = dw in 16..w && dh in 16..h && dcx - dw / 2 >= -1 && dcx + dw / 2 <= w + 1 && dcy - dh / 2 >= -1 && dcy + dh / 2 <= h + 1
             return if (ok) LvSpace(w, h, dw, dh, dcx, dcy) else LvSpace(w, h, w, h, w / 2, h / 2)
@@ -125,21 +139,20 @@ data class LvSpace(val w: Int, val h: Int, val dw: Int, val dh: Int, val dcx: In
 /**
  * Zone AF rapportée par l'en-tête de l'image de visée, en coordonnées normalisées (0..1) dans la zone affichée.
  *
- * Hypothèse H24, à valider sur Z6 III : en-tête Nikon gros-boutiste, comme sur les reflex
- * (SDK Nikon) — taille de l'image entière en 4..7, zone AF (largeur, hauteur, centre x, y) en 16..23,
- * mise au point en cours en 30. Une valeur incohérente rend null : rien n'est alors affiché.
+ * Hypothèse H24 (positions vérifiées sur Z6 III, voir [lvBase]) : zone AF (largeur, hauteur, centre x, y) dans le repère
+ * de l'image entière, mise au point en cours à +30. Une valeur incohérente rend null : rien n'est alors affiché.
  */
 data class AfFrame(val cx: Float, val cy: Float, val w: Float, val h: Float, val driving: Boolean) {
     companion object {
         fun parse(header: ByteArray): AfFrame? {
-            if (header.size < 31) return null
-            fun u16(o: Int) = ((header[o].toInt() and 0xFF) shl 8) or (header[o + 1].toInt() and 0xFF)
-            val ww = u16(4); val wh = u16(6)
-            val aw = u16(16); val ah = u16(18); val cx = u16(20); val cy = u16(22)
-            if (ww < 64 || wh < 64 || aw == 0 || ah == 0 || aw > ww || ah > wh || cx > ww || cy > wh) return null
+            val b = lvBase(header) ?: return null
+            if (header.size < b + 31) return null
+            val ww = lvU16(header, b + 4); val wh = lvU16(header, b + 6)
+            val aw = lvU16(header, b + 16); val ah = lvU16(header, b + 18); val cx = lvU16(header, b + 20); val cy = lvU16(header, b + 22)
+            if (aw == 0 || ah == 0 || aw > ww || ah > wh || cx > ww || cy > wh) return null
             val s = LvSpace.parse(header) ?: return null
             val (x, y) = s.toScreen(cx, cy)
-            return AfFrame(x, y, aw.toFloat() / s.dw, ah.toFloat() / s.dh, header[30].toInt() != 0)
+            return AfFrame(x, y, aw.toFloat() / s.dw, ah.toFloat() / s.dh, header[b + 30].toInt() != 0)
         }
     }
 }

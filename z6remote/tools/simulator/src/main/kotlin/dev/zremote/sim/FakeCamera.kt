@@ -39,6 +39,8 @@ class FakeCamera(
     initialImages: Int = 3,
     /** Comme un vrai boîtier : ses commandes ont la priorité (réglages en lecture seule) jusqu'à ChangeCameraMode(1). */
     val bodyPriority: Boolean = false,
+    /** Comme le Z6 III : codes Nikon listés par GetVendorCodes (0x9439, codes 32 bits), sans GetVendorPropCodes (0x90CA). */
+    val vendorCodesOp: Boolean = false,
     renderer: FrameRenderer? = null,
     /** Horloge de l'animation (ms) : la balle avance avec le temps, pas avec le nombre d'images. */
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -140,7 +142,8 @@ class FakeCamera(
 
     val supportedOps = buildList {
         addAll(listOf(Op.GET_DEVICE_INFO, Op.OPEN_SESSION, Op.CLOSE_SESSION, Op.GET_DEVICE_PROP_DESC, Op.GET_DEVICE_PROP_VALUE,
-            Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, Op.DELETE_OBJECT, NikonOp.DEVICE_READY, NikonOp.GET_VENDOR_PROP_CODES,
+            Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, Op.DELETE_OBJECT, NikonOp.DEVICE_READY,
+            if (vendorCodesOp) NikonOp.GET_VENDOR_CODES else NikonOp.GET_VENDOR_PROP_CODES,
             NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
             NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE, NikonOp.TERMINATE_CAPTURE,
             Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
@@ -224,6 +227,8 @@ class FakeCamera(
             NikonOp.DEVICE_READY -> deviceReady()
             NikonOp.GET_EVENT -> SimResult(Resp.OK, drainEvents())
             NikonOp.GET_VENDOR_PROP_CODES -> SimResult(Resp.OK, PtpWriter().u16Array(vendorProps).toByteArray())
+            NikonOp.GET_VENDOR_CODES -> if (params.firstOrNull() != 0) SimResult(Resp.INVALID_PARAMETER)
+                else SimResult(Resp.OK, PtpWriter().u32(vendorProps.size).apply { vendorProps.forEach { u32(it) } }.toByteArray())
             NikonOp.START_LIVE_VIEW -> { liveView = true; SimResult(Resp.OK) }
             NikonOp.END_LIVE_VIEW -> { liveView = false; SimResult(Resp.OK) }
             NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(NikonResp.NOT_LIVE_VIEW)
@@ -396,18 +401,23 @@ class FakeCamera(
         else -> 0.09 to 0.13
     }
 
-    /** En-tête Nikon simulé (hypothèse H24) : image entière, zone AF, mise au point en cours. */
-    private fun header(): ByteArray {
+    /**
+     * En-tête Nikon simulé comme celui du Z6 III (relevé sur le boîtier) : taille de l'en-tête et des données en 0..7,
+     * puis JPEG de visée en 8..11, image entière (repère AF) en 12..15, zone affichée en 16..23, zone AF en 24..31,
+     * mise au point en cours en 38.
+     */
+    private fun header(dataSize: Int): ByteArray {
         val b = ByteArray(384)
         fun put(o: Int, v: Int) { b[o] = (v shr 8).toByte(); b[o + 1] = v.toByte() }
         val (bw, bh) = afBox()
         val (cx, cy) = if (area() == AREA_AUTO && !tracking) 0.5 to 0.5 else afPoint
-        // Comme un boîtier Nikon : JPEG de visée en 0..3, image entière (repère AF) en 4..7, zone affichée en 8..15
-        put(0, LV_W); put(2, LV_H); put(4, WHOLE_W); put(6, WHOLE_H)
-        put(8, WHOLE_W); put(10, WHOLE_H); put(12, WHOLE_W / 2); put(14, WHOLE_H / 2)
-        put(16, (bw * WHOLE_W).toInt()); put(18, (bh * WHOLE_H).toInt())
-        put(20, (cx * WHOLE_W).toInt()); put(22, (cy * WHOLE_H).toInt())
-        b[30] = if (driving) 1 else 0
+        put(2, b.size); put(4, dataSize shr 16); put(6, dataSize and 0xFFFF)
+        val z = 8
+        put(z, LV_W); put(z + 2, LV_H); put(z + 4, WHOLE_W); put(z + 6, WHOLE_H)
+        put(z + 8, WHOLE_W); put(z + 10, WHOLE_H); put(z + 12, WHOLE_W / 2); put(z + 14, WHOLE_H / 2)
+        put(z + 16, (bw * WHOLE_W).toInt()); put(z + 18, (bh * WHOLE_H).toInt())
+        put(z + 20, (cx * WHOLE_W).toInt()); put(z + 22, (cy * WHOLE_H).toInt())
+        b[z + 30] = if (driving) 1 else 0
         return b
     }
 
@@ -418,7 +428,7 @@ class FakeCamera(
         continuousAf(geometry())
         val data = renderer.jpeg(scene(LV_W, LV_H))
         frameNo++
-        return header() + data
+        return header(data.size) + data
     }
 
     /** Scène de synthèse au format JPEG : photo nette là où était la mise au point au déclenchement. */

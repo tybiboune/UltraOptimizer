@@ -1,9 +1,20 @@
 # Version suivante (en cours)
 
+- **Tous les réglages du Z6 III accessibles** : le boîtier ne liste plus ses réglages Nikon par GetVendorPropCodes
+  (0x90CA, absent) mais par GetVendorCodes (0x9439), désormais lu ; surtout, chaque réglage connu de l'application est
+  essayé directement, annoncé ou non. Vitesse, ISO auto, zones AF, Picture Control… réapparaissent, en M comme ailleurs.
+- **Conseils d'exposition de photographe** : le levier dépend du mode, selon le triangle d'exposition enseigné en école.
+  En P, A, S (ou M avec ISO auto), la mesure est trompée : correction d'exposition (2/3 IL). En M : trop clair → retour
+  vers l'ISO de base, puis vitesse plus rapide, puis fermer (jusqu'à f/11, diffraction) ; trop sombre → vitesse plus lente
+  tant qu'elle reste sûre à main levée (1/60 s), puis ISO jusqu'à 3200, puis ouvrir, puis ISO au-delà. Sans écrêtage, en
+  A ou P sans ISO auto : vitesse sous 1/60 s → monter l'ISO (bougé) ; ISO ≥ 1600 à plus de 1/1000 s → le baisser (bruit).
+  Chaque conseil s'applique d'un geste avec la valeur exacte.
 - **Toucher pour mettre au point corrigé** (USB et Wi-Fi) : le point touché est traduit dans le repère de l'image entière
-  donné par l'en-tête de visée (≈ 6048×4032 sur Z6 III), loupe comprise, et non plus dans celui du petit JPEG de visée,
-  qui envoyait le collimateur dans le coin supérieur gauche (hypothèse H28). Un refus du déplacement du collimateur
-  (zone AF automatique) n'empêche plus l'autofocus.
+  donné par l'en-tête de visée (6048×4032 sur Z6 III), loupe comprise, et non plus dans celui du petit JPEG de visée,
+  qui envoyait le collimateur dans le coin supérieur gauche. L'en-tête des hybrides Z, décalé de 8 octets (taille de
+  l'en-tête et des données en tête), est reconnu — relevé sur Z6 III firmware 2.00 grâce au rapport du boîtier (H28
+  confirmée). Le cadre AF affiché suit la même lecture. Un refus du déplacement du collimateur (zone AF automatique)
+  n'empêche plus l'autofocus.
 - **Rapport du boîtier** dans le diagnostic partagé : opérations reconnues, priorité obtenue, réglages restés en lecture
   seule, repère et en-tête de visée, résultat du dernier toucher — de quoi corriger à distance ce qui coince sur le boîtier.
 - **Priorité des commandes au téléphone** (USB et Wi-Fi) : à la connexion, l'application demande au boîtier de lui

@@ -102,6 +102,9 @@ import dev.zremote.camera.ControllerState
 import dev.zremote.camera.Focus
 import dev.zremote.camera.Histogram
 import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.AdviceLever
+import dev.zremote.camera.AdviceReason
+import dev.zremote.camera.ExposureAdvice
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.stepped
@@ -205,32 +208,51 @@ internal fun StudioLine(st: StudioUi) {
     }
 }
 
-/** Suggestion d'exposition tirée de l'histogramme : une seule à la fois, appliquée d'un geste. */
+/**
+ * Conseil d'exposition ([ExposureAdvisor]) : un seul à la fois, le levier adapté au mode (correction en P/A/S, ISO,
+ * vitesse ou ouverture en M), appliqué d'un geste.
+ */
 @Composable
 internal fun ExposureHint(ui: CameraUi, actions: CameraActions) {
-    val hint = ui.exposureHint
-    var dismissed by rememberSaveable { mutableStateOf<Int?>(null) }
-    val ev = ui.properties[Prop.EXPOSURE_BIAS_COMPENSATION]
-    val target = hint?.let { ev?.takeIf { d -> d.writable }?.stepped(it) }
-    AnimatedVisibility(ui.connected && hint != null && target != null && dismissed != hint) {
+    val advice = ui.advice
+    var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
+    var shown by remember { mutableStateOf(advice) }
+    if (advice != null) shown = advice
+    AnimatedVisibility(ui.connected && advice != null && dismissed != advice.key) {
+        val a = shown ?: return@AnimatedVisibility
         Glass(Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = CircleShape, contentAlignment = Alignment.CenterStart) {
             Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ZIcons.Spark, null, Modifier.size(18.dp), tint = Amber)
-                Text(stringResource(if ((hint ?: 0) < 0) R.string.hint_over else R.string.hint_under), Modifier.weight(1f).padding(horizontal = 10.dp),
-                    style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                if (target != null) {
-                    Surface(onClick = { actions.step(Prop.EXPOSURE_BIAS_COMPENSATION, hint!!) }, shape = CircleShape, color = Amber,
-                        contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.heightIn(min = 40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.hint_apply, PropFormat.compact(Prop.EXPOSURE_BIAS_COMPENSATION, target)),
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
-                        }
+                Text(stringResource(adviceText(a)), Modifier.weight(1f).padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Surface(onClick = { actions.set(a.code, a.target) }, shape = CircleShape, color = Amber,
+                    contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.heightIn(min = 40.dp).testTag("advice_apply")) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.hint_apply, PropFormat.compact(a.code, a.target)),
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                IconButton(onClick = { dismissed = hint }) { Icon(ZIcons.Close, stringResource(R.string.hint_dismiss), Modifier.size(18.dp)) }
+                IconButton(onClick = { dismissed = a.key }) { Icon(ZIcons.Close, stringResource(R.string.hint_dismiss), Modifier.size(18.dp)) }
             }
         }
     }
+}
+
+private fun adviceText(a: ExposureAdvice): Int = when (a.reason) {
+    AdviceReason.HIGHLIGHTS -> when (a.lever) {
+        AdviceLever.COMPENSATION -> R.string.advice_highlights_comp
+        AdviceLever.ISO -> R.string.advice_highlights_iso
+        AdviceLever.SHUTTER -> R.string.advice_highlights_shutter
+        AdviceLever.APERTURE -> R.string.advice_highlights_aperture
+    }
+    AdviceReason.SHADOWS -> when (a.lever) {
+        AdviceLever.COMPENSATION -> R.string.advice_shadows_comp
+        AdviceLever.ISO -> R.string.advice_shadows_iso
+        AdviceLever.SHUTTER -> R.string.advice_shadows_shutter
+        AdviceLever.APERTURE -> R.string.advice_shadows_aperture
+    }
+    AdviceReason.SHAKE -> R.string.advice_shake_iso
+    AdviceReason.NOISE -> R.string.advice_noise_iso
 }
 
 @Composable
@@ -420,17 +442,6 @@ internal fun HistogramView(h: Histogram, modifier: Modifier) {
             if (h.clippedHigh > 0.01f) Text(stringResource(R.string.clipped, (h.clippedHigh * 100).toInt()), color = ErrorRed, style = MaterialTheme.typography.labelSmall)
         }
     }
-}
-
-/**
- * Suggestion d'exposition d'après l'histogramme : −1 hautes lumières brûlées (baisser), +1 ombres bouchées
- * sans hautes lumières écrêtées (monter), null sinon.
- */
-fun exposureHint(h: Histogram?): Int? = when {
-    h == null -> null
-    h.clippedHigh > 0.04f -> -1
-    h.clippedLow > 0.15f && h.clippedHigh < 0.005f -> +1
-    else -> null
 }
 
 /**

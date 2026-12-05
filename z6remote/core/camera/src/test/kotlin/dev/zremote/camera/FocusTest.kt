@@ -197,4 +197,20 @@ class FocusTest {
         assertEquals(listOf(handles[2], handles[3]), ctl.deleteObjects(listOf(handles[2], handles[3])).deleted)
         assertEquals(listOf(handles[1]), ctl.objectHandles())
     }
+
+    @Test
+    fun `en-tete Z6 III releve sur le boitier`() {
+        // Rapport du boîtier, firmware 2.00 : en-tête décalé de 8 octets (taille de l'en-tête, des données)
+        val h = ("0000017800012594028001A817A00FC017A00FC00BD007E00125013C019D013800000000000000000000000000000E10" +
+            "000100000167D0A80163957CFFFFFFFF").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertEquals(8, lvBase(h))
+        val s = LvSpace.parse(h)!!
+        assertEquals(LvSpace(6048, 4032, 6048, 4032, 3024, 2016), s)
+        assertEquals(2292 to 2108, s.toCamera(0.379f, 0.523f))
+        val f = AfFrame.parse(h)!!
+        assertEquals(413f / 6048, f.cx, 1e-4f)
+        assertEquals(312f / 4032, f.cy, 1e-4f)
+        assertEquals(293f / 6048, f.w, 1e-4f)
+        assertFalse(f.driving)
+    }
 }

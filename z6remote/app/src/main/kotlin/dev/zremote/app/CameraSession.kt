@@ -239,7 +239,7 @@ class CameraSession(private val app: Application) {
         scope.launch {
             try {
                 demo?.close()
-                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer(), bodyPriority = true))
+                demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer(), bodyPriority = true, vendorCodesOp = true))
                 usbDevice = null; link.value = Link.DEMO
                 controller.connect()
             } finally {

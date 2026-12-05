@@ -75,6 +75,23 @@ class NikonCamera(val client: PtpTransport) {
         return PtpReader(client.call(NikonOp.GET_VENDOR_PROP_CODES).data).u16Array()
     }
 
+    /**
+     * Codes de réglages propres au boîtier par GetVendorCodes (0x9439, Z récents dont le Z6 III, qui n'ont plus 0x90CA).
+     * Tableau de codes 32 bits (codes étendus 0x1Dxxx compris) ou, à défaut, 16 bits, selon la taille reçue.
+     */
+    suspend fun vendorCodes(): List<Int> {
+        requireOp(NikonOp.GET_VENDOR_CODES)
+        val data = client.call(NikonOp.GET_VENDOR_CODES, 0).data
+        if (data.size < 4) return emptyList()
+        val r = PtpReader(data)
+        val n = r.u32Unsigned()
+        return when (data.size.toLong()) {
+            4 + 4 * n -> List(n.toInt()) { r.u32() }
+            4 + 2 * n -> List(n.toInt()) { r.u16() }
+            else -> emptyList()
+        }
+    }
+
     /** Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). */
     suspend fun waitReady(timeoutMs: Long = 10_000, pollMs: Long = 50) {
         if (!supports(NikonOp.DEVICE_READY)) return

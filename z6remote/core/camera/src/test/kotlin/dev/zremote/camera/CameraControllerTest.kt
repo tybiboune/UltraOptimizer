@@ -187,7 +187,7 @@ class CameraControllerTest {
         assertTrue("(3024, 2016)" in r, r)
         assertTrue("90C2" in r, r)
         assertTrue("obtenue true" in r, r)
-        assertTrue("En-tête : " in r, r)
+        assertTrue("En-tête (384 o) : 0000018000" in r, r)
     }
 
     @Test

@@ -122,6 +122,8 @@ object NikonOp {
     const val START_MOVIE_REC_IN_CARD = 0x920A
     const val END_MOVIE_REC = 0x920B
     const val TERMINATE_CAPTURE = 0x920C
+    /** Liste des codes propres au boîtier (Z récents, à la place de GetVendorPropCodes) : paramètre 0 = réglages. */
+    const val GET_VENDOR_CODES = 0x9439
 }
 
 /**

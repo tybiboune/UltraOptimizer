@@ -13,7 +13,6 @@ import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.CameraActions
 import dev.zremote.app.ui.CameraUi
 import dev.zremote.app.ui.ConnectUi
-import dev.zremote.app.ui.exposureHint
 import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
@@ -222,7 +221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val (seq, presets, items) = ex
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
-            histogram = l.histogram?.takeIf { s.histogram }, exposureHint = exposureHint(l.histogram), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
+            histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
             looks = s.looks, original = l.original, lookBusy = l.lookBusy,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,

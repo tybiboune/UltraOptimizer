@@ -132,7 +132,10 @@ class CameraController(
         fun hex(v: Int) = "%04X".format(v)
         appendLine("--- Boîtier ---")
         val st = _state.value
-        appendLine("État : ${st::class.simpleName}")
+        appendLine("État : " + when (st) {
+            ControllerState.Idle -> "inactif"; ControllerState.Connecting -> "connexion"; is ControllerState.Connected -> "connecté"
+            is ControllerState.Reconnecting -> "reconnexion"; is ControllerState.Failed -> "échec"
+        })
         if (st is ControllerState.Connected) {
             val i = st.info
             appendLine("${i.manufacturer} ${i.model} ${i.deviceVersion} (ext ${i.vendorExtensionId}/${i.vendorExtensionVersion})")
@@ -140,9 +143,14 @@ class CameraController(
         }
         appendLine("Priorité : voulue ${if (hostControl) "téléphone" else "boîtier"}, obtenue ${_control.value ?: "aucune"}")
         val p = _properties.value
+        (st as? ControllerState.Connected)?.let { c ->
+            appendLine("Réglages annoncés : " + c.info.devicePropertiesSupported.sorted().joinToString(" ") { hex(it) })
+        }
+        appendLine("Codes annoncés (toutes sources) : " + announced.sorted().joinToString(" ") { "%X".format(it) })
+        appendLine("Réglages lus : " + p.keys.sorted().joinToString(" ") { "%X".format(it) })
         appendLine("Réglages : ${p.size}, en lecture seule : " + p.values.filter { !it.writable }.map { hex(it.code) }.sorted().joinToString(" "))
         appendLine("Visée : JPEG ${lastFrameSize?.let { "${it.first}x${it.second}" } ?: "-"}, repère ${lastSpace ?: "-"}")
-        lastHeader?.let { h -> appendLine("En-tête : " + h.take(64).joinToString("") { "%02X".format(it) }) }
+        lastHeader?.let { h -> appendLine("En-tête (${h.size} o) : " + h.take(96).joinToString("") { "%02X".format(it) }) }
         appendLine("Dernier toucher : ${lastFocus ?: "-"}")
     }
 
@@ -273,11 +281,19 @@ class CameraController(
         }
     }
 
+    /** Réglages annoncés par le boîtier (DeviceInfo, GetVendorPropCodes, GetVendorCodes) : pour le rapport. */
+    @Volatile private var announced: Set<Int> = emptySet()
+
+    /**
+     * Lit chaque réglage connu de l'application. Les codes annoncés par le boîtier ne servent qu'au rapport : le Z6 III
+     * n'annonce pas tous ses réglages Nikon (pas de GetVendorPropCodes), chacun est donc essayé directement ; un code
+     * inconnu du boîtier est refusé aussitôt (DevicePropNotSupported) et simplement écarté.
+     */
     private suspend fun loadProperties(cam: NikonCamera) {
-        val available = cam.deviceInfo.devicePropertiesSupported.toSet() +
-            (if (cam.supports(NikonOp.GET_VENDOR_PROP_CODES)) runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) else emptyList())
-        // Les réglages AF Nikon ne sont pas tous annoncés (codes 32 bits) : ils sont essayés directement.
-        val loaded = propertyCodes.filter { it in available || it in Focus.CODES }
+        announced = cam.deviceInfo.devicePropertiesSupported.toSet() +
+            (if (cam.supports(NikonOp.GET_VENDOR_PROP_CODES)) runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) else emptyList()) +
+            (if (cam.supports(NikonOp.GET_VENDOR_CODES)) runCatching { cam.vendorCodes() }.getOrDefault(emptyList()) else emptyList())
+        val loaded = propertyCodes.distinct()
             .mapNotNull { code -> runCatching { cam.propDesc(code) }.getOrNull()?.let { code to it } }
             .toMap()
         _properties.value = loaded

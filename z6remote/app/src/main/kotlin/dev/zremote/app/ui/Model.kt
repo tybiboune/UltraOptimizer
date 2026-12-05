@@ -142,7 +142,8 @@ data class CameraUi(
     val overlay: ImageBitmap? = null,
     val histogram: Histogram? = null,
     /** Suggestion d'exposition tirée de l'image (−1 baisser, +1 monter), ou null. */
-    val exposureHint: Int? = null,
+    /** Conseil d'exposition du moment (levier adapté au mode), ou null. */
+    val advice: dev.zremote.camera.ExposureAdvice? = null,
     val assists: Assists = Assists(),
     val handling: Handling = Handling(),
     val fps: Double = 0.0,
