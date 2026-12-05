@@ -85,6 +85,26 @@ private val LP_PRESETS = listOf(
 /** Pas des boutons de taille : ×1,25 / ÷1,25. */
 private const val LP_STEP = 1.25f
 
+/** Le modèle lui-même en pictogramme : ses traits, ramenés dans le carré de l'icône (proportions gardées). */
+private fun presetGlyph(p: LpPreset): Glyph {
+    val d = LightDrawing.preset(p, 1f)
+    val b = d.bounds()!!
+    val span = maxOf(b[2] - b[0], b[3] - b[1]).coerceAtLeast(1e-3f)
+    return { c ->
+        val side = size.minDimension * 0.86f
+        val ox = (size.width - side) / 2 + (side - (b[2] - b[0]) / span * side) / 2
+        val oy = (size.height - side) / 2 + (side - (b[3] - b[1]) / span * side) / 2
+        d.strokes.forEach { s ->
+            val path = Path()
+            s.forEachIndexed { i, pt ->
+                val x = ox + (pt.x - b[0]) / span * side; val y = oy + (pt.y - b[1]) / span * side
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, c, style = Stroke(size.minDimension * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
 /** Centre de la figure (fractions du cadre). */
 private fun LightDrawing.center(): Pair<Float, Float> = bounds()?.let { (it[0] + it[2]) / 2 to (it[1] + it[3]) / 2 } ?: (.5f to .5f)
 
@@ -177,7 +197,7 @@ private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier
             ZButton(stringResource(R.string.lp_clear), { actions.lpDraw(LightDrawing(emptyList(), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
         }
         ZSection(stringResource(R.string.lp_presets)) {
-            ZChoices(LP_PRESETS.map { (p, r) -> MenuOption(stringResource(r)) { actions.lpDraw(LightDrawing.preset(p, d.aspect)) } }, columns = 3)
+            ZChoices(LP_PRESETS.map { (p, r) -> MenuOption(stringResource(r), glyph = presetGlyph(p)) { actions.lpDraw(LightDrawing.preset(p, d.aspect)) } }, columns = 3)
         }
         // Taille : boutons pas à pas, plein cadre ; ou deux doigts sur le dessin
         ZSection(stringResource(R.string.lp_size)) {

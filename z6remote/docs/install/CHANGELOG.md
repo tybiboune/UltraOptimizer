@@ -25,6 +25,11 @@
   agrandir ou réduire, glisser pour déplacer ; aperçu en direct). La figure reste toujours entière dans le cadre et le
   rythme du dessin est gardé. **Nouveaux modèles** : **infini** (d'un seul trait depuis le croisement), cercle, fleur,
   vague, éclair, sourire (quatre traits, lumière éteinte entre eux).
+- **Pictogrammes des modes de prise de vue (Outils)** : chaque mode a son icône ambre en tête (retardateur, timelapse,
+  jour → nuit, bracketing, pose longue, ND virtuel, double exposition, déclencheur auto — un œil qui guette —, pinceau
+  lumineux — trait de lumière et lampe —, empilement — plans de netteté en perspective). Les choix aussi : mouvement,
+  éclair, son, visage, geste ; 3 à 9 vues du bracketing (barres du sombre au clair) ; vers l'infini (montagne) ou vers
+  le proche (fleur) ; chaque modèle du pinceau lumineux dessiné avec sa propre forme.
 - **Curseurs et défilement** (Outils, menu, recettes de looks, double exposition) : l'appui seul ne change plus rien ;
   un glissement d'abord vertical fait défiler sans toucher au réglage ; seul un glissement d'abord horizontal, ou un
   toucher bref, règle la valeur.

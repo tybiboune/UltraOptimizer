@@ -32,6 +32,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -462,11 +464,19 @@ internal fun TileDetail(t: MenuTile, columns: Int, veil: Color, modifier: Modifi
     val gap = Arrangement.spacedBy(5.dp)
     Column(modifier.animateContentSize(spring(stiffness = 600f)), verticalArrangement = gap) {
         val hint = t.options.firstOrNull { it.selected }?.hint ?: t.hint
-        Text(
-            buildString { append(t.title ?: t.label); t.value?.let { append(" · $it") }; hint?.let { append(" — $it") } },
-            Modifier.fillMaxWidth().clip(shape).background(veil).padding(horizontal = 8.dp, vertical = 5.dp),
-            style = CapsLabel.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = Color.White.copy(alpha = 0.9f),
-        )
+        // En-tête : pictogramme du mode (ambre, dans sa pastille), nom, valeur, aide
+        Row(Modifier.fillMaxWidth().clip(shape).background(veil).padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (t.glyph != null || t.vector != null) Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)).background(Amber.copy(alpha = if (t.active) 0.3f else 0.14f)).testTag("tile-icon-${t.key}"),
+                contentAlignment = Alignment.Center,
+            ) { GlyphIcon(t.glyph, t.vector, Amber, 24.dp) }
+            Text(
+                buildString { append(t.title ?: t.label); t.value?.let { append(" · $it") }; hint?.let { append(" — $it") } },
+                Modifier.weight(1f),
+                style = CapsLabel.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = Color.White.copy(alpha = 0.9f),
+            )
+        }
         t.options.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
                 row.forEach { o -> OptionCell(o, t.enabled, veil, shape) }
@@ -771,8 +781,11 @@ internal val BracketGlyph: Glyph = { c ->
     frame(c, 16f, 8f, 5f, 8f, fill = true)
 }
 
-/** Plans de netteté successifs, du proche au lointain. */
-internal val ShiftGlyph: Glyph = { c -> seg(c, 4f, 18f, 20f, 18f); seg(c, 6f, 14f, 18f, 14f); seg(c, 8f, 10f, 16f, 10f); seg(c, 10f, 6f, 14f, 6f) }
+/** Plans de netteté empilés en perspective, du proche (pâle) au plan net du moment (plein) : empilement de mise au point. */
+internal val ShiftGlyph: Glyph = { c ->
+    fun plane(y: Float, k: Color) { seg(k, 3f, y + 4f, 9f, y); seg(k, 9f, y, 21f, y); seg(k, 21f, y, 15f, y + 4f); seg(k, 15f, y + 4f, 3f, y + 4f) }
+    plane(15.5f, c.copy(alpha = c.alpha * 0.35f)); plane(10f, c.copy(alpha = c.alpha * 0.6f)); plane(4.5f, c)
+}
 
 /** Cadran et aiguille, vues espacées dessous : prises à intervalle régulier. */
 internal val TimelapseGlyph: Glyph = { c ->
@@ -785,15 +798,72 @@ internal val LongGlyph: Glyph = { c ->
     arc(c, 40f, 260f, 4f, 4f, 15f, 15f); dot(c, 17.5f, 6f, 1.1f); dot(c, 20f, 10.5f, 0.9f); seg(c, 11.5f, 11.5f, 11.5f, 8f); seg(c, 11.5f, 11.5f, 14f, 13f)
 }
 
-/** Éclair : déclenchement automatique (mouvement, éclair, son). */
+/** Œil grand ouvert, une étincelle au coin : le téléphone guette et déclenche seul (déclencheur automatique). */
 internal val AutoGlyph: Glyph = { c ->
+    arc(c, 198f, 144f, 2f, 6.5f, 20f, 15f); arc(c, 18f, 144f, 2f, 3.5f, 20f, 15f)
+    ring(c, 12f, 11f, 3.4f); dot(c, 12f, 11f, 1.3f)
+    seg(c, 19.5f, 1.8f, 19.5f, 4.6f); seg(c, 18.1f, 3.2f, 20.9f, 3.2f)
+}
+
+/** Éclair (le déclencheur sur un éclair d'orage). */
+internal val BoltGlyph: Glyph = { c ->
     seg(c, 14f, 2.5f, 7f, 13f); seg(c, 7f, 13f, 12.5f, 13f); seg(c, 12.5f, 13f, 10f, 21.5f); seg(c, 10f, 21.5f, 17f, 10.5f); seg(c, 17f, 10.5f, 11.5f, 10.5f); seg(c, 11.5f, 10.5f, 14f, 2.5f)
 }
 
-/** Boucle de lumière tracée dans la nuit, et la lampe au bout : pinceau lumineux. */
+/** Balle et traînée de vitesse : ce qui bouge. */
+internal val MotionGlyph: Glyph = { c ->
+    ring(c, 16f, 12f, 4.6f)
+    seg(c, 3.5f, 8.5f, 9.5f, 8.5f); seg(c, 1.8f, 12f, 9f, 12f); seg(c.copy(alpha = c.alpha * 0.6f), 3.5f, 15.5f, 9.5f, 15.5f)
+}
+
+/** Haut-parleur et ondes : un bruit. */
+internal val SoundGlyph: Glyph = { c ->
+    seg(c, 3.5f, 9.5f, 7f, 9.5f); seg(c, 3.5f, 9.5f, 3.5f, 14.5f); seg(c, 3.5f, 14.5f, 7f, 14.5f)
+    seg(c, 7f, 9.5f, 12f, 5f); seg(c, 12f, 5f, 12f, 19f); seg(c, 12f, 19f, 7f, 14.5f)
+    arc(c, -50f, 100f, 10.5f, 8f, 8f, 8f); arc(c.copy(alpha = c.alpha * 0.6f), -50f, 100f, 8f, 4.5f, 15f, 15f)
+}
+
+/** Visage qui sourit, yeux ouverts. */
+internal val FaceGlyph: Glyph = { c ->
+    ring(c, 12f, 12f, 9f); dot(c, 8.8f, 9.6f, 1.3f); dot(c, 15.2f, 9.6f, 1.3f)
+    arc(c, 25f, 130f, 7.5f, 8.5f, 9f, 8f)
+}
+
+/** Main levée, doigts écartés : un geste. */
+internal val GestureGlyph: Glyph = { c ->
+    seg(c, 8.4f, 12f, 8.4f, 5.5f); seg(c, 11.2f, 11f, 11.2f, 3.2f); seg(c, 14f, 11f, 14f, 3.8f); seg(c, 16.8f, 12f, 16.8f, 6.5f)
+    seg(c, 8.4f, 12f, 8.4f, 16f); seg(c, 16.8f, 12f, 16.8f, 16f); arc(c, 0f, 180f, 8.4f, 11.5f, 8.4f, 9.5f)
+    seg(c, 8.4f, 16f, 4.5f, 11.5f)
+}
+
+/** [n] vues du bracketing, de la plus sombre à la plus claire. */
+internal fun bracketCountGlyph(n: Int): Glyph = { c ->
+    val w = 18f / n
+    for (i in 0 until n) frame(c.copy(alpha = c.alpha * (0.22f + 0.78f * i / (n - 1).coerceAtLeast(1))), 3f + i * w + w * 0.15f, 7f, w * 0.7f, 10f, fill = true)
+}
+
+/** Montagne au loin : mise au point vers l'infini. */
+internal val FarGlyph: Glyph = { c ->
+    seg(c, 2.5f, 19f, 9f, 8f); seg(c, 9f, 8f, 13f, 14f); seg(c, 11f, 11f, 15f, 5.5f); seg(c, 15f, 5.5f, 21.5f, 19f); seg(c, 2.5f, 19f, 21.5f, 19f)
+}
+
+/** Fleur (macro) : mise au point vers le proche. */
+internal val NearGlyph: Glyph = { c ->
+    arc(c, 0f, 180f, 7f, 3f, 10f, 10f); seg(c, 7f, 8f, 9.5f, 4f); seg(c, 9.5f, 4f, 12f, 7f); seg(c, 12f, 7f, 14.5f, 4f); seg(c, 14.5f, 4f, 17f, 8f)
+    seg(c, 12f, 13f, 12f, 21f); arc(c, 90f, 90f, 12f, 12.5f, 7f, 7f); arc(c, 0f, 90f, 5f, 12.5f, 7f, 7f)
+}
+
+/** Trait de lumière qui boucle (plus pâle d'où il vient) et la lampe qui le trace, rayonnante : pinceau lumineux. */
 internal val LightPaintGlyph: Glyph = { c ->
-    arc(c, 200f, 250f, 4f, 7f, 10f, 10f); seg(c, 14f, 12f, 9f, 19f); seg(c.copy(alpha = c.alpha * 0.5f), 9f, 19f, 4f, 20f)
-    dot(c, 18f, 6f, 2.2f); seg(c, 18f, 1.5f, 18f, 2.6f); seg(c, 22.5f, 6f, 21.4f, 6f); seg(c, 21.2f, 2.8f, 20.4f, 3.6f)
+    fun p(x: Float, y: Float) = at(x, y)
+    val trail = Path().apply {
+        moveTo(p(2.5f, 20.5f).x, p(2.5f, 20.5f).y)
+        cubicTo(p(9f, 21f).x, p(9f, 21f).y, p(13.5f, 9f).x, p(13.5f, 9f).y, p(9f, 8.5f).x, p(9f, 8.5f).y)
+        cubicTo(p(4.5f, 8f).x, p(4.5f, 8f).y, p(7f, 16.5f).x, p(7f, 16.5f).y, p(16f, 9f).x, p(16f, 9f).y)
+    }
+    drawPath(trail, c.copy(alpha = c.alpha * 0.75f), style = Stroke(sw(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    dot(c, 18f, 7f, 2.3f)
+    seg(c, 18f, 1.6f, 18f, 2.8f); seg(c, 23f, 7f, 21.8f, 7f); seg(c, 21.6f, 3.4f, 20.8f, 4.2f); seg(c, 21.6f, 10.6f, 20.8f, 9.8f)
 }
 
 /** Vagues lissées : pose longue simulée (filtre ND virtuel). */

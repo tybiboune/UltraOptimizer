@@ -41,6 +41,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.assertCountEquals
@@ -1055,6 +1060,40 @@ class ScreensTest {
         scale.performTouchInput { click(Offset(2f, centerY)) }
         compose.waitForIdle()
         assertEquals("touché à gauche", "Vues : 4", value())
+    }
+
+    /** Planche des pictogrammes des modes de prise de vue (Outils) et de leurs choix. */
+    @Test
+    fun pictogrammesOutils() {
+        val glyphs = listOf(
+            "Retardateur" to dev.zremote.app.ui.driveGlyph(dev.zremote.app.ui.Drive.TIMER_5), "Timelapse" to dev.zremote.app.ui.TimelapseGlyph,
+            "Jour → nuit" to dev.zremote.app.ui.DuskGlyph, "Bracketing" to dev.zremote.app.ui.BracketGlyph, "Pose longue" to dev.zremote.app.ui.LongGlyph,
+            "ND virtuel" to dev.zremote.app.ui.NdGlyph, "Double expo" to dev.zremote.app.ui.DexpGlyph, "Déclench. auto" to dev.zremote.app.ui.AutoGlyph,
+            "Pinceau" to dev.zremote.app.ui.LightPaintGlyph, "Empilement" to dev.zremote.app.ui.ShiftGlyph,
+            "Mouvement" to dev.zremote.app.ui.MotionGlyph, "Éclair" to dev.zremote.app.ui.BoltGlyph, "Son" to dev.zremote.app.ui.SoundGlyph,
+            "Visage" to dev.zremote.app.ui.FaceGlyph, "Geste" to dev.zremote.app.ui.GestureGlyph, "3 vues" to dev.zremote.app.ui.bracketCountGlyph(3),
+            "9 vues" to dev.zremote.app.ui.bracketCountGlyph(9), "Infini" to dev.zremote.app.ui.FarGlyph, "Proche" to dev.zremote.app.ui.NearGlyph,
+        )
+        compose.setContent {
+            ZRemoteTheme {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(12.dp)) {
+                        glyphs.chunked(4).forEach { row ->
+                            androidx.compose.foundation.layout.Row {
+                                row.forEach { (name, g) ->
+                                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.width(96.dp).padding(6.dp),
+                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                        androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.size(56.dp)) { g(dev.zremote.app.ui.Amber) }
+                                        Text(name, color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pictogrammes_outils.png")
     }
 
     /** Guide du pinceau lumineux, écran en paysage tourné vers le modèle : à 4 s, lumière allumée sur l'étoile. */

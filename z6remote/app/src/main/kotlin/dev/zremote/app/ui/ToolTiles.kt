@@ -140,7 +140,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), "$frames × ${ev(step)}", glyph = BracketGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.bracketing),
             hint = stringResource(R.string.bracketing_help) + if (hdr) " " + stringResource(R.string.bracketing_hdr_help) else "",
-            options = listOf(3, 5, 7, 9).map { n -> MenuOption("$n", n == frames) { frames = n } },
+            options = listOf(3, 5, 7, 9).map { n -> MenuOption("$n", n == frames, glyph = bracketCountGlyph(n)) { frames = n } },
             subs = listOf(
                 scale("brk_step", stringResource(R.string.ev_step), EV_STEPS, step, ::ev) { step = it },
                 scale("brk_hdr", stringResource(R.string.hdr_merge), listOf(true, false), hdr, { if (it) phone else none }) { hdr = it },
@@ -210,7 +210,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         }
         tiles += MenuTile("auto", "exp", stringResource(R.string.menu_auto), kinds.first { it.first == kind }.second, glyph = AutoGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.auto_title), hint = help,
-            options = kinds.map { (k, label) -> MenuOption(label, k == kind) { kind = k } },
+            options = kinds.map { (k, label) -> MenuOption(label, k == kind, glyph = triggerGlyph(k)) { kind = k } },
             subs = specific + listOf(
                 scale("auto_sens", stringResource(R.string.sensitivity), (1..5).toList(), sens, { "$it" }) { sens = it },
                 scale("auto_cool", stringResource(R.string.cooldown), COOLDOWNS, cool, { if (it == 0) none else String.format(Locale.ROOT, if (it < 1000) "%.1f s" else "%.0f s", it / 1000.0) }) { cool = it },
@@ -237,8 +237,8 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), "$frames", glyph = ShiftGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.focus_stack), hint = stackError ?: pluralStringResource(R.plurals.focus_stack_help, frames, frames),
             options = listOf(
-                MenuOption(stringResource(R.string.toward_infinity), far) { far = true },
-                MenuOption(stringResource(R.string.toward_near), !far) { far = false },
+                MenuOption(stringResource(R.string.toward_infinity), far, glyph = FarGlyph) { far = true },
+                MenuOption(stringResource(R.string.toward_near), !far, glyph = NearGlyph) { far = false },
             ),
             subs = listOf(
                 scale("stack_frames", stringResource(R.string.shots), STACK_FRAMES, frames, { "$it" }) { frames = it },
@@ -248,4 +248,13 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             start = MenuOption(stringResource(R.string.focus_stack_start), enabled = canStart && stackError == null) { actions.startFocusStack(stack); onStarted() })
     }
     return tiles
+}
+
+/** Pictogramme de chaque déclencheur automatique. */
+private fun triggerGlyph(k: TriggerKind): Glyph = when (k) {
+    TriggerKind.MOTION -> MotionGlyph
+    TriggerKind.LIGHTNING -> BoltGlyph
+    TriggerKind.SOUND -> SoundGlyph
+    TriggerKind.FACE -> FaceGlyph
+    TriggerKind.GESTURE -> GestureGlyph
 }
