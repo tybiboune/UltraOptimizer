@@ -125,6 +125,7 @@ private data class LocalUi(
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
     private val session = (app as ZRemoteApp).session
     val controller = session.controller
+    val pairing = session.pairing
     private val local = MutableStateFlow(LocalUi())
     private val liveViewVisible = MutableStateFlow(false)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -914,7 +915,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private fun describe(t: Throwable): String = when (t) {
         is java.net.ConnectException, is java.net.SocketTimeoutException -> str(R.string.err_unreachable, t.message ?: "")
-        is dev.zremote.ptpip.PtpIpInitFailedException -> str(R.string.err_refused)
+        is dev.zremote.ptpip.PtpIpInitFailedException -> str(if (t.reason == 1) R.string.err_paired_elsewhere else R.string.err_refused)
+        is dev.zremote.camera.PairingRefusedException -> str(R.string.pair_cancelled)
         else -> t.message ?: t.javaClass.simpleName
     }
 }

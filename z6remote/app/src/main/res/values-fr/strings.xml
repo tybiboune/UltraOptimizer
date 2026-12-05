@@ -46,7 +46,8 @@
     <string name="wifi_prepare_2">Choisissez « Connexion directe à l\'ordinateur »</string>
     <string name="wifi_prepare_2_sub">Le boîtier affiche alors son réseau et sa clé : laissez cet écran affiché.</string>
     <string name="wifi_prepare_3">Activez la connexion avec ce profil</string>
-    <string name="wifi_prepare_3_sub">Pour la commande de l\'appareil.</string>
+    <string name="wifi_prepare_3_sub">La première fois, le boîtier affiche un code d\'appairage : ZRemote l\'affiche aussi, il suffit de confirmer.</string>
+    <string name="wifi_prepare_note">Utilisez « Connexion à l\'ordinateur », pas « Connexion au smartphone » (SnapBridge) ni « Télécommande sans fil ».</string>
     <string name="menu_network">Réseau</string>
     <string name="menu_connect_pc">Connexion à l\'ordinateur</string>
     <string name="menu_network_settings">Paramètres réseau</string>
@@ -67,6 +68,17 @@
     <string name="wifi_help_2">La clé est saisie à l\'identique, majuscules comprises.</string>
     <string name="wifi_help_3">Android demande d\'autoriser la connexion à l\'appareil : acceptez.</string>
     <string name="wifi_help_4">Le téléphone est à quelques mètres du boîtier.</string>
+    <string name="wifi_help_5">SnapBridge et les autres applis photo sont fermées : le boîtier n\'accepte qu\'une appli à la fois.</string>
+    <string name="wifi_help_6">Refusé après un appairage ailleurs ? Sur le boîtier, supprimez le profil puis recréez-le.</string>
+    <string name="pair_title">Appairer le boîtier</string>
+    <string name="pair_compare">Le boîtier affiche un code. Est-ce le même ?</string>
+    <string name="pair_note">Une seule fois pour ce profil de connexion.</string>
+    <string name="pair_match">Même code</string>
+    <string name="pair_cancel">Annuler</string>
+    <string name="pair_on_camera">Validez maintenant sur le boîtier (OK). La connexion reprend d\'elle-même.</string>
+    <string name="pair_cancelled">appairage annulé</string>
+    <string name="pair_done">C\'est fait</string>
+    <string name="err_paired_elsewhere">le profil du boîtier est appairé à un autre appareil : supprimez-le sur le boîtier puis recréez-le</string>
     <string name="saved_title">Votre boîtier</string>
     <string name="saved_key">Clé retenue</string>
     <string name="saved_nokey">Clé à saisir</string>

@@ -30,6 +30,7 @@ import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.ConnectScreen
 import dev.zremote.app.ui.GalleryScreen
 import dev.zremote.app.ui.ZRemoteTheme
+import dev.zremote.app.ui.PairingDialog
 import dev.zremote.app.ui.UsbOfferDialog
 import dev.zremote.camera.ControllerState
 
@@ -98,6 +99,10 @@ private fun App(vm: AppViewModel) {
     // Boîtier branché en USB : proposition de bascule, quel que soit l'écran
     val usbOffer by vm.usbOffer.collectAsStateWithLifecycle()
     usbOffer?.let { name -> UsbOfferDialog(name, onAccept = vm::acceptUsb, onDismiss = vm::declineUsb) }
+
+    // Appairage Wi-Fi demandé par le boîtier (une fois par profil réseau)
+    val pairing by vm.pairing.collectAsStateWithLifecycle()
+    pairing?.let { PairingDialog(it, onCancel = vm::disconnect) }
 
     // Import / export (presets, scénarios, LUT, sauvegardes) via le sélecteur de fichiers du système
     val pendingExport = remember { mutableStateOf<FileRequest.Export?>(null) }

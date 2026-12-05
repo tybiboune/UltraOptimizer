@@ -46,7 +46,8 @@
     <string name="wifi_prepare_2">Choose “Direct connection to computer”</string>
     <string name="wifi_prepare_2_sub">The camera then shows its network and key: leave that screen on.</string>
     <string name="wifi_prepare_3">Enable the connection with this profile</string>
-    <string name="wifi_prepare_3_sub">For camera control.</string>
+    <string name="wifi_prepare_3_sub">The first time, the camera shows a pairing code: ZRemote shows it too, just confirm.</string>
+    <string name="wifi_prepare_note">Use “Connect to computer”, not “Connect to smart device” (SnapBridge) or “Wireless remote”.</string>
     <string name="menu_network">Network</string>
     <string name="menu_connect_pc">Connect to computer</string>
     <string name="menu_network_settings">Network settings</string>
@@ -67,6 +68,17 @@
     <string name="wifi_help_2">The key is typed exactly, upper and lower case included.</string>
     <string name="wifi_help_3">Android asks to allow the connection to the device: accept it.</string>
     <string name="wifi_help_4">The phone is within a few metres of the camera.</string>
+    <string name="wifi_help_5">SnapBridge and other camera apps are closed: the camera accepts only one app at a time.</string>
+    <string name="wifi_help_6">Refused after a pairing elsewhere? On the camera, delete the profile and create it again.</string>
+    <string name="pair_title">Pair with the camera</string>
+    <string name="pair_compare">The camera shows a code. Is it the same?</string>
+    <string name="pair_note">Once only for this connection profile.</string>
+    <string name="pair_match">Same code</string>
+    <string name="pair_cancel">Cancel</string>
+    <string name="pair_on_camera">Now confirm on the camera (OK). The connection continues by itself.</string>
+    <string name="pair_cancelled">pairing cancelled</string>
+    <string name="pair_done">Done</string>
+    <string name="err_paired_elsewhere">the camera\'s profile is paired with another device: delete the profile on the camera and create it again</string>
     <string name="saved_title">Your camera</string>
     <string name="saved_key">Key remembered</string>
     <string name="saved_nokey">Key needed</string>

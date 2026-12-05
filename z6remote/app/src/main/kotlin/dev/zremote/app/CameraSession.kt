@@ -15,6 +15,7 @@ import dev.zremote.app.ui.UiLevel
 import dev.zremote.app.ui.VoiceMode
 import dev.zremote.camera.AutoTransfer
 import dev.zremote.camera.CameraController
+import dev.zremote.camera.NikonPairing
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.ReconnectPolicy
 import dev.zremote.camera.PeakingLevel
@@ -36,9 +37,13 @@ import dev.zremote.sim.PtpIpSimulator
 import dev.zremote.ptpip.PTPIP_PORT
 import dev.zremote.ptpip.PtpIpClient
 import dev.zremote.ptpip.PtpIpConfig
+import dev.zremote.ptpip.PtpIpInitFailedException
 import dev.zremote.ptpip.PtpTransport
 import dev.zremote.ptpip.PtpUsbClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -302,13 +307,57 @@ class CameraSession(private val app: Application) {
         val standby = (controller.state.value as? ControllerState.Reconnecting)?.standby == true
         if (direct && standby && wifi.visible(s.ssid) == false) throw IOException("${s.ssid} hors de portée (boîtier en veille)")
         val factory = if (!direct) SocketFactory.getDefault() else wifi.connect(s.ssid, passphrase.ifEmpty { null }).socketFactory
-        val client = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
-        try {
-            client.connect()
+        val key = "paired:" + (if (direct) s.ssid else s.host.trim())
+        val dial = suspend {
+            val c = PtpIpClient(PtpIpConfig(s.host.trim(), PTPIP_PORT, guid, "ZRemote Android", readTimeoutMs = 10_000), factory)
+            try { c.connect(); c } catch (t: Throwable) {
+                c.close()
+                // Raison 1 : le profil du boîtier est appairé à un autre hôte → appairage à refaire
+                if (t is PtpIpInitFailedException) prefs.edit { remove(key) }
+                throw t
+            }
+        }
+        val client = dial()
+        if (prefs.getBoolean(key, false)) return client
+        val outcome = try {
+            NikonPairing.pair(client, ::askPairingCode, { pairing.value?.done?.await() })
         } catch (t: Throwable) {
             client.close(); throw t
+        } finally {
+            pairing.value = null
         }
-        return client
+        prefs.edit { putBoolean(key, true) }
+        if (outcome == NikonPairing.Outcome.NOT_NEEDED) return client
+        // Appairé : fermer sans CloseSession, laisser le boîtier enregistrer, se reconnecter avec le même GUID
+        client.close()
+        var last: Throwable? = null
+        repeat(6) {
+            delay(2_000)
+            try { return dial() } catch (e: CancellationException) { throw e } catch (t: Throwable) { last = t }
+        }
+        throw last ?: IOException("reconnexion après appairage")
+    }
+
+    /** Demande d'appairage en cours (code à comparer avec celui du boîtier), affichée par l'interface. */
+    class PairingPrompt(val code: String) {
+        val answer = CompletableDeferred<Boolean>()
+        val done = CompletableDeferred<Unit>()
+        val confirmed = MutableStateFlow(false)
+        fun reply(ok: Boolean) { confirmed.value = ok; answer.complete(ok) }
+    }
+
+    val pairing = MutableStateFlow<PairingPrompt?>(null)
+
+    private suspend fun askPairingCode(code: String): Boolean {
+        val p = PairingPrompt(code)
+        pairing.value = p
+        return p.answer.await()
+    }
+
+    /** Oublie l'appairage Wi-Fi (le boîtier le redemandera à la prochaine connexion). */
+    fun forgetPairing() {
+        val s = settings.value
+        prefs.edit { remove("paired:" + s.ssid); remove("paired:" + s.host.trim()) }
     }
 
     /** Réseaux Wi-Fi visibles par le téléphone (pour retrouver celui du boîtier). */

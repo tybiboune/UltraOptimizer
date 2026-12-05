@@ -41,6 +41,8 @@ class FakeCamera(
     val bodyPriority: Boolean = false,
     /** Comme le Z6 III : codes Nikon listés par GetVendorCodes (0x9439, codes 32 bits), sans GetVendorPropCodes (0x90CA). */
     val vendorCodesOp: Boolean = false,
+    /** Comme un Z récent en Wi-Fi : code d'appairage demandé tant que l'hôte n'est pas appairé (null = aucun appairage). */
+    val pairingCode: String? = null,
     renderer: FrameRenderer? = null,
     /** Horloge de l'animation (ms) : la balle avance avec le temps, pas avec le nombre d'images. */
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -54,6 +56,9 @@ class FakeCamera(
     private val objects = linkedMapOf<Int, SimObject>()
     private var fileNo = 1
     private var exposing = false
+    /** L'hôte a validé le code d'appairage (survit à la fermeture des sockets, comme sur le boîtier). */
+    @Volatile var paired = false
+        private set
     /** Appelé à chaque GetPartialObject (les tests y simulent une coupure). */
     @Volatile var onPartialObject: ((offset: Int) -> Unit)? = null
     var bulbExposures = 0
@@ -229,6 +234,10 @@ class FakeCamera(
             NikonOp.GET_VENDOR_PROP_CODES -> SimResult(Resp.OK, PtpWriter().u16Array(vendorProps).toByteArray())
             NikonOp.GET_VENDOR_CODES -> if (params.firstOrNull() != 0) SimResult(Resp.INVALID_PARAMETER)
                 else SimResult(Resp.OK, PtpWriter().u32(vendorProps.size).apply { vendorProps.forEach { u32(it) } }.toByteArray())
+            NikonOp.GET_PAIRING_CODE -> if (pairingCode == null || paired) SimResult(Resp.OPERATION_NOT_SUPPORTED)
+                else SimResult(Resp.OK, PtpWriter().u32(pairingCode.length).apply { pairingCode.forEach { u8(it - '0') } }.toByteArray())
+            NikonOp.SET_PAIRING_RESULT -> if (pairingCode == null) SimResult(Resp.OPERATION_NOT_SUPPORTED)
+                else { paired = params.firstOrNull() == 0x2001; SimResult(Resp.OK, events = if (paired) events(Evt.DEVICE_INFO_CHANGED to emptyList()) else emptyList()) }
             NikonOp.START_LIVE_VIEW -> { liveView = true; SimResult(Resp.OK) }
             NikonOp.END_LIVE_VIEW -> { liveView = false; SimResult(Resp.OK) }
             NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(NikonResp.NOT_LIVE_VIEW)

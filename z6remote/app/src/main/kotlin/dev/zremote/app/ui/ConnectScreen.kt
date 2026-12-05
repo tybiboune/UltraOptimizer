@@ -236,6 +236,7 @@ private fun PrepareStep(onDone: () -> Unit) {
             CameraStep(3, stringResource(R.string.wifi_prepare_3), listOf(R.string.menu_connect_pc, R.string.menu_enable).map { stringResource(it) },
                 stringResource(R.string.wifi_prepare_3_sub))
         }
+        ZNote(stringResource(R.string.wifi_prepare_note), Modifier.padding(top = 12.dp))
         CameraLcd(Modifier.padding(top = 16.dp))
         ZButton(stringResource(R.string.wifi_prepare_done), onDone, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), primary = true)
     }
@@ -427,7 +428,7 @@ private fun ErrorHelp(error: String) {
             }
             AnimatedVisibility(open) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4).forEach {
+                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4, R.string.wifi_help_5, R.string.wifi_help_6).forEach {
                         Row {
                             Text("•", Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)

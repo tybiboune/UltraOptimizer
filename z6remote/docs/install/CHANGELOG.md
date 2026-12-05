@@ -1,5 +1,11 @@
 # Version suivante (en cours)
 
+- **Appairage Wi-Fi automatique des Z récents** (Z6 III, d'après libgphoto2 et NikonLink) : à la première connexion
+  d'un profil, l'appli ouvre la session, lit le code d'appairage (0x952B, mode appairage 0x9439/9 en secours), l'affiche
+  en grand pour comparaison, renvoie l'accord (0x935A), détecte la validation sur le boîtier (DeviceInfoChanged), puis
+  ferme sans CloseSession et se reconnecte seule avec le même GUID. Appairage retenu par réseau ; refus « profil appairé
+  ailleurs » (InitFail 1) expliqué et appairage oublié. Guide : « Connexion à l'ordinateur » (pas SnapBridge ni ML-L7),
+  aide enrichie (une seule appli à la fois). Simulateur et tests.
 - **Zones AF et modes AF des hybrides Z** (codes relevés dans libgphoto2) : la zone AF passe aussi par la propriété
   standard FocusMeteringMode (0x501C) et, sur 0xD05D (StillFocusMeteringMode des Z) comme sur 0xD061 (StillFocusMode),
   la table se choisit sur les valeurs du boîtier — valeurs Z 0x80xx (précision, point sélectif, dynamique, zone large
