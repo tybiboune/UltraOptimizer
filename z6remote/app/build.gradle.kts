@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -107,14 +110,14 @@ abstract class FetchModel : DefaultTask() {
     @get:Input abstract val fileName: Property<String>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
-    private fun digest(f: File) = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+    private fun digest(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
 
     @TaskAction fun fetch() {
         val out = outputDir.get().file(fileName.get()).asFile
         if (out.exists() && digest(out) == sha256.get()) return
         out.parentFile.mkdirs()
         val part = File(out.path + ".part")
-        java.net.URI(url.get()).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        URI(url.get()).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
         val got = digest(part)
         check(got == sha256.get()) { "Empreinte inattendue pour ${fileName.get()} : $got" }
         out.delete(); check(part.renameTo(out))
