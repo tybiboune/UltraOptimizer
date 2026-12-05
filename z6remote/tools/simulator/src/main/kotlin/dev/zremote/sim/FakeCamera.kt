@@ -124,6 +124,8 @@ class FakeCamera(
     @Volatile var mfDriveNeedsAfs = false
     /** Comportement relevé sur Z6 III : la visée se coupe après une vue (NotLiveView jusqu'à sa relance). */
     @Volatile var liveViewStopsOnCapture = false
+    /** Comportement relevé sur Z6 III : en AF-S avec priorité à la mise au point, une vue sans AF est refusée (0xA002). */
+    @Volatile var afsFocusPriorityRefuses = false
     private var nextHandle = 0x10000
     private var frameNo = 0
     private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
@@ -260,6 +262,8 @@ class FakeCamera(
                 exposing -> SimResult(Resp.DEVICE_BUSY)
                 props[NikonProp.SHUTTER_SPEED]?.current == n(0xFFFFFFFFL) -> { exposing = true; SimResult(Resp.OK) }
                 recording -> SimResult(Resp.DEVICE_BUSY)
+                afsFocusPriorityRefuses && servo() == SERVO_S && prop(NikonProp.AFS_PRIORITY) == 1L && params.firstOrNull() != -1 ->
+                    SimResult(NikonResp.OUT_OF_FOCUS)
                 else -> {
                     // 0x9207 avec -1 : mise au point avant la prise de vue (hors MF)
                     if (code == NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA && params.firstOrNull() == -1 && servo() != SERVO_MF && servo() != SERVO_C) driveAf()

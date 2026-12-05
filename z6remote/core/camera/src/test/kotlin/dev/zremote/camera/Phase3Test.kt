@@ -67,7 +67,7 @@ class Phase3Test {
 
     @Test
     fun `empilement en AF-C avec visee coupee apres chaque vue (Z6 III)`() = run { ctl, sim ->
-        sim.camera.mfDriveNeedsAfs = true; sim.camera.liveViewStopsOnCapture = true
+        sim.camera.mfDriveNeedsAfs = true; sim.camera.liveViewStopsOnCapture = true; sim.camera.afsFocusPriorityRefuses = true
         ctl.setServo(AfServo.CONTINUOUS)
         val r = ctl.focusStack(FocusStackPlan(frames = 4, step = 500, settleMs = 0))
         assertEquals(listOf(5000, 5500, 6000, 6500), sim.camera.focusAtCapture)
@@ -75,6 +75,17 @@ class Phase3Test {
         assertEquals(5000, sim.camera.focusPosition)
         assertEquals(AfServo.CONTINUOUS, Focus.snapshot(ctl.properties.value).servo) // AF-C rétabli
         assertTrue(ctl.report().contains("AF-S"), ctl.report())
+        assertEquals(n(1), sim.camera.current(NikonProp.AFS_PRIORITY)) // priorité AF-S rétablie
+    }
+
+    @Test
+    fun `empilement en AF-S avec priorite a la mise au point (0xA002)`() = run { ctl, sim ->
+        sim.camera.afsFocusPriorityRefuses = true; sim.camera.liveViewStopsOnCapture = true
+        val r = ctl.focusStack(FocusStackPlan(frames = 3, step = 500, settleMs = 0))
+        assertEquals(listOf(5000, 5500, 6000), sim.camera.focusAtCapture, ctl.report())
+        assertTrue(r.returned)
+        assertEquals(n(1), sim.camera.current(NikonProp.AFS_PRIORITY))
+        assertEquals(AfServo.SINGLE, Focus.snapshot(ctl.properties.value).servo)
     }
 
     @Test

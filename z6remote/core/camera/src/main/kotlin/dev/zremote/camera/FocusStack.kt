@@ -1,6 +1,8 @@
 package dev.zremote.camera
 
+import dev.zremote.ptp.NikonProp
 import dev.zremote.ptp.NikonResp
+import dev.zremote.ptp.PtpValue
 import dev.zremote.ptp.Resp
 import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.NonCancellable
@@ -37,10 +39,12 @@ data class FocusStackReport(val frames: Int, val reachedLimit: Boolean, val retu
  * Empilement de mises au point, mise au point manuelle motorisée entre les vues (sans AF).
  * S'arrête proprement à la butée ; revient au point de départ même en cas d'interruption.
  *
- * Sur Z6 III, MfDrive est refusé en AF-C (le boîtier garde la main sur le moteur) et la visée se coupe un instant
- * après chaque vue : l'asservissement passe en AF-S le temps de l'empilement (puis revient), et chaque déplacement
- * attend que le boîtier soit prêt, relance la visée si besoin et réessaie les refus passagers. Chaque étape est
- * notée dans [CameraController.stackLog] (rapport de diagnostic).
+ * S'adapte aux réglages du boîtier (relevés sur Z6 III), qui sont tous rétablis à la fin :
+ * - déclenchement refusé faute de point (0xA002, priorité à la mise au point) : priorités AF-S / AF-C passées sur
+ *   « déclenchement », puis, si besoin, asservissement en MF pour les vues ;
+ * - déplacement refusé (asservissement qui garde la main sur le moteur) : passage en AF-S pour le déplacement ;
+ * - visée coupée après une vue, boîtier occupé : visée relancée, nouvel essai.
+ * Chaque étape est notée dans [CameraController.stackLog] (rapport de diagnostic).
  */
 suspend fun CameraController.focusStack(plan: FocusStackPlan, onFrame: (Int, Int) -> Unit = { _, _ -> }): FocusStackReport {
     plan.validate()?.let { throw IllegalArgumentException(it) }
@@ -49,11 +53,48 @@ suspend fun CameraController.focusStack(plan: FocusStackPlan, onFrame: (Int, Int
     stackLog = log
     fun note(s: String) { synchronized(log) { log += s; if (log.size > 80) log.removeAt(0) } }
     note("plan ${plan.frames} vues, pas ${plan.step}, ${plan.direction}")
-    // AF-S le temps de l'empilement : MfDrive n'est pas accepté en AF-C / AF-F / AF-A
-    val servo = Focus.snapshot(properties.value).servo
-    val restore = if (servo == AfServo.CONTINUOUS || servo == AfServo.FULL_TIME || servo == AfServo.AUTO) {
-        runCatching { setServo(AfServo.SINGLE) }.fold({ note("asservissement $servo -> AF-S"); servo }, { note("AF-S refusé : ${it.message}"); null })
-    } else null
+    val startServo = Focus.snapshot(properties.value).servo
+    val saved = linkedMapOf<Int, PtpValue>() // réglages modifiés, à rétablir
+    fun servoNow() = Focus.snapshot(properties.value).servo
+    suspend fun servo(target: AfServo): Boolean {
+        if (servoNow() == target) return true
+        return runCatching { setServo(target) }.fold({ note("asservissement -> ${Focus.servoLabel(target)}"); true }, { note("${Focus.servoLabel(target)} refusé : ${it.message}"); false })
+    }
+    /** Priorités AF-S et AF-C sur « déclenchement » (valeur 0) ; false si rien n'a pu changer. */
+    suspend fun releasePriority(): Boolean {
+        var changed = false
+        for (code in listOf(NikonProp.AFS_PRIORITY, NikonProp.AFC_PRIORITY)) {
+            val d = properties.value[code] ?: continue
+            val v = PtpValue.Num(0)
+            if (!d.writable || d.current == v || d.allowedValues()?.contains(v) == false) continue
+            runCatching { setProperty(code, v) }.onSuccess { saved.putIfAbsent(code, d.current); changed = true; note("priorité %04X -> déclenchement".format(code)) }
+                .onFailure { note("priorité %04X refusée : ${it.message}".format(code)) }
+        }
+        return changed
+    }
+    var releaseTried = false
+    suspend fun shoot() {
+        var mfTried = false
+        while (true) {
+            try { runCatching { cam.waitReady() }; capture(autofocus = false); return } catch (e: PtpResponseException) {
+                if (e.code != NikonResp.OUT_OF_FOCUS) throw e
+                note("déclenchement refusé (0xA002, pas de point)")
+                when {
+                    !releaseTried -> { releaseTried = true; if (!releasePriority() && !mfTried) { mfTried = true; if (!servo(AfServo.MANUAL)) throw e } }
+                    !mfTried && servoNow() != AfServo.MANUAL -> { mfTried = true; if (!servo(AfServo.MANUAL)) throw e }
+                    else -> throw e
+                }
+            }
+        }
+    }
+    /** Déplacement ; refusé dans l'asservissement en cours, nouvel essai en AF-S. */
+    suspend fun drive(direction: Int, steps: Int): Boolean = try {
+        stackDrive(cam, direction, steps, ::note)
+    } catch (e: PtpResponseException) {
+        if (servoNow() == AfServo.SINGLE || !servo(AfServo.SINGLE)) throw e
+        if (!releaseTried) { releaseTried = true; releasePriority() } // en AF-S, les vues suivantes déclenchent quand même
+        stackDrive(cam, direction, steps, ::note)
+    }
     cam.startLiveView() // MfDrive exige la visée
     var shots = 0
     var moved = 0L
@@ -62,11 +103,11 @@ suspend fun CameraController.focusStack(plan: FocusStackPlan, onFrame: (Int, Int
         for (i in 0 until plan.frames) {
             onFrame(i, plan.frames)
             if (plan.settleMs > 0) delay(plan.settleMs)
-            capture(autofocus = false)
+            shoot()
             shots++
             note("vue ${i + 1}")
             if (i < plan.frames - 1) {
-                if (!stackDrive(cam, plan.direction.code, plan.step, ::note)) { limit = true; note("butée"); break }
+                if (!drive(plan.direction.code, plan.step)) { limit = true; note("butée"); break }
                 moved += plan.step
             }
         }
@@ -80,11 +121,12 @@ suspend fun CameraController.focusStack(plan: FocusStackPlan, onFrame: (Int, Int
                 var left = moved
                 while (left > 0) {
                     val n = minOf(left, 10_000L).toInt()
-                    if (!stackDrive(cam, plan.direction.opposite.code, n, ::note)) break
+                    if (!drive(plan.direction.opposite.code, n)) break
                     left -= n
                 }
-            }
-            restore?.let { s -> runCatching { setServo(s) }.onFailure { note("retour $s refusé : ${it.message}") } }
+            }.onFailure { note("retour refusé : ${it.message}") }
+            if (startServo != null && servoNow() != startServo) servo(startServo)
+            saved.forEach { (code, v) -> runCatching { setProperty(code, v) }.onFailure { note("rétablir %04X refusé".format(code)) } }
         }
     }
     return FocusStackReport(shots, limit, plan.returnToStart && moved > 0)
@@ -114,4 +156,4 @@ private suspend fun stackDrive(cam: NikonCamera, direction: Int, steps: Int, not
     }
 }
 
-private val STACK_RETRY = setOf(Resp.DEVICE_BUSY, NikonResp.NOT_LIVE_VIEW, NikonResp.INVALID_STATUS, NikonResp.CHANGE_CAMERA_MODE_FAILED)
+private val STACK_RETRY = setOf(Resp.DEVICE_BUSY, NikonResp.NOT_LIVE_VIEW, NikonResp.CHANGE_CAMERA_MODE_FAILED)

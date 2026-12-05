@@ -4,10 +4,12 @@
   la télécommande ne peut pas faire ; le toucher ne faisait donc qu'une mise au point. Désormais, en AF-C, l'appli suit
   le sujet touché sur la visée (coins ambrés) et y replace le collimateur en relançant l'AF jusqu'à 4 fois par seconde.
   Toucher le sujet arrête le suivi, toucher ailleurs le relance ; « Sujet perdu » au bout de 1,5 s sans le retrouver.
-- **Empilement de mises au point réparé** : il s'arrêtait après la première vue. En AF-C, le boîtier refuse le
-  déplacement motorisé de la mise au point, et la visée se coupe un instant après chaque vue. L'asservissement passe en
-  AF-S le temps de l'empilement (puis revient), la visée est relancée et les refus passagers réessayés ; en cas
-  d'arrêt, le message indique la vue et la raison, et le diagnostic détaille chaque étape.
+- **Empilement de mises au point réparé** : il s'arrêtait après la première vue, puis (en AF-S avec priorité à la mise
+  au point) avant même la première (0xA002, déclenchement refusé faute de point). Il s'adapte désormais aux réglages du
+  boîtier : priorités AF-S / AF-C passées sur « déclenchement » (puis MF pour les vues si besoin) quand une vue est
+  refusée, AF-S pour le déplacement quand l'asservissement le refuse, visée relancée et refus passagers réessayés.
+  Tous les réglages touchés sont rétablis à la fin. En cas d'arrêt, le message indique la vue et la raison, et le
+  diagnostic détaille chaque étape.
 - **Pipette de la couleur partielle dans la galerie et en relecture** : avec un look à couleur partielle en cours de
   choix, toucher la photo prend la couleur à garder (moyenne de 5 × 5 pixels, zoom et rotation pris en compte) ;
   « Couleur gardée » ou « Couleur trop neutre » s'affiche un instant. Ailleurs, le toucher garde son rôle habituel.
