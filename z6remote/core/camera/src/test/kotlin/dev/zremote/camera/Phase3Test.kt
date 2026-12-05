@@ -66,6 +66,18 @@ class Phase3Test {
     }
 
     @Test
+    fun `empilement en AF-C avec visee coupee apres chaque vue (Z6 III)`() = run { ctl, sim ->
+        sim.camera.mfDriveNeedsAfs = true; sim.camera.liveViewStopsOnCapture = true
+        ctl.setServo(AfServo.CONTINUOUS)
+        val r = ctl.focusStack(FocusStackPlan(frames = 4, step = 500, settleMs = 0))
+        assertEquals(listOf(5000, 5500, 6000, 6500), sim.camera.focusAtCapture)
+        assertTrue(r.returned && !r.reachedLimit, r.summary())
+        assertEquals(5000, sim.camera.focusPosition)
+        assertEquals(AfServo.CONTINUOUS, Focus.snapshot(ctl.properties.value).servo) // AF-C rétabli
+        assertTrue(ctl.report().contains("AF-S"), ctl.report())
+    }
+
+    @Test
     fun `empilement interrompu par la butee`() = run { ctl, sim ->
         ctl.focusStack(FocusStackPlan(frames = 2, step = 4000, settleMs = 0, returnToStart = false)) // 5000 → 9000
         val r = ctl.focusStack(FocusStackPlan(frames = 6, step = 600, settleMs = 0))

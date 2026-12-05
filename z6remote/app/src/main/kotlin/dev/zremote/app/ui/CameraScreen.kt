@@ -354,7 +354,7 @@ internal fun LiveViewPanel(
                     }
                 }
             }
-            val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK -> OkGreen; FocusState.FAILED -> ErrorRed } }
+            val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK, FocusState.TRACKING -> OkGreen; FocusState.FAILED -> ErrorRed } }
             val af = ui.af
             if (af != null && servo != AfServo.MANUAL) {
                 // Zone AF du boîtier : ambre pendant la recherche, verte quand le suivi tient (AF-C), sinon blanche
@@ -372,6 +372,16 @@ internal fun LiveViewPanel(
                 val side = 44.dp.toPx()
                 drawRoundRect(markColor, Offset(focus.nx * size.width - side / 2, focus.ny * size.height - side / 2), Size(side, side),
                     androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+            }
+            // Sujet suivi par l'appli : coins ambrés autour de lui
+            if (focus?.state == FocusState.TRACKING) {
+                val half = 30.dp.toPx(); val arm = 10.dp.toPx(); val sw = 2.dp.toPx()
+                val cx = focus.nx * size.width; val cy = focus.ny * size.height
+                for (sx in listOf(-1f, 1f)) for (sy in listOf(-1f, 1f)) {
+                    val c = Offset(cx + sx * half, cy + sy * half)
+                    drawLine(Amber, c, Offset(c.x - sx * arm, c.y), sw)
+                    drawLine(Amber, c, Offset(c.x, c.y - sy * arm), sw)
+                }
             }
         }
         ui.histogram?.takeIf { frame != null && histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(top = histogramTop, end = 8.dp)) }

@@ -30,7 +30,8 @@ enum class UiLevel { SIMPLE, ADVANCED, PRO;
     val label get() = when (this) { SIMPLE -> dev.zremote.app.R.string.level_simple; ADVANCED -> dev.zremote.app.R.string.level_advanced; PRO -> dev.zremote.app.R.string.level_pro }
 }
 
-enum class FocusState { PENDING, OK, FAILED }
+/** TRACKING : le sujet est suivi par l'appli, le boîtier refait le point dessus en continu. */
+enum class FocusState { PENDING, OK, FAILED, TRACKING }
 
 data class FocusMark(val nx: Float, val ny: Float, val state: FocusState, val id: Long)
 

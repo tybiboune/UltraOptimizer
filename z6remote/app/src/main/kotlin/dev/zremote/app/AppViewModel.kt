@@ -391,6 +391,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun focusAt(nx: Float, ny: Float) {
+        // Suivi en cours : toucher le sujet suivi l'arrête ; ailleurs, le suivi repart sur le nouveau point
+        val f = local.value.focus
+        val wasTracking = trackJob?.isActive == true
+        stopTracking()
+        if (wasTracking && f != null && f.state == FocusState.TRACKING && kotlin.math.hypot(f.nx - nx, f.ny - ny) < .07f) {
+            local.update { if (it.focus?.id == f.id) it.copy(focus = null) else it }
+            return
+        }
+        val snap = dev.zremote.camera.Focus.snapshot(controller.properties.value)
+        val area = snap.area
+        if ((area == AfArea.TRACKING_3D || area == AfArea.SUBJECT_TRACKING) && snap.servo != AfServo.SINGLE && snap.servo != AfServo.MANUAL
+            && lastLive != null) { startTracking(nx, ny, area); return }
         val mark = FocusMark(nx, ny, FocusState.PENDING, System.nanoTime())
         local.update { it.copy(focus = mark) }
         launchAction(str(R.string.act_focus)) {
@@ -449,6 +461,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun setLook(id: String) = updateLooks { it.copy(current = id, edit = null) }
     override fun setLookIntensity(id: String, percent: Int) = updateLooks { it.copy(intensity = it.intensity + (id to percent.coerceIn(0, 100))) }
     override fun editLook(params: LookParams?) = updateLooks { it.copy(edit = params?.takeIf { p -> p != it.base() }) }
+
+    private var trackJob: kotlinx.coroutines.Job? = null
+
+    private fun stopTracking() { trackJob?.cancel(); trackJob = null }
+
+    /**
+     * Suivi 3D / suivi du sujet à distance : le boîtier ne suit le sujet que tant que l'AF est maintenu (AF-ON), ce que
+     * PTP ne permet pas. L'appli suit donc le sujet sur la visée et y replace le collimateur, puis relance l'AF, quatre
+     * fois par seconde au plus. S'arrête si le sujet est perdu (1,5 s), si la zone AF ou l'asservissement change, ou au
+     * toucher du sujet.
+     */
+    private fun startTracking(nx: Float, ny: Float, area: AfArea) {
+        val id = System.nanoTime()
+        local.update { it.copy(focus = FocusMark(nx, ny, FocusState.TRACKING, id)) }
+        trackJob = viewModelScope.launch {
+            val tracker = dev.zremote.camera.SubjectTracker()
+            var src = lastLive ?: return@launch
+            val first = withContext(Dispatchers.Default) { LookImaging.luma(src) }
+            if (first == null || !tracker.start(first, nx, ny)) { local.update { if (it.focus?.id == id) it.copy(focus = null) else it }; return@launch }
+            val target = MutableStateFlow(nx to ny)
+            // Le boîtier refait le point sur la position suivie
+            val focuser = launch {
+                while (true) {
+                    val (x, y) = target.value
+                    try { controller.focusAt(x, y) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+                    delay(250)
+                }
+            }
+            var lost = false
+            try {
+                var lostAt = 0L; var seen = System.currentTimeMillis()
+                while (true) {
+                    delay(30)
+                    val now = System.currentTimeMillis()
+                    val b = lastLive
+                    if (b == null || b === src) { if (now - seen > 3_000) break; continue }
+                    src = b; seen = now
+                    val s = dev.zremote.camera.Focus.snapshot(controller.properties.value)
+                    if (s.area != area || s.servo == AfServo.SINGLE || s.servo == AfServo.MANUAL) break
+                    val img = withContext(Dispatchers.Default) { LookImaging.luma(b) } ?: continue
+                    val hit = withContext(Dispatchers.Default) { tracker.update(img) }
+                    if (hit == null) {
+                        if (lostAt == 0L) lostAt = now else if (now - lostAt > 1_500) { lost = true; break }
+                        continue
+                    }
+                    lostAt = 0L
+                    target.value = hit.nx to hit.ny
+                    local.update { if (it.focus?.id == id) it.copy(focus = FocusMark(hit.nx, hit.ny, FocusState.TRACKING, id)) else it }
+                }
+            } finally {
+                focuser.cancel()
+                local.update { if (it.focus?.id == id) it.copy(focus = if (lost) it.focus.copy(state = FocusState.FAILED) else null) else it }
+            }
+            if (lost) {
+                _messages.tryEmit(str(R.string.track_lost))
+                delay(1_200)
+                local.update { if (it.focus?.id == id) it.copy(focus = null) else it }
+            }
+        }
+    }
 
     /** Dernière image de visée (originale), pour la pipette de la couleur partielle. */
     @Volatile private var lastLive: Bitmap? = null

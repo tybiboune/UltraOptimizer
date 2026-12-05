@@ -45,6 +45,16 @@ object LookImaging {
         return Math.round(hsv[0] * 1000f) / 1000f
     }
 
+    /** Visée réduite à [width] px de large, en niveaux de gris (suivi du sujet) ; null si l'image est illisible. */
+    fun luma(b: Bitmap, width: Int = 160): dev.zremote.camera.Luma? = runCatching {
+        val h = maxOf(1, b.height * width / b.width)
+        val sc = b.scale(width, h)
+        val px = IntArray(width * h)
+        sc.getPixels(px, 0, width, 0, 0, width, h)
+        if (sc !== b) sc.recycle()
+        dev.zremote.camera.Luma.ofArgb(width, h, px)
+    }.getOrNull()
+
     fun hueAt(b: Bitmap, nx: Float, ny: Float): Float? = hueAt(b.width, b.height, nx, ny) { x, y -> runCatching { b.getPixel(x, y) }.getOrNull() }
 
     private val renderers = object : LinkedHashMap<Pair<LookParams, LookStats?>, LookRenderer>(16, .75f, true) {

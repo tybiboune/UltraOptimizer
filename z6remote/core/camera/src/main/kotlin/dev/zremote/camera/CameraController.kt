@@ -117,6 +117,8 @@ class CameraController(
         private set
     @Volatile private var lastHeader: ByteArray? = null
     @Volatile private var lastFocus: String? = null
+    /** Étapes du dernier empilement de mises au point (diagnostic). */
+    @Volatile internal var stackLog: List<String> = emptyList()
 
     /**
      * Priorité des commandes voulue : vrai, le téléphone pilote (le boîtier rend ses réglages modifiables à distance) ;
@@ -162,6 +164,7 @@ class CameraController(
         appendLine("Visée : JPEG ${lastFrameSize?.let { "${it.first}x${it.second}" } ?: "-"}, repère ${lastSpace ?: "-"}")
         lastHeader?.let { h -> appendLine("En-tête (${h.size} o) : " + h.take(96).joinToString("") { "%02X".format(it) }) }
         appendLine("Dernier toucher : ${lastFocus ?: "-"}")
+        stackLog.takeIf { it.isNotEmpty() }?.let { l -> appendLine("Empilement : " + synchronized(l) { l.joinToString(" | ") }) }
         lastSpace?.let { appendLine("Cadre AF : " + (lastHeader?.let(AfFrame::parse) ?: "-")) }
     }
 

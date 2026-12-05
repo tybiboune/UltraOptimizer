@@ -120,6 +120,10 @@ class FakeCamera(
         private set
     var liveView = false
         private set
+    /** Comportement relevé sur Z6 III : MfDrive refusé en AF-C. */
+    @Volatile var mfDriveNeedsAfs = false
+    /** Comportement relevé sur Z6 III : la visée se coupe après une vue (NotLiveView jusqu'à sa relance). */
+    @Volatile var liveViewStopsOnCapture = false
     private var nextHandle = 0x10000
     private var frameNo = 0
     private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
@@ -262,6 +266,7 @@ class FakeCamera(
                     captures++
                     focusAtCapture += focusPosition
                     busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
+                    if (liveViewStopsOnCapture) liveView = false
                     SimResult(Resp.OK, events = shotEvents(addShot()))
                 }
             }
@@ -274,6 +279,7 @@ class FakeCamera(
             }
             NikonOp.MF_DRIVE -> when {
                 !liveView -> SimResult(NikonResp.NOT_LIVE_VIEW)
+                mfDriveNeedsAfs && servo() == SERVO_C -> SimResult(NikonResp.INVALID_STATUS)
                 params.size < 2 || params[0] !in 1..2 || params[1] <= 0 -> SimResult(Resp.INVALID_PARAMETER)
                 params[0] == 2 && focusPosition >= 10_000 || params[0] == 1 && focusPosition <= 0 -> SimResult(NikonResp.MF_DRIVE_STEP_END)
                 else -> {

@@ -364,8 +364,9 @@
     <string name="area_hint_dynamic">Un point placé par vous, aidé par les points voisins si le sujet s\'échappe</string>
     <string name="area_hint_wide">Une zone plus large que vous placez : plus facile à viser</string>
     <string name="area_hint_custom">Zone aux dimensions définies dans le menu du boîtier</string>
-    <string name="area_hint_tracking_3d">Touchez le sujet : le boîtier le suit partout dans l\'image (en AF-C)</string>
-    <string name="area_hint_subject_tracking">Touchez le sujet : il est suivi tant qu\'il reste visible</string>
+    <string name="area_hint_tracking_3d">Touchez le sujet : il est suivi dans toute l\'image et le boîtier refait le point dessus en continu (en AF-C). Touchez-le à nouveau pour arrêter.</string>
+    <string name="area_hint_subject_tracking">Touchez le sujet : il est suivi tant qu\'il reste visible (en AF-C). Touchez-le à nouveau pour arrêter.</string>
+    <string name="track_lost">Sujet perdu : suivi arrêté</string>
     <string name="area_hint_auto">Le boîtier trouve le sujet tout seul (visages, yeux, animaux…)</string>
     <string name="mf_near">Proche</string>
     <string name="mf_far">Lointain</string>

@@ -364,8 +364,9 @@
     <string name="area_hint_dynamic">A point you place, helped by its neighbours if the subject slips away</string>
     <string name="area_hint_wide">A larger area you place: easier to aim</string>
     <string name="area_hint_custom">Area with the dimensions set in the camera menu</string>
-    <string name="area_hint_tracking_3d">Tap the subject: the camera follows it anywhere in the frame (AF-C)</string>
-    <string name="area_hint_subject_tracking">Tap the subject: it is followed while it stays visible</string>
+    <string name="area_hint_tracking_3d">Tap the subject: it is followed across the frame and the camera keeps focusing on it (AF-C). Tap it again to stop.</string>
+    <string name="area_hint_subject_tracking">Tap the subject: it is followed while it stays visible (AF-C). Tap it again to stop.</string>
+    <string name="track_lost">Subject lost: tracking stopped</string>
     <string name="area_hint_auto">The camera finds the subject on its own (faces, eyes, animals…)</string>
     <string name="mf_near">Closer</string>
     <string name="mf_far">Farther</string>

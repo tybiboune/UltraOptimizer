@@ -1,5 +1,13 @@
 # Version suivante (en cours)
 
+- **Suivi 3D et suivi du sujet à distance** : le boîtier ne suit un sujet que tant que l'AF est maintenu (AF-ON), ce que
+  la télécommande ne peut pas faire ; le toucher ne faisait donc qu'une mise au point. Désormais, en AF-C, l'appli suit
+  le sujet touché sur la visée (coins ambrés) et y replace le collimateur en relançant l'AF jusqu'à 4 fois par seconde.
+  Toucher le sujet arrête le suivi, toucher ailleurs le relance ; « Sujet perdu » au bout de 1,5 s sans le retrouver.
+- **Empilement de mises au point réparé** : il s'arrêtait après la première vue. En AF-C, le boîtier refuse le
+  déplacement motorisé de la mise au point, et la visée se coupe un instant après chaque vue. L'asservissement passe en
+  AF-S le temps de l'empilement (puis revient), la visée est relancée et les refus passagers réessayés ; en cas
+  d'arrêt, le message indique la vue et la raison, et le diagnostic détaille chaque étape.
 - **Pipette de la couleur partielle dans la galerie et en relecture** : avec un look à couleur partielle en cours de
   choix, toucher la photo prend la couleur à garder (moyenne de 5 × 5 pixels, zoom et rotation pris en compte) ;
   « Couleur gardée » ou « Couleur trop neutre » s'affiche un instant. Ailleurs, le toucher garde son rôle habituel.
