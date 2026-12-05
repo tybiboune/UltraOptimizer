@@ -1,5 +1,10 @@
 # Version suivante (en cours)
 
+- **Plus rien hors d'atteinte dans le menu rapide** : sous le niveau Pro, chaque page (AF, exposition, image) finit par
+  une tuile « Plus de réglages » qui passe au niveau suivant — zone AF (suivi 3D…), détection du sujet, MF et réglages
+  du boîtier en Avancé ; réglages fins de l'AF en Pro.
+- **Rapport du boîtier enrichi** : valeurs autorisées de chaque réglage lu, réglages refusés avec leur code, réponse
+  brute de GetVendorCodes — pour caler les correspondances Z6 III restantes.
 - **Tous les réglages du Z6 III accessibles** : le boîtier ne liste plus ses réglages Nikon par GetVendorPropCodes
   (0x90CA, absent) mais par GetVendorCodes (0x9439), désormais lu ; surtout, chaque réglage connu de l'application est
   essayé directement, annoncé ou non. Vitesse, ISO auto, zones AF, Picture Control… réapparaissent, en M comme ailleurs.

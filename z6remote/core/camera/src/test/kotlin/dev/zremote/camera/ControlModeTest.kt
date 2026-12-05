@@ -91,6 +91,8 @@ class ControlModeTest {
                     val r = ctl.report()
                     assertTrue("D100" in r.substringAfter("Codes annoncés"), r)
                     assertTrue("Réglages lus : " in r, r)
+                    assertTrue("GetVendorCodes : (0) 16 o 03000000" in r, r)
+                    assertTrue("Réglages refusés : " in r, r)
                 } finally {
                     ctl.disconnect(); scope.cancel()
                 }

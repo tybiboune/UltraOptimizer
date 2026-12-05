@@ -153,6 +153,9 @@
     <string name="level_simple">Simple</string>
     <string name="level_advanced">Avancé</string>
     <string name="level_pro">Pro</string>
+    <string name="menu_more">Plus de réglages</string>
+    <string name="menu_more_hint_advanced">Afficher la zone AF (suivi 3D…), la détection du sujet, la MF et les réglages du boîtier</string>
+    <string name="menu_more_hint_pro">Afficher les réglages fins de l’AF, Lock-On, priorités, fausses couleurs, LUT</string>
     <string name="gallery_back">Retour à la visée</string>
     <string name="gallery_title">Galerie du boîtier</string>
     <string name="refresh">Actualiser</string>

@@ -147,11 +147,22 @@ class CameraController(
             appendLine("Réglages annoncés : " + c.info.devicePropertiesSupported.sorted().joinToString(" ") { hex(it) })
         }
         appendLine("Codes annoncés (toutes sources) : " + announced.sorted().joinToString(" ") { "%X".format(it) })
+        if (vendorRaw.isNotEmpty()) appendLine("GetVendorCodes : $vendorRaw")
+        appendLine("Réglages refusés : " + refused.toSortedMap().entries.joinToString(" ") { (c, r) -> "%X=%s".format(c, r) })
         appendLine("Réglages lus : " + p.keys.sorted().joinToString(" ") { "%X".format(it) })
+        p.toSortedMap().forEach { (c, d) ->
+            val vals = when (val f = d.form) {
+                is dev.zremote.ptp.PropForm.Enumeration -> f.values.take(40).joinToString(",") { v -> (v as? PtpValue.Num)?.value?.toString() ?: "…" }
+                is dev.zremote.ptp.PropForm.Range -> "${f.min}..${f.max}/${f.step}"
+                else -> "-"
+            }
+            appendLine("  %X t%X %s = %s [%s]".format(c, d.dataType, if (d.writable) "rw" else "ro", (d.current as? PtpValue.Num)?.value ?: "…", vals))
+        }
         appendLine("Réglages : ${p.size}, en lecture seule : " + p.values.filter { !it.writable }.map { hex(it.code) }.sorted().joinToString(" "))
         appendLine("Visée : JPEG ${lastFrameSize?.let { "${it.first}x${it.second}" } ?: "-"}, repère ${lastSpace ?: "-"}")
         lastHeader?.let { h -> appendLine("En-tête (${h.size} o) : " + h.take(96).joinToString("") { "%02X".format(it) }) }
         appendLine("Dernier toucher : ${lastFocus ?: "-"}")
+        lastSpace?.let { appendLine("Cadre AF : " + (lastHeader?.let(AfFrame::parse) ?: "-")) }
     }
 
     /** Change la priorité des commandes ; connecté, elle s'applique aussitôt et les réglages sont relus (modifiables ou non). */
@@ -283,6 +294,11 @@ class CameraController(
 
     /** Réglages annoncés par le boîtier (DeviceInfo, GetVendorPropCodes, GetVendorCodes) : pour le rapport. */
     @Volatile private var announced: Set<Int> = emptySet()
+    /** Réglages connus refusés par le boîtier, avec la raison ; réponse brute de GetVendorCodes (rapport). */
+    @Volatile private var refused: Map<Int, String> = emptyMap()
+    @Volatile private var vendorRaw: String = ""
+
+    private fun failure(e: Throwable) = (e as? PtpResponseException)?.let { "%04X".format(it.code) } ?: e.javaClass.simpleName
 
     /**
      * Lit chaque réglage connu de l'application. Les codes annoncés par le boîtier ne servent qu'au rapport : le Z6 III
@@ -293,10 +309,20 @@ class CameraController(
         announced = cam.deviceInfo.devicePropertiesSupported.toSet() +
             (if (cam.supports(NikonOp.GET_VENDOR_PROP_CODES)) runCatching { cam.vendorPropCodes() }.getOrDefault(emptyList()) else emptyList()) +
             (if (cam.supports(NikonOp.GET_VENDOR_CODES)) runCatching { cam.vendorCodes() }.getOrDefault(emptyList()) else emptyList())
+        val refused = mutableMapOf<Int, String>()
         val loaded = propertyCodes.distinct()
-            .mapNotNull { code -> runCatching { cam.propDesc(code) }.getOrNull()?.let { code to it } }
+            .mapNotNull { code -> runCatching { cam.propDesc(code) }.onFailure { refused[code] = failure(it) }.getOrNull()?.let { code to it } }
             .toMap()
         _properties.value = loaded
+        this.refused = refused
+        if (cam.supports(NikonOp.GET_VENDOR_CODES) && vendorRaw.isEmpty()) {
+            val parts = mutableListOf<String>()
+            for (p in 0..1) {
+                val r = try { cam.vendorCodesRaw(p) } catch (e: CancellationException) { throw e } catch (e: Throwable) { e }
+                parts += "($p) " + if (r is ByteArray) "${r.size} o " + r.take(48).joinToString("") { "%02X".format(it) } else failure(r as Throwable)
+            }
+            vendorRaw = parts.joinToString(" ; ")
+        }
     }
 
     private suspend fun refresh(cam: NikonCamera, code: Int) {

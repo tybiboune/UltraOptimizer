@@ -153,6 +153,9 @@
     <string name="level_simple">Simple</string>
     <string name="level_advanced">Advanced</string>
     <string name="level_pro">Pro</string>
+    <string name="menu_more">More settings</string>
+    <string name="menu_more_hint_advanced">Show AF area (3D tracking…), subject detection, manual focus and the camera settings</string>
+    <string name="menu_more_hint_pro">Show fine AF settings, Lock-On, priorities, false color, LUT</string>
     <string name="gallery_back">Back to live view</string>
     <string name="gallery_title">Camera gallery</string>
     <string name="refresh">Refresh</string>

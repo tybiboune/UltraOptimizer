@@ -132,7 +132,8 @@ private val PAGES = listOf("fav" to R.string.menu_fav, "af" to R.string.menu_foc
  *  Avancé — + zone AF, détection, mise au point manuelle, réglages courants du boîtier (mesure, qualité, ISO auto…),
  *    balance des blancs, pose longue, empilement de mises au point, aides ;
  *  Pro — + réglages fins de l'autofocus, fausses couleurs, LUT, Photo · Vidéo.
- * Un réglage du boîtier n'a sa tuile que si le boîtier l'annonce ([CameraSettings]).
+ * Un réglage du boîtier n'a sa tuile que si le boîtier l'annonce ([CameraSettings]). Sous Pro, une tuile « Plus de
+ * réglages » par page passe au niveau suivant : rien n'est hors d'atteinte depuis le menu.
  */
 @Composable
 internal fun menuTiles(
@@ -323,6 +324,16 @@ internal fun menuTiles(
             tiles += MenuTile("lut", "aid", ui.lutName ?: "LUT", state(a.lut), glyph = LutGlyph, active = a.lut) {
                 actions.setAssists(a.copy(lut = !a.lut, falseColor = false))
             }
+        }
+    }
+    // Niveau Simple ou Avancé : une tuile par page mène aux réglages masqués (zone AF, suivi 3D, réglages fins…)
+    if (!pro) {
+        val next = if (advanced) UiLevel.PRO else UiLevel.ADVANCED
+        val more = stringResource(R.string.menu_more)
+        val hint = stringResource(if (advanced) R.string.menu_more_hint_pro else R.string.menu_more_hint_advanced)
+        val nextLabel = stringResource(next.label)
+        listOf("af", "exp", "img").forEach { page ->
+            tiles += MenuTile("more_$page", page, more, nextLabel, vector = ZIcons.ChevronRight, hint = hint) { actions.setLevel(next) }
         }
     }
     return tiles
