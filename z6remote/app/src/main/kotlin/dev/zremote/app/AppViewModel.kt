@@ -28,6 +28,8 @@ import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.GalleryCreation
+import dev.zremote.app.ui.GalleryDay
 import dev.zremote.app.ui.LookVersion
 import dev.zremote.app.ui.Handling
 import dev.zremote.app.ui.UiLevel
@@ -261,16 +263,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged(), phoneDeleted) { a, b, d -> Triple(a, b, d) }
 
-    private val groupedHandles = combine(galleryHandles, stackGroups) { h, g -> StackStore.group(h, g) to g.associate { it.lead to it.kind } }
+    /** Galerie : informations des fichiers lues jusqu'ici (connexion en cours), pour l'ordre de prise. */
+    private val galleryInfos = MutableStateFlow<Map<Int, ObjectInfo>>(emptyMap())
+    /** Prises annoncées pendant la connexion, la dernière en tête : toujours en haut de la galerie, même avant d'être lues. */
+    private val sessionShots = MutableStateFlow<List<Int>>(emptyList())
+    private val galleryReading = MutableStateFlow<Pair<Int, Int>?>(null)
 
-    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { (grouped, kinds), e, items, s, (files, busy, gone) ->
-        val (h, stacks) = grouped
-        val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
-            LookVersion(v.id, v.look, mergedName(v.look) ?: s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
-        }
-        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, kinds.filterKeys { it in stacks },
-            phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } })
-    }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
+    private class GalleryView(val handles: List<Int>?, val stacks: Map<Int, List<Int>>, val kinds: Map<Int, String>, val days: List<GalleryDay>, val infos: Map<Int, ObjectInfo>)
+
+    private val groupedHandles = combine(galleryHandles, galleryInfos, sessionShots, stackGroups) { h, inf, rec, g ->
+        val (shown, stacks) = StackStore.group(h?.let { GalleryOrder.order(it, inf, rec) }, g)
+        val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+        GalleryView(shown, stacks, g.associate { it.lead to it.kind }, shown?.let { GalleryOrder.days(it, inf, rec.toSet(), today) }.orEmpty(), inf)
+    }
+
+    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { v, e, items, s, (files, busy, gone) ->
+        val h = v.handles; val stacks = v.stacks
+        fun named(id: Long, look: String) = LookVersion(id, look, mergedName(look) ?: s.looks.all.firstOrNull { it.id == look }?.name?.toString() ?: look)
+        val all = LookAlbum.versions(files)
+        val versions = all.groupBy({ it.key }) { named(it.id, it.look) }
+        // Créations du téléphone, reliées à la photo de la carte qu'elles accompagnent quand elle est montrée
+        val byKey = h.orEmpty().mapNotNull { hd -> v.infos[hd]?.let { LookAlbum.key(it.filename) to hd } }.toMap()
+        val creations = all.filter { it.look in MERGED }.sortedByDescending { it.id }.map { GalleryCreation(named(it.id, it.look), byKey[it.key]) }
+        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, v.kinds.filterKeys { it in stacks },
+            phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } }, days = v.days, creations = creations)
+    }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.combine(galleryReading) { g, r -> g.copy(reading = r) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
         refreshDiagnostic()
@@ -286,9 +304,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 }
         }
         viewModelScope.launch(Dispatchers.IO) { stackGroups.value = stackStore.load() }
+        // Galerie ouverte : informations des fichiers lues au fil de l'eau (ordre de prise)
+        viewModelScope.launch {
+            combine(galleryHandles, screen) { h, sc -> h.takeIf { sc == Screen.GALLERY } }.collectLatest { h -> if (h != null) readGalleryInfos(h) else galleryReading.value = null }
+        }
         // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
         viewModelScope.launch {
             controller.state.filterIsInstance<ControllerState.Connected>().distinctUntilChanged { a, b -> a.session == b.session }.collect {
+                // Nouvelle connexion : les numéros d'objet peuvent avoir changé, la galerie est relue
+                galleryInfos.value = emptyMap(); sessionShots.value = emptyList()
+                if (screen.value == Screen.GALLERY) refresh()
                 if (session.settings.value.phonePriority && controller.control.value == null) _messages.tryEmit(str(R.string.control_refused))
             }
         }
@@ -299,13 +324,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     is CameraNotice.ObjectRemoved -> {
                         relistSoon()
                         galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle); previews.remove(n.handle)
+                        sessionShots.update { it - n.handle }; galleryInfos.update { it - n.handle }
                         local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
                     }
                     is CameraNotice.ObjectAdded -> {
                         dexpFromCamera(n.handle)
                         relistSoon()
                         local.update { it.copy(lastHandle = n.handle) }
-                        // Galerie ouverte : la nouvelle vue y paraît aussitôt
+                        sessionShots.update { listOf(n.handle) + (it - n.handle) }
+                        galleryInfos.update { it - n.handle }
+                        launch { runCatching { controller.objectInfo(n.handle) }.onSuccess { i -> galleryInfos.update { it + (n.handle to i) } } }
+                        // Galerie ouverte : la nouvelle vue y paraît aussitôt, en tête
                         galleryHandles.update { l -> if (l == null || n.handle in l) l else listOf(n.handle) + l }   // la plus récente en tête
                         lookShot(n.handle)
                         // Vignette de la dernière prise, à côté du déclencheur
@@ -1182,9 +1211,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         var verdict: dev.zremote.camera.LpFollow? = null
         var seen = false
         var shooting = true
-        // Fichier lisible de chaque vue, dans l'ordre : les JPEG, sinon (RAW seul) les RAW
+        // Fichier lisible de chaque vue, dans l'ordre de prise (numéro du fichier) : les JPEG, sinon (RAW seul) les RAW
         suspend fun files(): List<Int> {
-            val infos = added.toList().distinct().sorted().mapNotNull { h -> runCatching { h to controller.objectInfo(h) }.getOrNull() }
+            val infos = added.toList().distinct().mapNotNull { h -> runCatching { h to controller.objectInfo(h) }.getOrNull() }
+                .sortedWith(compareBy<Pair<Int, ObjectInfo>> { it.second.parent.toUInt() }.thenBy { it.second.filename.uppercase() })
             val jpeg = infos.filter { it.second.format == ObjectFormat.JPEG }.map { it.first }
             return jpeg.ifEmpty { infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }.map { it.first } }
         }
@@ -1202,16 +1232,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     if (!shooting && (f == null || withTimeoutOrNull(3_000) { while (files().size <= i) delay(150) } == null)) break
                     delay(120); continue
                 }
-                val px = runCatching { controller.thumbnail(file) }.getOrNull()?.let { b ->
-                    withContext(Dispatchers.Default) {
-                        BitmapFactory.decodeByteArray(b, 0, b.size)?.let { bmp ->
-                            val st = stack
-                            val (w, h) = if (st != null) st.w to st.h else bmp.width to bmp.height
-                            val sized = if (bmp.width == w && bmp.height == h) bmp else bmp.scale(w, h).also { bmp.recycle() }
-                            Triple(w, h, IntArray(w * h).also { sized.getPixels(it, 0, w, 0, 0, w, h); sized.recycle() })
-                        }
-                    }
-                }
+                val px = lpLiveFrame(file, plan.drawing.aspect, stack?.let { it.w to it.h })
                 if (px != null) {
                     val st = stack ?: dev.zremote.camera.LightStack(plan, px.first, px.second).also { stack = it }
                     val streak = withContext(Dispatchers.Default) { st.add(px.third, f.openMs, f.closeMs) }
@@ -1224,7 +1245,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                             seen = true; darkSince = null
                             val gap = dev.zremote.camera.LightTrail.deviation(streak, f.openMs, f.closeMs, plan, st.w, st.h)
                             offFrames = if (gap != null && gap > tol) offFrames + 1 else 0
-                            state = if (offFrames >= 2) dev.zremote.camera.LpFollow.OFF_TRACK else dev.zremote.camera.LpFollow.ON_TRACK
+                            // Trois vues de suite hors du motif : une seule peut être mal lue (reflet, flou de bougé)
+                            state = if (offFrames >= 3) dev.zremote.camera.LpFollow.OFF_TRACK else dev.zremote.camera.LpFollow.ON_TRACK
                         } else if (expected) {
                             val since = darkSince ?: f.openMs.also { darkSince = it }
                             state = if (f.closeMs - since >= LP_LOST_MS) dev.zremote.camera.LpFollow.LOST else dev.zremote.camera.LpFollow.WARMING
@@ -1271,6 +1293,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     /**
+     * Vue d'une pose enchaînée pour la pose en direct : le grand aperçu du boîtier (la vignette standard, 160 × 120 avec
+     * bandes noires, à défaut), recadré au format de la photo (bandes ôtées), à 480 px de large ou à [size].
+     */
+    private suspend fun lpLiveFrame(handle: Int, aspect: Float, size: Pair<Int, Int>?): Triple<Int, Int, IntArray>? {
+        val info = runCatching { controller.objectInfo(handle) }.getOrNull()
+        val bytes = runCatching { controller.preview(handle) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { controller.thumbnail(handle) }.getOrNull() ?: return null
+        val ratio = info?.takeIf { it.imageWidth > 0 && it.imageHeight > 0 }?.let { it.imageWidth.toFloat() / it.imageHeight } ?: aspect
+        return withContext(Dispatchers.Default) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val opts = BitmapFactory.Options().apply { inSampleSize = MediaStoreAlbum.sampleFor(bounds.outWidth, bounds.outHeight, 960) }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@withContext null
+            // Au format de la photo : la vignette standard est en 4:3 avec des bandes noires
+            val (cw, ch) = if (bmp.width.toFloat() / bmp.height > ratio) (bmp.height * ratio).toInt() to bmp.height else bmp.width to (bmp.width / ratio).toInt()
+            val (w, h) = size ?: (480 to (480 / ratio).toInt())
+            val crop = Bitmap.createBitmap(bmp, (bmp.width - cw) / 2, (bmp.height - ch) / 2, cw.coerceAtLeast(1), ch.coerceAtLeast(1))
+            val sized = crop.scale(w, h)
+            val px = IntArray(w * h).also { sized.getPixels(it, 0, w, 0, 0, w, h) }
+            if (crop !== bmp) crop.recycle(); if (sized !== crop) sized.recycle(); bmp.recycle()
+            Triple(w, h, px)
+        }
+    }
+
+    /**
      * Fusion finale des poses enchaînées : chaque vue en pleine définition (réduite à [FUSE_PX]), cumulée en
      * « éclaircir », temps morts comblés ; enregistrée dans l'album comme version de la première vue, la série étant
      * une seule photo dans la galerie.
@@ -1302,6 +1349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
         withContext(Dispatchers.IO) { album.save(LookAlbum.name(leadInfo.filename, LP), bytes) }
         reloadAlbum()
+        _messages.tryEmit(str(R.string.lp_chain_saved))
         return str(R.string.seq_lp_chain_done, r.files.size, st.bridges)
     }
 
@@ -1872,7 +1920,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         viewModelScope.launch { reloadAlbum() }
         viewModelScope.launch {
             runCatching { controller.objectHandles() }
-                .onSuccess { checkGroups(it); galleryHandles.value = it; checkPhoneDeleted(it) }
+                .onSuccess { checkGroups(it); galleryHandles.value = withSession(it); checkPhoneDeleted(it) }
                 .onFailure { galleryError.value = describe(it) }
         }
     }
@@ -1888,7 +1936,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         relistJob?.cancel()
         relistJob = viewModelScope.launch {
             delay(RELIST_MS)
-            runCatching { controller.objectHandles() }.onSuccess { checkGroups(it); galleryHandles.value = it }
+            runCatching { controller.objectHandles() }.onSuccess { checkGroups(it); galleryHandles.value = withSession(it) }
+        }
+    }
+
+    /**
+     * Liste de la carte complétée des prises de la session qu'elle n'a pas (encore) : la photo qu'on vient de prendre
+     * est dans la galerie même si le boîtier ne la liste pas tout de suite. Celles que le boîtier ne connaît plus sont
+     * retirées par la lecture des informations ([readGalleryInfos]).
+     */
+    private fun withSession(listed: List<Int>): List<Int> = sessionShots.value.filter { it !in listed } + listed
+
+    /**
+     * Lit, en tâche de fond, les informations des fichiers de la galerie qui manquent (les prises de la session d'abord,
+     * puis les numéros d'objet les plus grands) : leurs dates donnent l'ordre de prise. Publiées par paquets ; un
+     * fichier que le boîtier ne connaît plus sort de la galerie.
+     */
+    private suspend fun readGalleryInfos(handles: List<Int>) {
+        val have = galleryInfos.value
+        val todo = (sessionShots.value.filter { it in handles } + handles.sortedByDescending { it.toUInt() }).distinct().filter { it !in have }
+        if (todo.isEmpty()) { galleryReading.value = null; return }
+        val got = HashMap<Int, ObjectInfo>()
+        val gone = ArrayList<Int>()
+        var last = nowMs()
+        fun publish() {
+            if (got.isNotEmpty()) { galleryInfos.update { it + got }; got.clear() }
+            if (gone.isNotEmpty()) { val g = gone.toSet(); galleryHandles.update { it?.minus(g) }; sessionShots.update { it - g }; gone.clear() }
+        }
+        try {
+            for ((i, h) in todo.withIndex()) {
+                galleryReading.value = i to todo.size
+                runCatching { controller.objectInfo(h) }
+                    .onSuccess { got[h] = it }
+                    .onFailure { e -> if ((e as? dev.zremote.ptpip.PtpResponseException)?.code == dev.zremote.ptp.Resp.INVALID_OBJECT_HANDLE) gone += h }
+                if (got.size >= 40 || nowMs() - last > 300) { publish(); last = nowMs() }
+            }
+        } finally {
+            publish()
+            galleryReading.value = null
         }
     }
 

@@ -1,5 +1,19 @@
 # Version suivante (en cours)
 
+- **Galerie revue** : rangée par **date de prise**, la plus récente **tout en haut**, avec une séparation par jour
+  (« Aujourd’hui », « Hier », puis la date). Les numéros d'objet du boîtier ne suivent pas l'ordre de prise (et ceux
+  au-delà de 0x7FFFFFFF passaient en fin de liste) : les dates de tous les fichiers sont lues en tâche de fond, avec
+  l'avancement affiché. La **photo qu'on vient de prendre** est toujours en tête, même si le boîtier ne la liste pas
+  encore. Les **dossiers** de la carte ne sont plus montrés comme des vignettes vides. Une carte qui répond « occupé »
+  est relue jusqu'à trois fois, sinon sa dernière liste est gardée (ses photos ne disparaissent plus). Nouvelle
+  connexion : la liste est relue. **Créations du téléphone** (fusion, HDR, ND, double exposition, pinceau lumineux)
+  en bandeau en tête : un toucher ouvre la photo avec sa version, ou l'image seule si sa photo n'est pas sur la carte.
+  Maquette : `docs/maquettes/galerie.html`.
+- **Pinceau lumineux enchaîné corrigé** : la pose en direct part du **grand aperçu** de chaque vue, recadré au format de
+  la photo (la petite vignette, en 4:3 avec bandes noires, décalait et écrasait le tracé). Les bouts de chaque traînée
+  sont repérés **le long du dessin** (un geste courbe gardait de faux bouts) ; un reflet loin du tracé ne compte plus.
+  Pas de raccord si les bouts sont loin du dessin. Vues rangées par numéro de fichier. Le suivi n'arrête la série
+  qu'après trois vues de suite hors du motif. Fusion annoncée : galerie (Créations du téléphone) et Images › ZRemote.
 - **Pinceau lumineux en poses enchaînées** (choix par défaut, « Prise de vue ») : au lieu d'une seule pose B, des vues
   de **1/4, 1/2 ou 1 s** prises à la suite (vue de fond pendant le compte à rebours, lumière éteinte). Chaque vue
   s'affiche sur le téléphone dès qu'elle arrive (vignette du boîtier) : la traînée réelle se construit sous le dessin,

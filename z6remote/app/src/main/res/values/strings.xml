@@ -729,6 +729,13 @@
     <string name="lp_chain_no_frames">Not enough shots received from the camera to merge</string>
     <string name="lp_fusing" tools:ignore="PluralsCandidate">Merging shot %1$d / %2$d</string>
     <string name="seq_lp_chain_done" tools:ignore="PluralsCandidate">Light painting: %1$d shots merged, %2$d gaps filled</string>
+    <string name="gallery_today">Today</string>
+    <string name="gallery_yesterday">Yesterday</string>
+    <string name="gallery_unread">Being read from the card</string>
+    <string name="gallery_reading" tools:ignore="PluralsCandidate">Reading the card: %1$d / %2$d</string>
+    <string name="gallery_creations">Made on the phone</string>
+    <string name="gallery_creation_where">Saved on the phone, in Pictures › ZRemote</string>
+    <string name="lp_chain_saved">Light painting merged: in the gallery (Made on the phone) and in Pictures › ZRemote</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

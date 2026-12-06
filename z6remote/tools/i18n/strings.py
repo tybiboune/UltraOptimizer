@@ -821,3 +821,15 @@ S.update({
     "seq_lp_chain_done": ("Light painting: %1$d shots merged, %2$d gaps filled", "Pinceau lumineux : %1$d vues fusionnées, %2$d raccords"),
 })
 LABELLED |= {"lp_chain_note", "lp_chain_exposure", "lp_chain_live", "lp_fusing", "seq_lp_chain_done"}
+S.update({
+    "gallery_today": ("Today", "Aujourd’hui"),
+    "gallery_yesterday": ("Yesterday", "Hier"),
+    "gallery_unread": ("Being read from the card", "En cours de lecture sur la carte"),
+    "gallery_reading": ("Reading the card: %1$d / %2$d", "Lecture de la carte : %1$d / %2$d"),
+    "gallery_creations": ("Made on the phone", "Créations du téléphone"),
+    "gallery_creation_where": ("Saved on the phone, in Pictures › ZRemote", "Enregistrée sur le téléphone, dans Images › ZRemote"),
+})
+LABELLED |= {"gallery_reading"}
+S.update({
+    "lp_chain_saved": ("Light painting merged: in the gallery (Made on the phone) and in Pictures › ZRemote", "Pinceau lumineux fusionné : dans la galerie (Créations du téléphone) et dans Images › ZRemote"),
+})

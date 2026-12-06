@@ -1271,6 +1271,31 @@ class ScreensTest {
         assertEquals(listOf("dexp 16", "cancel pick"), g.calls)
     }
 
+    /**
+     * Galerie rangée par jour de prise, la plus récente en tête ; lecture de la carte en cours ; créations du téléphone
+     * en bandeau : celle dont la photo est montrée ouvre la visionneuse, l'autre s'affiche seule.
+     */
+    @Test
+    fun galerieParJourEtCreations() {
+        val g = FakeGallery(frame())
+        val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+        val creations = listOf(
+            dev.zremote.app.ui.GalleryCreation(LookVersion(11, LP, "Pinceau lumineux"), null),
+            dev.zremote.app.ui.GalleryCreation(LookVersion(7, DEXP, "Double expo"), 18),
+        )
+        val ui = GalleryUi(handles = (20 downTo 9).toList(), reading = 40 to 120, creations = creations,
+            days = listOf(dev.zremote.app.ui.GalleryDay(today, 5), dev.zremote.app.ui.GalleryDay("20261128", 6), dev.zremote.app.ui.GalleryDay("", 1)))
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.onNodeWithText("Aujourd’hui").assertExists()
+        compose.onNodeWithText("Lecture de la carte : 40 / 120").assertExists()
+        compose.onNodeWithText("Créations du téléphone").assertExists()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_jours.png")
+        compose.onNodeWithContentDescription("Pinceau lumineux").performClick()
+        compose.onNodeWithTag("creation-view").assertExists()
+        compose.onNodeWithText("Enregistrée sur le téléphone, dans Images › ZRemote").assertExists()
+    }
+
     /** Photos effacées du téléphone, encore sur le boîtier : bandeau, effacement confirmé, ou garder. */
     @Test
     fun effaceesDuTelephone() {

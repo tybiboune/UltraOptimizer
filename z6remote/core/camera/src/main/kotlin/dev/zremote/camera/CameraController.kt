@@ -226,7 +226,7 @@ class CameraController(
                 attempt = 0
                 // Nouvelle session : les numéros de fichiers peuvent avoir changé (carte remplacée, formatée, vues
                 // effacées sur le boîtier) ; ce qui était lu de la précédente ne vaut plus
-                infoCache.clear(); metaCache.clear()
+                infoCache.clear(); metaCache.clear(); listings.clear()
                 cause = supervise(cam) { _state.value = ControllerState.Connected(info, ++sessions) }
             } catch (e: CancellationException) {
                 throw e
@@ -684,13 +684,22 @@ class CameraController(
 
     private val infoCache = java.util.concurrent.ConcurrentHashMap<Int, ObjectInfo>()
 
-    /** Handles des images et vidéos de toutes les cartes, du plus récent au plus ancien (handles croissants chez Nikon). */
+    /** Dernière liste lue de chaque carte (connexion en cours), gardée quand une relecture échoue. */
+    private val listings = java.util.concurrent.ConcurrentHashMap<Int, List<Int>>()
+
+    /**
+     * Handles des objets de toutes les cartes (dossiers compris), du plus grand au plus petit numéro (non signé). L'ordre
+     * de prise vient des dates ([objectInfo]) : les numéros ne le suivent pas forcément. Un emplacement vide répond en
+     * erreur ; un refus passager (boîtier occupé, juste après une prise) est réessayé, et à défaut la dernière liste lue
+     * de cette carte est gardée, pour que ses photos ne disparaissent pas de la galerie.
+     */
     suspend fun objectHandles(): List<Int> {
         val cam = cam()
-        // Un emplacement vide répond en erreur (ignoré) ; un refus passager (boîtier occupé) est réessayé une fois
         return cam.storageIds().flatMap { id ->
-            runCatching { cam.objectHandles(id) }.recoverCatching { delay(300); cam.objectHandles(id) }.getOrDefault(emptyList())
-        }.distinct().sortedDescending()
+            var r = runCatching { cam.objectHandles(id) }
+            for (wait in longArrayOf(300, 800)) { if (r.isSuccess) break; delay(wait); r = runCatching { cam.objectHandles(id) } }
+            r.getOrNull()?.also { listings[id] = it } ?: listings[id].orEmpty()
+        }.distinct().sortedByDescending { it.toUInt() }
     }
 
     /** Informations d'un objet (mises en cache : elles ne changent pas). */

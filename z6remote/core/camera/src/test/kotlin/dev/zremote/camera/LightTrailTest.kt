@@ -79,6 +79,28 @@ class LightTrailTest {
         assertTrue(br.all { kotlin.math.abs(it.second - 100f) < 0.5f } && br.first().first == 50f && br.last().first == 60f)
     }
 
+    @Test fun `trainee courbe - bouts reels le long du dessin, pas le diametre`() {
+        // Plus d'un demi-cercle dans une seule vue : les deux points les plus éloignés ne sont pas les bouts
+        val bg = background()
+        val px = frame(plan, 1_000, 7_000)
+        val m = LightTrail.mask(px, bg)
+        val a = plan.at(1_000); val b = plan.at(7_000)
+        val s = assertNotNull(LightTrail.streakAlong(px, m, w, h, plan, 1_000, 7_000))
+        assertTrue(hypot(s.sx - a.x * w, s.sy - a.y * h) < 8, "début ${s.sx},${s.sy} vs ${a.x * w},${a.y * h}")
+        assertTrue(hypot(s.ex - b.x * w, s.ey - b.y * h) < 8, "fin ${s.ex},${s.ey} vs ${b.x * w},${b.y * h}")
+        // Un reflet loin du tracé ne déplace pas les bouts
+        val glare = px.copyOf().also { p -> for (y in 5..9) for (x in 5..9) p[y * w + x] = 0xFFFFFF }
+        val g = assertNotNull(LightTrail.streakAlong(glare, LightTrail.mask(glare, bg), w, h, plan, 1_000, 7_000))
+        assertTrue(hypot(g.sx - s.sx, g.sy - s.sy) < 2 && hypot(g.ex - s.ex, g.ey - s.ey) < 2)
+    }
+
+    @Test fun `pas de pont - bouts loin du dessin a ces instants`() {
+        val c0 = plan.at(1_500); val c1 = plan.at(1_700)
+        val a = Streak(c0.x * w - 4, c0.y * h, c0.x * w + 60, c0.y * h, 0xFFFFFF, 3f, 30)       // fin à 60 px du dessin
+        val b = Streak(c1.x * w, c1.y * h, c1.x * w + 3, c1.y * h, 0xFFFFFF, 3f, 30)
+        assertNull(LightTrail.bridge(a, b, 1_500, 1_700, plan, w, h))
+    }
+
     @Test fun `ecart au dessin`() {
         val bg = background()
         val px = frame(plan, 3_000, 3_500)

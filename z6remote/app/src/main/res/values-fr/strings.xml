@@ -729,6 +729,13 @@
     <string name="lp_chain_no_frames">Pas assez de vues reçues du boîtier pour la fusion</string>
     <string name="lp_fusing" tools:ignore="PluralsCandidate">Fusion de la vue %1$d / %2$d</string>
     <string name="seq_lp_chain_done" tools:ignore="PluralsCandidate">Pinceau lumineux : %1$d vues fusionnées, %2$d raccords</string>
+    <string name="gallery_today">Aujourd’hui</string>
+    <string name="gallery_yesterday">Hier</string>
+    <string name="gallery_unread">En cours de lecture sur la carte</string>
+    <string name="gallery_reading" tools:ignore="PluralsCandidate">Lecture de la carte : %1$d / %2$d</string>
+    <string name="gallery_creations">Créations du téléphone</string>
+    <string name="gallery_creation_where">Enregistrée sur le téléphone, dans Images › ZRemote</string>
+    <string name="lp_chain_saved">Pinceau lumineux fusionné : dans la galerie (Créations du téléphone) et dans Images › ZRemote</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>

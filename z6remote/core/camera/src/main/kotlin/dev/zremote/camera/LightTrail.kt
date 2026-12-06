@@ -71,6 +71,46 @@ object LightTrail {
     }
 
     /**
+     * Traînée de la vue repérée le long du dessin : chaque pixel éclairé est rapporté à l'instant du tracé attendu le plus
+     * proche (de [openMs] − 300 ms à [closeMs] + 300 ms) ; le début est la moyenne des pixels des premiers instants, la
+     * fin celle des derniers. Un geste courbe (arc, boucle) garde ainsi ses vrais bouts, dans le sens du dessin ; les
+     * pixels loin du tracé (reflet, lampe vue de face) ne comptent pas pour les bouts. Sans assez de pixels près du
+     * tracé : [streak] (diamètre).
+     */
+    fun streakAlong(px: IntArray, mask: BooleanArray, w: Int, h: Int, plan: LightPlan, openMs: Long, closeMs: Long): Streak? {
+        val base = streak(px, mask, w, h, plan.at(openMs).x * w, plan.at(openMs).y * h) ?: return null
+        val samples = ArrayList<FloatArray>()
+        var t = openMs - 300
+        while (t <= closeMs + 300) { val c = plan.at(t); if (c.on && !c.end) samples += floatArrayOf(c.x * w, c.y * h, t.toFloat()); t += 10 }
+        if (samples.isEmpty()) return base
+        val reach = 0.15f * h
+        val idx = ArrayList<Int>()
+        for (i in mask.indices) if (mask[i]) idx += i
+        val step = max(1, idx.size / 4000)
+        val ts = ArrayList<FloatArray>()   // x, y, instant
+        var k = 0
+        while (k < idx.size) {
+            val i = idx[k]; val x = (i % w).toFloat(); val y = (i / w).toFloat()
+            var best = Float.MAX_VALUE; var bt = 0f
+            for (sm in samples) { val d = hypot(sm[0] - x, sm[1] - y); if (d < best) { best = d; bt = sm[2] } }
+            if (best <= reach) ts += floatArrayOf(x, y, bt)
+            k += step
+        }
+        if (ts.size < 3) return base
+        val t0 = ts.minOf { it[2] }; val t1 = ts.maxOf { it[2] }
+        if (t1 - t0 < 20f) return base
+        // Bouts : les pixels des tout premiers et tout derniers instants (40 ms au plus de geste)
+        val cut = min((t1 - t0) * 0.1f, 40f)
+        fun mean(sel: (FloatArray) -> Boolean): Pair<Float, Float> {
+            val pts = ts.filter(sel)
+            return pts.map { it[0] }.average().toFloat() to pts.map { it[1] }.average().toFloat()
+        }
+        val (sx, sy) = mean { it[2] <= t0 + cut }
+        val (ex, ey) = mean { it[2] >= t1 - cut }
+        return base.copy(sx = sx, sy = sy, ex = ex, ey = ey)
+    }
+
+    /**
      * Pont entre la fin de [prev] (fermeture de sa vue à [closeMs]) et le début de [next] (ouverture à [openMs]), en
      * pixels, ou null : pas de pont (lumière éteinte pendant le temps mort d'après le dessin, ou bouts trop éloignés
      * pour un seul geste). [plan] : le dessin modèle et son rythme (instants depuis l'ouverture de la première vue).
@@ -85,6 +125,9 @@ object LightTrail {
         // Le dessin pendant le temps mort : lumière allumée d'un bout à l'autre, dans le même trait
         val a = plan.at(closeMs); val b = plan.at(openMs)
         if (!a.on || !b.on || a.stroke != b.stroke || a.end || b.end) return null
+        // Bouts réels loin du dessin à ces instants : traînée mal lue ou geste égaré ; mieux vaut un trou qu'un faux trait
+        val near = 0.12f * h
+        if (hypot(prev.ex - a.x * w, prev.ey - a.y * h) > near || hypot(next.sx - b.x * w, next.sy - b.y * h) > near) return null
         val step = 15L
         val guide = ArrayList<Pair<Float, Float>>()
         var t = closeMs
@@ -212,7 +255,9 @@ class LightStack(private val plan: LightPlan?, val w: Int, val h: Int) {
             return null
         }
         val from = last?.let { it.ex to it.ey } ?: plan?.at(openMs)?.takeIf { it.on }?.let { it.x * w to it.y * h }
-        val s = LightTrail.streak(px, LightTrail.mask(px, bg), w, h, from?.first, from?.second)
+        val m = LightTrail.mask(px, bg)
+        val s = if (plan != null) LightTrail.streakAlong(px, m, w, h, plan, openMs, closeMs)
+            else LightTrail.streak(px, m, w, h, from?.first, from?.second)
         val prev = last
         if (prev != null && s != null) LightTrail.bridge(prev, s, lastClose, openMs, plan, w, h)?.let { path ->
             LightTrail.paint(image, w, h, path, mix(prev.color, s.color), (prev.width + s.width) / 2)

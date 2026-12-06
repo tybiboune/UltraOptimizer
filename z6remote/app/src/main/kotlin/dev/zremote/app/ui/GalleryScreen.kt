@@ -25,6 +25,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,6 +87,8 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     // Look montré dans la visionneuse quand une photo en a une version (null : l'original)
     var viewerLook by rememberSaveable { mutableStateOf<String?>(null) }
     var dropVersion by remember { mutableStateOf<LookVersion?>(null) }
+    // Création du téléphone dont la photo d'origine n'est pas dans la galerie : montrée seule
+    var creation by remember { mutableStateOf<LookVersion?>(null) }
     val haptic = LocalHapticFeedback.current
     fun resize(delta: Int) {
         val n = (columns + delta).coerceIn(1, MAX_COLUMNS)
@@ -135,14 +142,28 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                         )
                     },
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(top = 12.dp, bottom = 4.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall)
-                            if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "count") {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(top = 12.dp, bottom = 4.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall)
+                                if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            // Dates des fichiers en cours de lecture : l'ordre de prise se met en place
+                            ui.reading?.let { (done, total) ->
+                                Text(stringResource(R.string.gallery_reading, done, total), Modifier.padding(bottom = 4.dp).testTag("gallery-reading"),
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                LinearProgressIndicator(progress = { done / total.coerceAtLeast(1).toFloat() }, Modifier.fillMaxWidth().padding(bottom = 6.dp))
+                            }
                         }
                     }
-                    items(ui.handles, key = { it }) { h ->
+                    // Créations du téléphone (fusions, HDR, ND, double expositions, pinceau lumineux) : en tête, en bandeau
+                    if (ui.creations.isNotEmpty() && !ui.pickingDexp) item(span = { GridItemSpan(maxLineSpan) }, key = "creations") {
+                        Creations(ui.creations, actions) { c ->
+                            if (c.lead != null && c.lead in present) { viewerLook = c.version.look; selected = c.lead } else creation = c.version
+                        }
+                    }
+                    fun tile(h: Int) = item(key = h) {
                         Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
                             when {
                                 ui.pickingDexp -> actions.doubleExposure(h)
@@ -151,6 +172,16 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                             }
                         }
                     }
+                    // Par jour de prise, le plus récent en tête
+                    if (ui.days.sumOf { it.count } == ui.handles.size) {
+                        var start = 0
+                        ui.days.forEach { d ->
+                            val first = ui.handles[start]
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "day-$first") { DayHeader(d) }
+                            ui.handles.subList(start, start + d.count).forEach { tile(it) }
+                            start += d.count
+                        }
+                    } else ui.handles.forEach { tile(it) }
                 }
             }
         }
@@ -162,6 +193,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
             onDeleteVersion = { dropVersion = it }, stacks = ui.stacks, stackKinds = ui.stackKinds)
     }
     }
+    creation?.let { v -> CreationView(v, actions) { creation = null } }
     dropVersion?.let { v ->
         ZConfirm(stringResource(R.string.version_delete_title, v.name), stringResource(R.string.gallery_delete),
             { actions.deleteVersion(v); dropVersion = null }, { dropVersion = null }, stringResource(R.string.cancel_action), danger = true) {
@@ -174,6 +206,65 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
         ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, count, count), stringResource(R.string.gallery_delete),
             { actions.delete(targets); selection = emptyList(); confirm = null }, { confirm = null }, stringResource(R.string.cancel_action), danger = true) {
             ZNote(stringResource(R.string.delete_confirm_text))
+        }
+    }
+}
+
+/** Séparation de la galerie : le jour de prise (aujourd'hui, hier, ou la date), ou les fichiers pas encore lus. */
+@Composable
+private fun DayHeader(d: GalleryDay) {
+    val locale = LocalConfiguration.current.locales[0]
+    val label = when (d.date) {
+        "" -> stringResource(R.string.gallery_unread)
+        java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) -> stringResource(R.string.gallery_today)
+        java.time.LocalDate.now().minusDays(1).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) -> stringResource(R.string.gallery_yesterday)
+        else -> runCatching {
+            java.time.LocalDate.parse(d.date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+                .format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale))
+                .replaceFirstChar { it.titlecase(locale) }
+        }.getOrDefault(d.date)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp).testTag("gallery-day"), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(pluralStringResource(R.plurals.gallery_count, d.count, d.count), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Bandeau des images calculées gardées sur le téléphone, la plus récente à gauche ; un toucher l'ouvre. */
+@Composable
+private fun Creations(items: List<GalleryCreation>, actions: GalleryActions, onOpen: (GalleryCreation) -> Unit) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(stringResource(R.string.gallery_creations), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("gallery-creations")) {
+            items(items.size, key = { items[it].version.id }) { i ->
+                val c = items[i]
+                val img by produceState<ImageBitmap?>(null, c.version.id) { value = actions.versionImage(c.version, MERGED_THUMB_PX) }
+                Box(Modifier.width(132.dp).height(88.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onOpen(c) }.semantics { contentDescription = c.version.name }) {
+                    img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    Text(c.version.name, Modifier.align(Alignment.BottomStart).padding(5.dp).background(Graphite.base.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                        .border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                        color = Amber, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Une création du téléphone montrée en grand, seule (sa photo d'origine n'est pas sur la carte en ce moment). */
+@Composable
+private fun CreationView(v: LookVersion, actions: GalleryActions, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val img by produceState<ImageBitmap?>(null, v.id) { value = actions.versionImage(v, 2048) }
+    Box(Modifier.fillMaxSize().background(Color.Black).testTag("creation-view")) {
+        img?.let { Image(it, v.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text(v.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.gallery_creation_where), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }

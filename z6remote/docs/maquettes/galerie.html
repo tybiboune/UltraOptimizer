@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Galerie</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;justify-content:center}
+.phone{width:400px;min-height:820px;background:#161616;padding:0 12px 20px}
+.top{display:flex;align-items:center;gap:10px;height:56px}.top b{flex:1;font-size:20px;font-weight:500}
+.count{font-size:13px;margin:12px 0 4px}.hint{color:#999;font-size:11px;margin-left:8px}
+.read{font-size:11px;color:#999}.bar{height:4px;background:#2a2a2a;margin:4px 0 8px}.bar u{display:block;height:4px;width:33%;background:#f5b84a}
+h4{margin:14px 0 6px;font-size:13px;font-weight:600;display:flex}h4 span{flex:1}h4 em{font-style:normal;color:#999;font-size:11px;font-weight:400}
+.strip{display:flex;gap:6px;overflow:auto}.c{flex:0 0 132px;height:88px;border-radius:8px;position:relative;background:linear-gradient(135deg,#0d1b2a,#331a05)}
+.c i{position:absolute;left:5px;bottom:5px;font-style:normal;font-size:10px;color:#f5b84a;background:#000b;border:1px solid #f5b84a99;border-radius:4px;padding:1px 5px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.t{aspect-ratio:1.5;border-radius:6px;background:#2b2f36;position:relative}
+.t:nth-child(3n){background:#3a332a}.t:nth-child(4n){background:#26343a}.t s{position:absolute;right:5px;bottom:5px;text-decoration:none;font-size:9px;background:#000a;border-radius:4px;padding:1px 4px}
+.new{outline:2px solid #f5b84a}
+</style></head><body><div class="phone">
+<div class="top">←<b>Galerie du boîtier</b>⟳</div>
+<div class="count">642 fichiers<span class="hint">Appui long pour sélectionner · pincez pour changer la taille</span></div>
+<div class="read">Lecture de la carte : 212 / 642</div><div class="bar"><u></u></div>
+<h4><span>Créations du téléphone</span></h4>
+<div class="strip"><div class="c"><i>Pinceau lumineux</i></div><div class="c" style="background:linear-gradient(135deg,#223,#544)"><i>Double expo</i></div><div class="c" style="background:linear-gradient(135deg,#132,#463)"><i>HDR</i></div></div>
+<h4><span>Aujourd’hui</span><em>5 fichiers</em></h4>
+<div class="grid"><div class="t new"><s>JPG</s></div><div class="t"><s>NEF</s></div><div class="t"><s>JPG</s></div><div class="t"><s>JPG</s></div><div class="t"><s>JPG</s></div></div>
+<h4><span>Samedi 28 novembre 2026</span><em>6 fichiers</em></h4>
+<div class="grid"><div class="t"></div><div class="t"></div><div class="t"></div><div class="t"></div><div class="t"></div><div class="t"></div></div>
+<h4><span>En cours de lecture sur la carte</span><em>430 fichiers</em></h4>
+<div class="grid"><div class="t"></div><div class="t"></div><div class="t"></div></div>
+<p style="font-size:11px;color:#999;margin-top:16px">La dernière prise (cerclée) est toujours en tête, même avant la lecture de sa date. Ordre : date de prise, du plus récent au plus ancien ; dossiers écartés.</p>
+</div></body></html>

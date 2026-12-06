@@ -138,6 +138,32 @@ class AutomationTest {
         }
     }
 
+    /**
+     * Galerie : la dernière prise est en tête, ouverte depuis la visée juste après la prise ; les dates des fichiers
+     * sont lues, et la galerie est rangée par jour de prise.
+     */
+    @Test
+    fun galerieDernierePriseEnTete() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.capture()
+            until("vue annoncée") { vm.cameraUi.value.lastShot != null }
+            vm.openGallery()
+            until("galerie lue") { vm.galleryUi.value.handles != null && vm.galleryUi.value.reading == null && vm.galleryUi.value.days.isNotEmpty() }
+            val g = vm.galleryUi.value
+            // En tête : le fichier de numéro le plus haut, celui de la prise qu'on vient de faire
+            val names = g.handles!!.map { h -> kotlinx.coroutines.runBlocking { vm.controller.objectInfo(h) }.filename.substringBefore('.') }
+            assertEquals(names.max(), names.first())
+            assertEquals(g.handles!!.size, g.days.sumOf { it.count })
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
     /** Suivi de la lumière : une lampe fixe (hors du motif) annule la pose, la photo ratée est effacée, on recommence. */
     @Test
     fun pinceauLumineuxSuiviRecommence() {

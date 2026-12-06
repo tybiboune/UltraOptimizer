@@ -240,7 +240,19 @@ data class GalleryUi(
     val phoneDeleted: List<Int> = emptyList(),
     /** Choix de la première vue d'une double exposition : un toucher sur une photo la prend. */
     val pickingDexp: Boolean = false,
+    /** Jours de prise, dans l'ordre de [handles] (la plus récente en tête) ; vide : pas de séparation par jour. */
+    val days: List<GalleryDay> = emptyList(),
+    /** Lecture des informations des fichiers en cours : (lus, total). */
+    val reading: Pair<Int, Int>? = null,
+    /** Images calculées sur le téléphone (fusion, HDR, ND, double exposition, pinceau lumineux), la plus récente en tête. */
+    val creations: List<GalleryCreation> = emptyList(),
 )
+
+/** Jour de prise dans la galerie : [date] « AAAAMMJJ » ("" : fichiers pas encore lus), et le nombre de vues qui suivent. */
+data class GalleryDay(val date: String, val count: Int)
+
+/** Image calculée gardée sur le téléphone ; [lead] : la photo de la carte qu'elle accompagne, si elle est dans la galerie. */
+data class GalleryCreation(val version: LookVersion, val lead: Int?)
 
 /** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
 data class LookVersion(val id: Long, val look: String, val name: String)
