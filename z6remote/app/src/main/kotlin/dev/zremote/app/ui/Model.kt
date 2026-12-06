@@ -393,6 +393,12 @@ interface CameraActions {
     fun lpLiveBack(on: Boolean) {}
     /** Poses enchaînées ([chain]) de [frameS] s, ou une seule pose. */
     fun lpChain(chain: Boolean, frameS: Float) {}
+    /** Réglages du pinceau-téléphone. */
+    fun lpBrush(brush: LpBrush) {}
+    /** Pinceau-téléphone : visée calibrée, le compte à rebours part. */
+    fun lpBrushReady() {}
+    /** Pinceau-téléphone : dessin fini (la pose se referme) ; [result] : bilan d'une répétition. */
+    fun lpBrushDone(result: LpBrushResult? = null) {}
     /** Relevé de la caméra frontale : position 0..1 (null : rien vu), rapport largeur/hauteur de son image. */
     fun lpSeen(x: Float?, y: Float?, aspect: Float) {}
     fun lpFollowUnavailable() {}
@@ -529,11 +535,31 @@ data class LightPaintUi(
      * le téléphone dès qu'elle est enregistrée (la pose se construit sous les yeux, vue du boîtier), et la photo finale
      * est leur fusion sur le téléphone, les temps morts entre vues comblés en suivant le dessin.
      */
-    val chain: Boolean = true,
+    val chain: Boolean = false,
     val frameS: Float = 0.5f,
     val frame: ImageBitmap? = null,
     val run: LpRun? = null,
+    /** Le téléphone est la lumière (tenu en main, écran vers l'appareil) ; sinon il guide une autre lampe. */
+    val brush: LpBrush = LpBrush(),
+    /** Bilan de la dernière répétition au pinceau : trace relevée et score. */
+    val brushResult: LpBrushResult? = null,
 )
+
+/**
+ * Réglages du pinceau-téléphone : [on] (le téléphone est la lumière), rythme [timed] (minuté : suivre le tempo du
+ * dessin ; sinon à son allure), [spanDeg] (angle du bras pour toute la largeur du cadre), couleur [color] (0xRRGGBB) ou
+ * [rainbow], [size] de la lumière (0 écran entier, 1 moyenne, 2 fine), guidage par [sound] et [vibrate], tolérance
+ * [level] (0 souple … 2 stricte).
+ */
+data class LpBrush(
+    val on: Boolean = true, val timed: Boolean = false, val spanDeg: Int = 70, val color: Int = 0xFFFFFF, val rainbow: Boolean = false,
+    val size: Int = 0, val sound: Boolean = true, val vibrate: Boolean = true, val level: Int = 1,
+) {
+    val tolerance: Float get() = when (level) { 0 -> 0.08f; 2 -> 0.035f; else -> 0.055f }
+}
+
+/** Répétition au pinceau : trace (x, y, allumé) et bilan. */
+data class LpBrushResult(val trace: List<Triple<Float, Float, Boolean>>, val score: dev.zremote.camera.BrushScore)
 
 /**
  * Guide en cours : [startAtMs] (horloge de [System.nanoTime], en ms) est l'instant 0 du tracé — compte à rebours avant,
@@ -558,4 +584,7 @@ data class LpRun(
     val frames: Int? = null,
     /** Pourquoi l'essai précédent a été annulé. */
     val restarted: dev.zremote.camera.LpFollow? = null,
+    /** Pinceau-téléphone : visée calibrée ([armed] : compte à rebours lancé, [startAtMs] valable). */
+    val brush: Boolean = false,
+    val armed: Boolean = true,
 )

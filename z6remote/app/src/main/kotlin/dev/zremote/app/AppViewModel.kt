@@ -1215,6 +1215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val lp = local.value.lightPaint ?: return
         if (lp.run != null) return
         val plan = lp.drawing.plan(lp.pace, lp.durationS * 1_000L) ?: return
+        if (lp.brush.on) { lpBrushStart(plan, lp, rehearsal); return }
         // Poses enchaînées : suivi sur les vues du boîtier (la caméra frontale n'y est pour rien)
         val follow = lp.follow && (!lp.followUnavailable || lp.chain && !rehearsal)
         if (rehearsal) {
@@ -1517,6 +1518,81 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun lpChain(chain: Boolean, frameS: Float) = lpUpdate { it.copy(chain = chain, frameS = frameS) }
+
+    // --- Pinceau-téléphone : le téléphone est la lumière ---
+
+    private var brushArmed: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private var brushDone: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override fun lpBrush(brush: dev.zremote.app.ui.LpBrush) = lpUpdate { it.copy(brush = brush) }
+
+    override fun lpBrushReady() {
+        val run = local.value.lightPaint?.run ?: return
+        if (!run.brush || run.armed) return
+        lpUpdate { it.copy(run = it.run?.copy(armed = true, startAtMs = nowMs() + LP_LEAD_MS)) }
+        brushArmed?.complete(Unit)
+    }
+
+    override fun lpBrushDone(result: dev.zremote.app.ui.LpBrushResult?) {
+        if (result != null) lpUpdate { it.copy(brushResult = result) }
+        brushDone?.complete(Unit)
+    }
+
+    /**
+     * Pinceau-téléphone : la visée se calibre (le téléphone pointe le centre du cadre, immobile), compte à rebours, puis
+     * une seule pose B : l'écran du téléphone ne s'allume que sur le tracé ; rythme libre, la pose se referme quand le
+     * dessin est fini (ou au plus [BRUSH_MAX_MS]) ; minuté, à la durée du tracé. Répétition : sans déclencher, avec bilan.
+     */
+    private fun lpBrushStart(plan: dev.zremote.camera.LightPlan, lp: dev.zremote.app.ui.LightPaintUi, rehearsal: Boolean) {
+        val armed = kotlinx.coroutines.CompletableDeferred<Unit>().also { brushArmed = it }
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>().also { brushDone = it }
+        val waiting = Long.MAX_VALUE / 4
+        val limit = if (lp.brush.timed) plan.totalMs + 1_500 else BRUSH_MAX_MS
+        if (rehearsal) {
+            lpRehearsal = viewModelScope.launch {
+                try {
+                    lpUpdate { it.copy(brushResult = null, run = dev.zremote.app.ui.LpRun(plan, waiting, rehearsal = true, open = true, brush = true, armed = false)) }
+                    armed.await()
+                    withTimeoutOrNull(LP_LEAD_MS + limit) { done.await() }
+                } finally { lpUpdate { it.copy(run = null) } }
+            }
+            return
+        }
+        val title = str(R.string.seq_lp)
+        startSequence(title) { update ->
+            try {
+                update(SequenceStatus.Running(title, str(R.string.lp_brush_aim)))
+                lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, waiting, rehearsal = false, open = false, brush = true, armed = false)) }
+                armed.await()
+                update(SequenceStatus.Running(title, str(R.string.lp_get_ready)))
+                delay(LP_LEAD_MS)
+                update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
+                val ms = kotlinx.coroutines.coroutineScope {
+                    var finished = false
+                    var openAt = 0L
+                    val exposure = async {
+                        controller.lightPaintExposure(if (lp.brush.timed) plan.totalMs else BRUSH_MAX_MS, lp.iso, lp.fNumber, stoppable = true) {
+                            openAt = nowMs()
+                            lpUpdate { it.copy(run = it.run?.copy(startAtMs = openAt, open = true)) }
+                            update(SequenceStatus.Running(title, str(R.string.lp_bulb)))
+                        }
+                    }
+                    // Dessin fini : la pose B se referme aussitôt (la photo est gardée)
+                    val stop = launch { done.await(); finished = true; exposure.cancel() }
+                    try { exposure.await() } catch (e: kotlinx.coroutines.CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        if (!finished) throw e
+                        nowMs() - openAt
+                    } finally { stop.cancel() }
+                }
+                str(R.string.seq_lp_done, String.format(java.util.Locale.getDefault(), "%.0f", ms / 1000.0))
+            } catch (e: dev.zremote.camera.CameraController.ManualModeRequired) {
+                throw java.io.IOException(str(R.string.lp_needs_m) + (e.reason?.let { " ($it)" } ?: ""))
+            } finally {
+                lpUpdate { it.copy(run = null) }
+            }
+        }
+    }
 
     override fun lpLiveBack(on: Boolean) = lpUpdate { it.copy(liveBack = on, followUnavailable = if (on) false else it.followUnavailable) }
 
@@ -2288,6 +2364,8 @@ private const val MERGED_QUALITY = 97
 private const val MIC_RATE = 16_000
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
+/** Pinceau-téléphone, rythme libre : pose la plus longue (le dessin fini la referme avant). */
+private const val BRUSH_MAX_MS = 180_000L
 /** Au-delà, le suivi abandonne (la tolérance est sans doute trop stricte pour la scène). */
 private const val LP_MAX_ATTEMPTS = 10
 /** Première vue de la double exposition gardée pour l'aperçu, et visée fusionnée en direct (grand côté). */

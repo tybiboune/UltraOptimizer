@@ -192,6 +192,7 @@ class ScreensTest {
         override fun lpFollowUnavailable() { calls += "lp follow unavailable" }
         override fun lpLiveBack(on: Boolean) { calls += "lp live $on" }
         override fun lpChain(chain: Boolean, frameS: Float) { calls += "lp chain $chain $frameS" }
+        override fun lpBrush(brush: dev.zremote.app.ui.LpBrush) { calls += "lp brush ${brush.on} ${brush.timed} ${brush.spanDeg}" }
         override fun stopLightPainting() { calls += "lp stop" }
     }
 
@@ -1011,7 +1012,7 @@ class ScreensTest {
     fun pinceauLumineuxDessin() {
         val rec = Recorder()
         val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 640f / 426)
-        val ui = connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, frame = frame()))
+        val ui = connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = dev.zremote.app.ui.LightPaintUi(brush = dev.zremote.app.ui.LpBrush(on = false), drawing = heart, frame = frame()))
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithText("Pose : ", substring = true).assertExists()
         compose.onNodeWithTag("lp-draw").performTouchInput { swipe(Offset(width * 0.2f, height * 0.2f), Offset(width * 0.8f, height * 0.3f), 300) }
@@ -1073,7 +1074,7 @@ class ScreensTest {
         val rec = Recorder()
         val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
         val plan = heart.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
-        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame()))
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(brush = dev.zremote.app.ui.LpBrush(on = false), chain = true, drawing = heart, durationS = 10, frame = frame()))
         var ui by mutableStateOf(base)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithText("Environ 21 vues de 0,5 s", substring = true).performScrollTo().assertExists()
@@ -1103,6 +1104,37 @@ class ScreensTest {
         compose.onNodeWithTag("lp-live").assertTextEquals("Pose en direct · vues du boîtier : 8")
         compose.onNodeWithTag("lp-track").assertTextEquals("Lumière suivie")
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_poses_enchainees.png")
+    }
+
+    /**
+     * Pinceau-téléphone : le téléphone est la lumière (par défaut) ; réglages du geste, de la lumière et du guidage ;
+     * bilan de la dernière répétition sur le dessin ; puis la visée à prendre avant la pose.
+     */
+    @Test
+    fun pinceauTelephone() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 640f / 426)
+        val plan = heart.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
+        // Répétition : le geste suivi un peu à côté du cœur, éteint au milieu (écart)
+        val trace = (0..200).map { i -> val c = plan.at(i * 50L); Triple(c.x + 0.01f * kotlin.math.sin(i / 7f), c.y + 0.008f, i !in 80..95) }
+        val result = dev.zremote.app.ui.LpBrushResult(trace, dev.zremote.camera.BrushScore(0.86f, 0.021f, null))
+        val base = connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, frame = frame(), brushResult = result))
+        var ui by mutableStateOf(base)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("lp-brush-result").assertTextEquals("Dernière répétition : 86 % du dessin couvert, écart moyen 2 % du cadre")
+        compose.onNodeWithText("pivotez depuis l’épaule", substring = true).performScrollTo().assertExists()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_telephone.png")
+        compose.onNodeWithContentDescription("Minuté").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Grand").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Une autre lampe (guide à l’écran)").performScrollTo().performClick()
+        assertEquals(listOf("lp brush true true 70", "lp brush true false 100", "lp brush false false 70"), rec.calls)
+        // Visée avant la pose (Robolectric : pas de capteur d'orientation, le message le dit)
+        ui = base.copy(lightPaint = base.lightPaint!!.copy(run = dev.zremote.app.ui.LpRun(plan, Long.MAX_VALUE / 4, rehearsal = false, open = false, brush = true, armed = false)))
+        compose.waitForIdle()
+        compose.onNodeWithText("Visez le centre du cadre").assertExists()
+        compose.onNodeWithTag("lp-brush-no-sensor").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_telephone_visee.png")
     }
 
     /** Pinceau lumineux : modèles (dont l'infini), taille aux boutons, plein cadre, pincement à deux doigts. */
@@ -1211,7 +1243,7 @@ class ScreensTest {
     fun pinceauLumineuxReglagesPose() {
         val rec = Recorder()
         val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
-        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), chain = false))
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(brush = dev.zremote.app.ui.LpBrush(on = false), drawing = heart, durationS = 10, frame = frame(), chain = false))
         var ui by mutableStateOf(base)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithContentDescription("400").performScrollTo().performClick()
@@ -1232,7 +1264,7 @@ class ScreensTest {
     fun pinceauLumineuxSuivi() {
         val rec = Recorder()
         val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
-        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), follow = true, chain = false))
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(brush = dev.zremote.app.ui.LpBrush(on = false), drawing = heart, durationS = 10, frame = frame(), follow = true, chain = false))
         var ui by mutableStateOf(base)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithText("la caméra frontale du téléphone la reconstitue", substring = true).performScrollTo().assertExists()

@@ -758,6 +758,41 @@
     <string name="phone_also_card">Aussi sur la carte</string>
     <string name="phone_undated">Date inconnue</string>
     <string name="phone_delete_text">Effacé du téléphone seulement : la carte n’est pas touchée.</string>
+    <string name="lp_light">Lumière</string>
+    <string name="lp_light_phone">Le téléphone lui-même, en main</string>
+    <string name="lp_light_other">Une autre lampe (guide à l’écran)</string>
+    <string name="lp_brush">Pinceau-téléphone</string>
+    <string name="lp_brush_note">Bras tendu, écran vers l’appareil, pivotez depuis l’épaule : le téléphone sait où il pointe. Son écran ne s’allume que sur le tracé : un écart ne marque jamais la photo. Écoutez au lieu de regarder.</string>
+    <string name="lp_brush_free">À mon rythme</string>
+    <string name="lp_brush_timed">Minuté</string>
+    <string name="lp_brush_gesture">Taille du geste</string>
+    <string name="lp_brush_small">Petit</string>
+    <string name="lp_brush_medium">Moyen</string>
+    <string name="lp_brush_large">Grand</string>
+    <string name="lp_brush_gesture_note">Rotation du bras pour traverser tout le cadre : petit 45°, moyen 70°, grand 100°.</string>
+    <string name="lp_brush_color">Couleur et forme de la lumière</string>
+    <string name="lp_brush_white">Blanc</string>
+    <string name="lp_brush_amber">Ambre</string>
+    <string name="lp_brush_red">Rouge</string>
+    <string name="lp_brush_green">Vert</string>
+    <string name="lp_brush_blue">Bleu</string>
+    <string name="lp_brush_rainbow">Arc-en-ciel</string>
+    <string name="lp_brush_full">Écran entier</string>
+    <string name="lp_brush_mid">Ronde</string>
+    <string name="lp_brush_fine">Fine</string>
+    <string name="lp_brush_guide">Guidage</string>
+    <string name="lp_brush_sound">Son</string>
+    <string name="lp_brush_vibrate">Vibrations</string>
+    <string name="lp_brush_sound_help">Son continu : vous êtes sur le tracé, l’écran éclaire. Son haché : vous vous écartez (bips plus lents = plus loin) ; l’écran s’éteint. Bips creux : rejoignez le début du trait suivant, ils se resserrent en approchant. La note monte le long de chaque trait : on entend la fin venir.</string>
+    <string name="lp_brush_sound_help_timed">Son continu : sur le tracé ; haché : vous vous écartez (l’écran s’éteint). La hauteur, c’est le tempo : plus aigu, vous êtes en retard (accélérez) ; plus grave, en avance (ralentissez) ; la note de référence, à l’heure. Bips creux : rejoignez le début du trait suivant.</string>
+    <string name="lp_brush_exposure">Une seule pose B : elle se referme dès que le dessin est fini.</string>
+    <string name="lp_brush_exposure_timed">Une seule pose B, de la durée du tempo du dessin.</string>
+    <string name="lp_brush_aim">Visez le centre du cadre</string>
+    <string name="lp_brush_calibrate">Bras tendu, écran vers l’appareil, ne bougez plus : un signal confirme. Ou touchez l’écran. Puis trois bips, et peignez : le son vous guide.</string>
+    <string name="lp_brush_no_sensor">Ce téléphone n’a pas de capteur d’orientation : utilisez une autre lampe avec le guide à l’écran.</string>
+    <string name="lp_brush_stop_hint">Appui long : arrêter</string>
+    <string name="lp_brush_result" tools:ignore="PluralsCandidate">Dernière répétition : %1$s du dessin couvert, écart moyen %2$s du cadre</string>
+    <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">décalage moyen %1$s s</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>

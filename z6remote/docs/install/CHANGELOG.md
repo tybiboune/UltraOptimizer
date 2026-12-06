@@ -1,5 +1,18 @@
 # Version suivante (en cours)
 
+- **Pinceau-téléphone : le téléphone est la lumière** (nouveau choix par défaut du pinceau lumineux). Bras tendu, écran
+  vers l'appareil, on pivote depuis l'épaule : les capteurs d'orientation disent où il pointe dans le cadre (visée
+  calibrée en visant le centre, immobile, ou d'un toucher). L'écran **ne s'allume que sur le tracé** : un écart ne
+  marque jamais la photo, la pose n'est jamais arrêtée. Guidage **sans regarder** : son continu sur le tracé, **haché**
+  en s'écartant (bips d'autant plus lents qu'on est loin), **bips creux** qui se resserrent pour rejoindre le début du
+  trait suivant ; la **hauteur** dit le temps : à son rythme, elle monte le long du trait (on entend la fin venir) ;
+  en rythme **minuté**, plus aigu = en retard, plus grave = en avance. Vibrations au début et à la fin des traits, en
+  sortant du tracé, à la fin. **À mon rythme** : une seule pose B, refermée dès que le dessin est fini. Réglages :
+  taille du geste, couleur (dont arc-en-ciel), lumière plein écran, ronde ou fine, son, vibrations, précision.
+  **Répétition** : même geste sans déclencher, puis le geste relevé s'affiche sur le dessin avec la part couverte et
+  l'écart moyen. L'ancien guide (autre lampe) reste au choix ; les poses enchaînées ne sont plus le choix par défaut.
+  Maquette jouable (souris = téléphone, avec le son) : `docs/maquettes/pinceau-telephone.html`.
+
 - **Galerie en deux onglets, Carte SD | Téléphone** : la carte du boîtier d'un côté, ce que l'application a rangé sur
   le téléphone (Images › ZRemote) de l'autre. Onglet Carte : **filtres** Tout / JPEG / RAW (NEF) / Vidéo avec leur
   nombre ; une **pastille bleue** sur les photos déjà copiées sur le téléphone ; appui long pour choisir, puis

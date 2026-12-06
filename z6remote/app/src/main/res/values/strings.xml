@@ -758,6 +758,41 @@
     <string name="phone_also_card">Also on the card</string>
     <string name="phone_undated">Date unknown</string>
     <string name="phone_delete_text">Deleted from the phone only: the card is not touched.</string>
+    <string name="lp_light">Light</string>
+    <string name="lp_light_phone">The phone itself, in hand</string>
+    <string name="lp_light_other">Another lamp (on-screen guide)</string>
+    <string name="lp_brush">Phone brush</string>
+    <string name="lp_brush_note">Arm outstretched, screen facing the camera, pivot from the shoulder: the phone knows where it points. Its screen lights up only on the drawing, so a slip never shows in the photo. Listen instead of looking.</string>
+    <string name="lp_brush_free">At my pace</string>
+    <string name="lp_brush_timed">On tempo</string>
+    <string name="lp_brush_gesture">Gesture size</string>
+    <string name="lp_brush_small">Small</string>
+    <string name="lp_brush_medium">Medium</string>
+    <string name="lp_brush_large">Large</string>
+    <string name="lp_brush_gesture_note">How far the arm turns to cross the whole frame: small 45°, medium 70°, large 100°.</string>
+    <string name="lp_brush_color">Colour and shape of the light</string>
+    <string name="lp_brush_white">White</string>
+    <string name="lp_brush_amber">Amber</string>
+    <string name="lp_brush_red">Red</string>
+    <string name="lp_brush_green">Green</string>
+    <string name="lp_brush_blue">Blue</string>
+    <string name="lp_brush_rainbow">Rainbow</string>
+    <string name="lp_brush_full">Full screen</string>
+    <string name="lp_brush_mid">Round</string>
+    <string name="lp_brush_fine">Fine</string>
+    <string name="lp_brush_guide">Guidance</string>
+    <string name="lp_brush_sound">Sound</string>
+    <string name="lp_brush_vibrate">Vibration</string>
+    <string name="lp_brush_sound_help">Steady tone: you are on the drawing and the screen lights. Choppy tone: you are drifting (slower beeps = further away); the screen goes dark. Hollow beeps: move to the start of the next stroke, they speed up as you get closer. The note rises along each stroke: you hear the end coming.</string>
+    <string name="lp_brush_sound_help_timed">Steady tone: on the drawing; choppy: drifting away (the screen goes dark). The pitch is the tempo: higher, you are late (speed up); lower, you are early (slow down); the reference note, you are on time. Hollow beeps: move to the next stroke start.</string>
+    <string name="lp_brush_exposure">A single bulb exposure: it closes as soon as the drawing is complete.</string>
+    <string name="lp_brush_exposure_timed">A single bulb exposure, as long as the drawing’s tempo.</string>
+    <string name="lp_brush_aim">Aim at the centre of the frame</string>
+    <string name="lp_brush_calibrate">Arm outstretched, screen facing the camera, hold still: a chime confirms. Or tap the screen. Then three beeps, and paint: the sound guides you.</string>
+    <string name="lp_brush_no_sensor">This phone has no orientation sensor: use another lamp with the on-screen guide.</string>
+    <string name="lp_brush_stop_hint">Long press: stop</string>
+    <string name="lp_brush_result" tools:ignore="PluralsCandidate">Last rehearsal: %1$s of the drawing covered, average gap %2$s of the frame</string>
+    <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">average timing error %1$s s</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

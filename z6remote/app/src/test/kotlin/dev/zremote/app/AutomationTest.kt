@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -77,6 +78,7 @@ class AutomationTest {
             vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
             vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 1, false)
             vm.lpExposure(400, 11.0)
+            vm.lpBrush(dev.zremote.app.ui.LpBrush(on = false))
             vm.lpChain(false, 0.5f)
             vm.startLightPainting(rehearsal = false)
             until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }
@@ -86,6 +88,38 @@ class AutomationTest {
             assertEquals(PtpValue.Num(1100), during[Prop.F_NUMBER]?.current)
             until("fin de la pose") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
             (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok); assertTrue(it.summary, "1 s" in it.summary) }
+            until("réglages rétablis") {
+                listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER).all { vm.cameraUi.value.properties[it]?.current == before[it]?.current }
+            }
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Pinceau-téléphone sur la démo : la pose attend la visée (calibrée), compte à rebours, pose B ouverte ; le dessin
+     * fini la referme aussitôt, photo gardée ; réglages rétablis.
+     */
+    @Test
+    fun pinceauTelephone() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            val before = vm.cameraUi.value.properties
+            vm.openLightPainting()
+            assertTrue("le téléphone est la lumière par défaut", vm.cameraUi.value.lightPaint?.brush?.on == true)
+            vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
+            vm.startLightPainting(rehearsal = false)
+            until("visée attendue") { vm.cameraUi.value.lightPaint?.run?.let { it.brush && !it.armed } == true }
+            vm.lpBrushReady()
+            until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }
+            vm.lpBrushDone()
+            until("fin de la pose") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok) }
+            assertNull(vm.cameraUi.value.lightPaint?.run)
             until("réglages rétablis") {
                 listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER).all { vm.cameraUi.value.properties[it]?.current == before[it]?.current }
             }
@@ -119,6 +153,7 @@ class AutomationTest {
             vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
             vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 2, false)
             vm.lpExposure(400, 11.0)
+            vm.lpBrush(dev.zremote.app.ui.LpBrush(on = false))
             vm.lpChain(true, 0.5f)
             vm.startLightPainting(rehearsal = false)
             until("vues reçues") { (vm.cameraUi.value.lightPaint?.run?.frames ?: 0) >= 1 }
@@ -180,6 +215,7 @@ class AutomationTest {
             vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
             vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 10, false)
             vm.lpFollow(true, 1)
+            vm.lpBrush(dev.zremote.app.ui.LpBrush(on = false))
             vm.lpChain(false, 0.5f)
             vm.startLightPainting(rehearsal = false)
             until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }

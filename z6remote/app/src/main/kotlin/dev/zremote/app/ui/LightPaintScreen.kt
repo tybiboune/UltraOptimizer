@@ -146,7 +146,11 @@ private fun LightDrawing.center(): Pair<Float, Float> = bounds()?.let { (it[0] +
 @Composable
 internal fun LightPaintLayer(lp: LightPaintUi, camera: CameraUi, actions: CameraActions) {
     val run = lp.run
-    if (run != null) LightPaintGuide(lp, run, camera.frame, actions) else LightPaintEditor(lp, camera, actions)
+    when {
+        run == null -> LightPaintEditor(lp, camera, actions)
+        run.brush -> BrushGuide(lp, run, actions)
+        else -> LightPaintGuide(lp, run, camera.frame, actions)
+    }
 }
 
 /**
@@ -210,6 +214,14 @@ private fun DrawingArea(lp: LightPaintUi, actions: CameraActions) {
         }) {
             shown.strokes.forEach { s -> lightStroke(s, glow = true); drawCircle(Color.White, 4.dp.toPx(), at(s[0])) }
             if (current.size > 1) lightStroke(current, glow = true)
+            // Dernière répétition au pinceau-téléphone : le geste relevé, plein où l'écran éclairait
+            lp.brushResult?.takeIf { lp.brush.on && pinched == null }?.trace?.let { tr ->
+                for (i in 1 until tr.size) {
+                    val (ax, ay, al) = tr[i - 1]; val (bx, by, bl) = tr[i]
+                    drawLine(if (al && bl) BrushTraceInk else BrushTraceInk.copy(alpha = 0.25f), Offset(ax * size.width, ay * size.height),
+                        Offset(bx * size.width, by * size.height), (if (al && bl) 2.5f else 1.2f) * density)
+                }
+            }
         }
         if (d.isEmpty && current.isEmpty()) Text(stringResource(R.string.lp_draw_hint), Modifier.align(Alignment.Center), color = Color.White.copy(alpha = 0.8f),
             style = MaterialTheme.typography.bodyMedium)
@@ -226,6 +238,19 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
         Text(stringResource(R.string.lp_title), style = MaterialTheme.typography.titleSmall, color = Color.White)
         ZNote(if (plan == null) stringResource(R.string.lp_draw_hint)
             else stringResource(R.string.lp_info, String.format(locale, "%.1f", plan.totalMs / 1000.0), d.strokes.size))
+        val b = lp.brush
+        // Lumière : le téléphone lui-même (en main), ou une autre lampe guidée par l'écran
+        ZSection(stringResource(R.string.lp_light)) {
+            ZChoices(listOf(
+                MenuOption(stringResource(R.string.lp_light_phone), b.on) { actions.lpBrush(b.copy(on = true)) },
+                MenuOption(stringResource(R.string.lp_light_other), !b.on) { actions.lpBrush(b.copy(on = false)) },
+            ), columns = 1)
+        }
+        lp.brushResult?.takeIf { b.on }?.let { r ->
+            ZNote(stringResource(R.string.lp_brush_result, "${(r.score.coverage * 100).roundToInt()} %", "${(r.score.meanCross * 100).roundToInt()} %") +
+                (r.score.meanLateMs?.let { " · " + stringResource(R.string.lp_brush_result_late, String.format(locale, "%.1f", it / 1000.0)) } ?: ""),
+                Modifier.testTag("lp-brush-result"))
+        }
         ZButtons {
             ZButton(stringResource(R.string.lp_undo), { actions.lpDraw(LightDrawing(d.strokes.dropLast(1), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
             ZButton(stringResource(R.string.lp_clear), { actions.lpDraw(LightDrawing(emptyList(), d.aspect)) }, Modifier.weight(1f), enabled = !d.isEmpty)
@@ -248,8 +273,9 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             }
             ZNote(stringResource(R.string.lp_pinch_hint))
         }
+        if (b.on) BrushSection(b, actions)
         // Prise de vue : une pose B (aucune image du boîtier pendant la pose) ou des vues courtes enchaînées
-        ZSection(stringResource(R.string.lp_mode)) {
+        if (!b.on) ZSection(stringResource(R.string.lp_mode)) {
             ZChoices(listOf(
                 MenuOption(stringResource(R.string.lp_chain), lp.chain) { actions.lpChain(true, lp.frameS) },
                 MenuOption(stringResource(R.string.lp_single), !lp.chain) { actions.lpChain(false, lp.frameS) },
@@ -269,7 +295,8 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             ZNote(stringResource(R.string.lp_aperture))
             val keep = stringResource(R.string.lp_keep)
             ZChoices(LP_APERTURES.map { f -> MenuOption(if (f == null) keep else "f/" + (if (f % 1.0 == 0.0) "${f.toInt()}" else "$f"), f == lp.fNumber) { actions.lpExposure(lp.iso, f) } })
-            if (lp.chain) ZNote(stringResource(R.string.lp_chain_exposure, String.format(locale, "%.2f", lp.frameS).trimEnd('0').trimEnd(',', '.')))
+            if (b.on) ZNote(stringResource(if (b.timed) R.string.lp_brush_exposure_timed else R.string.lp_brush_exposure))
+            else if (lp.chain) ZNote(stringResource(R.string.lp_chain_exposure, String.format(locale, "%.2f", lp.frameS).trimEnd('0').trimEnd(',', '.')))
             else plan?.let { pl ->
                 val drawn = String.format(locale, "%.1f", pl.totalMs / 1000.0)
                 val shutter = lpShutterSeconds(camera, pl.totalMs)
@@ -278,18 +305,20 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             }
             ZNote(stringResource(R.string.lp_exposure_tips))
         }
-        ZSection(stringResource(R.string.lp_pace)) {
+        if (!b.on || b.timed) ZSection(stringResource(R.string.lp_pace)) {
             ZChoices(listOf(
                 MenuOption(stringResource(R.string.lp_pace_drawn), lp.pace == LpPace.DRAWN) { actions.lpSettings(LpPace.DRAWN, lp.durationS, lp.mirror) },
                 MenuOption(stringResource(R.string.lp_pace_even), lp.pace == LpPace.EVEN) { actions.lpSettings(LpPace.EVEN, lp.durationS, lp.mirror) },
             ))
         }
-        ZSection(stringResource(R.string.lp_duration)) {
+        if (!b.on || b.timed) ZSection(stringResource(R.string.lp_duration)) {
             val auto = stringResource(R.string.lp_auto)
             ZChoices(LP_DURATIONS.map { s -> MenuOption(if (s == 0) auto else "$s s", s == lp.durationS) { actions.lpSettings(lp.pace, s, lp.mirror) } }, columns = 5)
         }
-        ZChoices(listOf(MenuOption(stringResource(R.string.lp_mirror), lp.mirror) { actions.lpSettings(lp.pace, lp.durationS, !lp.mirror) }), columns = 1)
-        LpTrackSection(lp, actions)
+        if (!b.on) {
+            ZChoices(listOf(MenuOption(stringResource(R.string.lp_mirror), lp.mirror) { actions.lpSettings(lp.pace, lp.durationS, !lp.mirror) }), columns = 1)
+            LpTrackSection(lp, actions)
+        }
         val start = rememberLpStart(lp, actions)
         ZButtons {
             ZButton(stringResource(R.string.lp_rehearse), { start(true) }, Modifier.weight(1f), enabled = plan != null)
@@ -298,6 +327,51 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
         ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
     }
 }
+
+/**
+ * Pinceau-téléphone : rythme (libre ou minuté), taille du geste, couleur et forme de la lumière, guidage par le son et
+ * les vibrations, précision (écart toléré avant que l'écran s'éteigne) ; et comment lire le son.
+ */
+@Composable
+private fun BrushSection(b: LpBrush, actions: CameraActions) {
+    ZSection(stringResource(R.string.lp_brush)) {
+        ZNote(stringResource(R.string.lp_brush_note))
+        ZChoices(listOf(
+            MenuOption(stringResource(R.string.lp_brush_free), !b.timed) { actions.lpBrush(b.copy(timed = false)) },
+            MenuOption(stringResource(R.string.lp_brush_timed), b.timed) { actions.lpBrush(b.copy(timed = true)) },
+        ))
+    }
+    ZSection(stringResource(R.string.lp_brush_gesture)) {
+        ZChoices(listOf(45 to R.string.lp_brush_small, 70 to R.string.lp_brush_medium, 100 to R.string.lp_brush_large).map { (deg, r) ->
+            MenuOption(stringResource(r), b.spanDeg == deg) { actions.lpBrush(b.copy(spanDeg = deg)) }
+        })
+        ZNote(stringResource(R.string.lp_brush_gesture_note))
+    }
+    ZSection(stringResource(R.string.lp_brush_color)) {
+        ZChoices(BRUSH_COLORS.map { (c, r) -> MenuOption(stringResource(r), !b.rainbow && b.color == c) { actions.lpBrush(b.copy(color = c, rainbow = false)) } } +
+            MenuOption(stringResource(R.string.lp_brush_rainbow), b.rainbow) { actions.lpBrush(b.copy(rainbow = true)) }, columns = 3)
+        ZChoices(listOf(R.string.lp_brush_full, R.string.lp_brush_mid, R.string.lp_brush_fine).mapIndexed { i, r ->
+            MenuOption(stringResource(r), b.size == i) { actions.lpBrush(b.copy(size = i)) }
+        })
+    }
+    ZSection(stringResource(R.string.lp_brush_guide)) {
+        ZChoices(listOf(
+            MenuOption(stringResource(R.string.lp_brush_sound), b.sound) { actions.lpBrush(b.copy(sound = !b.sound)) },
+            MenuOption(stringResource(R.string.lp_brush_vibrate), b.vibrate) { actions.lpBrush(b.copy(vibrate = !b.vibrate)) },
+        ))
+        ZChoices(listOf(R.string.lp_track_soft, R.string.lp_track_normal, R.string.lp_track_strict).mapIndexed { i, r ->
+            MenuOption(stringResource(r), b.level == i) { actions.lpBrush(b.copy(level = i)) }
+        })
+        ZNote(stringResource(if (b.timed) R.string.lp_brush_sound_help_timed else R.string.lp_brush_sound_help))
+    }
+}
+
+/** Trace d'une répétition au pinceau-téléphone. */
+private val BrushTraceInk = Color(0xFF7FE0FF)
+
+/** Couleurs de la lumière du pinceau-téléphone. */
+private val BRUSH_COLORS = listOf(0xFFFFFF to R.string.lp_brush_white, 0xFFB040 to R.string.lp_brush_amber, 0xFF3030 to R.string.lp_brush_red,
+    0x30FF60 to R.string.lp_brush_green, 0x3080FF to R.string.lp_brush_blue)
 
 /** Caméra frontale : pose en direct et suivi de la lumière (autorisation demandée au besoin), tolérance. */
 @Composable
@@ -352,7 +426,7 @@ private fun rememberLpStart(lp: LightPaintUi, actions: CameraActions): (Boolean)
         actions.startLightPainting(rehearsal)
     }
     return { r ->
-        val wants = !lp.chain && (lp.liveBack || lp.follow) && !lp.followUnavailable
+        val wants = !lp.brush.on && !lp.chain && (lp.liveBack || lp.follow) && !lp.followUnavailable
         if (wants && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             rehearsal = r; ask.launch(Manifest.permission.CAMERA)
         } else actions.startLightPainting(r)
@@ -536,7 +610,7 @@ private fun DrawScope.lightStroke(s: List<LpPoint>, glow: Boolean) {
 
 /** Luminosité de l'écran au plus haut pendant le guide (le modèle le voit de loin). */
 @Composable
-private fun KeepBright(on: Boolean) {
+internal fun KeepBright(on: Boolean) {
     val activity = LocalContext.current.activity()
     DisposableEffect(on, activity) {
         val w = activity?.window

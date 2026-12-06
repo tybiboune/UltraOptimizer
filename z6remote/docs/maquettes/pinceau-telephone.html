@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Pinceau-téléphone</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:24px;justify-content:center;padding:20px}
+.col{width:420px}.panel{background:#161616;border-radius:12px;padding:14px}
+h3{margin:4px 0 10px;font-weight:500}h5{margin:14px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ch{display:flex;gap:5px;margin-bottom:5px}.ch a{flex:1;text-align:center;padding:10px 4px;border-radius:5px;background:#ffffff14;cursor:pointer;font-size:12px}
+.ch a.on{background:#f2c23030;outline:1px solid #f2c230;color:#f2c230}
+.note{font-size:12px;color:#fff9;line-height:1.4}
+canvas{background:#000;border-radius:10px;cursor:crosshair;display:block}
+.btn{display:block;width:100%;padding:12px;border:0;border-radius:6px;background:#f2c230;color:#111;font-weight:600;margin-top:10px;cursor:pointer}
+#st{font-size:13px;margin:8px 0;color:#f2c230;min-height:20px}
+.legend{font-size:12px;color:#aaa;line-height:1.5}
+</style></head><body>
+<div class="col panel">
+<h3>Pinceau lumineux</h3>
+<h5>Lumière</h5>
+<div class="ch"><a class="on">Le téléphone lui-même, en main</a></div>
+<div class="ch"><a>Une autre lampe (guide à l’écran)</a></div>
+<h5>Pinceau-téléphone</h5>
+<div class="note">Bras tendu, écran vers l’appareil, pivotez depuis l’épaule : le téléphone sait où il pointe. Son écran ne s’allume que sur le tracé : un écart ne marque jamais la photo. Écoutez au lieu de regarder.</div>
+<div class="ch" style="margin-top:8px"><a id="mFree" class="on" onclick="setMode(false)">À mon rythme</a><a id="mTimed" onclick="setMode(true)">Minuté</a></div>
+<h5>Taille du geste</h5><div class="ch"><a>Petit</a><a class="on">Moyen</a><a>Grand</a></div>
+<h5>Couleur et forme de la lumière</h5><div class="ch"><a class="on">Blanc</a><a>Ambre</a><a>Rouge</a></div><div class="ch"><a>Vert</a><a>Bleu</a><a>Arc-en-ciel</a></div>
+<div class="ch"><a class="on">Écran entier</a><a>Ronde</a><a>Fine</a></div>
+<h5>Guidage</h5><div class="ch"><a class="on">Son</a><a class="on">Vibrations</a></div><div class="ch"><a>Souple</a><a class="on">Normale</a><a>Stricte</a></div>
+<div class="note" id="help"></div>
+</div>
+<div class="col">
+<canvas id="cv" width="420" height="280"></canvas>
+<div id="st">Cliquez « Essayer » : la souris joue le téléphone (le son guide).</div>
+<button class="btn" onclick="start()">Essayer (son activé)</button>
+<p class="legend">Simulation : la souris = où pointe le téléphone. Le cœur en gris est le dessin ; le trait clair, ce que la photo garderait (écran allumé seulement sur le tracé).<br>
+<b>Son continu</b> : sur le tracé. <b>Son haché</b> : vous vous écartez (bips plus lents = plus loin). <b>Bips creux</b> : rejoignez le début du trait. <b>Hauteur</b> : à mon rythme, elle monte le long du trait ; minuté, plus aigu = en retard, plus grave = en avance.</p>
+</div>
+<script>
+const cv=document.getElementById('cv'),g=cv.getContext('2d'),W=cv.width,H=cv.height,A=W/H,TOL=0.055;
+let timed=false;
+const HELP={false:"Son continu : vous êtes sur le tracé, l’écran éclaire. Son haché : vous vous écartez (bips plus lents = plus loin) ; l’écran s’éteint. Bips creux : rejoignez le début du trait suivant, ils se resserrent en approchant. La note monte le long de chaque trait.",
+true:"Son continu : sur le tracé ; haché : vous vous écartez. La hauteur, c’est le tempo : plus aigu, vous êtes en retard (accélérez) ; plus grave, en avance (ralentissez)."};
+function setMode(t){timed=t;mFree.classList.toggle('on',!t);mTimed.classList.toggle('on',t);help.textContent=HELP[t]}
+setMode(false);
+// Dessin : un cœur, en coordonnées du cadre (0..1), métrique x*A
+const pts=[];for(let i=0;i<=160;i++){const a=i/160*2*Math.PI;const x=16*Math.pow(Math.sin(a),3),y=13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a);pts.push([.5+x/16*.28/A,.47-y/16*.3])}
+const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot((pts[i][0]-pts[i-1][0])*A,pts[i][1]-pts[i-1][1]));const L=cum[cum.length-1];
+function at(s){let i=1;while(i<cum.length-1&&cum[i]<s)i++;const f=Math.max(0,Math.min(1,(s-cum[i-1])/(cum[i]-cum[i-1]||1)));return[pts[i-1][0]+(pts[i][0]-pts[i-1][0])*f,pts[i-1][1]+(pts[i][1]-pts[i-1][1])*f]}
+function project(px,py,lo,hi){let best=1e9,bs=lo;for(let i=1;i<pts.length;i++){if(cum[i]<lo||cum[i-1]>hi)continue;const ax=pts[i-1][0]*A,ay=pts[i-1][1],dx=pts[i][0]*A-ax,dy=pts[i][1]-ay,l2=dx*dx+dy*dy;let f=l2?((px-ax)*dx+(py-ay)*dy)/l2:0;f=Math.max(0,Math.min(1,f));const d=Math.hypot(px-ax-dx*f,py-ay-dy*f);if(d<best){best=d;bs=cum[i-1]+(cum[i]-cum[i-1])*f}}return[bs,best]}
+let mouse=[.5,.5],running=false,phase='reach',s=0,on=false,lit=[],t0=0,ac,osc,gn,DUR=9000;
+cv.onmousemove=e=>{const r=cv.getBoundingClientRect();mouse=[(e.clientX-r.left)/W,(e.clientY-r.top)/H]};
+function start(){if(!ac){ac=new AudioContext();osc=ac.createOscillator();gn=ac.createGain();gn.gain.value=0;osc.connect(gn).connect(ac.destination);osc.start()}
+running=true;phase='reach';s=0;on=false;lit=[];t0=performance.now()+3000;st.textContent='Trois bips…';[0,1,2].forEach(k=>setTimeout(()=>blip(660),k*1000))}
+function blip(f){const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=f;q.gain.value=.25;o.connect(q).connect(ac.destination);o.start();o.stop(ac.currentTime+.09)}
+function tone(f,gain,beep,hollow){osc.type=hollow?'square':'sine';osc.frequency.setTargetAtTime(f,ac.currentTime,.01);
+ const gate=beep===0||((performance.now()%beep)<beep*.45);gn.gain.setTargetAtTime(gate?gain*(hollow?.08:.25):0,ac.currentTime,.005)}
+function frame(){requestAnimationFrame(frame);g.fillStyle='#000';g.fillRect(0,0,W,H);
+ g.strokeStyle='#ffffff30';g.lineWidth=3;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0]*W,p[1]*H):g.moveTo(p[0]*W,p[1]*H));g.stroke();
+ g.strokeStyle='#fff';g.lineWidth=4;g.lineCap='round';for(let i=1;i<lit.length;i++)if(lit[i][2]&&lit[i-1][2]){g.beginPath();g.moveTo(lit[i-1][0]*W,lit[i-1][1]*H);g.lineTo(lit[i][0]*W,lit[i][1]*H);g.stroke()}
+ if(!running)return;const now=performance.now(),t=now-t0;const px=mouse[0]*A,py=mouse[1];
+ g.fillStyle='#7fe0ff';g.beginPath();g.arc(mouse[0]*W,mouse[1]*H,5,0,7);g.fill();
+ if(t<0){tone(440,0,0,false);return}
+ if(phase==='reach'){const[sx,sy]=at(0);const d=Math.hypot(px-sx*A,py-sy);g.strokeStyle='#f2c230';g.beginPath();g.arc(sx*W,sy*H,8,0,7);g.stroke();
+  if(d<=TOL){phase='draw';on=true;blip(990);t0=now}else{tone(330,1,d<=TOL?0:90+700*Math.min(1,(d-TOL)/.5),true);st.textContent='Rejoignez le début (bips creux)';lit.push([...mouse,false]);return}}
+ if(phase==='done'){tone(440,0,0,false);return}
+ const tt=now-t0,exp=Math.min(L,tt/DUR*L);let sp,d,late=0;
+ if(timed){[sp,d]=project(px,py,exp-.3,exp+.3);late=(exp-sp)/(L/DUR)}else{[sp,d]=project(px,py,s-.03,s+.15)}
+ on=on?d<=TOL*1.3:d<=TOL;if(on&&!timed)s=Math.max(s,sp);if(timed)s=exp;lit.push([...mouse,on]);
+ const f=timed?440*Math.pow(2,Math.max(-12,Math.min(12,late/80))/12):440*Math.pow(2,s/L);
+ tone(f,1,on?0:60+500*Math.min(1,Math.max(0,(d-TOL)/.25)),false);
+ const[tx,ty]=at(s);g.strokeStyle='#f2c23080';g.beginPath();g.arc(tx*W,ty*H,6,0,7);g.stroke();
+ st.textContent=on?(timed?(late>120?'Sur le tracé · en retard (aigu)':late<-120?'Sur le tracé · en avance (grave)':'Sur le tracé · à l’heure'):'Sur le tracé · écran allumé'):'Écart : écran éteint, son haché';
+ if(s>=L-.012||(timed&&tt>=DUR)){phase='done';running=false;blip(1760);gn.gain.setTargetAtTime(0,ac.currentTime,.01);
+  const cov=pts.filter((p,i)=>i%4==0).filter(p=>lit.some(l=>l[2]&&Math.hypot((l[0]-p[0])*A,l[1]-p[1])<TOL*1.3)).length/Math.ceil(pts.length/4);
+  st.textContent='Fini : '+Math.round(cov*100)+' % du dessin couvert'}}
+frame();
+</script></body></html>
