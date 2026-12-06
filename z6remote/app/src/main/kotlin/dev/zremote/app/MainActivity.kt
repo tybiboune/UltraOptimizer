@@ -134,12 +134,21 @@ private fun App(vm: AppViewModel) {
         pendingImport.value = null
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.onAmbianceImage(uri) }
+    val pendingPhoto = remember { mutableStateOf<((android.net.Uri) -> Unit)?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pendingPhoto.value?.invoke(uri)
+        pendingPhoto.value = null
+    }
     LaunchedEffect(Unit) {
         vm.fileRequests.collect { r ->
             when (r) {
                 is FileRequest.Export -> { pendingExport.value = r; exporter.launch(r.fileName) }
                 is FileRequest.Import -> { pendingImport.value = r.kind; importer.launch(arrayOf("*/*")) }
                 FileRequest.PickImage -> imagePicker.launch("image/*")
+                is FileRequest.PickPhoto -> {
+                    pendingPhoto.value = r.then
+                    photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
                 is FileRequest.Share -> context.startActivity(android.content.Intent.createChooser(
                     android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(android.content.Intent.EXTRA_SUBJECT, r.subject).putExtra(android.content.Intent.EXTRA_TEXT, r.text),

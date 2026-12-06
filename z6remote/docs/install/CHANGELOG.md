@@ -47,6 +47,27 @@
   corbeille) sont repérées à l'ouverture de la galerie du boîtier (même numéro, nom et taille) ; un bandeau propose
   **Effacer du boîtier** (avec confirmation) ou **Garder**. Effacer un empilement (vues de mise au point, HDR…) emporte
   désormais toutes ses vues, et la confirmation les compte.
+- **Pinceau lumineux : pose en direct** (section « Caméra du téléphone », active par défaut) : le boîtier n'envoie
+  aucune image pendant une pose (capteur occupé, écran éteint) ; la caméra frontale du téléphone la reconstitue en basse
+  définition : la lumière s'accumule image après image comme sur le capteur (chaque point garde sa valeur la plus forte,
+  en couleurs ; le bruit des images sombres n'est pas cumulé), recalée sur le cadrage du boîtier dès que le tracé le
+  permet, sous le dessin modèle. Le suivi s'affiche en même temps (**Lumière suivie**, **Hors du motif**, anneau à la
+  position vue), à la tolérance choisie ; il n'annule la pose que si **Recommencer si la lumière s'écarte du motif** est
+  coché. L'autorisation de la caméra est demandée au lancement si besoin (refusée : guide seul).
+- **Double exposition : partir d'une photo** : la tuile propose **Choisir dans la galerie de l'appli** (galerie du
+  boîtier en mode choix : un toucher prend la photo comme première vue), **Choisir une photo du téléphone** (sélecteur
+  de photos du système, orientation respectée) ou **Prendre la première vue**. La seconde vue peut être prise avec
+  l'appli **ou avec le déclencheur du boîtier** : elle est fusionnée de même (avant, seule une prise par l'appli
+  déclenchait la fusion, d'où des doubles expositions jamais créées). Le résultat est enregistré dans la galerie du
+  téléphone (Images/ZRemote) et la galerie de l'appli le montre **à la place de la seconde vue** (vignette calculée),
+  comme les empilements, HDR et ND.
+- **Galerie : photos du boîtier manquantes** : les séries mémorisées (empilement, HDR, ND, double exposition) sont
+  vérifiées par le nom de leur première vue ; si la carte a été formatée, changée ou des vues effacées sur le boîtier,
+  les numéros repris par de nouvelles photos les masquaient : ces séries périmées sont maintenant oubliées. Les
+  informations de fichiers lues au boîtier sont relues à chaque connexion (elles l'étaient d'une session à l'autre) ;
+  galerie ouverte, la liste est relue de la carte peu après chaque vue ajoutée ou retirée (le boîtier annonce parfois un
+  numéro provisoire) ; un emplacement de carte qui répond occupé est réessayé.
+- Maquette : `docs/maquettes/pinceau-declencheur.html` (pose en direct simulée, suivi affiché).
 - **Pictogrammes des modes de prise de vue (Outils)** : chaque mode a son icône ambre en tête (retardateur, timelapse,
   jour → nuit, bracketing, pose longue, ND virtuel, double exposition, déclencheur auto — un œil qui guette —, pinceau
   lumineux — trait de lumière et lampe —, empilement — plans de netteté en perspective). Les choix aussi : mouvement,

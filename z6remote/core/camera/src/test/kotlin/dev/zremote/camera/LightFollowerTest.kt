@@ -42,6 +42,20 @@ class LightFollowerTest {
         }
     }
 
+    @Test fun `recalage de l'image du telephone - le point vu tombe sur le trace`() {
+        for (mirror in listOf(false, true)) {
+            val f = LightFollower(plan, 4f / 3f, tol)
+            assertEquals(null, f.warp())
+            run(f) { t -> if (plan.at(t).on) seen(t, mirror, Random(t)) else null }
+            val m = assertNotNull(f.warp())
+            val t = plan.totalMs - 400
+            val o = seen(t, mirror, Random(1), lag = 0)
+            val x = m[0] * o[0] + m[1] * o[1] + m[2]; val y = m[3] * o[0] + m[4] * o[1] + m[5]
+            val c = plan.at(t)
+            assertTrue(kotlin.math.abs(x - c.x) < 0.05 && kotlin.math.abs(y - c.y) < 0.05, "miroir=$mirror : ($x, $y) vs (${c.x}, ${c.y})")
+        }
+    }
+
     @Test fun `lumiere qui s'eloigne du motif - hors du motif`() {
         val f = LightFollower(plan, 4f / 3f, tol)
         val drift = plan.totalMs / 2

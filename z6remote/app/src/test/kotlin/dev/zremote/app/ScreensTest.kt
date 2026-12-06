@@ -78,6 +78,7 @@ import androidx.compose.ui.test.assertIsSelected
 import dev.zremote.camera.Looks
 import dev.zremote.app.ui.LookState
 import dev.zremote.app.ui.LookVersion
+import dev.zremote.app.ui.versionKey
 import androidx.compose.ui.test.isHeading
 import dev.zremote.app.ui.Assists
 import dev.zremote.app.ui.GalleryActions
@@ -188,6 +189,7 @@ class ScreensTest {
         override fun lpExposure(iso: Int, fNumber: Double?) { calls += "lp exposure $iso $fNumber" }
         override fun lpFollow(on: Boolean, level: Int) { calls += "lp follow $on $level" }
         override fun lpFollowUnavailable() { calls += "lp follow unavailable" }
+        override fun lpLiveBack(on: Boolean) { calls += "lp live $on" }
         override fun stopLightPainting() { calls += "lp stop" }
     }
 
@@ -200,6 +202,8 @@ class ScreensTest {
         override fun clearFinished() { calls += "clear" }
         override fun delete(handles: List<Int>) { calls += "delete $handles" }
         override fun keepOnCamera(handles: List<Int>) { calls += "keep $handles" }
+        override fun doubleExposure(handle: Int) { calls += "dexp $handle" }
+        override fun cancelPick() { calls += "cancel pick" }
         override suspend fun thumbnail(handle: Int) = thumb
         override suspend fun shot(handle: Int) = dev.zremote.camera.ShotMeta(exposureS = 1 / 250.0, fNumber = 4.0, iso = 400, biasEv = -1 / 3.0,
             focalMm = 50.0, focal35 = 75, program = 3, metering = 5, lens = "NIKKOR Z 24-70mm f/4 S", af = dev.zremote.camera.AfBox(0.62f, 0.45f, 0.1f, 0.15f))
@@ -1007,9 +1011,50 @@ class ScreensTest {
         compose.onNodeWithTag("lp-draw").performTouchInput { swipe(Offset(width * 0.2f, height * 0.2f), Offset(width * 0.8f, height * 0.3f), 300) }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_dessin.png")
+        // Caméra frontale autorisée : le guide part aussitôt (pose en direct)
+        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.CAMERA)
         compose.onNodeWithText("Répéter").performScrollTo().performClick()
         compose.onNodeWithText("Lancer la pose").performScrollTo().performClick()
         assertEquals(listOf("lp draw 2", "lp rehearse", "lp shoot"), rec.calls)
+    }
+
+    /**
+     * Pose en direct : la lumière cumulée par la caméra frontale, recalée dans le cadre, sous le dessin (ici le premier
+     * tiers du cœur, tracé un peu à côté), avec l'état du suivi.
+     */
+    @Test
+    @Config(qualifiers = "+land")
+    fun pinceauLumineuxPoseEnDirect() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
+        val plan = heart.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
+        // Image du téléphone (4:3, droite) : fond sombre, trait orangé le long du tracé déjà fait, légèrement décalé
+        val w = 320; val h = 240
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(android.graphics.Color.rgb(14, 12, 18))
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(255, 170, 60); strokeWidth = 5f; style = android.graphics.Paint.Style.STROKE
+        }
+        var prev: Pair<Float, Float>? = null
+        var t = 0L
+        while (t <= 4_000) {
+            val c = plan.at(t)
+            if (c.on) {
+                val x = (c.x + 0.012f * kotlin.math.sin(t / 300f)) * w; val y = (c.y + 0.01f) * h
+                prev?.let { (px, py) -> canvas.drawLine(px, py, x, y, paint) }
+                prev = x to y
+            } else prev = null
+            t += 40
+        }
+        val ui = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, mirror = false,
+            run = dev.zremote.app.ui.LpRun(plan, 0, rehearsal = false, open = true, frozenAtMs = 4_000,
+                follow = dev.zremote.camera.LpFollow.ON_TRACK, seen = plan.at(3_950).let { it.x to it.y },
+                warp = listOf(1f, 0f, 0f, 0f, 1f, 0f), liveImage = bmp.asImageBitmap())))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("lp-live").assertTextEquals("Pose en direct · caméra du téléphone, recalée sur le cadrage")
+        compose.onNodeWithTag("lp-track").assertTextEquals("Lumière suivie")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_pose_directe.png")
     }
 
     /** Pinceau lumineux : modèles (dont l'infini), taille aux boutons, plein cadre, pincement à deux doigts. */
@@ -1142,10 +1187,11 @@ class ScreensTest {
         val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), follow = true))
         var ui by mutableStateOf(base)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
-        compose.onNodeWithText("caméra frontale suit la lumière", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("la caméra frontale du téléphone la reconstitue", substring = true).performScrollTo().assertExists()
         compose.onNodeWithContentDescription("Strict").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Suivre la lumière réelle (caméra frontale)").performScrollTo().performClick()
-        assertEquals(listOf("lp follow true 2", "lp follow false 1"), rec.calls)
+        compose.onNodeWithContentDescription("Recommencer si la lumière s’écarte du motif").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Pose en direct (lumière cumulée, basse définition)").performScrollTo().performClick()
+        assertEquals(listOf("lp follow true 2", "lp follow false 1", "lp live false"), rec.calls)
         // Caméra frontale refusée : dit, tolérance masquée
         ui = base.copy(lightPaint = base.lightPaint!!.copy(followUnavailable = true))
         compose.waitForIdle()
@@ -1163,6 +1209,23 @@ class ScreensTest {
             attempt = 2, restarted = dev.zremote.camera.LpFollow.OFF_TRACK)))
         compose.waitForIdle()
         compose.onNodeWithTag("lp-restarted").assertTextEquals("Trop loin du motif : on recommence · essai n° 2")
+    }
+
+    /**
+     * Double exposition, première vue choisie dans la galerie : bandeau, un toucher prend la photo ; une vue fusionnée
+     * (ici la 14, double exposition) se montre par son image calculée.
+     */
+    @Test
+    fun doubleExpositionChoixDansLaGalerie() {
+        val g = FakeGallery(frame())
+        val versions = mapOf(versionKey("DSC_0014.JPG") to listOf(LookVersion(7, DEXP, "Double expo")))
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList(), pickingDexp = true, versions = versions), g) } }
+        compose.onNodeWithText("Double exposition : touchez la première vue").assertExists()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_choix_dexp.png")
+        compose.onNodeWithContentDescription("Photo 16", substring = true).performClick()
+        compose.onNodeWithText("Annuler").performClick()
+        assertEquals(listOf("dexp 16", "cancel pick"), g.calls)
     }
 
     /** Photos effacées du téléphone, encore sur le boîtier : bandeau, effacement confirmé, ou garder. */

@@ -166,11 +166,16 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     }
 
     if (advanced) {
-        // Double exposition : première vue prise maintenant (ou choisie dans la galerie), mélange en direct sur la visée
+        // Double exposition : première vue prise maintenant, ou choisie (galerie de l'appli, photos du téléphone) ;
+        // mélange en direct sur la visée, puis seconde vue (déclencheur de l'appli ou du boîtier)
         val active = ui.dexp != null
         tiles += MenuTile("dexp", "exp", stringResource(R.string.menu_dexp), if (active) "●" else null, glyph = DexpGlyph, enabled = on, cycle = false, active = active,
             title = stringResource(R.string.dexp_title), hint = stringResource(R.string.dexp_help),
-            options = if (active) listOf(MenuOption(stringResource(R.string.dexp_cancel)) { actions.cancelDoubleExposure() }) else emptyList(),
+            options = if (active) listOf(MenuOption(stringResource(R.string.dexp_cancel)) { actions.cancelDoubleExposure() })
+                else listOf(
+                    MenuOption(stringResource(R.string.dexp_pick_gallery), enabled = canStart) { actions.pickDoubleExposure(phone = false); onStarted() },
+                    MenuOption(stringResource(R.string.dexp_pick_phone), enabled = canStart) { actions.pickDoubleExposure(phone = true); onStarted() },
+                ),
             start = MenuOption(stringResource(R.string.dexp_start), enabled = canStart && !active) { actions.startDoubleExposure(null); onStarted() })
     }
 

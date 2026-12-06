@@ -265,6 +265,9 @@ class CameraSession(private val app: Application) {
     // --- Mode démo : boîtier simulé dans l'application, sur l'interface locale ---
 
     @Volatile private var demo: PtpIpSimulator? = null
+
+    /** Démo : vue prise avec le déclencheur du boîtier simulé (essais). */
+    internal fun demoShutter() = demo?.shutterOnBody()
     val demoActive get() = demo != null
 
     private val demoStarting = java.util.concurrent.atomic.AtomicBoolean(false)

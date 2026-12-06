@@ -659,7 +659,10 @@ S.update({
 S.update({
  "dexp_title": ("Double exposure", "Double exposition"),
  "menu_dexp": ("Double exp.", "Double expo"),
- "dexp_help": ("Take or choose the first image (gallery: any photo); the live view then shows the blend live. Drag, pinch and turn to place the first image, pick the blend, then shoot the second.", "Prenez ou choisissez la première vue (galerie : n'importe quelle photo) ; la visée montre alors le mélange en direct. Glissez, pincez et tournez pour placer la première vue, choisissez la fusion, puis déclenchez la seconde."),
+ "dexp_help": ("Start from a photo (the app gallery: photos on the camera; or a phone photo) or take the first image now. The live view then shows the blend live: drag, pinch and turn to place the first image, pick the blend, then shoot the second, with the app or the camera's own shutter button. The result is saved in the phone's gallery (Pictures/ZRemote) and shows in the app gallery in place of the second image.", "Partez d'une photo (galerie de l'appli : les photos du boîtier ; ou une photo du téléphone) ou prenez la première vue maintenant. La visée montre alors le mélange en direct : glissez, pincez et tournez pour placer la première vue, choisissez la fusion, puis déclenchez la seconde, avec l'appli ou le déclencheur du boîtier. Le résultat est enregistré dans la galerie du téléphone (Images/ZRemote) et paraît dans la galerie de l'appli à la place de la seconde vue."),
+ "dexp_pick_gallery": ("Choose in the app gallery", "Choisir dans la galerie de l'appli"),
+ "dexp_pick_phone": ("Choose a phone photo", "Choisir une photo du téléphone"),
+ "dexp_pick_banner": ("Double exposure: touch the first image", "Double exposition : touchez la première vue"),
  "dexp_start": ("Take the first image", "Prendre la première vue"),
  "dexp_cancel": ("Cancel the double exposure", "Annuler la double exposition"),
  "dexp_no_file": ("No readable image (JPEG or RAW) on the card", "Pas d'image lisible (JPEG ou RAW) sur la carte"),
@@ -776,13 +779,16 @@ S.update({
 LABELLED |= {"lp_exposure_timed", "lp_exposure_bulb"}
 
 S.update({
-    "lp_track": ("Light tracking", "Suivi de la lumière"),
-    "lp_track_on": ("Follow the real light (front camera)", "Suivre la lumière réelle (caméra frontale)"),
+    "lp_track": ("Phone camera: live exposure and tracking", "Caméra du téléphone : pose en direct et suivi"),
+    "lp_live_back": ("Live exposure (light built up, low resolution)", "Pose en direct (lumière cumulée, basse définition)"),
+    "lp_live_note": ("Live exposure · phone camera, aligned on the framing", "Pose en direct · caméra du téléphone, recalée sur le cadrage"),
+    "lp_live_aligning": ("Live exposure · phone camera (aligning…)", "Pose en direct · caméra du téléphone (recalage…)"),
+    "lp_track_on": ("Start again if the light leaves the pattern", "Recommencer si la lumière s’écarte du motif"),
     "lp_track_soft": ("Loose", "Souple"),
     "lp_track_normal": ("Normal", "Normal"),
     "lp_track_strict": ("Strict", "Strict"),
-    "lp_track_note": ("Place the phone next to the camera, screen facing the scene: its front camera follows the light. If the light drifts too far from the pattern, the exposure is cancelled (bulb closed at once), the failed shot erased from the card, and the drawing starts again. Check it during a rehearsal. Nothing is recorded.", "Posez le téléphone près du boîtier, écran tourné vers la scène : sa caméra frontale suit la lumière. Si elle s'éloigne trop du motif, la pose est annulée (pose B refermée aussitôt), la photo ratée effacée de la carte, et le tracé recommence. Vérifiez-le pendant une répétition. Rien n'est enregistré."),
-    "lp_track_unavailable": ("Front camera unavailable (missing or permission denied): tracking is off.", "Caméra frontale indisponible (absente ou autorisation refusée) : le suivi est coupé."),
+    "lp_track_note": ("Place the phone next to the camera, screen facing the scene. The camera sends no image during the exposure: the phone's front camera rebuilds it (the light piling up, as on the sensor), aligned on the framing, under the drawing; it checks that the brightest light follows the stroke at the right time, within the tolerance. With “Start again”, a drift cancels the exposure (bulb closed at once), erases the failed shot from the card, and the drawing starts over. Try it in a rehearsal. Nothing is recorded.", "Posez le téléphone près du boîtier, écran tourné vers la scène. Le boîtier n’envoie aucune image pendant la pose : la caméra frontale du téléphone la reconstitue (la lumière qui s’accumule, comme sur le capteur), recalée sur le cadrage, sous le dessin ; elle vérifie que la lumière la plus forte suit le trait au bon moment, à la tolérance près. Avec « Recommencer », un écart annule la pose (pose B refermée aussitôt), efface la photo ratée de la carte, et le tracé reprend au début. Essayez en répétition. Rien n’est enregistré."),
+    "lp_track_unavailable": ("Front camera unavailable (missing or permission denied): live exposure and tracking are off.", "Caméra frontale indisponible (absente ou autorisation refusée) : pose en direct et suivi coupés."),
     "lp_track_seen": ("Light followed", "Lumière suivie"),
     "lp_track_warming": ("Locking on…", "Calage…"),
     "lp_track_none": ("Light not seen", "Lumière non vue"),

@@ -238,6 +238,8 @@ data class GalleryUi(
     val stackKinds: Map<Int, String> = emptyMap(),
     /** Photos effacées de la galerie du téléphone, encore sur la carte. */
     val phoneDeleted: List<Int> = emptyList(),
+    /** Choix de la première vue d'une double exposition : un toucher sur une photo la prend. */
+    val pickingDexp: Boolean = false,
 )
 
 /** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
@@ -318,6 +320,8 @@ interface CameraActions {
     fun setGeotag(on: Boolean) {}
     /** Double exposition : [fromHandle] première vue (photo de la carte), sinon une vue prise maintenant. */
     fun startDoubleExposure(fromHandle: Int? = null) {}
+    /** Double exposition à partir d'une photo existante : choisie dans la galerie de l'appli, ou ([phone]) du téléphone. */
+    fun pickDoubleExposure(phone: Boolean) {}
     /** Pose de la première vue : déplacement (fractions de l'image), zoom, rotation (degrés). */
     fun dexpMove(dx: Float, dy: Float, zoom: Float, turn: Float) {}
     fun dexpSettings(settings: dev.zremote.camera.DexpSettings) {}
@@ -332,6 +336,8 @@ interface CameraActions {
     /** Pose du pinceau lumineux : sensibilité et ouverture (null : celle du boîtier). */
     fun lpExposure(iso: Int, fNumber: Double?) {}
     fun lpFollow(on: Boolean, level: Int) {}
+    /** Pose en direct : la caméra frontale montre la lumière cumulée pendant la pose. */
+    fun lpLiveBack(on: Boolean) {}
     /** Relevé de la caméra frontale : position 0..1 (null : rien vu), rapport largeur/hauteur de son image. */
     fun lpSeen(x: Float?, y: Float?, aspect: Float) {}
     fun lpFollowUnavailable() {}
@@ -405,6 +411,8 @@ interface GalleryActions {
     val doubleExposureReady: Boolean get() = false
     /** Double exposition avec cette photo comme première vue : retour à la visée. */
     fun doubleExposure(handle: Int) {}
+    /** Fin du choix de la première vue d'une double exposition, sans photo choisie. */
+    fun cancelPick() {}
 }
 
 private val NO_SKY: StateFlow<SkyUi?> = kotlinx.coroutines.flow.MutableStateFlow(null)
@@ -448,6 +456,11 @@ data class LightPaintUi(
     val followLevel: Int = 1,
     /** Caméra frontale indisponible (absente ou autorisation refusée). */
     val followUnavailable: Boolean = false,
+    /**
+     * Pose en direct : le boîtier n'envoie aucune image pendant la pose ; la caméra frontale la reconstitue (lumière
+     * cumulée, basse définition), recalée dans le cadre du boîtier, sous le dessin.
+     */
+    val liveBack: Boolean = true,
     val frame: ImageBitmap? = null,
     val run: LpRun? = null,
 )
@@ -467,6 +480,10 @@ data class LpRun(
     /** Suivi : état, et dernière position vue recalée dans le cadre (0..1). */
     val follow: dev.zremote.camera.LpFollow? = null,
     val seen: Pair<Float, Float>? = null,
+    /** Recalage de l'image du téléphone dans le cadre du boîtier (voir [dev.zremote.camera.LightFollower.warp]). */
+    val warp: List<Float>? = null,
+    /** Pose en direct imposée (captures d'essai) ; sinon celle de la caméra frontale. */
+    val liveImage: ImageBitmap? = null,
     /** Pourquoi l'essai précédent a été annulé. */
     val restarted: dev.zremote.camera.LpFollow? = null,
 )

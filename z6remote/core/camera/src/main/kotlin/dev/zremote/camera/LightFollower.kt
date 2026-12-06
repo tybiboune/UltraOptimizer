@@ -45,6 +45,19 @@ class LightFollower(
     var position: FloatArray? = null; private set
     var state = LpFollow.WARMING; private set
 
+    /**
+     * Recalage courant de l'image du téléphone dans le cadre du boîtier, en coordonnées 0..1 des deux côtés :
+     * X = m[0]·x + m[1]·y + m[2], Y = m[3]·x + m[4]·y + m[5] ; null avant le premier recalage.
+     */
+    fun warp(): FloatArray? = current?.let { f ->
+        val oa = obsAspect.toDouble()
+        val s = if (f.mirror) -1.0 else 1.0
+        floatArrayOf(
+            (f.ar * oa / aspect).toFloat(), (-f.ai * s / aspect).toFloat(), (f.br / aspect).toFloat(),
+            (f.ai * oa).toFloat(), (f.ar * s).toFloat(), f.bi.toFloat(),
+        )
+    }
+
     /** Ajoute un relevé à [t] ms depuis l'ouverture ; [x], [y] null : pas de lumière vue. */
     fun add(t: Long, x: Float?, y: Float?): LpFollow {
         val cur = plan.at(t)

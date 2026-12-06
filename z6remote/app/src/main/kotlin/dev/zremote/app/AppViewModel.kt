@@ -154,6 +154,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     val screen = MutableStateFlow(Screen.CAMERA)
     private val galleryHandles = MutableStateFlow<List<Int>?>(null)
+    /** Galerie ouverte pour choisir la première vue d'une double exposition. */
+    private val dexpPicking = MutableStateFlow(false)
     /** Effacées du téléphone, encore sur la carte. */
     private val phoneDeleted = MutableStateFlow<List<Int>>(emptyList())
     private val galleryError = MutableStateFlow<String?>(null)
@@ -268,7 +270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
         GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, kinds.filterKeys { it in stacks },
             phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
+    }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
         refreshDiagnostic()
@@ -295,10 +297,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 when (n) {
                     is CameraNotice.Warning -> _messages.tryEmit(n.message)
                     is CameraNotice.ObjectRemoved -> {
+                        relistSoon()
                         galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle); previews.remove(n.handle)
                         local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
                     }
                     is CameraNotice.ObjectAdded -> {
+                        dexpFromCamera(n.handle)
+                        relistSoon()
                         local.update { it.copy(lastHandle = n.handle) }
                         // Galerie ouverte : la nouvelle vue y paraît aussitôt
                         galleryHandles.update { l -> if (l == null || n.handle in l) l else listOf(n.handle) + l }   // la plus récente en tête
@@ -1197,9 +1202,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             .also { lpFollower = it }
         val v = f.add(t, x, y)
         val p = f.position
-        lpUpdate { it.copy(run = it.run?.copy(follow = v, seen = p?.let { q -> q[0] to q[1] })) }
-        if (v == dev.zremote.camera.LpFollow.OFF_TRACK || v == dev.zremote.camera.LpFollow.LOST) lpVerdict.value = v
+        val w = f.warp()?.toList()
+        // Sans « recommencer », le suivi s'affiche (sur le trait ou non) mais n'annule pas la pose
+        lpUpdate { it.copy(run = it.run?.copy(follow = v, seen = p?.let { q -> q[0] to q[1] }, warp = w)) }
+        if (lp.follow && (v == dev.zremote.camera.LpFollow.OFF_TRACK || v == dev.zremote.camera.LpFollow.LOST)) lpVerdict.value = v
     }
+
+    override fun lpLiveBack(on: Boolean) = lpUpdate { it.copy(liveBack = on, followUnavailable = if (on) false else it.followUnavailable) }
 
     override fun lpExposure(iso: Int, fNumber: Double?) = lpUpdate { it.copy(iso = iso, fNumber = fNumber) }
 
@@ -1215,8 +1224,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     // --- Double exposition ---
 
-    /** Première vue de la double exposition : pixels réduits (aperçu en direct), fichier sur la carte, prise pour l'occasion. */
-    private class DexpSource(val handle: Int, val info: ObjectInfo, val w: Int, val h: Int, val px: IntArray, val fresh: Boolean, val all: List<Int>)
+    /**
+     * Première vue de la double exposition : pixels réduits (aperçu en direct) ; [handle] : fichier de la carte (null :
+     * photo du téléphone) ; [fresh] : prise pour l'occasion ([all] : ses fichiers) ; [load] : pixels à [maxPx] px au plus.
+     */
+    private class DexpSource(val handle: Int?, val w: Int, val h: Int, val px: IntArray, val fresh: Boolean, val all: List<Int>,
+                             val load: suspend (maxPx: Int) -> Triple<Int, Int, IntArray>)
     @Volatile private var dexpA: DexpSource? = null
 
     /**
@@ -1235,18 +1248,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     Triple(pick, hs, true)
                 }
                 val info = controller.objectInfo(handle)
-                val (w, h, px) = decodeShot(handle, info, DEXP_PREVIEW_PX)
-                val sug = DoubleExposure.suggest(dev.zremote.camera.Luma.ofArgb(w, h, px))
-                val thumb = withContext(Dispatchers.Default) { Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).scale(maxOf(1, w * 160 / maxOf(w, h)), maxOf(1, h * 160 / maxOf(w, h))).asImageBitmap() }
-                dexpA = DexpSource(handle, info, w, h, px, fresh, all)
-                local.update { it.copy(dexp = DexpUi(settings = sug.settings, suggestion = sug, first = thumb)) }
-                _messages.tryEmit(str(R.string.dexp_ready))
+                dexpFirst(handle, fresh, all) { max -> decodeShot(handle, info, max) }
             } catch (t: Throwable) {
                 dexpA = null
                 local.update { it.copy(dexp = null) }
                 throw t
             }
         }
+    }
+
+    /** Première vue lue ([load]) : aperçu réduit, fusion conseillée, visée en mélange direct. */
+    private suspend fun dexpFirst(handle: Int?, fresh: Boolean, all: List<Int>, load: suspend (Int) -> Triple<Int, Int, IntArray>) {
+        val (w, h, px) = load(DEXP_PREVIEW_PX)
+        val sug = DoubleExposure.suggest(dev.zremote.camera.Luma.ofArgb(w, h, px))
+        val thumb = withContext(Dispatchers.Default) { Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).scale(maxOf(1, w * 160 / maxOf(w, h)), maxOf(1, h * 160 / maxOf(w, h))).asImageBitmap() }
+        dexpA = DexpSource(handle, w, h, px, fresh, all, load)
+        local.update { it.copy(dexp = DexpUi(settings = sug.settings, suggestion = sug, first = thumb)) }
+        _messages.tryEmit(str(R.string.dexp_ready))
+    }
+
+    /**
+     * Double exposition à partir d'une photo existante : galerie de l'appli (photos du boîtier, choisies d'un toucher)
+     * ou, [phone], une photo du téléphone (sélecteur du système).
+     */
+    override fun pickDoubleExposure(phone: Boolean) {
+        if (session.runner.isRunning) return
+        if (phone) { fileRequests.tryEmit(FileRequest.PickPhoto { uri -> startDoubleExposureFrom(uri) }); return }
+        dexpPicking.value = true
+        openGallery()
+    }
+
+    override fun cancelPick() { dexpPicking.value = false }
+
+    /** Première vue : une photo du téléphone ([uri]), redressée selon son EXIF. */
+    private fun startDoubleExposureFrom(uri: android.net.Uri) {
+        screen.value = Screen.CAMERA
+        launchAction(str(R.string.dexp_title)) {
+            local.update { it.copy(dexp = DexpUi(loading = true)) }
+            try {
+                dexpFirst(null, false, emptyList()) { max -> decodePhone(uri, max) }
+            } catch (t: Throwable) {
+                dexpA = null
+                local.update { it.copy(dexp = null) }
+                throw t
+            }
+        }
+    }
+
+    /** Pixels d'une photo du téléphone, [maxPx] px au plus sur le grand côté, orientation EXIF appliquée. */
+    private suspend fun decodePhone(uri: android.net.Uri, maxPx: Int): Triple<Int, Int, IntArray> = withContext(Dispatchers.IO) {
+        val src = android.graphics.ImageDecoder.createSource(getApplication<Application>().contentResolver, uri)
+        val bmp = android.graphics.ImageDecoder.decodeBitmap(src) { d, info, _ ->
+            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            val big = maxOf(info.size.width, info.size.height)
+            if (big > maxPx) d.setTargetSize(maxOf(1, info.size.width * maxPx / big), maxOf(1, info.size.height * maxPx / big))
+        }
+        val w = bmp.width; val h = bmp.height
+        Triple(w, h, IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h); bmp.recycle() })
     }
 
     override fun dexpMove(dx: Float, dy: Float, zoom: Float, turn: Float) =
@@ -1259,7 +1317,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override val doubleExposureReady: Boolean
         get() = session.settings.value.level.advanced && controller.state.value is ControllerState.Connected
 
-    override fun doubleExposure(handle: Int) = startDoubleExposure(handle)
+    override fun doubleExposure(handle: Int) { dexpPicking.value = false; startDoubleExposure(handle) }
 
     override fun cancelDoubleExposure() { dexpA = null; local.update { it.copy(dexp = null) } }
 
@@ -1273,19 +1331,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    /** Seconde vue : prise, puis fusion en pleine définition avec la première, enregistrée comme version de la seconde. */
-    private fun shootSecondExposure(autofocus: Boolean) {
+    /** Seconde vue prise avec le déclencheur de l'appli. */
+    private fun shootSecondExposure(autofocus: Boolean) = secondExposure { collectShots { controller.capture(autofocus) }.second }
+
+    /** Vues annoncées pendant une double exposition sans prise de l'appli : le déclencheur du boîtier. */
+    private val dexpOutside = java.util.Collections.synchronizedList(mutableListOf<Int>())
+    private var dexpOutsideJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Seconde vue déclenchée sur le boîtier : elle est fusionnée aussi (le temps que RAW et JPEG soient annoncés).
+     * Rien si l'appli prend elle-même une vue (séquence en cours) ou si la première vue n'est pas prête.
+     */
+    private fun dexpFromCamera(handle: Int) {
+        if (dexpA == null || local.value.dexp?.ready != true || session.runner.isRunning || local.value.capturing) return
+        dexpOutside += handle
+        if (dexpOutsideJob?.isActive == true) return
+        dexpOutsideJob = viewModelScope.launch {
+            delay(1_500)
+            val hs = synchronized(dexpOutside) { dexpOutside.toList().also { dexpOutside.clear() } }
+            secondExposure { hs }
+        }
+    }
+
+    /** Seconde vue ([shoot] : ses fichiers), puis fusion en pleine définition avec la première, enregistrée comme version de la seconde. */
+    private fun secondExposure(shoot: suspend () -> List<Int>) {
         val a = dexpA ?: return
         val d = local.value.dexp ?: return
         val title = str(R.string.dexp_title)
         startSequence(title) { update ->
             update(SequenceStatus.Running(title, str(R.string.dexp_shooting), 0, 2))
-            val (_, hs) = collectShots { controller.capture(autofocus) }
+            val hs = shoot()
             val b = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
             val bInfo = controller.objectInfo(b)
             update(SequenceStatus.Running(title, str(R.string.dexp_merging), 1, 2))
             val bytes = try { mergeDexp(a, b, bInfo, d, FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); mergeDexp(a, b, bInfo, d, FUSE_PX / 2) }
-            val group = StackGroup(b, bInfo.filename, listOf(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
+            val group = StackGroup(b, bInfo.filename, listOfNotNull(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
             stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
             withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
             withContext(Dispatchers.IO) { album.save(LookAlbum.name(bInfo.filename, DEXP), bytes.second) }
@@ -1297,7 +1377,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private suspend fun mergeDexp(a: DexpSource, b: Int, bInfo: ObjectInfo, d: DexpUi, maxPx: Int): Pair<Int, ByteArray> {
         val (bw, bh, bpx) = decodeShot(b, bInfo, maxPx)
-        val (aw, ah, apx) = decodeShot(a.handle, a.info, maxPx)
+        val (aw, ah, apx) = a.load(maxPx)
         return withContext(Dispatchers.Default) {
             DoubleExposure.blend(bpx, bw, bh, apx, aw, ah, d.layer, d.settings, out = bpx)
             val bmp = Bitmap.createBitmap(bpx, bw, bh, Bitmap.Config.ARGB_8888)
@@ -1620,16 +1700,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun openGallery() { screen.value = Screen.GALLERY; refresh() }
 
-    override fun back() { screen.value = Screen.CAMERA }
+    override fun back() { dexpPicking.value = false; screen.value = Screen.CAMERA }
 
     override fun refresh() {
         galleryError.value = null
         viewModelScope.launch { reloadAlbum() }
         viewModelScope.launch {
             runCatching { controller.objectHandles() }
-                .onSuccess { galleryHandles.value = it; checkPhoneDeleted(it) }
+                .onSuccess { checkGroups(it); galleryHandles.value = it; checkPhoneDeleted(it) }
                 .onFailure { galleryError.value = describe(it) }
         }
+    }
+
+    private var relistJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Galerie ouverte : la liste est relue de la carte peu après chaque vue ajoutée ou retirée. Le boîtier annonce
+     * parfois un numéro provisoire (vue en mémoire tampon), puis enregistre le fichier sous un autre numéro sans le dire.
+     */
+    private fun relistSoon() {
+        if (screen.value != Screen.GALLERY) return
+        relistJob?.cancel()
+        relistJob = viewModelScope.launch {
+            delay(RELIST_MS)
+            runCatching { controller.objectHandles() }.onSuccess { checkGroups(it); galleryHandles.value = it }
+        }
+    }
+
+    /**
+     * Séries mémorisées (empilement, HDR, ND, double exposition) dont la première vue n'a plus le même nom : numéros
+     * repris par d'autres photos (carte formatée ou changée, vues effacées sur le boîtier). Oubliées, sinon elles
+     * masqueraient de nouvelles photos dans la galerie.
+     */
+    private suspend fun checkGroups(handles: List<Int>) {
+        val present = handles.toSet()
+        val stale = stackGroups.value.filter { g ->
+            g.lead in present && g.name.isNotEmpty() &&
+                runCatching { controller.objectInfo(g.lead).filename }.getOrNull()?.let { !it.equals(g.name, ignoreCase = true) } == true
+        }
+        if (stale.isEmpty()) return
+        stackGroups.update { it - stale.toSet() }
+        withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
     }
 
     /** Photos copiées dans la galerie du téléphone : la copie existe-t-elle encore (pas effacée, pas à la corbeille) ? */
@@ -1755,6 +1866,8 @@ sealed interface FileRequest {
     data class Import(val kind: ImportKind) : FileRequest
     /** Choix d'une image du téléphone (photo de référence d'une ambiance). */
     data object PickImage : FileRequest
+    /** Choix d'une photo du téléphone, puis [then] (première vue d'une double exposition). */
+    class PickPhoto(val then: (android.net.Uri) -> Unit) : FileRequest
     data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
 }
 /** Fusion d'un empilement : grand côté de l'image fusionnée (≈ 6 Mpx pour un capteur 3:2), et look de sa version. */
@@ -1767,6 +1880,8 @@ private const val LP_MAX_ATTEMPTS = 10
 /** Première vue de la double exposition gardée pour l'aperçu, et visée fusionnée en direct (grand côté). */
 private const val DEXP_PREVIEW_PX = 1280
 private const val DEXP_LIVE_PX = 640
+/** Relecture de la galerie après une vue ajoutée ou retirée (le boîtier finit d'écrire). */
+private const val RELIST_MS = 2_500L
 private const val DAYNIGHT_MAX_ISO = 6400.0
 /** Looks des images calculées d'une série : empilement, HDR, ND virtuel, double exposition. */
 internal const val FUSION = "fusion"

@@ -53,6 +53,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -268,35 +273,61 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
         }
         ZChoices(listOf(MenuOption(stringResource(R.string.lp_mirror), lp.mirror) { actions.lpSettings(lp.pace, lp.durationS, !lp.mirror) }), columns = 1)
         LpTrackSection(lp, actions)
+        val start = rememberLpStart(lp, actions)
         ZButtons {
-            ZButton(stringResource(R.string.lp_rehearse), { actions.startLightPainting(true) }, Modifier.weight(1f), enabled = plan != null)
-            ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null && camera.connected, primary = true)
+            ZButton(stringResource(R.string.lp_rehearse), { start(true) }, Modifier.weight(1f), enabled = plan != null)
+            ZButton(stringResource(R.string.lp_shoot), { start(false) }, Modifier.weight(1.4f), enabled = plan != null && camera.connected, primary = true)
         }
         ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
     }
 }
 
-/** Suivi de la lumière réelle par la caméra frontale : marche/arrêt (autorisation demandée au besoin), tolérance. */
+/** Caméra frontale : pose en direct et suivi de la lumière (autorisation demandée au besoin), tolérance. */
 @Composable
 private fun LpTrackSection(lp: LightPaintUi, actions: CameraActions) {
     val context = LocalContext.current
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) actions.lpFollow(true, lp.followLevel) else actions.lpFollowUnavailable()
+        if (ok) pending?.invoke() else actions.lpFollowUnavailable()
+        pending = null
+    }
+    fun withCamera(then: () -> Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) then()
+        else { pending = then; ask.launch(Manifest.permission.CAMERA) }
     }
     ZSection(stringResource(R.string.lp_track)) {
-        val on = lp.follow && !lp.followUnavailable
-        ZChoices(listOf(MenuOption(stringResource(R.string.lp_track_on), on) {
-            when {
-                on -> actions.lpFollow(false, lp.followLevel)
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> actions.lpFollow(true, lp.followLevel)
-                else -> ask.launch(Manifest.permission.CAMERA)
-            }
-        }), columns = 1)
-        if (on) ZChoices(listOf(R.string.lp_track_soft, R.string.lp_track_normal, R.string.lp_track_strict).mapIndexed { i, r ->
-            MenuOption(stringResource(r), i == lp.followLevel) { actions.lpFollow(true, i) }
+        val usable = !lp.followUnavailable
+        val live = lp.liveBack && usable
+        val follow = lp.follow && usable
+        ZChoices(listOf(
+            MenuOption(stringResource(R.string.lp_live_back), live) { if (live) actions.lpLiveBack(false) else withCamera { actions.lpLiveBack(true) } },
+            MenuOption(stringResource(R.string.lp_track_on), follow) { if (follow) actions.lpFollow(false, lp.followLevel) else withCamera { actions.lpFollow(true, lp.followLevel) } },
+        ), columns = 1)
+        if (live || follow) ZChoices(listOf(R.string.lp_track_soft, R.string.lp_track_normal, R.string.lp_track_strict).mapIndexed { i, r ->
+            MenuOption(stringResource(r), i == lp.followLevel) { actions.lpFollow(lp.follow, i) }
         })
-        if (lp.follow && lp.followUnavailable) ZNote(stringResource(R.string.lp_track_unavailable), error = true)
+        if ((lp.follow || lp.liveBack) && lp.followUnavailable) ZNote(stringResource(R.string.lp_track_unavailable), error = true)
         else ZNote(stringResource(R.string.lp_track_note))
+    }
+}
+
+/**
+ * Lancement du guide : la caméra frontale (pose en direct, suivi) demande son autorisation d'abord, si besoin ; refusée,
+ * le guide part sans elle.
+ */
+@Composable
+private fun rememberLpStart(lp: LightPaintUi, actions: CameraActions): (Boolean) -> Unit {
+    val context = LocalContext.current
+    var rehearsal by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (!ok) actions.lpFollowUnavailable()
+        actions.startLightPainting(rehearsal)
+    }
+    return { r ->
+        val wants = (lp.liveBack || lp.follow) && !lp.followUnavailable
+        if (wants && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            rehearsal = r; ask.launch(Manifest.permission.CAMERA)
+        } else actions.startLightPainting(r)
     }
 }
 
@@ -322,16 +353,22 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
     val cue = when { t < 0 -> "n${(-t + 999) / 1000}"; waiting -> "wait"; c.end -> "end"; c.on -> "on${c.stroke}"; else -> "off${c.stroke}" }
     Beeper(cue, live)
 
-    // Suivi : la caméra frontale tourne pendant tout le guide (prête à l'ouverture) ; les relevés comptent dès l'ouverture
-    val tracking = lp.follow && !lp.followUnavailable
-    LightTrackerEffect(tracking && live, actions::lpSeen, actions::lpFollowUnavailable)
+    // Caméra frontale : elle tourne pendant tout le guide (prête à l'ouverture) ; relevés et cumul dès l'ouverture
+    val tracking = (lp.follow || lp.liveBack) && !lp.followUnavailable
+    val composite = remember { LightComposite() }
+    LaunchedEffect(run.attempt) { composite.reset() }
+    SideEffect { composite.recording = lp.liveBack && run.open && !waiting && t >= 0 && !c.end }
+    LightTrackerEffect(tracking && live, actions::lpSeen, actions::lpFollowUnavailable, composite)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("lp-guide")) {
         // Répétition : la visée du boîtier en direct, pour se placer et voir le geste comme l'appareil le verra ;
         // compte à rebours d'une pose : la visée figée, atténuée ; obturateur ouvert : noir (pas de lumière parasite)
         val backdrop = when { run.rehearsal -> liveFrame ?: lp.frame; !run.open -> lp.frame; else -> null }
         val dim = if (run.rehearsal) 0.75f else 0.3f
+        val shown = run.liveImage ?: composite.image?.takeIf { lp.liveBack && tracking }
         Canvas(Modifier.fillMaxSize()) {
             backdrop?.let { img -> drawBackdrop(img, plan.drawing.aspect, lp.mirror, dim) }
+            // Pose en direct : la lumière cumulée vue par le téléphone, recalée dans le cadre, sous le dessin
+            shown?.let { img -> drawComposite(img, run.warp, plan.drawing.aspect, lp.mirror) }
             drawGuide(plan, t, c, lp.mirror, waiting)
             // Lumière vue par le téléphone, recalée dans le cadre : anneau orange (rouge hors du motif)
             run.seen?.let { (x, y) ->
@@ -355,7 +392,10 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
             Text(label, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 22.dp).testTag("lp-track"), color = ink,
                 style = MaterialTheme.typography.bodyMedium)
         }
-        if (run.rehearsal && liveFrame != null) Text(stringResource(R.string.lp_rehearsal_live), Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
+        if (shown != null && run.open && t >= 0) Text(stringResource(if (run.warp != null) R.string.lp_live_note else R.string.lp_live_aligning),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).testTag("lp-live"),
+            color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+        else if (run.rehearsal && liveFrame != null) Text(stringResource(R.string.lp_rehearsal_live), Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
             color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
         val state = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -388,6 +428,25 @@ private class Fit(size: Size, aspect: Float, private val mirror: Boolean) {
     val left = (size.width - w) / 2
     val top = (size.height - h) / 2
     fun at(x: Float, y: Float) = Offset(left + (if (mirror) 1 - x else x) * w, top + y * h)
+}
+
+/**
+ * Pose en direct (image du téléphone, cumulée) dans le cadre du guide : recalée par [warp] (coordonnées 0..1 du
+ * téléphone vers celles du boîtier), à défaut étirée au cadre ; miroir compris ; « éclaircir » sur ce qui est dessous.
+ */
+private fun DrawScope.drawComposite(img: ImageBitmap, warp: List<Float>?, aspect: Float, mirror: Boolean) {
+    val f = Fit(size, aspect, mirror)
+    val m = android.graphics.Matrix().apply { setScale(1f / img.width, 1f / img.height) }
+    warp?.let { w -> m.postConcat(android.graphics.Matrix().apply { setValues(floatArrayOf(w[0], w[1], w[2], w[3], w[4], w[5], 0f, 0f, 1f)) }) }
+    m.postConcat(android.graphics.Matrix().apply {
+        setValues(floatArrayOf(if (mirror) -f.w else f.w, 0f, if (mirror) f.left + f.w else f.left, 0f, f.h, f.top, 0f, 0f, 1f))
+    })
+    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.LIGHTEN)
+    }
+    clipRect(f.left, f.top, f.left + f.w, f.top + f.h) {
+        drawIntoCanvas { it.nativeCanvas.drawBitmap(img.asAndroidBitmap(), m, paint) }
+    }
 }
 
 /** L'image de visée dans le cadre du guide (mêmes proportions, miroir compris), atténuée par [alpha]. */

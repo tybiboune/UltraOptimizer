@@ -224,6 +224,9 @@ class CameraController(
                 camera = cam
                 everConnected = true
                 attempt = 0
+                // Nouvelle session : les numéros de fichiers peuvent avoir changé (carte remplacée, formatée, vues
+                // effacées sur le boîtier) ; ce qui était lu de la précédente ne vaut plus
+                infoCache.clear(); metaCache.clear()
                 cause = supervise(cam) { _state.value = ControllerState.Connected(info, ++sessions) }
             } catch (e: CancellationException) {
                 throw e
@@ -290,7 +293,7 @@ class CameraController(
     private suspend fun handleEvent(cam: NikonCamera, code: Int, param: Int?) {
         when (code) {
             Evt.DEVICE_PROP_CHANGED -> if (param != null && param in propertyCodes) runCatching { refresh(cam, param) }
-            Evt.OBJECT_ADDED -> if (param != null) _notices.tryEmit(CameraNotice.ObjectAdded(param))
+            Evt.OBJECT_ADDED -> if (param != null) { infoCache.remove(param); metaCache.remove(param); _notices.tryEmit(CameraNotice.ObjectAdded(param)) }
             Evt.OBJECT_REMOVED -> if (param != null) { infoCache.remove(param); _notices.tryEmit(CameraNotice.ObjectRemoved(param)) }
         }
     }
@@ -619,7 +622,10 @@ class CameraController(
     /** Handles des images et vidéos de toutes les cartes, du plus récent au plus ancien (handles croissants chez Nikon). */
     suspend fun objectHandles(): List<Int> {
         val cam = cam()
-        return cam.storageIds().flatMap { runCatching { cam.objectHandles(it) }.getOrDefault(emptyList()) }.sortedDescending()
+        // Un emplacement vide répond en erreur (ignoré) ; un refus passager (boîtier occupé) est réessayé une fois
+        return cam.storageIds().flatMap { id ->
+            runCatching { cam.objectHandles(id) }.recoverCatching { delay(300); cam.objectHandles(id) }.getOrDefault(emptyList())
+        }.distinct().sortedDescending()
     }
 
     /** Informations d'un objet (mises en cache : elles ne changent pas). */

@@ -588,7 +588,10 @@
     <string name="geotag_help">The phone\'s position is written into the JPEGs saved on the phone (transfers, looks, merges), unless they already have one. RAW files are not modified.</string>
     <string name="dexp_title">Double exposure</string>
     <string name="menu_dexp">Double exp.</string>
-    <string name="dexp_help">Take or choose the first image (gallery: any photo); the live view then shows the blend live. Drag, pinch and turn to place the first image, pick the blend, then shoot the second.</string>
+    <string name="dexp_help">Start from a photo (the app gallery: photos on the camera; or a phone photo) or take the first image now. The live view then shows the blend live: drag, pinch and turn to place the first image, pick the blend, then shoot the second, with the app or the camera\'s own shutter button. The result is saved in the phone\'s gallery (Pictures/ZRemote) and shows in the app gallery in place of the second image.</string>
+    <string name="dexp_pick_gallery">Choose in the app gallery</string>
+    <string name="dexp_pick_phone">Choose a phone photo</string>
+    <string name="dexp_pick_banner">Double exposure: touch the first image</string>
     <string name="dexp_start">Take the first image</string>
     <string name="dexp_cancel">Cancel the double exposure</string>
     <string name="dexp_no_file">No readable image (JPEG or RAW) on the card</string>
@@ -692,13 +695,16 @@
     <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, bulb for %1$s s. Everything is restored afterwards.</string>
     <string name="lp_exposure_tips">Focus first (tap the live view on the subject, lit), it is not redone during the exposure. Work in the dark; in a lit room, close the aperture (f/11) or lower the ISO.</string>
     <string name="lp_rehearsal_live">Rehearsal: live view of the camera, as in a mirror</string>
-    <string name="lp_track">Light tracking</string>
-    <string name="lp_track_on">Follow the real light (front camera)</string>
+    <string name="lp_track">Phone camera: live exposure and tracking</string>
+    <string name="lp_live_back">Live exposure (light built up, low resolution)</string>
+    <string name="lp_live_note">Live exposure · phone camera, aligned on the framing</string>
+    <string name="lp_live_aligning">Live exposure · phone camera (aligning…)</string>
+    <string name="lp_track_on">Start again if the light leaves the pattern</string>
     <string name="lp_track_soft">Loose</string>
     <string name="lp_track_normal">Normal</string>
     <string name="lp_track_strict">Strict</string>
-    <string name="lp_track_note">Place the phone next to the camera, screen facing the scene: its front camera follows the light. If the light drifts too far from the pattern, the exposure is cancelled (bulb closed at once), the failed shot erased from the card, and the drawing starts again. Check it during a rehearsal. Nothing is recorded.</string>
-    <string name="lp_track_unavailable">Front camera unavailable (missing or permission denied): tracking is off.</string>
+    <string name="lp_track_note">Place the phone next to the camera, screen facing the scene. The camera sends no image during the exposure: the phone\'s front camera rebuilds it (the light piling up, as on the sensor), aligned on the framing, under the drawing; it checks that the brightest light follows the stroke at the right time, within the tolerance. With “Start again”, a drift cancels the exposure (bulb closed at once), erases the failed shot from the card, and the drawing starts over. Try it in a rehearsal. Nothing is recorded.</string>
+    <string name="lp_track_unavailable">Front camera unavailable (missing or permission denied): live exposure and tracking are off.</string>
     <string name="lp_track_seen">Light followed</string>
     <string name="lp_track_warming">Locking on…</string>
     <string name="lp_track_none">Light not seen</string>

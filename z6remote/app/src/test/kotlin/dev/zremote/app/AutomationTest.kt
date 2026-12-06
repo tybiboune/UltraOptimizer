@@ -134,6 +134,41 @@ class AutomationTest {
         }
     }
 
+    /**
+     * Double exposition : première vue choisie dans la galerie de l'appli, seconde prise avec le déclencheur du boîtier ;
+     * la fusion est enregistrée (album du téléphone) comme pour une seconde vue prise par l'appli.
+     */
+    @Test
+    fun doubleExpositionDepuisLaGalerieEtLeBoitier() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val saved = java.util.Collections.synchronizedList(mutableListOf<String>())
+        vm.album = object : PhotoAlbum {
+            override fun save(name: String, bytes: ByteArray) { saved += name }
+            override fun list(): List<Pair<Long, String>> = saved.mapIndexed { i, n -> i.toLong() to n }
+            override fun image(id: Long, max: Int): android.graphics.Bitmap? = null
+            override fun delete(id: Long) = false
+        }
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.pickDoubleExposure(phone = false)
+            until("galerie en choix") { vm.screen.value == Screen.GALLERY && vm.galleryUi.value.pickingDexp && vm.galleryUi.value.handles != null }
+            val first = vm.galleryUi.value.handles.orEmpty().first { h -> kotlinx.coroutines.runBlocking { vm.controller.objectInfo(h) }.filename.endsWith(".JPG") }
+            vm.doubleExposure(first)
+            until("première vue prête") { vm.cameraUi.value.dexp?.ready == true }
+            assertEquals(Screen.CAMERA, vm.screen.value)
+            assertTrue(!vm.galleryUi.value.pickingDexp)
+            app.session.demoShutter()
+            until("fusion enregistrée") { saved.any { it.endsWith("_dexp.jpg") } && vm.cameraUi.value.dexp == null }
+            until("séquence finie") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok) }
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
     /** Photo effacée de la galerie du téléphone : proposée à l'effacement sur le boîtier ; un empilement s'efface entier. */
     @Test
     fun effaceeDuTelephoneEtEmpilement() {
@@ -157,8 +192,16 @@ class AutomationTest {
             vm.delete(vm.galleryUi.value.phoneDeleted)
             until("effacée du boîtier") { hs[0] !in vm.galleryUi.value.handles.orEmpty() && vm.galleryUi.value.phoneDeleted.isEmpty() }
             assertEquals(listOf(hs[2]), log.all().map { it.handle })
+            // Série mémorisée dont la première vue a changé de nom (numéros repris) : oubliée, ses vues restent visibles
+            val store = StackStore(java.io.File(app.filesDir, "stacks.json"))
+            store.save(listOf(StackGroup(hs[1], "DSC_9999.JPG", listOf(hs[1], hs[2], hs[3]), listOf(hs[1], hs[2], hs[3]))))
+            vm = AppViewModel(app)
+            vm.refresh()
+            until("série périmée oubliée") { vm.galleryUi.value.handles.orEmpty().containsAll(hs.subList(1, 4)) && store.load().isEmpty() }
+            assertTrue(vm.galleryUi.value.stacks.isEmpty())
             // Empilement : la première vue emporte les autres
-            StackStore(java.io.File(app.filesDir, "stacks.json")).save(listOf(StackGroup(hs[1], "pile", listOf(hs[1], hs[2], hs[3]), listOf(hs[1], hs[2], hs[3]))))
+            val lead = kotlinx.coroutines.runBlocking { vm.controller.objectInfo(hs[1]) }.filename
+            store.save(listOf(StackGroup(hs[1], lead, listOf(hs[1], hs[2], hs[3]), listOf(hs[1], hs[2], hs[3]))))
             vm = AppViewModel(app)
             vm.refresh()
             until("empilement") { vm.galleryUi.value.stacks[hs[1]]?.size == 3 }

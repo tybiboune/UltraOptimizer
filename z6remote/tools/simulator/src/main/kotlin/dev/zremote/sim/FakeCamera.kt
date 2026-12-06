@@ -216,6 +216,10 @@ class FakeCamera(
     @Synchronized
     fun current(code: Int): PtpValue? = props[code]?.current
 
+    /** Vue prise avec le déclencheur du boîtier : renvoie les événements à diffuser (fichiers ajoutés). */
+    @Synchronized
+    fun shutterOnBody(): List<Pair<Int, List<Int>>> = shotEvents(addShot())
+
     /** Changement fait sur le boîtier (molette) : renvoie les événements à diffuser. */
     @Synchronized
     fun changeFromCamera(code: Int, value: PtpValue): List<Pair<Int, List<Int>>> {

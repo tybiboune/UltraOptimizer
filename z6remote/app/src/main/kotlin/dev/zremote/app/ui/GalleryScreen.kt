@@ -120,6 +120,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                 AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
             }
             if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
+            if (ui.pickingDexp) PickBanner(actions::cancelPick)
             if (ui.phoneDeleted.isNotEmpty()) PhoneDeletedBanner(ui.phoneDeleted.size, { confirm = ui.phoneDeleted }) { actions.keepOnCamera(ui.phoneDeleted) }
             when {
                 ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -143,7 +144,11 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                     }
                     items(ui.handles, key = { it }) { h ->
                         Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
-                            if (chosen.isEmpty()) selected = h else toggle(h)
+                            when {
+                                ui.pickingDexp -> actions.doubleExposure(h)
+                                chosen.isEmpty() -> selected = h
+                                else -> toggle(h)
+                            }
                         }
                     }
                 }
@@ -179,8 +184,12 @@ private fun Thumb(
     handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, versions: Map<String, List<LookVersion>>,
     modifier: Modifier = Modifier, stack: Int = 0, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
-    val image by produceState<ImageBitmap?>(null, handle) { value = actions.thumbnail(handle) }
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
+    // Une image calculée de cette vue (fusion, HDR, ND, double exposition) la montre à sa place
+    val merged = info?.let { versions[versionKey(it.filename)]?.firstOrNull { v -> v.look in dev.zremote.app.MERGED } }
+    val image by produceState<ImageBitmap?>(null, handle, merged) {
+        value = merged?.let { actions.versionImage(it, MERGED_THUMB_PX) } ?: actions.thumbnail(handle)
+    }
     val looked = info?.let { versions[versionKey(it.filename)]?.size } ?: 0
     val photoDescription = stringResource(R.string.photo_description, handle) +
         (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "") +
@@ -257,6 +266,8 @@ fun formatDate(ptp: String, locale: Locale): String {
 
 /** Vignettes par rangée, au plus. */
 private const val MAX_COLUMNS = 8
+/** Vignette d'une image calculée (grand côté). */
+private const val MERGED_THUMB_PX = 360
 
 /**
  * Pincer la grille : écarter les doigts agrandit les vignettes (une colonne de moins), les rapprocher les réduit.
@@ -281,6 +292,15 @@ private fun Modifier.pinchColumns(onStep: (Int) -> Unit): Modifier = pointerInpu
 }
 
 /** Photos effacées de la galerie du téléphone mais encore sur la carte : les effacer du boîtier aussi, ou les garder. */
+@Composable
+private fun PickBanner(onCancel: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).background(Amber.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+        .padding(horizontal = 12.dp, vertical = 8.dp).testTag("dexp-pick"), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.dexp_pick_banner), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        ZButton(stringResource(R.string.cancel_action), onCancel, quiet = true)
+    }
+}
+
 @Composable
 private fun PhoneDeletedBanner(count: Int, onErase: () -> Unit, onKeep: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).background(ErrorRed.copy(alpha = 0.12f), RoundedCornerShape(12.dp))

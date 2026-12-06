@@ -588,7 +588,10 @@
     <string name="geotag_help">La position du téléphone est inscrite dans les JPEG enregistrés sur le téléphone (transferts, looks, fusions), s\'ils n\'en ont pas déjà une. Les RAW ne sont pas modifiés.</string>
     <string name="dexp_title">Double exposition</string>
     <string name="menu_dexp">Double expo</string>
-    <string name="dexp_help">Prenez ou choisissez la première vue (galerie : n\'importe quelle photo) ; la visée montre alors le mélange en direct. Glissez, pincez et tournez pour placer la première vue, choisissez la fusion, puis déclenchez la seconde.</string>
+    <string name="dexp_help">Partez d\'une photo (galerie de l\'appli : les photos du boîtier ; ou une photo du téléphone) ou prenez la première vue maintenant. La visée montre alors le mélange en direct : glissez, pincez et tournez pour placer la première vue, choisissez la fusion, puis déclenchez la seconde, avec l\'appli ou le déclencheur du boîtier. Le résultat est enregistré dans la galerie du téléphone (Images/ZRemote) et paraît dans la galerie de l\'appli à la place de la seconde vue.</string>
+    <string name="dexp_pick_gallery">Choisir dans la galerie de l\'appli</string>
+    <string name="dexp_pick_phone">Choisir une photo du téléphone</string>
+    <string name="dexp_pick_banner">Double exposition : touchez la première vue</string>
     <string name="dexp_start">Prendre la première vue</string>
     <string name="dexp_cancel">Annuler la double exposition</string>
     <string name="dexp_no_file">Pas d\'image lisible (JPEG ou RAW) sur la carte</string>
@@ -692,13 +695,16 @@
     <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">L\'appli règle le boîtier pour la pose : M, vue par vue, ISO fixe, sans autofocus, pose B de %1$s s. Tout est rétabli ensuite.</string>
     <string name="lp_exposure_tips">Faites la mise au point avant (touchez la visée sur le sujet éclairé) : elle n\'est pas refaite pendant la pose. Travaillez dans le noir ; dans une pièce éclairée, fermez davantage (f/11) ou baissez l\'ISO.</string>
     <string name="lp_rehearsal_live">Répétition : visée du boîtier, comme dans un miroir</string>
-    <string name="lp_track">Suivi de la lumière</string>
-    <string name="lp_track_on">Suivre la lumière réelle (caméra frontale)</string>
+    <string name="lp_track">Caméra du téléphone : pose en direct et suivi</string>
+    <string name="lp_live_back">Pose en direct (lumière cumulée, basse définition)</string>
+    <string name="lp_live_note">Pose en direct · caméra du téléphone, recalée sur le cadrage</string>
+    <string name="lp_live_aligning">Pose en direct · caméra du téléphone (recalage…)</string>
+    <string name="lp_track_on">Recommencer si la lumière s’écarte du motif</string>
     <string name="lp_track_soft">Souple</string>
     <string name="lp_track_normal">Normal</string>
     <string name="lp_track_strict">Strict</string>
-    <string name="lp_track_note">Posez le téléphone près du boîtier, écran tourné vers la scène : sa caméra frontale suit la lumière. Si elle s\'éloigne trop du motif, la pose est annulée (pose B refermée aussitôt), la photo ratée effacée de la carte, et le tracé recommence. Vérifiez-le pendant une répétition. Rien n\'est enregistré.</string>
-    <string name="lp_track_unavailable">Caméra frontale indisponible (absente ou autorisation refusée) : le suivi est coupé.</string>
+    <string name="lp_track_note">Posez le téléphone près du boîtier, écran tourné vers la scène. Le boîtier n’envoie aucune image pendant la pose : la caméra frontale du téléphone la reconstitue (la lumière qui s’accumule, comme sur le capteur), recalée sur le cadrage, sous le dessin ; elle vérifie que la lumière la plus forte suit le trait au bon moment, à la tolérance près. Avec « Recommencer », un écart annule la pose (pose B refermée aussitôt), efface la photo ratée de la carte, et le tracé reprend au début. Essayez en répétition. Rien n’est enregistré.</string>
+    <string name="lp_track_unavailable">Caméra frontale indisponible (absente ou autorisation refusée) : pose en direct et suivi coupés.</string>
     <string name="lp_track_seen">Lumière suivie</string>
     <string name="lp_track_warming">Calage…</string>
     <string name="lp_track_none">Lumière non vue</string>
