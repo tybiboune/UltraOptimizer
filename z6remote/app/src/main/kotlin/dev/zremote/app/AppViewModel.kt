@@ -2058,7 +2058,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * Effacées du téléphone, encore sur la carte : la copie a disparu de la galerie, et la carte a toujours le fichier
      * (même numéro, nom et taille). Les copies dont la carte n'a plus le fichier sont oubliées.
      */
+    /** Vérifications lancées de près (relectures de la galerie) : seule la dernière commencée publie. */
+    private val phoneCheckSeq = java.util.concurrent.atomic.AtomicLong()
+
     private suspend fun checkPhoneDeleted(handles: List<Int>) {
+        val seq = phoneCheckSeq.incrementAndGet()
         val present = handles.toSet()
         val gone = withContext(Dispatchers.IO) { session.transferLog.all().filterNot { phoneCopyExists(it.uri) } }
         val stale = ArrayList<Int>()
@@ -2068,7 +2072,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             if (info.filename == e.name && info.compressedSize == e.size) e.handle else { stale += e.handle; null }
         }
         withContext(Dispatchers.IO) { session.transferLog.remove(stale) }
-        phoneDeleted.value = hits.distinct()
+        if (seq == phoneCheckSeq.get()) phoneDeleted.value = hits.distinct()
     }
 
     override fun keepOnCamera(handles: List<Int>) {
@@ -2097,10 +2101,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val spared = handles.size - targets.size
         launchAction(str(R.string.act_delete)) {
             val r = if (targets.isEmpty()) DeleteReport(emptyList(), emptyMap()) else controller.deleteObjects(targets)
+            // Journal des copies d'abord : l'affichage publié ensuite est cohérent avec lui
+            withContext(Dispatchers.IO) { session.transferLog.remove(r.deleted) }
             galleryHandles.update { it?.minus(r.deleted.toSet()) }
             r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
             phoneDeleted.update { it - r.deleted.toSet() }
-            withContext(Dispatchers.IO) { session.transferLog.remove(r.deleted) }
             val parts = buildList {
                 if (r.deleted.isNotEmpty()) add(plural(R.plurals.deleted_files, r.deleted.size, r.deleted.size))
                 if (r.failed.isNotEmpty()) add(plural(R.plurals.delete_failed, r.failed.size, r.failed.size, r.failed.values.distinct().joinToString(", ")))
