@@ -1222,8 +1222,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                         val expected = plan.at(f.openMs).on || plan.at(f.closeMs).on
                         if (streak != null) {
                             seen = true; darkSince = null
-                            val dev = dev.zremote.camera.LightTrail.deviation(streak, f.openMs, f.closeMs, plan, st.w, st.h)
-                            offFrames = if (dev != null && dev > tol) offFrames + 1 else 0
+                            val gap = dev.zremote.camera.LightTrail.deviation(streak, f.openMs, f.closeMs, plan, st.w, st.h)
+                            offFrames = if (gap != null && gap > tol) offFrames + 1 else 0
                             state = if (offFrames >= 2) dev.zremote.camera.LpFollow.OFF_TRACK else dev.zremote.camera.LpFollow.ON_TRACK
                         } else if (expected) {
                             val since = darkSince ?: f.openMs.also { darkSince = it }
