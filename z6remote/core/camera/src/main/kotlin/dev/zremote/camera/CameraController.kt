@@ -555,6 +555,56 @@ class CameraController(
         }
     }
 
+    /**
+     * Pinceau lumineux en poses enchaînées : comme [lightPaintExposure] (M, vue par vue, ISO fixe, ouverture choisie,
+     * sans AF), mais des vues de [frameS] s (la vitesse permise la plus proche) prises l'une après l'autre tant que
+     * [more] le permet (rang de la vue suivante ; il peut attendre) : le téléphone peut montrer chaque vue dès qu'elle
+     * est enregistrée, au lieu d'attendre la fin d'une pose unique. [onOpen] : rang de la vue et durée réelle de sa pose
+     * (s), à l'ouverture. Rend le nombre de vues.
+     */
+    suspend fun lightPaintFrames(frameS: Double, iso: Int?, fNumber: Double?, onOpen: (index: Int, seconds: Double) -> Unit, more: suspend (next: Int) -> Boolean): Int {
+        val cam = cam()
+        val before = ensureManual()
+        try {
+            val modes = forceSettings(listOf(Prop.STILL_CAPTURE_MODE to PtpValue.Num(1), NikonProp.ISO_AUTO to PtpValue.Num(0)))
+            try {
+                val code = shutterCode ?: error(Tr.t("err.no_shutter"))
+                val shutter = framesShutter(frameS) ?: error(Tr.t("err.no_shutter"))
+                val wanted = buildList {
+                    iso?.let { i -> _properties.value[Prop.EXPOSURE_INDEX]?.takeIf { it.writable }?.nearest(i.toDouble())?.let { add(Prop.EXPOSURE_INDEX to it) } }
+                    fNumber?.let { f -> _properties.value[Prop.F_NUMBER]?.takeIf { it.writable }?.nearest(f)?.let { add(Prop.F_NUMBER to it) } }
+                    add(code to shutter.first)
+                }
+                val set = forceSettings(wanted)
+                try {
+                    var n = 0
+                    while (more(n)) {
+                        val i = n
+                        cam.capture(autofocus = false, onOpen = { onOpen(i, shutter.second) }, waitMs = (shutter.second * 2_000).toLong() + 15_000)
+                            .also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
+                        n++
+                    }
+                    return n
+                } finally {
+                    withContext(NonCancellable) { restoreSettings(set) }
+                }
+            } finally {
+                withContext(NonCancellable) { restoreSettings(modes) }
+            }
+        } finally {
+            before?.let { withContext(NonCancellable) { runCatching { setProperty(Prop.EXPOSURE_PROGRAM_MODE, it) } } }
+        }
+    }
+
+    /** Vitesse des poses enchaînées : la permise la plus proche de [seconds] (hors pose B), et sa durée (s). */
+    fun framesShutter(seconds: Double): Pair<PtpValue, Double>? {
+        val code = shutterCode ?: return null
+        return _properties.value[code]?.allowedValues().orEmpty()
+            .mapNotNull { v -> PropFormat.physical(code, v)?.let { v to it } }
+            .filter { it.second > 0 }
+            .minByOrNull { kotlin.math.abs(kotlin.math.ln(it.second / seconds)) }
+    }
+
     private fun program() = (_properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
 
     /**

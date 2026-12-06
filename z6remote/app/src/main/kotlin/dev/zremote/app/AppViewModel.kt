@@ -166,7 +166,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val albumFiles = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
     /** Empilements de mises au point, montrés comme une seule photo dans la galerie. */
     internal var stackStore = StackStore(java.io.File(app.filesDir, "stacks.json"))
-    private val stackGroups = MutableStateFlow<List<StackGroup>>(emptyList())
+    internal val stackGroups = MutableStateFlow<List<StackGroup>>(emptyList())
     private val versionImages = LruCache<String, ImageBitmap>(24)
 
     // --- Câble USB : proposition de bascule quand un boîtier est branché ---
@@ -907,6 +907,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         HDR -> str(R.string.hdr_version)
         ND -> str(R.string.nd_version)
         DEXP -> str(R.string.dexp_version)
+        LP -> str(R.string.lp_version)
         else -> null
     }
 
@@ -1085,7 +1086,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val lp = local.value.lightPaint ?: return
         if (lp.run != null) return
         val plan = lp.drawing.plan(lp.pace, lp.durationS * 1_000L) ?: return
-        val follow = lp.follow && !lp.followUnavailable
+        // Poses enchaînées : suivi sur les vues du boîtier (la caméra frontale n'y est pour rien)
+        val follow = lp.follow && (!lp.followUnavailable || lp.chain && !rehearsal)
         if (rehearsal) {
             lpRehearsal = viewModelScope.launch {
                 try {
@@ -1106,14 +1108,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         startSequence(title) { update ->
             // Les essais ratés ne partent pas vers le téléphone : transfert automatique suspendu, repris pour la réussie
             val auto = session.transfers.auto
-            if (follow) session.transfers.auto = dev.zremote.camera.AutoTransfer.OFF
+            // Poses enchaînées : des dizaines de vues, seule leur fusion compte ; elles restent sur la carte
+            if (follow || lp.chain) session.transfers.auto = dev.zremote.camera.AutoTransfer.OFF
             try {
                 var attempt = 1
                 var why: dev.zremote.camera.LpFollow? = null
                 var unseen = 0
                 var done: String? = null
                 while (done == null) {
-                    val r = lpAttempt(plan, lp, follow, attempt, why, title, update)
+                    val r = if (lp.chain) lpChainAttempt(plan, lp, follow, attempt, why, title, update) else lpAttempt(plan, lp, follow, attempt, why, title, update)
+                    if (r.verdict == null && r.frames != null) {
+                        done = lpFuse(plan, r, title, update) + if (attempt > 1) " · " + str(R.string.lp_attempts, attempt) else ""
+                        continue
+                    }
                     if (r.verdict == null) {
                         if (follow) for (h in r.added) runCatching { controller.objectInfo(h) }.getOrNull()
                             ?.takeIf { session.transfers.accepts(auto, it) }?.let { session.transfers.enqueue(h, it) }
@@ -1140,7 +1147,163 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    private class LpAttempt(val ms: Long, val added: List<Int>, val verdict: dev.zremote.camera.LpFollow?, val seen: Boolean)
+    private class LpAttempt(
+        val ms: Long, val added: List<Int>, val verdict: dev.zremote.camera.LpFollow?, val seen: Boolean,
+        /** Poses enchaînées : chaque vue (instants du tracé) et son fichier lisible, dans l'ordre. */
+        val frames: List<LpFrame>? = null, val files: List<Int> = emptyList(),
+    )
+
+    /** Vue d'un pinceau lumineux enchaîné : ouverte de [openMs] à [closeMs] (ms depuis le début du tracé). */
+    private class LpFrame(val openMs: Long, val closeMs: Long)
+
+    /**
+     * Un essai en poses enchaînées : une vue de fond pendant le compte à rebours (lumière éteinte), puis des vues de
+     * [LightPaintUi.frameS] s jusqu'au bout du tracé. Chaque vue reçue (vignette) s'ajoute à la pose en direct, temps
+     * morts comblés, et la lumière y est comparée au dessin (même cadre : pas de recalage) ; avec [follow], un écart
+     * arrête l'essai.
+     */
+    private suspend fun lpChainAttempt(
+        plan: dev.zremote.camera.LightPlan, lp: dev.zremote.app.ui.LightPaintUi, follow: Boolean, attempt: Int,
+        why: dev.zremote.camera.LpFollow?, title: String, update: (SequenceStatus.Running) -> Unit,
+    ): LpAttempt = kotlinx.coroutines.coroutineScope {
+        lpResetFollow()
+        val ready = str(R.string.lp_get_ready)
+        update(SequenceStatus.Running(title, if (attempt > 1) ready + " · " + str(R.string.lp_attempts, attempt) else ready))
+        val leadEnd = nowMs() + LP_LEAD_MS
+        lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, leadEnd, rehearsal = false, open = false, attempt = attempt, restarted = why,
+            warp = LP_IDENTITY, frames = 0)) }
+        var startAt = leadEnd
+        val frames = java.util.concurrent.CopyOnWriteArrayList<LpFrame>()
+        val added = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val watch = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            controller.notices.filterIsInstance<dev.zremote.camera.CameraNotice.ObjectAdded>().collect { added += it.handle }
+        }
+        val tol = dev.zremote.camera.LightFollower.tolerance(plan.drawing, lp.followLevel)
+        var verdict: dev.zremote.camera.LpFollow? = null
+        var seen = false
+        var shooting = true
+        // Fichier lisible de chaque vue, dans l'ordre : les JPEG, sinon (RAW seul) les RAW
+        suspend fun files(): List<Int> {
+            val infos = added.toList().distinct().sorted().mapNotNull { h -> runCatching { h to controller.objectInfo(h) }.getOrNull() }
+            val jpeg = infos.filter { it.second.format == ObjectFormat.JPEG }.map { it.first }
+            return jpeg.ifEmpty { infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }.map { it.first } }
+        }
+        // Pose en direct : chaque vue reçue (vignette) s'ajoute, dans l'ordre
+        val live = launch {
+            var stack: dev.zremote.camera.LightStack? = null
+            var i = 0
+            var offFrames = 0
+            var darkSince: Long? = null
+            while (true) {
+                val f = frames.getOrNull(i)
+                val closed = f != null && (frames.size > i + 1 || !shooting)
+                val file = if (closed) files().getOrNull(i) else null
+                if (f == null || file == null) {
+                    if (!shooting && (f == null || withTimeoutOrNull(3_000) { while (files().size <= i) delay(150) } == null)) break
+                    delay(120); continue
+                }
+                val px = runCatching { controller.thumbnail(file) }.getOrNull()?.let { b ->
+                    withContext(Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(b, 0, b.size)?.let { bmp ->
+                            val st = stack
+                            val (w, h) = if (st != null) st.w to st.h else bmp.width to bmp.height
+                            val sized = if (bmp.width == w && bmp.height == h) bmp else bmp.scale(w, h).also { bmp.recycle() }
+                            Triple(w, h, IntArray(w * h).also { sized.getPixels(it, 0, w, 0, 0, w, h); sized.recycle() })
+                        }
+                    }
+                }
+                if (px != null) {
+                    val st = stack ?: dev.zremote.camera.LightStack(plan, px.first, px.second).also { stack = it }
+                    val streak = withContext(Dispatchers.Default) { st.add(px.third, f.openMs, f.closeMs) }
+                    val img = withContext(Dispatchers.Default) { Bitmap.createBitmap(st.image, st.w, st.h, Bitmap.Config.ARGB_8888).asImageBitmap() }
+                    // Suivi : la traînée de la vue comparée au dessin pendant sa pose
+                    var state: dev.zremote.camera.LpFollow? = null
+                    if (i > 0) {
+                        val expected = plan.at(f.openMs).on || plan.at(f.closeMs).on
+                        if (streak != null) {
+                            seen = true; darkSince = null
+                            val dev = dev.zremote.camera.LightTrail.deviation(streak, f.openMs, f.closeMs, plan, st.w, st.h)
+                            offFrames = if (dev != null && dev > tol) offFrames + 1 else 0
+                            state = if (offFrames >= 2) dev.zremote.camera.LpFollow.OFF_TRACK else dev.zremote.camera.LpFollow.ON_TRACK
+                        } else if (expected) {
+                            val since = darkSince ?: f.openMs.also { darkSince = it }
+                            state = if (f.closeMs - since >= LP_LOST_MS) dev.zremote.camera.LpFollow.LOST else dev.zremote.camera.LpFollow.WARMING
+                        }
+                    }
+                    val at = streak?.let { it.ex / st.w to it.ey / st.h }
+                    lpUpdate { u -> u.copy(run = u.run?.let { r -> r.copy(liveImage = img, frames = i, follow = state ?: r.follow, seen = at ?: r.seen) }) }
+                    if (follow && verdict == null && (state == dev.zremote.camera.LpFollow.OFF_TRACK || state == dev.zremote.camera.LpFollow.LOST)) {
+                        verdict = state
+                        update(SequenceStatus.Running(title, str(if (state == dev.zremote.camera.LpFollow.LOST) R.string.lp_lost else R.string.lp_off_track)))
+                    }
+                }
+                i++
+            }
+        }
+        var n = 0
+        try {
+            delay(200)
+            update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
+            n = controller.lightPaintFrames(lp.frameS.toDouble(), lp.iso, lp.fNumber, onOpen = { i, secs ->
+                val now = nowMs()
+                if (i == 1) {
+                    startAt = now
+                    lpUpdate { it.copy(run = it.run?.copy(startAtMs = now, open = true)) }
+                    update(SequenceStatus.Running(title, str(R.string.lp_chain_running)))
+                }
+                val open = now - startAt
+                frames += LpFrame(open, open + (secs * 1000).toLong())
+            }) { next ->
+                when {
+                    next == 0 -> true
+                    next == 1 -> { delay((leadEnd - nowMs()).coerceAtLeast(0)); true }    // fond pris : fin du compte à rebours
+                    else -> verdict == null && nowMs() - startAt < plan.totalMs
+                }
+            }
+        } finally {
+            shooting = false
+        }
+        withTimeoutOrNull(5_000) { while (files().size < n) delay(150) }
+        live.join()
+        watch.cancel()
+        val fs = files()
+        LpAttempt(nowMs() - startAt, added.distinct(), verdict, seen, frames.toList().take(fs.size), fs)
+    }
+
+    /**
+     * Fusion finale des poses enchaînées : chaque vue en pleine définition (réduite à [FUSE_PX]), cumulée en
+     * « éclaircir », temps morts comblés ; enregistrée dans l'album comme version de la première vue, la série étant
+     * une seule photo dans la galerie.
+     */
+    private suspend fun lpFuse(plan: dev.zremote.camera.LightPlan, r: LpAttempt, title: String, update: (SequenceStatus.Running) -> Unit): String {
+        val frames = r.frames.orEmpty()
+        if (r.files.size < 2 || frames.size < 2) throw java.io.IOException(str(R.string.lp_chain_no_frames))
+        suspend fun fuse(maxPx: Int): Pair<dev.zremote.camera.LightStack, ByteArray> {
+            var stack: dev.zremote.camera.LightStack? = null
+            for ((i, h) in r.files.withIndex()) {
+                update(SequenceStatus.Running(title, str(R.string.lp_fusing, i + 1, r.files.size), i, r.files.size))
+                val info = controller.objectInfo(h)
+                val (w, hh, px) = decodeShot(h, info, maxPx, stack?.let { it.w to it.h })
+                val st = stack ?: dev.zremote.camera.LightStack(plan, w, hh).also { stack = it }
+                withContext(Dispatchers.Default) { st.add(px, frames[i].openMs, frames[i].closeMs) }
+            }
+            val st = stack!!
+            val bytes = withContext(Dispatchers.Default) {
+                val bmp = Bitmap.createBitmap(st.image, st.w, st.h, Bitmap.Config.ARGB_8888)
+                java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+            }
+            return st to bytes
+        }
+        val (st, bytes) = try { fuse(FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); fuse(FUSE_PX / 2) }
+        val lead = r.files.first()
+        val leadInfo = controller.objectInfo(lead)
+        val group = StackGroup(lead, leadInfo.filename, r.files, r.added, LP)
+        stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
+        withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+        withContext(Dispatchers.IO) { album.save(LookAlbum.name(leadInfo.filename, LP), bytes) }
+        reloadAlbum()
+        return str(R.string.seq_lp_chain_done, r.files.size, st.bridges)
+    }
 
     /** Un essai de pose : compte à rebours, réglages, pose ; interrompu si le suivi juge la lumière hors du motif. */
     private suspend fun lpAttempt(
@@ -1207,6 +1370,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         lpUpdate { it.copy(run = it.run?.copy(follow = v, seen = p?.let { q -> q[0] to q[1] }, warp = w)) }
         if (lp.follow && (v == dev.zremote.camera.LpFollow.OFF_TRACK || v == dev.zremote.camera.LpFollow.LOST)) lpVerdict.value = v
     }
+
+    override fun lpChain(chain: Boolean, frameS: Float) = lpUpdate { it.copy(chain = chain, frameS = frameS) }
 
     override fun lpLiveBack(on: Boolean) = lpUpdate { it.copy(liveBack = on, followUnavailable = if (on) false else it.followUnavailable) }
 
@@ -1888,4 +2053,9 @@ internal const val FUSION = "fusion"
 internal const val HDR = "hdr"
 internal const val ND = "nd"
 internal const val DEXP = "dexp"
-internal val MERGED = setOf(FUSION, HDR, ND, DEXP)
+internal const val LP = "lp"
+internal val MERGED = setOf(FUSION, HDR, ND, DEXP, LP)
+/** Pinceau lumineux enchaîné : recalage identité (les vues du boîtier sont dans le cadre du dessin). */
+private val LP_IDENTITY = listOf(1f, 0f, 0f, 0f, 1f, 0f)
+/** Vues sans lumière, pendant un trait, au-delà desquelles la lumière est perdue (poses enchaînées). */
+private const val LP_LOST_MS = 2_500L

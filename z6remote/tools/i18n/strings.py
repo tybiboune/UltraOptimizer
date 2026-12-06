@@ -806,3 +806,18 @@ LABELLED |= {"lp_attempts", "lp_gave_up"}
 P.update({
     "phone_deleted": ({"one": "%1$d photo erased from the phone is still on the camera", "other": "%1$d photos erased from the phone are still on the camera"}, {"one": "%1$d photo effacée du téléphone est encore sur le boîtier", "other": "%1$d photos effacées du téléphone sont encore sur le boîtier"}),
 })
+S.update({
+    "lp_version": ("Light painting", "Pinceau lumineux"),
+    "lp_mode": ("Shooting", "Prise de vue"),
+    "lp_chain": ("Chained exposures (camera feedback)", "Poses enchaînées (retour du boîtier)"),
+    "lp_single": ("One exposure (bulb)", "Une seule pose (B)"),
+    "lp_chain_note": ("About %1$d shots of %2$s s, back to back. Each shot shows up on the phone as it arrives, the trail building up under the drawing; at the end the phone merges them at full resolution, the short gaps between shots filled along the drawing so the trail stays continuous. The shots stay on the card; the merge goes to the gallery.", "Environ %1$d vues de %2$s s, à la suite. Chaque vue s’affiche sur le téléphone dès qu’elle arrive, la traînée se construisant sous le dessin ; à la fin le téléphone les fusionne en pleine définition, les courts temps morts entre vues comblés le long du dessin pour que le trait reste continu. Les vues restent sur la carte ; la fusion va dans la galerie."),
+    "lp_chain_exposure": ("Each shot is exposed %1$s s: set the ISO and aperture for that time (the ambient light builds up across the merge only once).", "Chaque vue est posée %1$s s : réglez ISO et ouverture pour cette durée (la lumière ambiante ne compte qu’une fois dans la fusion)."),
+    "lp_chain_track_note": ("The trail seen in each shot from the camera is compared with the drawing over that shot's time. With “Start again”, a drift stops the series, erases its shots from the card, and the drawing starts over.", "La traînée vue dans chaque vue du boîtier est comparée au dessin sur le temps de cette vue. Avec « Recommencer », un écart arrête la série, efface ses vues de la carte, et le tracé reprend au début."),
+    "lp_chain_running": ("Chained exposures", "Poses enchaînées"),
+    "lp_chain_live": ("Live exposure · camera shots: %1$d", "Pose en direct · vues du boîtier : %1$d"),
+    "lp_chain_no_frames": ("Not enough shots received from the camera to merge", "Pas assez de vues reçues du boîtier pour la fusion"),
+    "lp_fusing": ("Merging shot %1$d / %2$d", "Fusion de la vue %1$d / %2$d"),
+    "seq_lp_chain_done": ("Light painting: %1$d shots merged, %2$d gaps filled", "Pinceau lumineux : %1$d vues fusionnées, %2$d raccords"),
+})
+LABELLED |= {"lp_chain_note", "lp_chain_exposure", "lp_chain_live", "lp_fusing", "seq_lp_chain_done"}

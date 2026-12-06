@@ -717,6 +717,18 @@
     <string name="lp_gave_up" tools:ignore="PluralsCandidate">Stopped after %1$d attempts: loosen the tracking tolerance</string>
     <string name="phone_deleted_erase">Erase from camera</string>
     <string name="phone_deleted_keep">Keep</string>
+    <string name="lp_version">Light painting</string>
+    <string name="lp_mode">Shooting</string>
+    <string name="lp_chain">Chained exposures (camera feedback)</string>
+    <string name="lp_single">One exposure (bulb)</string>
+    <string name="lp_chain_note" tools:ignore="PluralsCandidate">About %1$d shots of %2$s s, back to back. Each shot shows up on the phone as it arrives, the trail building up under the drawing; at the end the phone merges them at full resolution, the short gaps between shots filled along the drawing so the trail stays continuous. The shots stay on the card; the merge goes to the gallery.</string>
+    <string name="lp_chain_exposure" tools:ignore="PluralsCandidate">Each shot is exposed %1$s s: set the ISO and aperture for that time (the ambient light builds up across the merge only once).</string>
+    <string name="lp_chain_track_note">The trail seen in each shot from the camera is compared with the drawing over that shot\'s time. With “Start again”, a drift stops the series, erases its shots from the card, and the drawing starts over.</string>
+    <string name="lp_chain_running">Chained exposures</string>
+    <string name="lp_chain_live" tools:ignore="PluralsCandidate">Live exposure · camera shots: %1$d</string>
+    <string name="lp_chain_no_frames">Not enough shots received from the camera to merge</string>
+    <string name="lp_fusing" tools:ignore="PluralsCandidate">Merging shot %1$d / %2$d</string>
+    <string name="seq_lp_chain_done" tools:ignore="PluralsCandidate">Light painting: %1$d shots merged, %2$d gaps filled</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>
