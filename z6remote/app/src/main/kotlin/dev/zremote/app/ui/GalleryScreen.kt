@@ -119,7 +119,6 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                     IconButton(onClick = actions::back) { Icon(ZIcons.Back, stringResource(R.string.gallery_back)) }
                     Text(stringResource(R.string.gallery_title), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ui.processing?.let { ProcessingChip(it, Modifier.padding(end = 4.dp)) }
                     IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
                 }
             } else {
@@ -131,6 +130,8 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                     ZButton(stringResource(R.string.gallery_delete), { confirm = chosen }, Modifier.padding(start = 5.dp, end = 4.dp), danger = true)
                 }
             }
+            // Calcul en cours sur le téléphone : pastille animée sous le titre
+            ui.processing?.let { ProcessingChip(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(stringResource(R.string.auto_transfer), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
