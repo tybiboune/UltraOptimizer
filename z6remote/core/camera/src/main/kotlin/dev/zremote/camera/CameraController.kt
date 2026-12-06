@@ -317,9 +317,13 @@ class CameraController(
             (if (cam.supports(NikonOp.GET_VENDOR_CODES)) runCatching { cam.vendorCodes() }.getOrDefault(emptyList()) else emptyList())
         val refused = mutableMapOf<Int, String>()
         val loaded = propertyCodes.distinct()
-            .mapNotNull { code -> runCatching { cam.propDesc(code) }.onFailure { refused[code] = failure(it) }.getOrNull()?.let { code to it } }
+            .mapNotNull { code -> runCatching { cam.propDesc(code) }.onFailure { refused[code] = failure(it) }.getOrNull()?.let { code to (it to propClock.incrementAndGet()) } }
             .toMap()
-        _properties.value = loaded
+        // Un réglage relu après (écriture, événement) garde sa valeur plus récente
+        synchronized(propGen) {
+            val fresh = loaded.mapValues { (c, v) -> if (v.second > (propGen[c] ?: 0L)) { propGen[c] = v.second; v.first } else null }
+            _properties.update { cur -> fresh.mapValues { (c, d) -> d ?: cur[c] ?: loaded.getValue(c).first } }
+        }
         this.refused = refused
         if (cam.supports(NikonOp.GET_VENDOR_CODES) && vendorRaw.isEmpty()) {
             val parts = mutableListOf<String>()
@@ -331,9 +335,20 @@ class CameraController(
         }
     }
 
+    /**
+     * Relectures concurrentes d'un même réglage (écriture, événement DevicePropChanged, rechargement complet) : chacune
+     * est datée à sa réponse (les échanges avec le boîtier se font un par un) ; une réponse plus ancienne qui serait
+     * publiée après une plus récente ne ramène pas une valeur périmée.
+     */
+    private val propClock = java.util.concurrent.atomic.AtomicLong()
+    private val propGen = HashMap<Int, Long>()
+
     private suspend fun refresh(cam: NikonCamera, code: Int) {
         val d = cam.propDesc(code)
-        _properties.update { it + (code to d) }
+        val g = propClock.incrementAndGet()
+        synchronized(propGen) {
+            if (g > (propGen[code] ?: 0L)) { propGen[code] = g; _properties.update { it + (code to d) } }
+        }
     }
 
     private fun cam(): NikonCamera {
