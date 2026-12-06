@@ -31,6 +31,7 @@ class MediaStoreSink(private val context: Context) : TransferSink {
         val out = resolver.openOutputStream(uri) ?: run { resolver.delete(uri, null, null); throw IOException(context.getString(R.string.err_stream)) }
         return object : TransferTarget {
             override val out = out
+            override val location = uri.toString()
             override fun commit() {
                 if (mime == "image/jpeg") Geotag.current?.let { Geotag.write(resolver, uri, it) }
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)

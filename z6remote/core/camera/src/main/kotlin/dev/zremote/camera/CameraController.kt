@@ -517,10 +517,11 @@ class CameraController(
      * Pose du pinceau lumineux, couvrant au moins [durationMs] : boîtier en **M** (sinon [ManualModeRequired]), vue par
      * vue, ISO auto coupé, sensibilité [iso] et ouverture [fNumber] (au plus proche permis ; null : inchangée), sans
      * autofocus (dans le noir, il refuserait de déclencher). Jusqu'à 30 s : vitesse fixe, la plus courte qui couvre la
-     * durée (plus sûr que la pose B) ; au-delà : pose B. [onOpen] dès l'obturateur ouvert. Tout est rétabli ensuite.
+     * durée (plus sûr que la pose B) ; au-delà, ou si [stoppable] (pose interruptible), pose B. [onOpen] dès l'obturateur
+     * ouvert, avec vrai si la pose peut être interrompue. Tout est rétabli ensuite.
      * Renvoie la durée d'exposition (ms).
      */
-    suspend fun lightPaintExposure(durationMs: Long, iso: Int?, fNumber: Double?, onOpen: () -> Unit = {}): Long {
+    suspend fun lightPaintExposure(durationMs: Long, iso: Int?, fNumber: Double?, stoppable: Boolean = false, onOpen: (stoppable: Boolean) -> Unit = {}): Long {
         val cam = cam()
         val modes = forceSettings(listOf(
             Prop.EXPOSURE_PROGRAM_MODE to PtpValue.Num(1), Prop.STILL_CAPTURE_MODE to PtpValue.Num(1), NikonProp.ISO_AUTO to PtpValue.Num(0),
@@ -529,7 +530,8 @@ class CameraController(
             val program = (_properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
             if (program != null && program != 1L) throw ManualModeRequired()
             val code = shutterCode ?: error(Tr.t("err.no_shutter"))
-            val timed = lightPaintShutter(durationMs)
+            // Suivi de la lumière : pose B si possible, que l'on peut interrompre (annuler la coroutine) dès l'écart
+            val timed = if (stoppable && bulbAvailable()) null else lightPaintShutter(durationMs)
             val wanted = buildList {
                 iso?.let { i -> _properties.value[Prop.EXPOSURE_INDEX]?.takeIf { it.writable }?.nearest(i.toDouble())?.let { add(Prop.EXPOSURE_INDEX to it) } }
                 fNumber?.let { f -> _properties.value[Prop.F_NUMBER]?.takeIf { it.writable }?.nearest(f)?.let { add(Prop.F_NUMBER to it) } }
@@ -537,9 +539,9 @@ class CameraController(
             }
             val set = forceSettings(wanted)
             try {
-                if (timed == null) { longExposure(durationMs, onOpen); return durationMs }
+                if (timed == null) { longExposure(durationMs) { onOpen(true) }; return durationMs }
                 val ms = (timed.second * 1000).toLong()
-                cam.capture(autofocus = false, onOpen = onOpen, waitMs = ms * 2 + 30_000).also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
+                cam.capture(autofocus = false, onOpen = { onOpen(false) }, waitMs = ms * 2 + 30_000).also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
                 return ms
             } finally {
                 withContext(NonCancellable) { restoreSettings(set) }

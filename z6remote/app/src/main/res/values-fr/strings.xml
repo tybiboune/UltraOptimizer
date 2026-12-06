@@ -692,6 +692,25 @@
     <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">L\'appli règle le boîtier pour la pose : M, vue par vue, ISO fixe, sans autofocus, pose B de %1$s s. Tout est rétabli ensuite.</string>
     <string name="lp_exposure_tips">Faites la mise au point avant (touchez la visée sur le sujet éclairé) : elle n\'est pas refaite pendant la pose. Travaillez dans le noir ; dans une pièce éclairée, fermez davantage (f/11) ou baissez l\'ISO.</string>
     <string name="lp_rehearsal_live">Répétition : visée du boîtier, comme dans un miroir</string>
+    <string name="lp_track">Suivi de la lumière</string>
+    <string name="lp_track_on">Suivre la lumière réelle (caméra frontale)</string>
+    <string name="lp_track_soft">Souple</string>
+    <string name="lp_track_normal">Normal</string>
+    <string name="lp_track_strict">Strict</string>
+    <string name="lp_track_note">Posez le téléphone près du boîtier, écran tourné vers la scène : sa caméra frontale suit la lumière. Si elle s\'éloigne trop du motif, la pose est annulée (pose B refermée aussitôt), la photo ratée effacée de la carte, et le tracé recommence. Vérifiez-le pendant une répétition. Rien n\'est enregistré.</string>
+    <string name="lp_track_unavailable">Caméra frontale indisponible (absente ou autorisation refusée) : le suivi est coupé.</string>
+    <string name="lp_track_seen">Lumière suivie</string>
+    <string name="lp_track_warming">Calage…</string>
+    <string name="lp_track_none">Lumière non vue</string>
+    <string name="lp_restart_off">Trop loin du motif : on recommence</string>
+    <string name="lp_restart_lost">Lumière perdue : on recommence</string>
+    <string name="lp_off_track">Trop loin du motif : pose annulée</string>
+    <string name="lp_lost">Lumière perdue : pose annulée</string>
+    <string name="lp_attempts" tools:ignore="PluralsCandidate">essai n° %1$d</string>
+    <string name="lp_not_seen">Le téléphone ne voit pas la lumière : tournez son écran vers la scène, ou coupez le suivi</string>
+    <string name="lp_gave_up" tools:ignore="PluralsCandidate">Arrêt après %1$d essais : assouplissez la tolérance du suivi</string>
+    <string name="phone_deleted_erase">Effacer du boîtier</string>
+    <string name="phone_deleted_keep">Garder</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>
@@ -801,5 +820,10 @@
         <item quantity="one">Supprimer %1$d fichier ?</item>
         <item quantity="many">Supprimer %1$d fichiers ?</item>
         <item quantity="other">Supprimer %1$d fichiers ?</item>
+    </plurals>
+    <plurals name="phone_deleted">
+        <item quantity="one">%1$d photo effacée du téléphone est encore sur le boîtier</item>
+        <item quantity="many">%1$d photos effacées du téléphone sont encore sur le boîtier</item>
+        <item quantity="other">%1$d photos effacées du téléphone sont encore sur le boîtier</item>
     </plurals>
 </resources>

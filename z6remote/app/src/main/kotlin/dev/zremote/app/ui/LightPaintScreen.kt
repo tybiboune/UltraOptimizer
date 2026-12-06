@@ -1,6 +1,12 @@
 package dev.zremote.app.ui
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import dev.zremote.camera.LpFollow
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
@@ -266,11 +272,36 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             ZChoices(LP_DURATIONS.map { s -> MenuOption(if (s == 0) auto else "$s s", s == lp.durationS) { actions.lpSettings(lp.pace, s, lp.mirror) } }, columns = 5)
         }
         ZChoices(listOf(MenuOption(stringResource(R.string.lp_mirror), lp.mirror) { actions.lpSettings(lp.pace, lp.durationS, !lp.mirror) }), columns = 1)
+        LpTrackSection(lp, actions)
         ZButtons {
             ZButton(stringResource(R.string.lp_rehearse), { actions.startLightPainting(true) }, Modifier.weight(1f), enabled = plan != null)
             ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null && camera.connected && !needsDial, primary = true)
         }
         ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
+    }
+}
+
+/** Suivi de la lumière réelle par la caméra frontale : marche/arrêt (autorisation demandée au besoin), tolérance. */
+@Composable
+private fun LpTrackSection(lp: LightPaintUi, actions: CameraActions) {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) actions.lpFollow(true, lp.followLevel) else actions.lpFollowUnavailable()
+    }
+    ZSection(stringResource(R.string.lp_track)) {
+        val on = lp.follow && !lp.followUnavailable
+        ZChoices(listOf(MenuOption(stringResource(R.string.lp_track_on), on) {
+            when {
+                on -> actions.lpFollow(false, lp.followLevel)
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> actions.lpFollow(true, lp.followLevel)
+                else -> ask.launch(Manifest.permission.CAMERA)
+            }
+        }), columns = 1)
+        if (on) ZChoices(listOf(R.string.lp_track_soft, R.string.lp_track_normal, R.string.lp_track_strict).mapIndexed { i, r ->
+            MenuOption(stringResource(r), i == lp.followLevel) { actions.lpFollow(true, i) }
+        })
+        if (lp.follow && lp.followUnavailable) ZNote(stringResource(R.string.lp_track_unavailable), error = true)
+        else ZNote(stringResource(R.string.lp_track_note))
     }
 }
 
@@ -283,7 +314,7 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
 private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap?, actions: CameraActions) {
     BackHandler { actions.stopLightPainting() }
     val t by produceState(run.frozenAtMs ?: (System.nanoTime() / 1_000_000 - run.startAtMs), run) {
-        if (run.frozenAtMs != null) return@produceState
+        run.frozenAtMs?.let { value = it; return@produceState }
         while (true) withInfiniteAnimationFrameNanos { value = it / 1_000_000 - run.startAtMs }
     }
     val plan = run.plan
@@ -296,6 +327,9 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
     val cue = when { t < 0 -> "n${(-t + 999) / 1000}"; waiting -> "wait"; c.end -> "end"; c.on -> "on${c.stroke}"; else -> "off${c.stroke}" }
     Beeper(cue, live)
 
+    // Suivi : la caméra frontale tourne pendant tout le guide (prête à l'ouverture) ; les relevés comptent dès l'ouverture
+    val tracking = lp.follow && !lp.followUnavailable
+    LightTrackerEffect(tracking && live, actions::lpSeen, actions::lpFollowUnavailable)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("lp-guide")) {
         // Répétition : la visée du boîtier en direct, pour se placer et voir le geste comme l'appareil le verra ;
         // compte à rebours d'une pose : la visée figée, atténuée ; obturateur ouvert : noir (pas de lumière parasite)
@@ -304,6 +338,27 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
         Canvas(Modifier.fillMaxSize()) {
             backdrop?.let { img -> drawBackdrop(img, plan.drawing.aspect, lp.mirror, dim) }
             drawGuide(plan, t, c, lp.mirror, waiting)
+            // Lumière vue par le téléphone, recalée dans le cadre : anneau orange (rouge hors du motif)
+            run.seen?.let { (x, y) ->
+                val off = run.follow == LpFollow.OFF_TRACK
+                drawCircle(if (off) Color(0xFFFF4D4D) else MoveInk, 15.dp.toPx(), Fit(size, plan.drawing.aspect, lp.mirror).at(x, y), style = Stroke(3.dp.toPx()))
+            }
+        }
+        // Essai précédent annulé : le dire pendant le compte à rebours
+        run.restarted?.takeIf { t < 0 }?.let { why ->
+            Text(stringResource(if (why == LpFollow.LOST) R.string.lp_restart_lost else R.string.lp_restart_off) + " · " +
+                stringResource(R.string.lp_attempts, run.attempt), Modifier.align(Alignment.Center).padding(24.dp).testTag("lp-restarted"),
+                color = Color(0xFFFF6B6B), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        }
+        if (tracking && run.open && t >= 0) {
+            val (label, ink) = when (run.follow) {
+                LpFollow.ON_TRACK -> stringResource(R.string.lp_track_seen) to LightInk
+                LpFollow.OFF_TRACK -> stringResource(R.string.lp_off_track) to Color(0xFFFF6B6B)
+                LpFollow.LOST, null -> stringResource(R.string.lp_track_none) to Color.Gray
+                LpFollow.WARMING -> stringResource(if (run.seen == null && run.follow == null) R.string.lp_track_none else R.string.lp_track_warming) to Color.Gray
+            }
+            Text(label, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 22.dp).testTag("lp-track"), color = ink,
+                style = MaterialTheme.typography.bodyMedium)
         }
         if (run.rehearsal && liveFrame != null) Text(stringResource(R.string.lp_rehearsal_live), Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
             color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)

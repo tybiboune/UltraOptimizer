@@ -18,8 +18,11 @@ mlkit-face = "16.1.7"
 mlkit-pose = "18.0.0-beta5"
 # 1.0.0 : les versions 1.1+ tirent en plus un moteur de LLM (litertlm), inutile ici
 mediapipe = "1.0.0"
+camerax = "1.4.2"
 
 [libraries]
+camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face" }
 mediapipe-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
 mlkit-pose = { module = "com.google.mlkit:pose-detection", version.ref = "mlkit-pose" }

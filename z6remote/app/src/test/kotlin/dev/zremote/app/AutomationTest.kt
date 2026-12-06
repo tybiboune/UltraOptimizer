@@ -92,4 +92,82 @@ class AutomationTest {
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
     }
+
+    /** Suivi de la lumière : une lampe fixe (hors du motif) annule la pose, la photo ratée est effacée, on recommence. */
+    @Test
+    fun pinceauLumineuxSuiviRecommence() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.refresh()
+            until("galerie") { vm.galleryUi.value.handles != null }
+            val before = vm.galleryUi.value.handles.orEmpty().toSet()
+            val props = vm.cameraUi.value.properties
+            vm.openLightPainting()
+            vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
+            vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 10, false)
+            vm.lpFollow(true, 1)
+            vm.startLightPainting(rehearsal = false)
+            until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }
+            val end = System.currentTimeMillis() + 30_000
+            while (vm.cameraUi.value.lightPaint?.run?.attempt != 2) {
+                vm.lpSeen(0.5f, 0.5f, 4f / 3f)
+                ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+                check(System.currentTimeMillis() < end) { "délai dépassé : second essai" }
+                Thread.sleep(50)
+            }
+            val run = requireNotNull(vm.cameraUi.value.lightPaint?.run)
+            assertEquals(dev.zremote.camera.LpFollow.OFF_TRACK, run.restarted)
+            assertTrue("pose B interrompue bien avant ses 10 s", (vm.cameraUi.value.sequence as SequenceStatus.Running).title.isNotEmpty())
+            vm.stopLightPainting()
+            until("arrêt") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
+            vm.refresh()
+            until("photo ratée effacée") { vm.galleryUi.value.handles?.toSet() == before }
+            until("réglages rétablis") {
+                listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER).all { vm.cameraUi.value.properties[it]?.current == props[it]?.current }
+            }
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Photo effacée de la galerie du téléphone : proposée à l'effacement sur le boîtier ; un empilement s'efface entier. */
+    @Test
+    fun effaceeDuTelephoneEtEmpilement() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        var vm = AppViewModel(app)
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.refresh()
+            until("galerie") { vm.galleryUi.value.handles.orEmpty().size >= 4 }
+            val hs = vm.galleryUi.value.handles.orEmpty()
+            val info = kotlinx.coroutines.runBlocking { vm.controller.objectInfo(hs[0]) }
+            val log = app.session.transferLog
+            log.add(TransferLog.Entry(hs[0], info.filename, info.compressedSize, "content://media/external/images/media/9001"))
+            log.add(TransferLog.Entry(hs[1], "AUTRE.JPG", 1, "content://media/external/images/media/9002"))   // carte changée : oubliée
+            log.add(TransferLog.Entry(hs[2], "X.JPG", 1, "content://media/external/images/media/9003"))       // encore sur le téléphone
+            vm.phoneCopyExists = { it.endsWith("9003") }
+            vm.refresh()
+            until("proposée") { vm.galleryUi.value.phoneDeleted == listOf(hs[0]) }
+            assertEquals(listOf(hs[0], hs[2]).sorted(), log.all().map { it.handle }.sorted())
+            vm.delete(vm.galleryUi.value.phoneDeleted)
+            until("effacée du boîtier") { hs[0] !in vm.galleryUi.value.handles.orEmpty() && vm.galleryUi.value.phoneDeleted.isEmpty() }
+            assertEquals(listOf(hs[2]), log.all().map { it.handle })
+            // Empilement : la première vue emporte les autres
+            StackStore(java.io.File(app.filesDir, "stacks.json")).save(listOf(StackGroup(hs[1], "pile", listOf(hs[1], hs[2], hs[3]), listOf(hs[1], hs[2], hs[3]))))
+            vm = AppViewModel(app)
+            vm.refresh()
+            until("empilement") { vm.galleryUi.value.stacks[hs[1]]?.size == 3 }
+            vm.delete(listOf(hs[1]))
+            until("empilement effacé") { vm.galleryUi.value.handles.orEmpty().none { it in hs.subList(1, 4) } }
+            assertTrue(log.all().isEmpty())
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
 }

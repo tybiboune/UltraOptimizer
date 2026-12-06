@@ -120,6 +120,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                 AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
             }
             if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
+            if (ui.phoneDeleted.isNotEmpty()) PhoneDeletedBanner(ui.phoneDeleted.size, { confirm = ui.phoneDeleted }) { actions.keepOnCamera(ui.phoneDeleted) }
             when {
                 ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 ui.handles == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -163,7 +164,9 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
         }
     }
     confirm?.let { targets ->
-        ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, targets.size, targets.size), stringResource(R.string.gallery_delete),
+        // Un empilement s'efface avec toutes ses vues : le compte les inclut
+        val count = targets.sumOf { ui.stacks[it]?.size ?: 1 }
+        ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, count, count), stringResource(R.string.gallery_delete),
             { actions.delete(targets); selection = emptyList(); confirm = null }, { confirm = null }, stringResource(R.string.cancel_action), danger = true) {
             ZNote(stringResource(R.string.delete_confirm_text))
         }
@@ -274,5 +277,18 @@ private fun Modifier.pinchColumns(onStep: (Int) -> Unit): Modifier = pointerInpu
                 ev.changes.forEach { it.consume() }
             }
         } while (ev.changes.any { it.pressed })
+    }
+}
+
+/** Photos effacées de la galerie du téléphone mais encore sur la carte : les effacer du boîtier aussi, ou les garder. */
+@Composable
+private fun PhoneDeletedBanner(count: Int, onErase: () -> Unit, onKeep: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).background(ErrorRed.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+        .padding(12.dp).testTag("phone-deleted")) {
+        Text(pluralStringResource(R.plurals.phone_deleted, count, count), style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ZButton(stringResource(R.string.phone_deleted_keep), onKeep, Modifier.weight(1f), quiet = true)
+            ZButton(stringResource(R.string.phone_deleted_erase), onErase, Modifier.weight(1.4f), danger = true)
+        }
     }
 }

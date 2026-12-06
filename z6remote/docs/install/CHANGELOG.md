@@ -33,6 +33,20 @@
   Si le sélecteur de mode du boîtier n'est pas sur M, l'écran le dit et le bouton reste grisé. Le déclencheur vocal ne
   fait plus de bips réguliers (sons du système coupés pendant l'écoute), n'écoute qu'appli au premier plan et se coupe
   pendant le pinceau lumineux.
+- **Pinceau lumineux : suivi de la lumière réelle** (section « Suivi de la lumière ») : le téléphone, posé près du boîtier
+  écran tourné vers la scène, suit la source lumineuse avec sa caméra frontale (images analysées sur place, rien n'est
+  enregistré ; autorisation demandée à la mise en marche). Aucun calibrage : la correspondance entre la vue du téléphone
+  et le cadre du boîtier (angle, échelle, décalage, miroir) est recalculée en continu sur le tracé déjà fait. Si la
+  lumière s'éloigne trop du motif (tolérance **souple**, **normale** ou **stricte**) ou n'est plus vue pendant un trait,
+  l'essai est annulé : pose B refermée aussitôt (vitesse fixe : à son terme), photo ratée **effacée de la carte**, et l'on
+  recommence au début (essai n° 2, 3… jusqu'à 10 ; arrêt si la lumière n'est jamais vue). Pendant le guide, un anneau
+  orange montre où le téléphone voit la lumière, et « Lumière suivie » / « Calage… » / « Lumière non vue » ; la reprise
+  est annoncée pendant le compte à rebours. En répétition, même suivi, sans photo. Les essais ratés ne partent pas vers
+  le téléphone (transfert automatique suspendu, repris pour la photo réussie).
+- **Galerie : effacer aussi du boîtier** : les photos copiées sur le téléphone puis effacées de sa galerie (ou mises à la
+  corbeille) sont repérées à l'ouverture de la galerie du boîtier (même numéro, nom et taille) ; un bandeau propose
+  **Effacer du boîtier** (avec confirmation) ou **Garder**. Effacer un empilement (vues de mise au point, HDR…) emporte
+  désormais toutes ses vues, et la confirmation les compte.
 - **Pictogrammes des modes de prise de vue (Outils)** : chaque mode a son icône ambre en tête (retardateur, timelapse,
   jour → nuit, bracketing, pose longue, ND virtuel, double exposition, déclencheur auto — un œil qui guette —, pinceau
   lumineux — trait de lumière et lampe —, empilement — plans de netteté en perspective). Les choix aussi : mouvement,

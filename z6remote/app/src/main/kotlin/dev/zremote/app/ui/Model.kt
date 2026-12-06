@@ -236,6 +236,8 @@ data class GalleryUi(
     val stacks: Map<Int, List<Int>> = emptyMap(),
     /** Look de l'image calculée de chaque groupe ([dev.zremote.app.FUSION]…), par première vue. */
     val stackKinds: Map<Int, String> = emptyMap(),
+    /** Photos effacées de la galerie du téléphone, encore sur la carte. */
+    val phoneDeleted: List<Int> = emptyList(),
 )
 
 /** Version au look d'une photo, enregistrée sur le téléphone : [look] (identifiant) et son nom affiché. */
@@ -329,6 +331,10 @@ interface CameraActions {
     fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) {}
     /** Pose du pinceau lumineux : sensibilité et ouverture (null : celle du boîtier). */
     fun lpExposure(iso: Int, fNumber: Double?) {}
+    fun lpFollow(on: Boolean, level: Int) {}
+    /** Relevé de la caméra frontale : position 0..1 (null : rien vu), rapport largeur/hauteur de son image. */
+    fun lpSeen(x: Float?, y: Float?, aspect: Float) {}
+    fun lpFollowUnavailable() {}
     /** [rehearsal] : le guide se joue sans déclencher ; sinon pose B synchronisée. */
     fun startLightPainting(rehearsal: Boolean) {}
     fun stopLightPainting() {}
@@ -367,6 +373,8 @@ interface CameraActions {
 
 interface GalleryActions {
     fun back()
+    /** Garder sur la carte les photos effacées du téléphone (ne plus les proposer). */
+    fun keepOnCamera(handles: List<Int>) {}
     fun refresh()
     fun download(handle: Int)
     fun setAutoTransfer(mode: AutoTransfer)
@@ -435,6 +443,11 @@ data class LightPaintUi(
     /** Réglages de la pose : sensibilité basse et ouverture moyenne, pour que seule la lumière tracée s'inscrive. */
     val iso: Int = 100,
     val fNumber: Double? = 8.0,
+    /** Suivi de la lumière réelle par la caméra frontale ; au-delà de la tolérance [followLevel] (0 souple … 2 stricte), on recommence. */
+    val follow: Boolean = false,
+    val followLevel: Int = 1,
+    /** Caméra frontale indisponible (absente ou autorisation refusée). */
+    val followUnavailable: Boolean = false,
     val frame: ImageBitmap? = null,
     val run: LpRun? = null,
 )
@@ -449,4 +462,11 @@ data class LpRun(
     val rehearsal: Boolean,
     val open: Boolean,
     val frozenAtMs: Long? = null,
+    /** Essai en cours (suivi de la lumière : recommencé après un écart). */
+    val attempt: Int = 1,
+    /** Suivi : état, et dernière position vue recalée dans le cadre (0..1). */
+    val follow: dev.zremote.camera.LpFollow? = null,
+    val seen: Pair<Float, Float>? = null,
+    /** Pourquoi l'essai précédent a été annulé. */
+    val restarted: dev.zremote.camera.LpFollow? = null,
 )

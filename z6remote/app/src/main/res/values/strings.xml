@@ -692,6 +692,25 @@
     <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, bulb for %1$s s. Everything is restored afterwards.</string>
     <string name="lp_exposure_tips">Focus first (tap the live view on the subject, lit), it is not redone during the exposure. Work in the dark; in a lit room, close the aperture (f/11) or lower the ISO.</string>
     <string name="lp_rehearsal_live">Rehearsal: live view of the camera, as in a mirror</string>
+    <string name="lp_track">Light tracking</string>
+    <string name="lp_track_on">Follow the real light (front camera)</string>
+    <string name="lp_track_soft">Loose</string>
+    <string name="lp_track_normal">Normal</string>
+    <string name="lp_track_strict">Strict</string>
+    <string name="lp_track_note">Place the phone next to the camera, screen facing the scene: its front camera follows the light. If the light drifts too far from the pattern, the exposure is cancelled (bulb closed at once), the failed shot erased from the card, and the drawing starts again. Check it during a rehearsal. Nothing is recorded.</string>
+    <string name="lp_track_unavailable">Front camera unavailable (missing or permission denied): tracking is off.</string>
+    <string name="lp_track_seen">Light followed</string>
+    <string name="lp_track_warming">Locking on…</string>
+    <string name="lp_track_none">Light not seen</string>
+    <string name="lp_restart_off">Too far from the pattern: starting again</string>
+    <string name="lp_restart_lost">Light lost: starting again</string>
+    <string name="lp_off_track">Too far from the pattern: exposure cancelled</string>
+    <string name="lp_lost">Light lost: exposure cancelled</string>
+    <string name="lp_attempts" tools:ignore="PluralsCandidate">attempt %1$d</string>
+    <string name="lp_not_seen">The phone does not see the light: turn its screen towards the scene, or switch tracking off</string>
+    <string name="lp_gave_up" tools:ignore="PluralsCandidate">Stopped after %1$d attempts: loosen the tracking tolerance</string>
+    <string name="phone_deleted_erase">Erase from camera</string>
+    <string name="phone_deleted_keep">Keep</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>
@@ -779,5 +798,9 @@
     <plurals name="delete_confirm_title">
         <item quantity="one">Delete %1$d file?</item>
         <item quantity="other">Delete %1$d files?</item>
+    </plurals>
+    <plurals name="phone_deleted">
+        <item quantity="one">%1$d photo erased from the phone is still on the camera</item>
+        <item quantity="other">%1$d photos erased from the phone are still on the camera</item>
     </plurals>
 </resources>

@@ -13,6 +13,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Déclenchement à la voix (facultatif, demandé à l'activation) ; bips et vibrations du départ différé -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Pinceau lumineux : suivi de la lumière par la caméra frontale (analyse sur place, rien n'est enregistré) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Découverte Bluetooth LE des boîtiers (outil de recherche) -->

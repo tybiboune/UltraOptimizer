@@ -169,9 +169,12 @@ class NikonCamera(val client: PtpTransport) {
         try {
             delay(durationMs)
         } finally {
-            withContext(NonCancellable) { client.call(NikonOp.TERMINATE_CAPTURE, 0, 0) }
+            // Interrompue (annulée) ou à terme : refermer, puis attendre l'écriture, pour que la suite (réglages) passe
+            withContext(NonCancellable) {
+                client.call(NikonOp.TERMINATE_CAPTURE, 0, 0)
+                waitReady(timeoutMs = 60_000)
+            }
         }
-        waitReady(timeoutMs = 60_000)
     }
 
     /** Vidéo : enregistrement sur carte (0x920A) ; la visée doit être active sur les boîtiers Nikon. */

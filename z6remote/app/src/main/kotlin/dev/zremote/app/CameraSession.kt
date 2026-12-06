@@ -186,7 +186,12 @@ class CameraSession(private val app: Application) {
         c.hostControl = settings.value.phonePriority // avant toute connexion : pas de course avec la première session
     }
     val runner = SequenceRunner(scope)
-    val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { it.auto = settings.value.autoTransfer }
+    /** Copies faites dans la galerie du téléphone : pour proposer d'effacer du boîtier ce qui a été effacé du téléphone. */
+    val transferLog = TransferLog(java.io.File(app.filesDir, "transfers.json"))
+    val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { t ->
+        t.auto = settings.value.autoTransfer
+        t.onStored = { h, info, loc -> if (loc != null) transferLog.add(TransferLog.Entry(h, info.filename, info.compressedSize, loc)) }
+    }
     val presets = PresetStore(app)
     private val gallerySink = transfers.sink
 

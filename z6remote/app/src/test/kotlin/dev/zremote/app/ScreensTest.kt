@@ -186,6 +186,8 @@ class ScreensTest {
         override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { drawn = drawing; calls += "lp draw ${drawing.strokes.size}" }
         override fun startLightPainting(rehearsal: Boolean) { calls += if (rehearsal) "lp rehearse" else "lp shoot" }
         override fun lpExposure(iso: Int, fNumber: Double?) { calls += "lp exposure $iso $fNumber" }
+        override fun lpFollow(on: Boolean, level: Int) { calls += "lp follow $on $level" }
+        override fun lpFollowUnavailable() { calls += "lp follow unavailable" }
         override fun stopLightPainting() { calls += "lp stop" }
     }
 
@@ -197,6 +199,7 @@ class ScreensTest {
         override fun setAutoTransfer(mode: AutoTransfer) { calls += "auto $mode" }
         override fun clearFinished() { calls += "clear" }
         override fun delete(handles: List<Int>) { calls += "delete $handles" }
+        override fun keepOnCamera(handles: List<Int>) { calls += "keep $handles" }
         override suspend fun thumbnail(handle: Int) = thumb
         override suspend fun shot(handle: Int) = dev.zremote.camera.ShotMeta(exposureS = 1 / 250.0, fNumber = 4.0, iso = 400, biasEv = -1 / 3.0,
             focalMm = 50.0, focal35 = 75, program = 3, metering = 5, lens = "NIKKOR Z 24-70mm f/4 S", af = dev.zremote.camera.AfBox(0.62f, 0.45f, 0.1f, 0.15f))
@@ -1130,6 +1133,51 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithText("tournez le sélecteur de mode", substring = true).performScrollTo().assertExists()
         compose.onNodeWithText("Lancer la pose").performScrollTo().assertIsNotEnabled()
+    }
+
+    /** Suivi de la lumière : tolérance au choix ; pendant la pose, lumière suivie (anneau recalé) ; reprise annoncée. */
+    @Test
+    fun pinceauLumineuxSuivi() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), follow = true))
+        var ui by mutableStateOf(base)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("caméra frontale suit la lumière", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Strict").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Suivre la lumière réelle (caméra frontale)").performScrollTo().performClick()
+        assertEquals(listOf("lp follow true 2", "lp follow false 1"), rec.calls)
+        // Caméra frontale refusée : dit, tolérance masquée
+        ui = base.copy(lightPaint = base.lightPaint!!.copy(followUnavailable = true))
+        compose.waitForIdle()
+        compose.onNodeWithText("Caméra frontale indisponible", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Strict").assertDoesNotExist()
+        // Pose en cours, lumière suivie
+        val plan = heart.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
+        ui = base.copy(lightPaint = base.lightPaint!!.copy(run = dev.zremote.app.ui.LpRun(plan, 0, rehearsal = false, open = true, frozenAtMs = 4_000,
+            follow = dev.zremote.camera.LpFollow.ON_TRACK, seen = plan.at(3_900).let { it.x to it.y })))
+        compose.waitForIdle()
+        compose.onNodeWithTag("lp-track").assertTextEquals("Lumière suivie")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_suivi.png")
+        // Essai annulé : annoncé pendant le compte à rebours du suivant
+        ui = base.copy(lightPaint = base.lightPaint!!.copy(run = dev.zremote.app.ui.LpRun(plan, 0, rehearsal = false, open = false, frozenAtMs = -2_000,
+            attempt = 2, restarted = dev.zremote.camera.LpFollow.OFF_TRACK)))
+        compose.waitForIdle()
+        compose.onNodeWithTag("lp-restarted").assertTextEquals("Trop loin du motif : on recommence · essai n° 2")
+    }
+
+    /** Photos effacées du téléphone, encore sur le boîtier : bandeau, effacement confirmé, ou garder. */
+    @Test
+    fun effaceesDuTelephone() {
+        val g = FakeGallery(frame())
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList(), phoneDeleted = listOf(12, 14), stacks = mapOf(14 to listOf(14, 15, 16))), g) } }
+        compose.onNodeWithText("2 photos effacées du téléphone sont encore sur le boîtier").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_effacees.png")
+        compose.onNodeWithText("Effacer du boîtier").performClick()
+        compose.onNodeWithText("Supprimer 4 fichiers ?").assertExists()
+        compose.onAllNodesWithText("Supprimer").onLast().performClick()
+        compose.onNodeWithText("Garder").performClick()
+        assertEquals(listOf("delete [12, 14]", "keep [12, 14]"), g.calls)
     }
 
     /** Guide du pinceau lumineux, écran en paysage tourné vers le modèle : à 4 s, lumière allumée sur l'étoile. */

@@ -1,6 +1,7 @@
 package dev.zremote.app
 
 import android.app.Application
+import androidx.core.net.toUri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -101,6 +102,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -148,6 +154,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     val screen = MutableStateFlow(Screen.CAMERA)
     private val galleryHandles = MutableStateFlow<List<Int>?>(null)
+    /** Effacées du téléphone, encore sur la carte. */
+    private val phoneDeleted = MutableStateFlow<List<Int>>(emptyList())
     private val galleryError = MutableStateFlow<String?>(null)
     private val thumbs = LruCache<Int, ImageBitmap>(200)
     private val previews = LruCache<Int, ImageBitmap>(6)
@@ -249,16 +257,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
-    private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged()) { a, b -> a to b }
+    private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged(), phoneDeleted) { a, b, d -> Triple(a, b, d) }
 
     private val groupedHandles = combine(galleryHandles, stackGroups) { h, g -> StackStore.group(h, g) to g.associate { it.lead to it.kind } }
 
-    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { (grouped, kinds), e, items, s, (files, busy) ->
+    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { (grouped, kinds), e, items, s, (files, busy, gone) ->
         val (h, stacks) = grouped
         val versions = LookAlbum.versions(files).groupBy({ it.key }) { v ->
             LookVersion(v.id, v.look, mergedName(v.look) ?: s.looks.all.firstOrNull { it.id == v.look }?.name?.toString() ?: v.look)
         }
-        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, kinds.filterKeys { it in stacks })
+        GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, kinds.filterKeys { it in stacks },
+            phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
     init {
@@ -1055,18 +1064,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) =
         lpUpdate { it.copy(pace = pace, durationS = durationS, mirror = mirror) }
 
+    /** Suivi de la lumière de l'essai en cours (créé au premier relevé), et son verdict d'abandon. */
+    @Volatile private var lpFollower: dev.zremote.camera.LightFollower? = null
+    private val lpVerdict = MutableStateFlow<dev.zremote.camera.LpFollow?>(null)
+
+    private fun lpResetFollow() { lpFollower = null; lpVerdict.value = null }
+
     /**
-     * Guide du pinceau lumineux : 3 s pour se placer, puis le tracé. Répétition : sans déclencher. Pose : pose B de la
-     * durée du tracé, le guide recalé à l'ouverture de l'obturateur.
+     * Guide du pinceau lumineux : 3 s pour se placer, puis le tracé. Répétition : sans déclencher. Pose : la durée du
+     * tracé, le guide recalé à l'ouverture de l'obturateur. Avec le suivi de la lumière, un écart au motif (ou la lumière
+     * perdue) annule l'essai : pose B refermée aussitôt (vitesse fixe : à son terme), photo ratée effacée de la carte,
+     * et l'on recommence au début.
      */
     override fun startLightPainting(rehearsal: Boolean) {
         val lp = local.value.lightPaint ?: return
         if (lp.run != null) return
         val plan = lp.drawing.plan(lp.pace, lp.durationS * 1_000L) ?: return
+        val follow = lp.follow && !lp.followUnavailable
         if (rehearsal) {
-            lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = true, open = true)) }
             lpRehearsal = viewModelScope.launch {
-                try { delay(LP_LEAD_MS + plan.totalMs + 1_000) } finally { lpUpdate { it.copy(run = null) } }
+                try {
+                    var attempt = 1
+                    var why: dev.zremote.camera.LpFollow? = null
+                    while (true) {
+                        lpResetFollow()
+                        lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = true, open = true, attempt = attempt, restarted = why)) }
+                        why = withTimeoutOrNull(LP_LEAD_MS + plan.totalMs + 1_000) { lpVerdict.filterNotNull().first() } ?: break
+                        if (!follow) break
+                        attempt++
+                    }
+                } finally { lpResetFollow(); lpUpdate { it.copy(run = null) } }
             }
             return
         }
@@ -1076,24 +1103,106 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             controller.properties.value[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.let { d ->
                 if ((d.current as? PtpValue.Num)?.value != 1L && !d.writable) throw java.io.IOException(str(R.string.lp_needs_m))
             }
-            // Le boîtier est réglé pour la pose (M, vue par vue, ISO et ouverture choisis, sans AF, vitesse fixe ou pose B)
-            // juste avant l'ouverture, après le compte à rebours ; tout est rétabli ensuite.
-            update(SequenceStatus.Running(title, str(R.string.lp_get_ready)))
-            lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false)) }
-            val ms = try {
-                delay(LP_LEAD_MS)
-                update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
-                controller.lightPaintExposure(plan.totalMs, lp.iso, lp.fNumber) {
-                    lpUpdate { it.copy(run = it.run?.copy(startAtMs = nowMs(), open = true)) }
-                    update(SequenceStatus.Running(title, str(R.string.lp_bulb)))
+            // Les essais ratés ne partent pas vers le téléphone : transfert automatique suspendu, repris pour la réussie
+            val auto = session.transfers.auto
+            if (follow) session.transfers.auto = dev.zremote.camera.AutoTransfer.OFF
+            try {
+                var attempt = 1
+                var why: dev.zremote.camera.LpFollow? = null
+                var unseen = 0
+                var done: String? = null
+                while (done == null) {
+                    val r = lpAttempt(plan, lp, follow, attempt, why, title, update)
+                    if (r.verdict == null) {
+                        if (follow) for (h in r.added) runCatching { controller.objectInfo(h) }.getOrNull()
+                            ?.takeIf { session.transfers.accepts(auto, it) }?.let { session.transfers.enqueue(h, it) }
+                        val msg = str(R.string.seq_lp_done, String.format(java.util.Locale.getDefault(), "%.0f", r.ms / 1000.0))
+                        done = if (attempt > 1) msg + " · " + str(R.string.lp_attempts, attempt) else msg
+                        continue
+                    }
+                    // Essai annulé : la photo ratée est effacée de la carte
+                    lpDiscard(r.added)
+                    unseen = if (r.seen) 0 else unseen + 1
+                    if (unseen >= 2) throw java.io.IOException(str(R.string.lp_not_seen))
+                    if (attempt >= LP_MAX_ATTEMPTS) throw java.io.IOException(str(R.string.lp_gave_up, attempt))
+                    why = r.verdict
+                    attempt++
                 }
+                done.orEmpty()
             } catch (_: dev.zremote.camera.CameraController.ManualModeRequired) {
                 throw java.io.IOException(str(R.string.lp_needs_m))
             } finally {
+                session.transfers.auto = auto
+                lpResetFollow()
                 lpUpdate { it.copy(run = null) }
             }
-            str(R.string.seq_lp_done, String.format(java.util.Locale.getDefault(), "%.0f", ms / 1000.0))
         }
+    }
+
+    private class LpAttempt(val ms: Long, val added: List<Int>, val verdict: dev.zremote.camera.LpFollow?, val seen: Boolean)
+
+    /** Un essai de pose : compte à rebours, réglages, pose ; interrompu si le suivi juge la lumière hors du motif. */
+    private suspend fun lpAttempt(
+        plan: dev.zremote.camera.LightPlan, lp: dev.zremote.app.ui.LightPaintUi, follow: Boolean, attempt: Int,
+        why: dev.zremote.camera.LpFollow?, title: String, update: (SequenceStatus.Running) -> Unit,
+    ): LpAttempt = kotlinx.coroutines.coroutineScope {
+        lpResetFollow()
+        val ready = str(R.string.lp_get_ready)
+        update(SequenceStatus.Running(title, if (attempt > 1) ready + " · " + str(R.string.lp_attempts, attempt) else ready))
+        lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false, attempt = attempt, restarted = why)) }
+        val added = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val watch = launch { controller.notices.filterIsInstance<dev.zremote.camera.CameraNotice.ObjectAdded>().collect { added += it.handle } }
+        var stoppable = false
+        var verdict: dev.zremote.camera.LpFollow? = null
+        val exposure = async {
+            delay(LP_LEAD_MS)
+            update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
+            controller.lightPaintExposure(plan.totalMs, lp.iso, lp.fNumber, stoppable = follow) { s ->
+                stoppable = s
+                lpUpdate { it.copy(run = it.run?.copy(startAtMs = nowMs(), open = true)) }
+                update(SequenceStatus.Running(title, str(R.string.lp_bulb)))
+            }
+        }
+        val judge = if (follow) launch {
+            verdict = lpVerdict.filterNotNull().first()
+            update(SequenceStatus.Running(title, str(if (verdict == dev.zremote.camera.LpFollow.LOST) R.string.lp_lost else R.string.lp_off_track)))
+            if (stoppable) exposure.cancel()
+        } else null
+        val ms = try { exposure.await() } catch (e: kotlinx.coroutines.CancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (verdict == null) throw e
+            0L
+        }
+        judge?.cancel()
+        // La photo arrive sur la carte un peu après la fermeture (NEF puis JPEG)
+        if (verdict != null || follow) { withTimeoutOrNull(5_000) { while (added.isEmpty()) delay(100) }; delay(800) }
+        watch.cancel()
+        LpAttempt(ms, added.distinct(), verdict, lpFollower?.seen ?: false)
+    }
+
+    private suspend fun lpDiscard(handles: List<Int>) {
+        if (handles.isEmpty()) return
+        val r = runCatching { controller.deleteObjects(handles) }.getOrNull() ?: return
+        galleryHandles.update { it?.minus(r.deleted.toSet()) }
+        r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
+    }
+
+    override fun lpFollow(on: Boolean, level: Int) = lpUpdate { it.copy(follow = on, followLevel = level, followUnavailable = if (on) false else it.followUnavailable) }
+
+    override fun lpFollowUnavailable() = lpUpdate { it.copy(followUnavailable = true) }
+
+    override fun lpSeen(x: Float?, y: Float?, aspect: Float) {
+        val lp = local.value.lightPaint ?: return
+        val run = lp.run ?: return
+        if (!run.open || run.frozenAtMs != null) return
+        val t = nowMs() - run.startAtMs
+        if (t < 0) return
+        val f = lpFollower ?: dev.zremote.camera.LightFollower(run.plan, aspect, dev.zremote.camera.LightFollower.tolerance(run.plan.drawing, lp.followLevel))
+            .also { lpFollower = it }
+        val v = f.add(t, x, y)
+        val p = f.position
+        lpUpdate { it.copy(run = it.run?.copy(follow = v, seen = p?.let { q -> q[0] to q[1] })) }
+        if (v == dev.zremote.camera.LpFollow.OFF_TRACK || v == dev.zremote.camera.LpFollow.LOST) lpVerdict.value = v
     }
 
     override fun lpExposure(iso: Int, fNumber: Double?) = lpUpdate { it.copy(iso = iso, fNumber = fNumber) }
@@ -1522,9 +1631,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         viewModelScope.launch { reloadAlbum() }
         viewModelScope.launch {
             runCatching { controller.objectHandles() }
-                .onSuccess { galleryHandles.value = it }
+                .onSuccess { galleryHandles.value = it; checkPhoneDeleted(it) }
                 .onFailure { galleryError.value = describe(it) }
         }
+    }
+
+    /** Photos copiées dans la galerie du téléphone : la copie existe-t-elle encore (pas effacée, pas à la corbeille) ? */
+    internal var phoneCopyExists: (String) -> Boolean = { uri ->
+        runCatching {
+            getApplication<Application>().contentResolver.query(uri.toUri(), arrayOf(android.provider.MediaStore.MediaColumns._ID), null, null, null)
+                ?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(true)
+    }
+
+    /**
+     * Effacées du téléphone, encore sur la carte : la copie a disparu de la galerie, et la carte a toujours le fichier
+     * (même numéro, nom et taille). Les copies dont la carte n'a plus le fichier sont oubliées.
+     */
+    private suspend fun checkPhoneDeleted(handles: List<Int>) {
+        val present = handles.toSet()
+        val gone = withContext(Dispatchers.IO) { session.transferLog.all().filterNot { phoneCopyExists(it.uri) } }
+        val stale = ArrayList<Int>()
+        val hits = gone.mapNotNull { e ->
+            if (e.handle !in present) { stale += e.handle; return@mapNotNull null }
+            val info = runCatching { controller.objectInfo(e.handle) }.getOrNull() ?: return@mapNotNull null
+            if (info.filename == e.name && info.compressedSize == e.size) e.handle else { stale += e.handle; null }
+        }
+        withContext(Dispatchers.IO) { session.transferLog.remove(stale) }
+        phoneDeleted.value = hits.distinct()
+    }
+
+    override fun keepOnCamera(handles: List<Int>) {
+        phoneDeleted.update { it - handles.toSet() }
+        viewModelScope.launch(Dispatchers.IO) { session.transferLog.remove(handles) }
     }
 
     override fun download(handle: Int) {
@@ -1539,6 +1678,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     /** Supprime de la carte ; les fichiers en cours de transfert sont épargnés. */
     override fun delete(handles: List<Int>) {
+        // Un empilement s'efface entier : sa première vue (seule visible) emporte ses autres vues
+        val groups = stackGroups.value
+        val present = galleryHandles.value.orEmpty().toSet()
+        @Suppress("NAME_SHADOWING") val handles = handles.flatMap { h -> groups.firstOrNull { it.lead == h }?.all?.filter { it in present }?.plus(h) ?: listOf(h) }.distinct()
         val busy = session.transfers.items.value.filter { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }.map { it.handle }.toSet()
         val targets = handles.filter { it !in busy }
         val spared = handles.size - targets.size
@@ -1546,6 +1689,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val r = if (targets.isEmpty()) DeleteReport(emptyList(), emptyMap()) else controller.deleteObjects(targets)
             galleryHandles.update { it?.minus(r.deleted.toSet()) }
             r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
+            phoneDeleted.update { it - r.deleted.toSet() }
+            withContext(Dispatchers.IO) { session.transferLog.remove(r.deleted) }
             val parts = buildList {
                 if (r.deleted.isNotEmpty()) add(plural(R.plurals.deleted_files, r.deleted.size, r.deleted.size))
                 if (r.failed.isNotEmpty()) add(plural(R.plurals.delete_failed, r.failed.size, r.failed.size, r.failed.values.distinct().joinToString(", ")))
@@ -1621,6 +1766,8 @@ private const val FUSE_PX = 3024
 private const val MIC_RATE = 16_000
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
+/** Au-delà, le suivi abandonne (la tolérance est sans doute trop stricte pour la scène). */
+private const val LP_MAX_ATTEMPTS = 10
 /** Première vue de la double exposition gardée pour l'aperçu, et visée fusionnée en direct (grand côté). */
 private const val DEXP_PREVIEW_PX = 1280
 private const val DEXP_LIVE_PX = 640

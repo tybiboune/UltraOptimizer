@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -104,6 +105,23 @@ class Phase2Test {
         ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(1))
         assertEquals(frac(30, 1), ctl.lightPaintShutter(25_000)?.first)
         assertEquals(null, ctl.lightPaintShutter(45_000))
+    }
+
+    @Test
+    fun `pinceau lumineux suivi - pose B interrompue des l'ecart, tout retabli`() = run { ctl, sim, _ ->
+        val open = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        var shutter: PtpValue? = null
+        val job = CoroutineScope(Dispatchers.Default).launch {
+            ctl.lightPaintExposure(20_000, iso = 200, fNumber = 8.0, stoppable = true) { s -> shutter = sim.camera.current(NikonProp.SHUTTER_SPEED); open.complete(s) }
+        }
+        assertTrue(withTimeout(10_000) { open.await() }, "pose interruptible")
+        assertEquals(n(0xFFFFFFFFL), shutter)
+        val t0 = System.nanoTime()
+        delay(300); job.cancel(); job.join()
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 5_000, "interrompue sans attendre les 20 s")
+        assertEquals(1, sim.camera.bulbExposures)
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE)); assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        assertEquals(n(100), sim.camera.current(Prop.EXPOSURE_INDEX))
     }
 
     @Test

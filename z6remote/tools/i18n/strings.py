@@ -774,3 +774,29 @@ S.update({
     "lp_rehearsal_live": ("Rehearsal: live view of the camera, as in a mirror", "Répétition : visée du boîtier, comme dans un miroir"),
 })
 LABELLED |= {"lp_exposure_timed", "lp_exposure_bulb"}
+
+S.update({
+    "lp_track": ("Light tracking", "Suivi de la lumière"),
+    "lp_track_on": ("Follow the real light (front camera)", "Suivre la lumière réelle (caméra frontale)"),
+    "lp_track_soft": ("Loose", "Souple"),
+    "lp_track_normal": ("Normal", "Normal"),
+    "lp_track_strict": ("Strict", "Strict"),
+    "lp_track_note": ("Place the phone next to the camera, screen facing the scene: its front camera follows the light. If the light drifts too far from the pattern, the exposure is cancelled (bulb closed at once), the failed shot erased from the card, and the drawing starts again. Check it during a rehearsal. Nothing is recorded.", "Posez le téléphone près du boîtier, écran tourné vers la scène : sa caméra frontale suit la lumière. Si elle s'éloigne trop du motif, la pose est annulée (pose B refermée aussitôt), la photo ratée effacée de la carte, et le tracé recommence. Vérifiez-le pendant une répétition. Rien n'est enregistré."),
+    "lp_track_unavailable": ("Front camera unavailable (missing or permission denied): tracking is off.", "Caméra frontale indisponible (absente ou autorisation refusée) : le suivi est coupé."),
+    "lp_track_seen": ("Light followed", "Lumière suivie"),
+    "lp_track_warming": ("Locking on…", "Calage…"),
+    "lp_track_none": ("Light not seen", "Lumière non vue"),
+    "lp_restart_off": ("Too far from the pattern: starting again", "Trop loin du motif : on recommence"),
+    "lp_restart_lost": ("Light lost: starting again", "Lumière perdue : on recommence"),
+    "lp_off_track": ("Too far from the pattern: exposure cancelled", "Trop loin du motif : pose annulée"),
+    "lp_lost": ("Light lost: exposure cancelled", "Lumière perdue : pose annulée"),
+    "lp_attempts": ("attempt %1$d", "essai n° %1$d"),
+    "lp_not_seen": ("The phone does not see the light: turn its screen towards the scene, or switch tracking off", "Le téléphone ne voit pas la lumière : tournez son écran vers la scène, ou coupez le suivi"),
+    "lp_gave_up": ("Stopped after %1$d attempts: loosen the tracking tolerance", "Arrêt après %1$d essais : assouplissez la tolérance du suivi"),
+    "phone_deleted_erase": ("Erase from camera", "Effacer du boîtier"),
+    "phone_deleted_keep": ("Keep", "Garder"),
+})
+LABELLED |= {"lp_attempts", "lp_gave_up"}
+P.update({
+    "phone_deleted": ({"one": "%1$d photo erased from the phone is still on the camera", "other": "%1$d photos erased from the phone are still on the camera"}, {"one": "%1$d photo effacée du téléphone est encore sur le boîtier", "other": "%1$d photos effacées du téléphone sont encore sur le boîtier"}),
+})

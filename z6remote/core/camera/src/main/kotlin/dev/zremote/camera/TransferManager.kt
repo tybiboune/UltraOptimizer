@@ -28,6 +28,8 @@ interface TransferTarget {
     val out: OutputStream
     fun commit()
     fun abort()
+    /** Où le fichier est rangé (adresse dans la galerie du téléphone), si la destination le dit. */
+    val location: String? get() = null
 }
 
 /** Fournit la destination de chaque fichier (MediaStore sur Android, dossier sur JVM). */
@@ -48,6 +50,8 @@ class TransferManager(
     private val maxAttempts: Int = 3,
 ) {
     @Volatile var auto: AutoTransfer = AutoTransfer.OFF
+    /** Appelé après chaque fichier enregistré : numéro sur la carte, informations, emplacement ([TransferTarget.location]). */
+    @Volatile var onStored: ((handle: Int, info: ObjectInfo, location: String?) -> Unit)? = null
 
     private val _items = MutableStateFlow<List<TransferItem>>(emptyList())
     val items: StateFlow<List<TransferItem>> = _items.asStateFlow()
@@ -99,6 +103,7 @@ class TransferManager(
                 controller.download(handle, t.out) { pos -> set(handle) { it.copy(transferred = pos) } }
                 t.out.close()
                 t.commit()
+                runCatching { onStored?.invoke(handle, info, t.location) }
                 set(handle) { it.copy(transferred = it.size, state = TransferState.DONE) }
                 return
             } catch (e: CancellationException) {
