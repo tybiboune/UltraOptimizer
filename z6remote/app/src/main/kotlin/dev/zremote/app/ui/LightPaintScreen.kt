@@ -101,6 +101,8 @@ private val LP_PRESETS = listOf(
 )
 private val LP_ISOS = listOf(100, 200, 400, 800)
 private val LP_APERTURES = listOf(5.6, 8.0, 11.0, null)
+/** Durée de chaque vue des poses enchaînées (s). */
+private val LP_FRAMES = listOf(0.25f, 0.5f, 1f)
 
 /**
  * Vitesse fixe que prendra la pose (s) : la plus courte, jusqu'à 30 s, qui couvre le tracé, parmi celles du boîtier
@@ -246,6 +248,20 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             }
             ZNote(stringResource(R.string.lp_pinch_hint))
         }
+        // Prise de vue : une pose B (aucune image du boîtier pendant la pose) ou des vues courtes enchaînées
+        ZSection(stringResource(R.string.lp_mode)) {
+            ZChoices(listOf(
+                MenuOption(stringResource(R.string.lp_chain), lp.chain) { actions.lpChain(true, lp.frameS) },
+                MenuOption(stringResource(R.string.lp_single), !lp.chain) { actions.lpChain(false, lp.frameS) },
+            ), columns = 1)
+            if (lp.chain) {
+                ZChoices(LP_FRAMES.map { f -> MenuOption(if (f < 1f) "1/${(1 / f).toInt()} s" else "${f.toInt()} s", f == lp.frameS) { actions.lpChain(true, f) } })
+                plan?.let { pl ->
+                    ZNote(stringResource(R.string.lp_chain_note, ((pl.totalMs / 1000f) / lp.frameS).toInt().coerceAtLeast(1) + 1,
+                        String.format(locale, "%.2f", lp.frameS).trimEnd('0').trimEnd(',', '.')))
+                }
+            }
+        }
         // Réglages de la pose : l'appli règle le boîtier (M, ISO, ouverture, sans AF, vitesse ou pose B), puis rétablit
         ZSection(stringResource(R.string.lp_exposure)) {
             ZNote(stringResource(R.string.lp_iso))
@@ -253,7 +269,8 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             ZNote(stringResource(R.string.lp_aperture))
             val keep = stringResource(R.string.lp_keep)
             ZChoices(LP_APERTURES.map { f -> MenuOption(if (f == null) keep else "f/" + (if (f % 1.0 == 0.0) "${f.toInt()}" else "$f"), f == lp.fNumber) { actions.lpExposure(lp.iso, f) } })
-            plan?.let { pl ->
+            if (lp.chain) ZNote(stringResource(R.string.lp_chain_exposure, String.format(locale, "%.2f", lp.frameS).trimEnd('0').trimEnd(',', '.')))
+            else plan?.let { pl ->
                 val drawn = String.format(locale, "%.1f", pl.totalMs / 1000.0)
                 val shutter = lpShutterSeconds(camera, pl.totalMs)
                 ZNote(if (shutter != null) stringResource(R.string.lp_exposure_timed, String.format(locale, "%.0f", shutter), drawn)
@@ -295,6 +312,17 @@ private fun LpTrackSection(lp: LightPaintUi, actions: CameraActions) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) then()
         else { pending = then; ask.launch(Manifest.permission.CAMERA) }
     }
+    if (lp.chain) {
+        // Poses enchaînées : le suivi se fait sur les vues du boîtier, sans la caméra frontale
+        ZSection(stringResource(R.string.lp_track)) {
+            ZChoices(listOf(MenuOption(stringResource(R.string.lp_track_on), lp.follow) { actions.lpFollow(!lp.follow, lp.followLevel) }), columns = 1)
+            if (lp.follow) ZChoices(listOf(R.string.lp_track_soft, R.string.lp_track_normal, R.string.lp_track_strict).mapIndexed { i, r ->
+                MenuOption(stringResource(r), i == lp.followLevel) { actions.lpFollow(true, i) }
+            })
+            ZNote(stringResource(R.string.lp_chain_track_note))
+        }
+        return
+    }
     ZSection(stringResource(R.string.lp_track)) {
         val usable = !lp.followUnavailable
         val live = lp.liveBack && usable
@@ -324,7 +352,7 @@ private fun rememberLpStart(lp: LightPaintUi, actions: CameraActions): (Boolean)
         actions.startLightPainting(rehearsal)
     }
     return { r ->
-        val wants = (lp.liveBack || lp.follow) && !lp.followUnavailable
+        val wants = !lp.chain && (lp.liveBack || lp.follow) && !lp.followUnavailable
         if (wants && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             rehearsal = r; ask.launch(Manifest.permission.CAMERA)
         } else actions.startLightPainting(r)
@@ -354,7 +382,9 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
     Beeper(cue, live)
 
     // Caméra frontale : elle tourne pendant tout le guide (prête à l'ouverture) ; relevés et cumul dès l'ouverture
-    val tracking = (lp.follow || lp.liveBack) && !lp.followUnavailable
+    // Poses enchaînées : retour du boîtier (vues cumulées par le modèle de vue), pas de caméra frontale
+    val chained = run.frames != null
+    val tracking = !chained && (lp.follow || lp.liveBack) && !lp.followUnavailable
     val composite = remember { LightComposite() }
     LaunchedEffect(run.attempt) { composite.reset() }
     SideEffect { composite.recording = lp.liveBack && run.open && !waiting && t >= 0 && !c.end }
@@ -382,7 +412,7 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
                 stringResource(R.string.lp_attempts, run.attempt), Modifier.align(Alignment.Center).padding(24.dp).testTag("lp-restarted"),
                 color = Color(0xFFFF6B6B), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
-        if (tracking && run.open && t >= 0) {
+        if ((tracking || chained && lp.follow) && run.open && t >= 0) {
             val (label, ink) = when (run.follow) {
                 LpFollow.ON_TRACK -> stringResource(R.string.lp_track_seen) to LightInk
                 LpFollow.OFF_TRACK -> stringResource(R.string.lp_off_track) to Color(0xFFFF6B6B)
@@ -392,7 +422,10 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
             Text(label, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 22.dp).testTag("lp-track"), color = ink,
                 style = MaterialTheme.typography.bodyMedium)
         }
-        if (shown != null && run.open && t >= 0) Text(stringResource(if (run.warp != null) R.string.lp_live_note else R.string.lp_live_aligning),
+        if (chained && run.open && t >= 0) Text(stringResource(R.string.lp_chain_live, run.frames ?: 0),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).testTag("lp-live"),
+            color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+        else if (shown != null && run.open && t >= 0) Text(stringResource(if (run.warp != null) R.string.lp_live_note else R.string.lp_live_aligning),
             Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).testTag("lp-live"),
             color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
         else if (run.rehearsal && liveFrame != null) Text(stringResource(R.string.lp_rehearsal_live), Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
@@ -411,7 +444,7 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap
             Text(word, style = state, color = ink)
             Text(note, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA))
             val clock = String.format(locale, "%.1f / %.1f s", (if (run.open) t else 0L).coerceAtLeast(0) / 1000.0, plan.totalMs / 1000.0)
-            Text(stringResource(if (run.rehearsal) R.string.lp_rehearsal else R.string.lp_bulb) + " · " + clock,
+            Text(stringResource(if (run.rehearsal) R.string.lp_rehearsal else if (chained) R.string.lp_chain_running else R.string.lp_bulb) + " · " + clock,
                 style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA))
         }
         val progress = if (run.open) (t.toFloat() / plan.totalMs).coerceIn(0f, 1f) else 0f

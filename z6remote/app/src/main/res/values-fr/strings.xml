@@ -717,6 +717,18 @@
     <string name="lp_gave_up" tools:ignore="PluralsCandidate">Arrêt après %1$d essais : assouplissez la tolérance du suivi</string>
     <string name="phone_deleted_erase">Effacer du boîtier</string>
     <string name="phone_deleted_keep">Garder</string>
+    <string name="lp_version">Pinceau lumineux</string>
+    <string name="lp_mode">Prise de vue</string>
+    <string name="lp_chain">Poses enchaînées (retour du boîtier)</string>
+    <string name="lp_single">Une seule pose (B)</string>
+    <string name="lp_chain_note" tools:ignore="PluralsCandidate">Environ %1$d vues de %2$s s, à la suite. Chaque vue s’affiche sur le téléphone dès qu’elle arrive, la traînée se construisant sous le dessin ; à la fin le téléphone les fusionne en pleine définition, les courts temps morts entre vues comblés le long du dessin pour que le trait reste continu. Les vues restent sur la carte ; la fusion va dans la galerie.</string>
+    <string name="lp_chain_exposure" tools:ignore="PluralsCandidate">Chaque vue est posée %1$s s : réglez ISO et ouverture pour cette durée (la lumière ambiante ne compte qu’une fois dans la fusion).</string>
+    <string name="lp_chain_track_note">La traînée vue dans chaque vue du boîtier est comparée au dessin sur le temps de cette vue. Avec « Recommencer », un écart arrête la série, efface ses vues de la carte, et le tracé reprend au début.</string>
+    <string name="lp_chain_running">Poses enchaînées</string>
+    <string name="lp_chain_live" tools:ignore="PluralsCandidate">Pose en direct · vues du boîtier : %1$d</string>
+    <string name="lp_chain_no_frames">Pas assez de vues reçues du boîtier pour la fusion</string>
+    <string name="lp_fusing" tools:ignore="PluralsCandidate">Fusion de la vue %1$d / %2$d</string>
+    <string name="seq_lp_chain_done" tools:ignore="PluralsCandidate">Pinceau lumineux : %1$d vues fusionnées, %2$d raccords</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>

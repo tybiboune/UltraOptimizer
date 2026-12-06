@@ -222,7 +222,7 @@ function renderSmartSide(){
 /* ======================= Pinceau lumineux ======================= */
 // Minutage : mêmes règles que LightPainting.kt
 const MIN_GAP=800,MAX_GAP=2500,GAP_PER_UNIT=2000,AUTO_PER_UNIT=4000,MIN_STROKE=400,TAIL=300,ASPECT=1.5;
-const L={strokes:[],pace:'drawn',dur:0,mirror:true,live:true,phase:'edit',t0:0,plan:null,rehearsal:false};
+const L={strokes:[],pace:'drawn',dur:0,mirror:true,live:true,chain:true,frame:.5,phase:'edit',t0:0,plan:null,rehearsal:false};
 const dist=(a,b)=>Math.hypot((a.x-b.x)*ASPECT,a.y-b.y);
 const slen=s=>{let l=0;for(let i=1;i<s.length;i++)l+=dist(s[i-1],s[i]);return l};
 function plan(strokes,pace,durMs){
@@ -277,15 +277,20 @@ function renderLp(){
    <div class="sub"><span>Rythme</span><div class="opts"><button class="opt ${L.pace==='drawn'?'on':''}" data-pace="drawn">Du dessin</button><button class="opt ${L.pace==='even'?'on':''}" data-pace="even">Régulier</button></div></div>
    <div class="sub"><span>Durée du tracé</span><div class="opts">${DURS.map(d=>`<button class="opt ${d===L.dur?'on':''}" data-dur="${d}">${d?d+' s':'Auto'}</button>`).join('')}</div></div>
    <div class="sub"><span>Écran face au modèle</span><div class="opts"><button class="opt chk ${L.mirror?'on':''}" id="mir">Miroir</button></div></div>
-   <div class="sub"><span>Caméra du téléphone</span><div class="opts"><button class="opt chk ${L.live?'on':''}" id="live">Pose en direct (lumière cumulée)</button></div>
-     <p style="font-size:10px;color:#aaa;margin:4px 0 0">Le boîtier n'envoie rien pendant la pose : la caméra frontale la reconstitue, recalée sur le cadrage, sous le dessin, et vérifie que la lumière suit le trait au bon moment.</p></div>
+   <div class="sub"><span>Prise de vue</span><div class="opts"><button class="opt ${L.chain?'on':''}" id="chain">Poses enchaînées (retour du boîtier)</button><button class="opt ${L.chain?'':'on'}" id="single">Une seule pose (B)</button></div>
+     ${L.chain?`<div class="opts" style="margin-top:4px">${[.25,.5,1].map(f=>`<button class="opt ${f===L.frame?'on':''}" data-frame="${f}">${f<1?'1/'+(1/f)+' s':'1 s'}</button>`).join('')}</div>
+     <p style="font-size:10px;color:#aaa;margin:4px 0 0">Vues courtes à la suite : chacune s'affiche dès qu'elle arrive, la traînée se construit sous le dessin ; à la fin le téléphone les fusionne, les temps morts comblés le long du dessin.</p>`:''}</div>
+   ${L.chain?'':`<div class="sub"><span>Caméra du téléphone</span><div class="opts"><button class="opt chk ${L.live?'on':''}" id="live">Pose en direct (lumière cumulée)</button></div>
+     <p style="font-size:10px;color:#aaa;margin:4px 0 0">Le boîtier n'envoie rien pendant la pose : la caméra frontale la reconstitue, recalée sur le cadrage, sous le dessin, et vérifie que la lumière suit le trait au bon moment.</p></div>`}
    <div style="display:flex;gap:6px"><button class="go alt" id="rehearse" style="flex:1">Répéter</button><button class="go" id="shoot" style="flex:1.4">Lancer la pose</button></div>`;
   $('undo').onclick=()=>{L.strokes.pop();paint()};$('clear').onclick=()=>{L.strokes=[];tBase=null;paint()};
   tools.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{L.strokes=preset(b.dataset.pre);tBase=null;paint()});
   sheet.querySelectorAll('[data-pace]').forEach(b=>b.onclick=()=>{L.pace=b.dataset.pace;renderLp()});
   sheet.querySelectorAll('[data-dur]').forEach(b=>b.onclick=()=>{L.dur=+b.dataset.dur;renderLp()});
   $('mir').onclick=()=>{L.mirror=!L.mirror;renderLp()};
-  $('live').onclick=()=>{L.live=!L.live;renderLp()};
+  if($('live'))$('live').onclick=()=>{L.live=!L.live;renderLp()};
+  $('chain').onclick=()=>{L.chain=true;renderLp()};$('single').onclick=()=>{L.chain=false;renderLp()};
+  sheet.querySelectorAll('[data-frame]').forEach(b=>b.onclick=()=>{L.frame=+b.dataset.frame;renderLp()});
   $('rehearse').onclick=()=>startGuide(true);$('shoot').onclick=()=>startGuide(false);
   paint();
 }
@@ -302,7 +307,10 @@ function startGuide(rehearsal){
   const gc=$('gc').getContext('2d');
   // Pose en direct (simulée) : lumière réelle un peu en retard et tremblée, cumulée comme sur le capteur
   const acc=document.createElement('canvas');acc.width=800;acc.height=370;const ac=acc.getContext('2d');let prevL=null;
-  const showLive=L.live&&!rehearsal;
+  const showLive=(L.live||L.chain)&&!rehearsal;
+  // Poses enchaînées (simulées) : vues de L.frame s, 0,2 s de temps mort ; chaque vue n'apparaît qu'une fois reçue,
+  // le temps mort comblé (pont, un peu plus fin) le long du dessin
+  const period=L.frame*1000+200;let pend=[],shownK=-1,nFrames=0;
   // repère du dessin dans l'écran : cadre 3:2 centré, retourné en miroir si l'écran fait face au modèle
   const X=x=>122+(L.mirror?1-x:x)*555,Y=y=>y*370;
   function path(s,a,b){gc.beginPath();for(let i=a;i<=b&&i<s.length;i++){i===a?gc.moveTo(X(s[i].x),Y(s[i].y)):gc.lineTo(X(s[i].x),Y(s[i].y))}}
@@ -310,11 +318,21 @@ function startGuide(rehearsal){
     const now=performance.now(),t=now-start,p=L.plan;gc.clearRect(0,0,800,370);gc.lineCap=gc.lineJoin='round';
     if(showLive&&t>=0){
       const r=cursorAt(p,t-220),w=Math.sin(now/260)*.012;
+      if(L.chain){
+        const k=Math.floor(t/period),inGap=t-k*period>L.frame*1000;
+        if(r.on&&!r.end)pend.push([X(r.x+w),Y(r.y+w*.8),inGap]);else pend.push(null);
+        if(k>shownK){ // vue précédente reçue : on l'ajoute, pont compris
+          ac.strokeStyle='#ffb347';ac.lineCap='round';ac.shadowColor='#ffb347';ac.shadowBlur=10;
+          for(let i=1;i<pend.length;i++){const a=pend[i-1],b=pend[i];if(!a||!b)continue;ac.lineWidth=b[2]?3:4;ac.beginPath();ac.moveTo(a[0],a[1]);ac.lineTo(b[0],b[1]);ac.stroke()}
+          pend=pend.slice(-1);shownK=k;nFrames=k}
+        prevL=r.on&&!r.end?[X(r.x+w),Y(r.y+w*.8)]:null;
+      }else{
       if(r.on&&!r.end){const lx=X(r.x+w),ly=Y(r.y+w*.8);ac.strokeStyle='#ffb347';ac.lineWidth=4;ac.lineCap='round';ac.shadowColor='#ffb347';ac.shadowBlur=10;
         if(prevL){ac.beginPath();ac.moveTo(prevL[0],prevL[1]);ac.lineTo(lx,ly);ac.stroke()}prevL=[lx,ly]}else prevL=null;
+      }
       gc.drawImage(acc,0,0);
       const c0=cursorAt(p,t),d=prevL?Math.hypot(prevL[0]-X(c0.x),prevL[1]-Y(c0.y))/370:0;
-      $('glive').textContent=t<1500?'Pose en direct · caméra du téléphone (recalage…)':'Pose en direct · caméra du téléphone, recalée sur le cadrage';
+      $('glive').textContent=L.chain?'Pose en direct · vues du boîtier : '+nFrames:t<1500?'Pose en direct · caméra du téléphone (recalage…)':'Pose en direct · caméra du téléphone, recalée sur le cadrage';
       const tr=$('gtrack');if(t<1500){tr.textContent='Calage…';tr.style.color='#888'}else if(d<.12){tr.textContent='Lumière suivie';tr.style.color='#7FE3FF'}else{tr.textContent='Hors du motif';tr.style.color='#ff6b6b'}
       if(prevL){gc.strokeStyle=d<.12?'#ff9f43':'#ff4d4d';gc.lineWidth=3;gc.beginPath();gc.arc(prevL[0],prevL[1],15,0,7);gc.stroke()}
     }

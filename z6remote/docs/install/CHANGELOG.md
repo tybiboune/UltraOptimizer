@@ -1,5 +1,15 @@
 # Version suivante (en cours)
 
+- **Pinceau lumineux en poses enchaînées** (choix par défaut, « Prise de vue ») : au lieu d'une seule pose B, des vues
+  de **1/4, 1/2 ou 1 s** prises à la suite (vue de fond pendant le compte à rebours, lumière éteinte). Chaque vue
+  s'affiche sur le téléphone dès qu'elle arrive (vignette du boîtier) : la traînée réelle se construit sous le dessin,
+  sans caméra frontale. Les **temps morts** entre deux vues sont comblés : la traînée de chaque vue est repérée (bouts,
+  couleur, épaisseur), et un **pont** suit la courbe du dessin entre la fin d'une vue et le début de la suivante, décalé
+  pour coller aux bouts réels (courbe d'Hermite sans dessin) ; pas de pont si la lumière devait être éteinte ou si les
+  bouts sont trop loin. À la fin, **fusion sur le téléphone** en pleine définition (« éclaircir », fond d'une seule vue),
+  enregistrée dans la galerie (version « Pinceau lumineux » de la série, regroupée sous la première vue) ; les vues
+  restent sur la carte. Le **suivi** compare la traînée de chaque vue au dessin sur son temps : avec « Recommencer », un
+  écart (deux vues de suite) ou la lumière perdue arrête la série, efface ses vues, et le tracé reprend.
 - **Déclenchement intelligent sur les personnes** (tuile « Déclench. auto », choix **Visage** et **Geste**) : la visée
   est analysée sur le téléphone (ML Kit, modèles embarqués : hors ligne, sans services Google).
   **Visage** : attendre le **sourire**, les **yeux ouverts** ou les deux, de **tous** les visages (photo de groupe sans

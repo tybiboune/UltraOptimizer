@@ -190,6 +190,7 @@ class ScreensTest {
         override fun lpFollow(on: Boolean, level: Int) { calls += "lp follow $on $level" }
         override fun lpFollowUnavailable() { calls += "lp follow unavailable" }
         override fun lpLiveBack(on: Boolean) { calls += "lp live $on" }
+        override fun lpChain(chain: Boolean, frameS: Float) { calls += "lp chain $chain $frameS" }
         override fun stopLightPainting() { calls += "lp stop" }
     }
 
@@ -1057,6 +1058,48 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_pose_directe.png")
     }
 
+    /**
+     * Poses enchaînées : réglage (durée des vues, nombre annoncé), suivi sur les vues du boîtier ; pendant la série, la
+     * lumière cumulée des vues reçues sous le dessin, et leur nombre.
+     */
+    @Test
+    @Config(qualifiers = "+land")
+    fun pinceauLumineuxPosesEnchainees() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
+        val plan = heart.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame()))
+        var ui by mutableStateOf(base)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Environ 21 vues de 0,5 s", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("1/4 s").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Une seule pose (B)").performScrollTo().performClick()
+        compose.onNodeWithText("La traînée vue dans chaque vue du boîtier", substring = true).performScrollTo().assertExists()
+        assertEquals(listOf("lp chain true 0.25", "lp chain false 0.5"), rec.calls)
+        // Série en cours : vues du boîtier cumulées (ici les 4 premières secondes du cœur, raccords compris)
+        val w = 480; val h = 320
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(android.graphics.Color.rgb(22, 20, 28))
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(255, 176, 64); strokeWidth = 4f; style = android.graphics.Paint.Style.STROKE
+        }
+        var prev: Pair<Float, Float>? = null
+        var t = 0L
+        while (t <= 4_000) {
+            val c = plan.at(t)
+            if (c.on) { val p = c.x * w to c.y * h; prev?.let { (px, py) -> canvas.drawLine(px, py, p.first, p.second, paint) }; prev = p } else prev = null
+            t += 40
+        }
+        ui = base.copy(lightPaint = base.lightPaint!!.copy(follow = true, run = dev.zremote.app.ui.LpRun(plan, 0, rehearsal = false, open = true,
+            frozenAtMs = 4_000, follow = dev.zremote.camera.LpFollow.ON_TRACK, seen = plan.at(3_900).let { it.x to it.y },
+            warp = listOf(1f, 0f, 0f, 0f, 1f, 0f), liveImage = bmp.asImageBitmap(), frames = 8)))
+        compose.waitForIdle()
+        compose.onNodeWithTag("lp-live").assertTextEquals("Pose en direct · vues du boîtier : 8")
+        compose.onNodeWithTag("lp-track").assertTextEquals("Lumière suivie")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_poses_enchainees.png")
+    }
+
     /** Pinceau lumineux : modèles (dont l'infini), taille aux boutons, plein cadre, pincement à deux doigts. */
     @Test
     fun pinceauLumineuxTaille() {
@@ -1163,7 +1206,7 @@ class ScreensTest {
     fun pinceauLumineuxReglagesPose() {
         val rec = Recorder()
         val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
-        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame()))
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), chain = false))
         var ui by mutableStateOf(base)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithContentDescription("400").performScrollTo().performClick()
@@ -1184,7 +1227,7 @@ class ScreensTest {
     fun pinceauLumineuxSuivi() {
         val rec = Recorder()
         val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
-        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), follow = true))
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame(), follow = true, chain = false))
         var ui by mutableStateOf(base)
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithText("la caméra frontale du téléphone la reconstitue", substring = true).performScrollTo().assertExists()

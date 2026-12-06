@@ -338,6 +338,8 @@ interface CameraActions {
     fun lpFollow(on: Boolean, level: Int) {}
     /** Pose en direct : la caméra frontale montre la lumière cumulée pendant la pose. */
     fun lpLiveBack(on: Boolean) {}
+    /** Poses enchaînées ([chain]) de [frameS] s, ou une seule pose. */
+    fun lpChain(chain: Boolean, frameS: Float) {}
     /** Relevé de la caméra frontale : position 0..1 (null : rien vu), rapport largeur/hauteur de son image. */
     fun lpSeen(x: Float?, y: Float?, aspect: Float) {}
     fun lpFollowUnavailable() {}
@@ -461,6 +463,13 @@ data class LightPaintUi(
      * cumulée, basse définition), recalée dans le cadre du boîtier, sous le dessin.
      */
     val liveBack: Boolean = true,
+    /**
+     * Poses enchaînées : au lieu d'une pose B, des vues de [frameS] s prises l'une après l'autre ; chacune paraît sur
+     * le téléphone dès qu'elle est enregistrée (la pose se construit sous les yeux, vue du boîtier), et la photo finale
+     * est leur fusion sur le téléphone, les temps morts entre vues comblés en suivant le dessin.
+     */
+    val chain: Boolean = true,
+    val frameS: Float = 0.5f,
     val frame: ImageBitmap? = null,
     val run: LpRun? = null,
 )
@@ -482,8 +491,10 @@ data class LpRun(
     val seen: Pair<Float, Float>? = null,
     /** Recalage de l'image du téléphone dans le cadre du boîtier (voir [dev.zremote.camera.LightFollower.warp]). */
     val warp: List<Float>? = null,
-    /** Pose en direct imposée (captures d'essai) ; sinon celle de la caméra frontale. */
+    /** Pose en direct : vues du boîtier cumulées (poses enchaînées) ; sinon celle de la caméra frontale. */
     val liveImage: ImageBitmap? = null,
+    /** Poses enchaînées : vues reçues et cumulées. */
+    val frames: Int? = null,
     /** Pourquoi l'essai précédent a été annulé. */
     val restarted: dev.zremote.camera.LpFollow? = null,
 )

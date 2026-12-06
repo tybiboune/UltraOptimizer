@@ -9,6 +9,7 @@ import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PtpValue
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,6 +77,7 @@ class AutomationTest {
             vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
             vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 1, false)
             vm.lpExposure(400, 11.0)
+            vm.lpChain(false, 0.5f)
             vm.startLightPainting(rehearsal = false)
             until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }
             val during = vm.cameraUi.value.properties
@@ -84,6 +86,49 @@ class AutomationTest {
             assertEquals(PtpValue.Num(1100), during[Prop.F_NUMBER]?.current)
             until("fin de la pose") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
             (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok); assertTrue(it.summary, "1 s" in it.summary) }
+            until("réglages rétablis") {
+                listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER).all { vm.cameraUi.value.properties[it]?.current == before[it]?.current }
+            }
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Pinceau lumineux en poses enchaînées sur la démo : une vue de fond, puis des vues de 1/2 s jusqu'au bout du tracé,
+     * chacune ajoutée à la pose en direct ; à la fin, la fusion est enregistrée (album du téléphone) et la série
+     * regroupée sous la première vue ; réglages rétablis.
+     */
+    @Test
+    fun pinceauLumineuxPosesEnchainees() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val saved = java.util.Collections.synchronizedList(mutableListOf<String>())
+        vm.album = object : PhotoAlbum {
+            override fun save(name: String, bytes: ByteArray) { saved += name }
+            override fun list(): List<Pair<Long, String>> = saved.mapIndexed { i, n -> i.toLong() to n }
+            override fun image(id: Long, max: Int): android.graphics.Bitmap? = null
+            override fun delete(id: Long) = false
+        }
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            val before = vm.cameraUi.value.properties
+            vm.openLightPainting()
+            vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
+            vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 2, false)
+            vm.lpExposure(400, 11.0)
+            vm.lpChain(true, 0.5f)
+            vm.startLightPainting(rehearsal = false)
+            until("vues reçues") { (vm.cameraUi.value.lightPaint?.run?.frames ?: 0) >= 1 }
+            assertNotNull(vm.cameraUi.value.lightPaint?.run?.liveImage)
+            until("fin de la série") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok); assertTrue(it.summary, "vues fusionnées" in it.summary) }
+            assertTrue(saved.toString(), saved.any { it.endsWith("_lp.jpg") })
+            val group = vm.stackGroups.value.first()
+            assertEquals(LP, group.kind)
+            assertTrue("vues de la série : ${group.members}", group.members.size >= 3)
             until("réglages rétablis") {
                 listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER).all { vm.cameraUi.value.properties[it]?.current == before[it]?.current }
             }
@@ -109,6 +154,7 @@ class AutomationTest {
             vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
             vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 10, false)
             vm.lpFollow(true, 1)
+            vm.lpChain(false, 0.5f)
             vm.startLightPainting(rehearsal = false)
             until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }
             val end = System.currentTimeMillis() + 30_000
