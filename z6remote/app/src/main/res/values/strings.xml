@@ -741,6 +741,23 @@
     <string name="process_failed_title">%1$s failed</string>
     <string name="process_done_where">Saved on the phone (Pictures › ZRemote), and in the gallery under Made on the phone.</string>
     <string name="process_view">View</string>
+    <string name="thumb_unreadable">No preview</string>
+    <string name="gallery_tab_card">Card</string>
+    <string name="gallery_tab_phone">Phone</string>
+    <string name="filter_all">All</string>
+    <string name="filter_raw">RAW (NEF)</string>
+    <string name="filter_video">Video</string>
+    <string name="filter_other">Other</string>
+    <string name="filter_count" tools:ignore="PluralsCandidate">%1$s · %2$d</string>
+    <string name="gallery_copy">Copy to phone</string>
+    <string name="gallery_on_phone">copied to the phone</string>
+    <string name="phone_where">On the phone, in Pictures › ZRemote</string>
+    <string name="phone_copies">Copies and look versions</string>
+    <string name="phone_empty">Nothing on the phone yet. In the Card tab, long-press photos (JPEG or NEF) and tap Copy to phone, or turn on automatic transfer.</string>
+    <string name="phone_only">Only on the phone</string>
+    <string name="phone_also_card">Also on the card</string>
+    <string name="phone_undated">Date unknown</string>
+    <string name="phone_delete_text">Deleted from the phone only: the card is not touched.</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>
@@ -832,5 +849,21 @@
     <plurals name="phone_deleted">
         <item quantity="one">%1$d photo erased from the phone is still on the camera</item>
         <item quantity="other">%1$d photos erased from the phone are still on the camera</item>
+    </plurals>
+    <plurals name="transfers_added">
+        <item quantity="one">%1$d file queued for copy to the phone</item>
+        <item quantity="other">%1$d files queued for copy to the phone</item>
+    </plurals>
+    <plurals name="phone_files_deleted">
+        <item quantity="one">%1$d file deleted from the phone</item>
+        <item quantity="other">%1$d files deleted from the phone</item>
+    </plurals>
+    <plurals name="phone_delete_title">
+        <item quantity="one">Delete %1$d file from the phone?</item>
+        <item quantity="other">Delete %1$d files from the phone?</item>
+    </plurals>
+    <plurals name="phone_only_count">
+        <item quantity="one">%1$d only here</item>
+        <item quantity="other">%1$d only here</item>
     </plurals>
 </resources>

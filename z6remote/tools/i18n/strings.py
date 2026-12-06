@@ -839,3 +839,29 @@ S.update({
     "process_view": ("View", "Voir"),
 })
 LABELLED |= {"processing_step"}
+S.update({
+    "thumb_unreadable": ("No preview", "Aperçu illisible"),
+    "gallery_tab_card": ("Card", "Carte SD"),
+    "gallery_tab_phone": ("Phone", "Téléphone"),
+    "filter_all": ("All", "Tout"),
+    "filter_raw": ("RAW (NEF)", "RAW (NEF)"),
+    "filter_video": ("Video", "Vidéo"),
+    "filter_other": ("Other", "Autres"),
+    "filter_count": ("%1$s · %2$d", "%1$s · %2$d"),
+    "gallery_copy": ("Copy to phone", "Rapatrier"),
+    "gallery_on_phone": ("copied to the phone", "copiée sur le téléphone"),
+    "phone_where": ("On the phone, in Pictures › ZRemote", "Sur le téléphone, dans Images › ZRemote"),
+    "phone_copies": ("Copies and look versions", "Copies et versions au look"),
+    "phone_empty": ("Nothing on the phone yet. In the Card tab, long-press photos (JPEG or NEF) and tap Copy to phone, or turn on automatic transfer.", "Rien sur le téléphone pour l’instant. Dans l’onglet Carte SD, appui long sur des photos (JPEG ou NEF) puis Rapatrier, ou activez le transfert automatique."),
+    "phone_only": ("Only on the phone", "Uniquement sur le téléphone"),
+    "phone_also_card": ("Also on the card", "Aussi sur la carte"),
+    "phone_undated": ("Date unknown", "Date inconnue"),
+    "phone_delete_text": ("Deleted from the phone only: the card is not touched.", "Effacé du téléphone seulement : la carte n’est pas touchée."),
+})
+LABELLED |= {"filter_count"}
+P.update({
+    "transfers_added": ({"one": "%1$d file queued for copy to the phone", "other": "%1$d files queued for copy to the phone"}, {"one": "%1$d fichier ajouté aux transferts vers le téléphone", "other": "%1$d fichiers ajoutés aux transferts vers le téléphone"}),
+    "phone_files_deleted": ({"one": "%1$d file deleted from the phone", "other": "%1$d files deleted from the phone"}, {"one": "%1$d fichier effacé du téléphone", "other": "%1$d fichiers effacés du téléphone"}),
+    "phone_delete_title": ({"one": "Delete %1$d file from the phone?", "other": "Delete %1$d files from the phone?"}, {"one": "Effacer %1$d fichier du téléphone ?", "other": "Effacer %1$d fichiers du téléphone ?"}),
+    "phone_only_count": ({"one": "%1$d only here", "other": "%1$d only here"}, {"one": "%1$d uniquement ici", "other": "%1$d uniquement ici"}),
+})

@@ -28,6 +28,8 @@ import dev.zremote.app.ui.FocusMark
 import dev.zremote.app.ui.FocusState
 import dev.zremote.app.ui.GalleryActions
 import dev.zremote.app.ui.GalleryUi
+import dev.zremote.app.ui.FileKind
+import dev.zremote.app.ui.PhoneFile
 import dev.zremote.app.ui.GalleryCreation
 import dev.zremote.app.ui.GalleryDay
 import dev.zremote.app.ui.LookVersion
@@ -167,6 +169,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Album du téléphone : versions au look (remplaçable dans les essais). */
     internal var album: PhotoAlbum = MediaStoreAlbum(app)
     private val albumFiles = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    /** Tous les fichiers de l'album du téléphone (copies de la carte, versions, créations), avec date et taille. */
+    private val phoneFiles = MutableStateFlow<List<AlbumFile>>(emptyList())
     /** Empilements de mises au point, montrés comme une seule photo dans la galerie. */
     internal var stackStore = StackStore(java.io.File(app.filesDir, "stacks.json"))
     internal val stackGroups = MutableStateFlow<List<StackGroup>>(emptyList())
@@ -262,12 +266,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
-    private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged(), phoneDeleted) { a, b, d -> Triple(a, b, d) }
+    private class AlbumView(val files: List<Pair<Long, String>>, val busy: Int, val gone: List<Int>, val phone: List<AlbumFile>)
+    private val albumUi = combine(albumFiles, local.map { it.lookBusy }.distinctUntilChanged(), phoneDeleted, phoneFiles) { a, b, d, p -> AlbumView(a, b, d, p) }
 
     /** Galerie : informations des fichiers lues jusqu'ici (connexion en cours), pour l'ordre de prise. */
     private val galleryInfos = MutableStateFlow<Map<Int, ObjectInfo>>(emptyMap())
     /** Prises annoncées pendant la connexion, la dernière en tête : toujours en haut de la galerie, même avant d'être lues. */
     private val sessionShots = MutableStateFlow<List<Int>>(emptyList())
+    /** Instant de l'annonce de chaque prise de la session : sans fichier listé passé [SESSION_GRACE_MS], elle est oubliée. */
+    private val sessionSince = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val galleryReading = MutableStateFlow<Pair<Int, Int>?>(null)
     /** Création à ouvrir à l'arrivée dans la galerie (« Voir » de l'annonce de fin d'un calcul). */
     private val galleryFocus = MutableStateFlow<GalleryCreation?>(null)
@@ -280,7 +287,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         GalleryView(shown, stacks, g.associate { it.lead to it.kind }, shown?.let { GalleryOrder.days(it, inf, rec.toSet(), today) }.orEmpty(), inf)
     }
 
-    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { v, e, items, s, (files, busy, gone) ->
+    val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { v, e, items, s, album ->
+        val files = album.files; val busy = album.busy; val gone = album.gone
         val h = v.handles; val stacks = v.stacks
         fun named(id: Long, look: String) = LookVersion(id, look, mergedName(look) ?: s.looks.all.firstOrNull { it.id == look }?.name?.toString() ?: look)
         val all = LookAlbum.versions(files)
@@ -288,8 +296,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         // Créations du téléphone, reliées à la photo de la carte qu'elles accompagnent quand elle est montrée
         val byKey = h.orEmpty().mapNotNull { hd -> v.infos[hd]?.let { LookAlbum.key(it.filename) to hd } }.toMap()
         val creations = all.filter { it.look in MERGED }.sortedByDescending { it.id }.map { GalleryCreation(named(it.id, it.look), byKey[it.key]) }
+        // Carte et téléphone : ce qui a sa copie de l'autre côté (même nom de fichier ; « (1) » ajouté par le téléphone ignoré)
+        val cardNames = v.infos.values.mapTo(HashSet()) { it.filename.uppercase(java.util.Locale.ROOT) }
+        val phoneNames = album.phone.mapTo(HashSet()) { phoneName(it.name) }
+        val onPhone = h.orEmpty().filterTo(HashSet()) { hd -> v.infos[hd]?.let { it.filename.uppercase(java.util.Locale.ROOT) in phoneNames } == true }
+        val phone = album.phone.map { f ->
+            val look = LookAlbum.parse(f.name)?.second
+            PhoneFile(f.id, f.name, f.dateMs, f.size, FileKind.of(f.name), look, look in MERGED, look?.let { named(f.id, it).name },
+                onCard = look == null && phoneName(f.name) in cardNames)
+        }.sortedWith(compareByDescending<PhoneFile> { it.dateMs }.thenByDescending { it.id })
         GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, v.kinds.filterKeys { it in stacks },
-            phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } }, days = v.days, creations = creations)
+            phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } }, days = v.days, creations = creations,
+            types = v.infos.mapValues { FileKind.of(it.value.filename) }, onPhone = onPhone, phone = phone)
     }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.combine(galleryReading) { g, r -> g.copy(reading = r) }
         .combine(local.map { it.processing }.distinctUntilChanged()) { g, p -> g.copy(processing = p) }
         .combine(galleryFocus) { g, f -> g.copy(focus = f) }
@@ -360,11 +378,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         viewModelScope.launch {
             combine(galleryHandles, screen) { h, sc -> h.takeIf { sc == Screen.GALLERY } }.collectLatest { h -> if (h != null) readGalleryInfos(h) else galleryReading.value = null }
         }
+        // Copie terminée : l'onglet Téléphone et les pastilles « sur le téléphone » la montrent
+        viewModelScope.launch {
+            session.transfers.items.map { l -> l.count { it.state == TransferState.DONE } }.distinctUntilChanged().collect { if (it > 0) reloadAlbum() }
+        }
         // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
         viewModelScope.launch {
             controller.state.filterIsInstance<ControllerState.Connected>().distinctUntilChanged { a, b -> a.session == b.session }.collect {
                 // Nouvelle connexion : les numéros d'objet peuvent avoir changé, la galerie est relue
-                galleryInfos.value = emptyMap(); sessionShots.value = emptyList()
+                galleryInfos.value = emptyMap(); sessionShots.value = emptyList(); sessionSince.clear()
                 if (screen.value == Screen.GALLERY) refresh()
                 if (session.settings.value.phonePriority && controller.control.value == null) _messages.tryEmit(str(R.string.control_refused))
             }
@@ -375,14 +397,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     is CameraNotice.Warning -> _messages.tryEmit(n.message)
                     is CameraNotice.ObjectRemoved -> {
                         relistSoon()
-                        galleryHandles.update { it?.minus(n.handle) }; thumbs.remove(n.handle); previews.remove(n.handle)
-                        sessionShots.update { it - n.handle }; galleryInfos.update { it - n.handle }
+                        forget(listOf(n.handle))
                         local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
                     }
                     is CameraNotice.ObjectAdded -> {
                         dexpFromCamera(n.handle)
                         relistSoon()
                         local.update { it.copy(lastHandle = n.handle) }
+                        sessionSince[n.handle] = nowMs()
                         sessionShots.update { listOf(n.handle) + (it - n.handle) }
                         galleryInfos.update { it - n.handle }
                         launch { runCatching { controller.objectInfo(n.handle) }.onSuccess { i -> galleryInfos.update { it + (n.handle to i) } } }
@@ -794,7 +816,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     /** Relit l'album du téléphone (versions au look). */
     private suspend fun reloadAlbum() {
-        albumFiles.value = withContext(Dispatchers.IO) { runCatching { album.list() }.getOrDefault(albumFiles.value) }
+        val all = withContext(Dispatchers.IO) { runCatching { album.files() }.getOrNull() } ?: return
+        phoneFiles.value = all
+        albumFiles.value = all.map { it.id to it.name }
     }
 
     // --- Pleine définition au zoom : fichiers JPEG de la carte rapatriés en cache, décodés par zones ---
@@ -820,6 +844,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         return f
     }
 
+    private fun isRaw(info: ObjectInfo) = ObjectFormat.extension(info.format, info.filename) in setOf("nef", "nrw")
+
+    /** JPEG pleine définition rangé dans un NEF (voir [dev.zremote.camera.EmbeddedJpeg]), ou null. */
+    private fun rawJpeg(file: java.io.File): ByteArray? = java.io.RandomAccessFile(file, "r").use { raf ->
+        val src = dev.zremote.camera.EmbeddedJpeg.Source { pos, n ->
+            if (pos < 0 || pos >= raf.length()) null else ByteArray(minOf(n.toLong(), raf.length() - pos).toInt()).also { raf.seek(pos); raf.readFully(it) }
+        }
+        dev.zremote.camera.EmbeddedJpeg.largest(src, raf.length())?.let { (pos, len) -> src.read(pos, len) }
+    }
+
+    /**
+     * Calcul en pleine définition : [block] reçoit la taille la plus grande permise (grand côté, en pixels) ; à court de
+     * mémoire, il est repris plus petit.
+     */
+    private suspend fun <T> fullRes(block: suspend (maxPx: Int) -> T): T {
+        var last: OutOfMemoryError? = null
+        for (px in FUSE_LADDER) {
+            try { return block(px) } catch (e: OutOfMemoryError) { last = e; System.gc() }
+        }
+        throw last ?: OutOfMemoryError()
+    }
+
     private suspend fun decoder(src: dev.zremote.app.ui.HdSource): android.graphics.BitmapRegionDecoder? {
         decoders[src]?.let { return it }
         val d = withContext(Dispatchers.IO) {
@@ -827,6 +873,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 when (src) {
                     is dev.zremote.app.ui.HdSource.Card -> {
                         val info = controller.objectInfo(src.handle)
+                        // NEF : son JPEG pleine définition intégré, zoomable comme un JPEG
+                        if (isRaw(info)) return@runCatching rawJpeg(fullFile(src.handle, info))?.let { regionDecoder(it.inputStream()) }
                         if (info.format != ObjectFormat.JPEG) return@runCatching null
                         regionDecoder(fullFile(src.handle, info).inputStream())
                     }
@@ -1370,7 +1418,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     /**
-     * Fusion finale des poses enchaînées : chaque vue en pleine définition (réduite à [FUSE_PX]), cumulée en
+     * Fusion finale des poses enchaînées : chaque vue en pleine définition (en pleine définition, plus petite si la mémoire manque), cumulée en
      * « éclaircir », temps morts comblés ; enregistrée dans l'album comme version de la première vue, la série étant
      * une seule photo dans la galerie.
      */
@@ -1389,11 +1437,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val st = stack!!
             val bytes = withContext(Dispatchers.Default) {
                 val bmp = Bitmap.createBitmap(st.image, st.w, st.h, Bitmap.Config.ARGB_8888)
-                java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+                java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
             }
             return st to bytes
         }
-        val (st, bytes) = try { fuse(FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); fuse(FUSE_PX / 2) }
+        val (st, bytes) = fullRes { fuse(it) }
         val lead = r.files.first()
         val leadInfo = controller.objectInfo(lead)
         val group = StackGroup(lead, leadInfo.filename, r.files, r.added, LP)
@@ -1445,8 +1493,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private suspend fun lpDiscard(handles: List<Int>) {
         if (handles.isEmpty()) return
         val r = runCatching { controller.deleteObjects(handles) }.getOrNull() ?: return
-        galleryHandles.update { it?.minus(r.deleted.toSet()) }
-        r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
+        forget(r.deleted)
     }
 
     override fun lpFollow(on: Boolean, level: Int) = lpUpdate { it.copy(follow = on, followLevel = level, followUnavailable = if (on) false else it.followUnavailable) }
@@ -1628,7 +1675,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val bInfo = controller.objectInfo(b)
             processing(DEXP, update) { up ->
                 up(SequenceStatus.Running(title, str(R.string.dexp_merging), 1, 2))
-                val bytes = try { mergeDexp(a, b, bInfo, d, FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); mergeDexp(a, b, bInfo, d, FUSE_PX / 2) }
+                val bytes = fullRes { mergeDexp(a, b, bInfo, d, it) }
                 val group = StackGroup(b, bInfo.filename, listOfNotNull(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
                 stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
                 withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
@@ -1645,7 +1692,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         return withContext(Dispatchers.Default) {
             DoubleExposure.blend(bpx, bw, bh, apx, aw, ah, d.layer, d.settings, out = bpx)
             val bmp = Bitmap.createBitmap(bpx, bw, bh, Bitmap.Config.ARGB_8888)
-            (bw * bh) to java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+            (bw * bh) to java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
         }
     }
 
@@ -1658,7 +1705,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     /** Pixels d'une vue (JPEG, ou aperçu d'un RAW), réduite à [maxPx] px au plus sur le grand côté, ou à [size]. */
     private suspend fun decodeShot(handle: Int, info: ObjectInfo, maxPx: Int, size: Pair<Int, Int>? = null): Triple<Int, Int, IntArray> = withContext(Dispatchers.IO) {
-        val bytes = if (info.format == ObjectFormat.JPEG) null else controller.preview(handle)
+        // JPEG : le fichier ; NEF : le JPEG pleine définition qu'il contient ; autre (ou NEF illisible) : l'aperçu du boîtier
+        val bytes = when {
+            info.format == ObjectFormat.JPEG -> null
+            isRaw(info) -> runCatching { rawJpeg(fullFile(handle, info)) }.getOrNull() ?: controller.preview(handle)
+            else -> controller.preview(handle)
+        }
         val file = if (bytes == null) fullFile(handle, info) else null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         if (file != null) BitmapFactory.decodeFile(file.path, bounds) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, bounds)
@@ -1773,7 +1825,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     /**
      * Fusion d'une série sur le téléphone ([kind] : [FUSION] empilement, [HDR], [ND]) : JPEG de chaque vue (RAW + JPEG :
-     * le JPEG ; RAW seul : son aperçu), réduit à [FUSE_PX] px au plus, aligné et fusionné vue par vue ; l'image est
+     * le JPEG ; RAW seul : son aperçu), en pleine définition (plus petit si la mémoire manque), aligné et fusionné vue par vue ; l'image est
      * enregistrée comme version de la première vue, et la galerie montre la série comme une seule photo.
      * Mémoire insuffisante : nouvel essai à demi-définition.
      */
@@ -1787,10 +1839,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
             withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
             processing(kind, update) { up ->
-                val (w, h, px) = try { fuse(use, kind, title, FUSE_PX, up) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, kind, title, FUSE_PX / 2, up) }
+                val (w, h, px) = fullRes { fuse(use, kind, title, it, up) }
                 val bytes = withContext(Dispatchers.Default) {
                     val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
-                    java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+                    java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
                 }
                 withContext(Dispatchers.IO) { album.save(LookAlbum.name(use.first().second.filename, kind), bytes) }
                 str(R.string.stack_fused, String.format(java.util.Locale.ROOT, "%.1f", w * h / 1e6))
@@ -1998,7 +2050,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * est dans la galerie même si le boîtier ne la liste pas tout de suite. Celles que le boîtier ne connaît plus sont
      * retirées par la lecture des informations ([readGalleryInfos]).
      */
-    private fun withSession(listed: List<Int>): List<Int> = sessionShots.value.filter { it !in listed } + listed
+    private fun withSession(listed: List<Int>): List<Int> {
+        val now = nowMs()
+        val listedSet = listed.toSet()
+        // Numéro provisoire (vue en mémoire tampon, enregistrée ensuite sous un autre numéro) ou vue effacée sans
+        // annonce : absente de la carte passé le délai de grâce, elle sort de la galerie (sinon, vignette grise)
+        val stale = sessionShots.value.filter { it !in listedSet && now - (sessionSince[it] ?: 0L) > SESSION_GRACE_MS }
+        if (stale.isNotEmpty()) forget(stale)
+        return sessionShots.value.filter { it !in listedSet } + listed
+    }
+
+    /** Fichiers qui ne sont plus sur la carte (effacés, ou numéros provisoires) : hors de la galerie et des caches. */
+    private fun forget(handles: Collection<Int>) {
+        if (handles.isEmpty()) return
+        val gone = handles.toSet()
+        galleryHandles.update { it?.minus(gone) }
+        sessionShots.update { it - gone }
+        galleryInfos.update { it - gone }
+        gone.forEach { thumbs.remove(it); previews.remove(it); sessionSince.remove(it) }
+    }
 
     /**
      * Lit, en tâche de fond, les informations des fichiers de la galerie qui manquent (les prises de la session d'abord,
@@ -2014,7 +2084,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         var last = nowMs()
         fun publish() {
             if (got.isNotEmpty()) { galleryInfos.update { it + got }; got.clear() }
-            if (gone.isNotEmpty()) { val g = gone.toSet(); galleryHandles.update { it?.minus(g) }; sessionShots.update { it - g }; gone.clear() }
+            if (gone.isNotEmpty()) { forget(gone.toList()); gone.clear() }
         }
         try {
             for ((i, h) in todo.withIndex()) {
@@ -2088,6 +2158,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
+    override fun download(handles: List<Int>) {
+        if (handles.isEmpty()) return
+        viewModelScope.launch {
+            for (h in handles) session.transfers.enqueue(h, runCatching { controller.objectInfo(h) }.getOrNull())
+            _messages.tryEmit(plural(R.plurals.transfers_added, handles.size, handles.size))
+        }
+    }
+
+    override suspend fun phoneImage(file: PhoneFile, max: Int): ImageBitmap? {
+        val key = "p${file.id}/$max"
+        return versionImages[key] ?: withContext(Dispatchers.IO) {
+            // Petite taille : la vignette du système (NEF : son aperçu) ; grande : le fichier décodé, l'aperçu à défaut
+            runCatching { (if (max <= 512 || file.kind == FileKind.RAW) album.thumb(file.id, max) else album.image(file.id, max) ?: album.thumb(file.id, max))?.asImageBitmap() }.getOrNull()
+        }?.also { versionImages.put(key, it) }
+    }
+
+    override fun deletePhone(files: List<PhoneFile>) {
+        if (files.isEmpty()) return
+        launchAction(str(R.string.gallery_delete)) {
+            var ok = 0
+            for (f in files) {
+                hdLock.withLock { decoders.remove(dev.zremote.app.ui.HdSource.Version(f.id)) }
+                if (withContext(Dispatchers.IO) { runCatching { album.delete(f.id) }.getOrDefault(false) }) ok++
+                versionImages.snapshot().keys.filter { it.startsWith("${f.id}/") || it.startsWith("p${f.id}/") }.forEach { versionImages.remove(it) }
+            }
+            reloadAlbum()
+            _messages.tryEmit(plural(R.plurals.phone_files_deleted, ok, ok))
+        }
+    }
+
     override fun clearFinished() = session.transfers.clearFinished()
 
     /** Supprime de la carte ; les fichiers en cours de transfert sont épargnés. */
@@ -2103,8 +2203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val r = if (targets.isEmpty()) DeleteReport(emptyList(), emptyMap()) else controller.deleteObjects(targets)
             // Journal des copies d'abord : l'affichage publié ensuite est cohérent avec lui
             withContext(Dispatchers.IO) { session.transferLog.remove(r.deleted) }
-            galleryHandles.update { it?.minus(r.deleted.toSet()) }
-            r.deleted.forEach { thumbs.remove(it); previews.remove(it) }
+            forget(r.deleted)
             phoneDeleted.update { it - r.deleted.toSet() }
             val parts = buildList {
                 if (r.deleted.isNotEmpty()) add(plural(R.plurals.deleted_files, r.deleted.size, r.deleted.size))
@@ -2179,7 +2278,13 @@ sealed interface FileRequest {
     data class Export(val fileName: String, val mime: String, val content: String) : FileRequest
 }
 /** Fusion d'un empilement : grand côté de l'image fusionnée (≈ 6 Mpx pour un capteur 3:2), et look de sa version. */
-private const val FUSE_PX = 3024
+/**
+ * Calculs du téléphone (fusion, HDR, ND, double exposition, pinceau lumineux) : en pleine définition d'abord (jusqu'à
+ * 8 256 px de grand côté), puis plus petit si la mémoire manque.
+ */
+private val FUSE_LADDER = intArrayOf(8256, 4536, 3024, 1512)
+/** Qualité JPEG des images calculées. */
+private const val MERGED_QUALITY = 97
 private const val MIC_RATE = 16_000
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
@@ -2190,6 +2295,11 @@ private const val DEXP_PREVIEW_PX = 1280
 private const val DEXP_LIVE_PX = 640
 /** Relecture de la galerie après une vue ajoutée ou retirée (le boîtier finit d'écrire). */
 private const val RELIST_MS = 2_500L
+/** Nom d'un fichier du téléphone comparé à ceux de la carte : en capitales, sans le « (1) » d'un doublon. */
+private fun phoneName(name: String) = name.replace(Regex(""" \(\d+\)(?=\.[^.]+$)"""), "").uppercase(java.util.Locale.ROOT)
+
+/** Prise annoncée qu'aucune liste de la carte ne contient encore : gardée en tête de galerie ce temps-là (ms). */
+private const val SESSION_GRACE_MS = 20_000L
 private const val DAYNIGHT_MAX_ISO = 6400.0
 /** Looks des images calculées d'une série : empilement, HDR, ND virtuel, double exposition. */
 internal const val FUSION = "fusion"

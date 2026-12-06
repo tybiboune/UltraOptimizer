@@ -252,6 +252,35 @@ data class GalleryUi(
     val processing: ProcessingUi? = null,
     /** Création à ouvrir dès l'arrivée dans la galerie (bouton « Voir » de l'annonce de fin). */
     val focus: GalleryCreation? = null,
+    /** Type de chaque fichier de la carte dont les informations sont lues (JPEG, RAW…), pour les filtres. */
+    val types: Map<Int, FileKind> = emptyMap(),
+    /** Fichiers de la carte dont une copie est sur le téléphone. */
+    val onPhone: Set<Int> = emptySet(),
+    /** Fichiers rangés sur le téléphone par l'application (Images › ZRemote), le plus récent en tête. */
+    val phone: List<PhoneFile> = emptyList(),
+)
+
+/** Type d'un fichier, pour les filtres et les pastilles de la galerie. */
+enum class FileKind { JPEG, RAW, HEIF, VIDEO, OTHER;
+    companion object {
+        fun of(name: String): FileKind = when (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)) {
+            "jpg", "jpeg" -> JPEG
+            "nef", "nrw" -> RAW
+            "hif", "heif", "heic" -> HEIF
+            "mov", "mp4" -> VIDEO
+            else -> OTHER
+        }
+    }
+}
+
+/**
+ * Fichier rangé sur le téléphone par l'application : copie d'un fichier de la carte, version au look ou création
+ * ([look] : son identifiant, [creation] : fusion, HDR, ND, double exposition, pinceau lumineux) ; [onCard] : le fichier
+ * d'origine est sur la carte en ce moment (copie) ; sinon, il n'existe que sur le téléphone.
+ */
+data class PhoneFile(
+    val id: Long, val name: String, val dateMs: Long = 0, val size: Long = 0, val kind: FileKind = FileKind.of(name),
+    val look: String? = null, val creation: Boolean = false, val label: String? = null, val onCard: Boolean = false,
 )
 
 /** Calcul en cours sur le téléphone : [name] (fusion, HDR…), avancement [done] / [total] s'il est connu. */
@@ -411,6 +440,12 @@ interface GalleryActions {
     fun keepOnCamera(handles: List<Int>) {}
     fun refresh()
     fun download(handle: Int)
+    /** Copie plusieurs fichiers de la carte vers le téléphone (JPEG, NEF, vidéos). */
+    fun download(handles: List<Int>) { handles.forEach(::download) }
+    /** Image d'un fichier du téléphone ([max] pixels sur le grand côté ; NEF : son aperçu intégré). */
+    suspend fun phoneImage(file: PhoneFile, max: Int): ImageBitmap? = null
+    /** Efface des fichiers du téléphone (ceux de la carte ne bougent pas). */
+    fun deletePhone(files: List<PhoneFile>) {}
     fun setAutoTransfer(mode: AutoTransfer)
     fun clearFinished()
     suspend fun thumbnail(handle: Int): ImageBitmap?

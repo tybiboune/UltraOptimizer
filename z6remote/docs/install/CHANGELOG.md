@@ -1,5 +1,21 @@
 # Version suivante (en cours)
 
+- **Galerie en deux onglets, Carte SD | Téléphone** : la carte du boîtier d'un côté, ce que l'application a rangé sur
+  le téléphone (Images › ZRemote) de l'autre. Onglet Carte : **filtres** Tout / JPEG / RAW (NEF) / Vidéo avec leur
+  nombre ; une **pastille bleue** sur les photos déjà copiées sur le téléphone ; appui long pour choisir, puis
+  **Rapatrier** (JPEG et NEF). Onglet Téléphone : les **créations** (fusion, HDR, ND, double exposition, pinceau
+  lumineux) en bandeau, puis les copies et versions au look par jour, avec **« SD »** sur ce qui est aussi sur la carte
+  (sans « SD » : uniquement sur le téléphone) ; visionneuse plein écran (NEF compris, par leur aperçu), effacement du
+  téléphone seulement. L'anneau animé d'un calcul en cours s'affiche sur l'onglet Téléphone.
+- **NEF** : la visionneuse zoome dans un NEF comme dans un JPEG (le JPEG pleine définition qu'il contient).
+- **Vignettes grises corrigées** : après un pinceau lumineux à essais ou une double exposition, des vues effacées de la
+  carte (essais ratés) ou annoncées sous un numéro provisoire restaient en galerie, grises, jusqu'au redémarrage. Elles
+  en sortent désormais (effacement, ou absence de la carte 20 s après l'annonce). Une vignette illisible montre son nom
+  et son type au lieu d'une case grise.
+- **Calculs en pleine définition** : fusion, HDR, ND, double exposition et pinceau lumineux enchaîné sont calculés à la
+  définition du boîtier (24 Mpx sur Z6 III ; JPEG qualité 97), plus petit seulement si la mémoire manque. Un NEF sans
+  JPEG est fusionné à partir de son JPEG pleine définition intégré (avant : l'aperçu, réduit).
+
 - **Calculs en cours visibles, fin annoncée** : pendant une fusion sur le téléphone (empilement, HDR, ND, double
   exposition, pinceau lumineux), un **anneau animé** tourne sur la vignette de la dernière prise (visée) ; dans la
   galerie, une pastille animée « … en cours · 3 / 12 » en haut, et la création à venir en tête du bandeau « Créations du

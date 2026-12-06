@@ -77,9 +77,14 @@ import dev.zremote.ptp.ObjectFormat
 import dev.zremote.ptp.ObjectInfo
 import java.util.Locale
 
-/** Galerie des cartes du boîtier : vignettes chargées à la demande, transferts et leur progression. */
+/**
+ * Galerie en deux onglets : la carte du boîtier (vignettes chargées à la demande, filtres JPEG / RAW / vidéo, copie vers le
+ * téléphone, pastille sur ce qui y est déjà) et le téléphone (ce que l'application y a rangé : copies, versions au look,
+ * créations) ; transferts et leur progression.
+ */
 @Composable
 fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
+    var tab by rememberSaveable { mutableIntStateOf(TAB_CARD) }
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
     // Vignettes par rangée : pincer pour en changer ; informations et zone AF de la visionneuse, gardées
     var columns by rememberSaveable { mutableIntStateOf(3) }
@@ -90,6 +95,9 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     var dropVersion by remember { mutableStateOf<LookVersion?>(null) }
     // Création du téléphone dont la photo d'origine n'est pas dans la galerie : montrée seule
     var creation by remember { mutableStateOf<LookVersion?>(null) }
+    // Filtres par type, un par onglet (null : tout)
+    var cardFilter by rememberSaveable { mutableStateOf<FileKind?>(null) }
+    var phoneFilter by rememberSaveable { mutableStateOf<FileKind?>(null) }
     // « Voir » à la fin d'un calcul : la création ouverte dès que la galerie est là
     LaunchedEffect(ui.focus, ui.handles != null) {
         val c = ui.focus ?: return@LaunchedEffect
@@ -107,31 +115,68 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     val present = ui.handles.orEmpty().toSet()
     val chosen = selection.filter { it in present }
     var confirm by rememberSaveable { mutableStateOf<List<Int>?>(null) }
-    BackHandler { if (chosen.isNotEmpty()) selection = emptyList() else actions.back() }
+    // Onglet Téléphone : sélection et effacement des fichiers du téléphone
+    var phoneSelection by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    val phoneChosen = ui.phone.filter { it.id in phoneSelection }
+    var phoneConfirm by remember { mutableStateOf<List<PhoneFile>?>(null) }
+    var phoneOpen by rememberSaveable { mutableStateOf<Long?>(null) }
+    val selecting = if (tab == TAB_CARD) chosen.isNotEmpty() else phoneChosen.isNotEmpty()
+    BackHandler {
+        when {
+            tab == TAB_CARD && chosen.isNotEmpty() -> selection = emptyList()
+            tab == TAB_PHONE && phoneChosen.isNotEmpty() -> phoneSelection = emptyList()
+            else -> actions.back()
+        }
+    }
     val bigger = stringResource(R.string.gallery_bigger)
     val smaller = stringResource(R.string.gallery_smaller)
     fun toggle(h: Int) { selection = if (h in chosen) chosen - h else chosen + h }
+    fun togglePhone(f: PhoneFile) { phoneSelection = if (f.id in phoneSelection) phoneSelection - f.id else phoneSelection + f.id }
+    // Carte : fichiers du filtre choisi (type inconnu tant que le fichier n'est pas lu : écarté du filtre)
+    val cardShown = ui.handles?.let { l -> cardFilter?.let { k -> l.filter { ui.types[it] == k } } ?: l }
+    val phoneGrid = ui.phone.filter { !it.creation }
+    val phoneShown = phoneFilter?.let { k -> phoneGrid.filter { it.kind == k } } ?: phoneGrid
     Box(Modifier.fillMaxSize()) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (chosen.isEmpty()) {
+            if (!selecting) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = actions::back) { Icon(ZIcons.Back, stringResource(R.string.gallery_back)) }
                     Text(stringResource(R.string.gallery_title), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
                 }
-            } else {
+            } else if (tab == TAB_CARD) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Amber.copy(alpha = 0.14f)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { selection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = Color.White) }
-                    Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    ZButton(stringResource(if (chosen.size == present.size) R.string.gallery_select_none else R.string.gallery_select_all),
-                        { selection = if (chosen.size == present.size) emptyList() else ui.handles.orEmpty() })
-                    ZButton(stringResource(R.string.gallery_delete), { confirm = chosen }, Modifier.padding(start = 5.dp, end = 4.dp), danger = true)
+                    Text(pluralStringResource(R.plurals.gallery_selected, chosen.size, chosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val all = cardShown.orEmpty()
+                    ZButton(stringResource(if (chosen.containsAll(all)) R.string.gallery_select_none else R.string.gallery_select_all),
+                        { selection = if (chosen.containsAll(all)) emptyList() else (chosen + all).distinct() }, quiet = true)
+                    ZButton(stringResource(R.string.gallery_copy), { actions.download(chosen); selection = emptyList() }, Modifier.padding(start = 4.dp), primary = true)
+                    IconButton(onClick = { confirm = chosen }) { Icon(ZIcons.Delete, stringResource(R.string.gallery_delete), tint = ErrorRed) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Amber.copy(alpha = 0.14f)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { phoneSelection = emptyList() }) { Icon(ZIcons.Close, stringResource(R.string.cancel_action), tint = Color.White) }
+                    Text(pluralStringResource(R.plurals.gallery_selected, phoneChosen.size, phoneChosen.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    val all = phoneShown.map { it.id }
+                    ZButton(stringResource(if (phoneSelection.containsAll(all)) R.string.gallery_select_none else R.string.gallery_select_all),
+                        { phoneSelection = if (phoneSelection.containsAll(all)) emptyList() else (phoneSelection + all).distinct() }, quiet = true)
+                    IconButton(onClick = { phoneConfirm = phoneChosen }) { Icon(ZIcons.Delete, stringResource(R.string.gallery_delete), tint = ErrorRed) }
                 }
             }
-            // Calcul en cours sur le téléphone : pastille animée sous le titre
-            ui.processing?.let { ProcessingChip(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) }
+            GalleryTabs(tab, ui.handles?.size, ui.phone.size, ui.processing != null) { t -> tab = t; selection = emptyList(); phoneSelection = emptyList() }
+            // Calcul en cours sur le téléphone : pastille animée sous les onglets
+            ui.processing?.let { ProcessingChip(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)) }
+            if (tab == TAB_PHONE) {
+                PhoneTab(ui, phoneShown, phoneFilter, { phoneFilter = it }, columns, actions, phoneSelection,
+                    onOpen = { f -> if (phoneChosen.isNotEmpty()) togglePhone(f) else phoneOpen = f.id }, onLong = ::togglePhone,
+                    onCreation = { c -> if (c.lead != null && c.lead in present) { viewerLook = c.version.look; selected = c.lead } else creation = c.version },
+                    modifier = Modifier.pinchColumns(::resize))
+                return@Column
+            }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(stringResource(R.string.auto_transfer), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -140,9 +185,14 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
             if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
             if (ui.pickingDexp) PickBanner(actions::cancelPick)
             if (ui.phoneDeleted.isNotEmpty()) PhoneDeletedBanner(ui.phoneDeleted.size, { confirm = ui.phoneDeleted }) { actions.keepOnCamera(ui.phoneDeleted) }
+            // Filtres : seulement les types présents sur la carte
+            val counts = ui.handles.orEmpty().mapNotNull { ui.types[it] }.groupingBy { it }.eachCount()
+            if (counts.size > 1 || cardFilter != null) FilterPills(
+                listOf(null to (ui.handles?.size ?: 0)) + CARD_KINDS.mapNotNull { k -> counts[k]?.let { k to it } }, cardFilter, { cardFilter = it },
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             when {
                 ui.error != null -> Text(stringResource(R.string.gallery_unavailable, ui.error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                ui.handles == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                ui.handles == null || cardShown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 ui.handles.isEmpty() -> Text(stringResource(R.string.gallery_empty), Modifier.padding(16.dp))
                 else -> LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("gallery_grid")
                     .pinchColumns(::resize)
@@ -156,8 +206,8 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                     item(span = { GridItemSpan(maxLineSpan) }, key = "count") {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(pluralStringResource(R.plurals.gallery_count, ui.handles.size, ui.handles.size), Modifier.padding(top = 12.dp, bottom = 4.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall)
-                                if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall,
+                                Text(pluralStringResource(R.plurals.gallery_count, cardShown.size, cardShown.size), Modifier.padding(top = 8.dp, bottom = 4.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall)
+                                if (chosen.isEmpty()) Text(stringResource(R.string.gallery_select_hint), Modifier.padding(top = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             // Dates des fichiers en cours de lecture : l'ordre de prise se met en place
@@ -168,14 +218,9 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                             }
                         }
                     }
-                    // Créations du téléphone (fusions, HDR, ND, double expositions, pinceau lumineux) : en tête, en bandeau
-                    if ((ui.creations.isNotEmpty() || ui.processing != null) && !ui.pickingDexp) item(span = { GridItemSpan(maxLineSpan) }, key = "creations") {
-                        Creations(ui.creations, ui.processing, actions) { c ->
-                            if (c.lead != null && c.lead in present) { viewerLook = c.version.look; selected = c.lead } else creation = c.version
-                        }
-                    }
                     fun tile(h: Int) = item(key = h) {
-                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
+                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, onPhone = h in ui.onPhone,
+                            modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
                             when {
                                 ui.pickingDexp -> actions.doubleExposure(h)
                                 chosen.isEmpty() -> selected = h
@@ -183,32 +228,45 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                             }
                         }
                     }
-                    // Par jour de prise, le plus récent en tête
+                    // Par jour de prise, le plus récent en tête (filtre : les jours gardent leurs seuls fichiers du type)
                     if (ui.days.sumOf { it.count } == ui.handles.size) {
                         var start = 0
+                        val keep = cardShown.toHashSet()
                         ui.days.forEach { d ->
-                            val first = ui.handles[start]
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "day-$first") { DayHeader(d) }
-                            ui.handles.subList(start, start + d.count).forEach { tile(it) }
+                            val block = ui.handles.subList(start, start + d.count).filter { it in keep }
                             start += d.count
+                            if (block.isEmpty()) return@forEach
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "day-${block.first()}") { DayHeader(d.copy(count = block.size)) }
+                            block.forEach { tile(it) }
                         }
-                    } else ui.handles.forEach { tile(it) }
+                    } else cardShown.forEach { tile(it) }
                 }
             }
         }
     }
     selected?.takeIf { ui.handles.orEmpty().isNotEmpty() }?.let { h ->
-        PhotoViewer(ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
+        PhotoViewer(cardShown?.takeIf { h in it } ?: ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
             onDelete = { confirm = listOf(it) }, onClose = { selected = null },
             versions = ui.versions, looks = ui.looks, rendering = ui.rendering, preferred = viewerLook, onPreferred = { viewerLook = it },
             onDeleteVersion = { dropVersion = it }, stacks = ui.stacks, stackKinds = ui.stackKinds)
     }
+    }
+    phoneOpen?.let { id ->
+        val list = phoneShown.takeIf { l -> l.any { it.id == id } } ?: ui.phone
+        if (list.none { it.id == id }) phoneOpen = null
+        else PhoneViewer(list, id, actions, onDelete = { phoneConfirm = listOf(it) }) { phoneOpen = null }
     }
     creation?.let { v -> CreationView(v, actions) { creation = null } }
     dropVersion?.let { v ->
         ZConfirm(stringResource(R.string.version_delete_title, v.name), stringResource(R.string.gallery_delete),
             { actions.deleteVersion(v); dropVersion = null }, { dropVersion = null }, stringResource(R.string.cancel_action), danger = true) {
             ZNote(stringResource(R.string.version_delete_text))
+        }
+    }
+    phoneConfirm?.let { files ->
+        ZConfirm(pluralStringResource(R.plurals.phone_delete_title, files.size, files.size), stringResource(R.string.gallery_delete),
+            { actions.deletePhone(files); phoneSelection = emptyList(); phoneConfirm = null }, { phoneConfirm = null }, stringResource(R.string.cancel_action), danger = true) {
+            ZNote(stringResource(R.string.phone_delete_text))
         }
     }
     confirm?.let { targets ->
@@ -223,10 +281,10 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
 
 /** Séparation de la galerie : le jour de prise (aujourd'hui, hier, ou la date), ou les fichiers pas encore lus. */
 @Composable
-private fun DayHeader(d: GalleryDay) {
+internal fun DayHeader(d: GalleryDay, unknown: Int = R.string.gallery_unread) {
     val locale = LocalConfiguration.current.locales[0]
     val label = when (d.date) {
-        "" -> stringResource(R.string.gallery_unread)
+        "" -> stringResource(unknown)
         java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) -> stringResource(R.string.gallery_today)
         java.time.LocalDate.now().minusDays(1).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) -> stringResource(R.string.gallery_yesterday)
         else -> runCatching {
@@ -244,7 +302,7 @@ private fun DayHeader(d: GalleryDay) {
 
 /** Bandeau des images calculées gardées sur le téléphone, la plus récente à gauche ; un toucher l'ouvre. */
 @Composable
-private fun Creations(items: List<GalleryCreation>, processing: ProcessingUi?, actions: GalleryActions, onOpen: (GalleryCreation) -> Unit) {
+internal fun Creations(items: List<GalleryCreation>, processing: ProcessingUi?, actions: GalleryActions, onOpen: (GalleryCreation) -> Unit) {
     Column(Modifier.padding(top = 10.dp)) {
         Text(stringResource(R.string.gallery_creations), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("gallery-creations")) {
@@ -295,16 +353,20 @@ private fun CreationView(v: LookVersion, actions: GalleryActions, onClose: () ->
 @OptIn(ExperimentalFoundationApi::class)
 private fun Thumb(
     handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, versions: Map<String, List<LookVersion>>,
-    modifier: Modifier = Modifier, stack: Int = 0, onLongClick: () -> Unit, onClick: () -> Unit,
+    modifier: Modifier = Modifier, stack: Int = 0, onPhone: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
     // Une image calculée de cette vue (fusion, HDR, ND, double exposition) la montre à sa place
     val merged = info?.let { versions[versionKey(it.filename)]?.firstOrNull { v -> v.look in dev.zremote.app.MERGED } }
+    // Vignette illisible (fichier sans aperçu, ou disparu de la carte) : son nom et son type, pas une case grise muette
+    var missing by remember(handle, merged) { mutableStateOf(false) }
     val image by produceState<ImageBitmap?>(null, handle, merged) {
         value = merged?.let { actions.versionImage(it, MERGED_THUMB_PX) } ?: actions.thumbnail(handle)
+        missing = value == null
     }
     val looked = info?.let { versions[versionKey(it.filename)]?.size } ?: 0
-    val photoDescription = stringResource(R.string.photo_description, handle) +
+    val copied = stringResource(R.string.gallery_on_phone)
+    val photoDescription = stringResource(R.string.photo_description, handle) + (if (onPhone) ", $copied" else "") +
         (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "") +
         (if (stack > 0) ", " + stringResource(R.string.viewer_stack_shots) + " : " + pluralStringResource(R.plurals.gallery_stack, stack, stack) else "")
     Box(
@@ -314,8 +376,18 @@ private fun Thumb(
             .semantics { contentDescription = photoDescription; selected = checked },
     ) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (checked) 0.7f else 1f) }
+        if (missing) Column(Modifier.align(Alignment.Center).padding(6.dp).testTag("thumb-missing"), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(info?.filename?.substringAfterLast('.', "")?.uppercase() ?: "?", color = Amber, style = MaterialTheme.typography.labelLarge)
+            Text(info?.filename ?: stringResource(R.string.thumb_unreadable), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (checked) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).background(Amber, CircleShape), contentAlignment = Alignment.Center) {
             Icon(ZIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        // Copie sur le téléphone : pastille en haut à gauche (la coche de sélection prend sa place)
+        if (onPhone && !checked) Box(Modifier.align(Alignment.TopStart).padding(5.dp).size(20.dp).background(Graphite.base.copy(alpha = 0.75f), CircleShape)
+            .testTag("on-phone"), contentAlignment = Alignment.Center) {
+            Icon(ZIcons.Download, null, Modifier.size(13.dp), tint = PhoneInk)
         }
         // Versions au look gardées sur le téléphone : pastille ambrée, le nombre si la place le permet
         if (looked > 0) Row(Modifier.align(Alignment.TopEnd).padding(5.dp).background(Graphite.base.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
@@ -378,15 +450,21 @@ fun formatDate(ptp: String, locale: Locale): String {
 }
 
 /** Vignettes par rangée, au plus. */
-private const val MAX_COLUMNS = 8
+internal const val MAX_COLUMNS = 8
+internal const val TAB_CARD = 0
+internal const val TAB_PHONE = 1
+/** Filtres de l'onglet Carte, dans cet ordre. */
+private val CARD_KINDS = listOf(FileKind.JPEG, FileKind.RAW, FileKind.HEIF, FileKind.VIDEO)
+/** Ce qui est sur le téléphone : bleu clair, distinct de l'ambre des réglages. */
+internal val PhoneInk = Color(0xFF7FC8FF)
 /** Vignette d'une image calculée (grand côté). */
-private const val MERGED_THUMB_PX = 360
+internal const val MERGED_THUMB_PX = 360
 
 /**
  * Pincer la grille : écarter les doigts agrandit les vignettes (une colonne de moins), les rapprocher les réduit.
  * Vu avant la grille (passe initiale) : deux doigts ne font ni défiler ni ouvrir une photo ; un doigt reste à elle.
  */
-private fun Modifier.pinchColumns(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.pinchColumns(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var scale = 1f

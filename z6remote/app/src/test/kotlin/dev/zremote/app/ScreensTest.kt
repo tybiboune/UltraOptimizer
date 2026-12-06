@@ -100,6 +100,7 @@ import dev.zremote.ptp.ObjectInfo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.longClick
 import dev.zremote.app.ui.ExtraCameraUi
@@ -215,6 +216,10 @@ class ScreensTest {
             Bitmap.createBitmap(64, 43, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF7A5C3A.toInt()) }.asImageBitmap()
         override fun addLook(handle: Int, look: String) { calls += "addLook $handle $look" }
         override fun deleteVersion(version: LookVersion) { calls += "deleteVersion ${version.id}" }
+        override fun download(handles: List<Int>) { calls += "download $handles" }
+        override fun deletePhone(files: List<dev.zremote.app.ui.PhoneFile>) { calls += "deletePhone ${files.map { it.id }}" }
+        override suspend fun phoneImage(file: dev.zremote.app.ui.PhoneFile, max: Int): ImageBitmap =
+            Bitmap.createBitmap(64, 43, Bitmap.Config.ARGB_8888).also { it.eraseColor(if (file.kind == dev.zremote.app.ui.FileKind.RAW) 0xFF3A4C6A.toInt() else 0xFF6A5A3A.toInt()) }.asImageBitmap()
     }
 
     /** Propriétés telles que les expose le simulateur (même source que les tests du cœur). */
@@ -1288,9 +1293,12 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
         compose.onNodeWithText("Aujourd’hui").assertExists()
         compose.onNodeWithText("Lecture de la carte : 40 / 120").assertExists()
-        compose.onNodeWithText("Créations du téléphone").assertExists()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_jours.png")
+        // Les créations sont sur le téléphone : onglet Téléphone
+        compose.onNodeWithText("Créations du téléphone").assertDoesNotExist()
+        compose.onNodeWithText("Téléphone").performClick()
+        compose.onNodeWithText("Créations du téléphone").assertExists()
         compose.onNodeWithContentDescription("Pinceau lumineux").performClick()
         compose.onNodeWithTag("creation-view").assertExists()
         compose.onNodeWithText("Enregistrée sur le téléphone, dans Images › ZRemote").assertExists()
@@ -1306,10 +1314,58 @@ class ScreensTest {
         val running = dev.zremote.app.ui.ProcessingUi("Pinceau lumineux", done = 2, total = 12)
         val creations = listOf(dev.zremote.app.ui.GalleryCreation(LookVersion(7, DEXP, "Double expo"), 18))
         compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList(), creations = creations, processing = running), g) } }
+        // Onglet Carte : la pastille ; onglet Téléphone (anneau sur l'onglet) : la création à venir en tête du bandeau
+        compose.onAllNodesWithText("Pinceau lumineux en cours · 3 / 12").assertCountEquals(1)
+        compose.onNodeWithText("Téléphone").performClick()
         compose.onAllNodesWithText("Pinceau lumineux en cours · 3 / 12").assertCountEquals(2)
         compose.onNodeWithTag("creation-processing").assertExists()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_calcul_en_cours.png")
+    }
+
+    /**
+     * Deux onglets : la carte (filtres JPEG / RAW, pastille sur ce qui est déjà sur le téléphone, sélection puis
+     * « Rapatrier ») et le téléphone (copies et versions, « SD » sur ce qui est aussi sur la carte, visionneuse, effacer).
+     */
+    @Test
+    fun galerieCarteEtTelephone() {
+        val g = FakeGallery(frame())
+        val handles = (20 downTo 9).toList()
+        val types = handles.associateWith { if (it % 2 == 0) dev.zremote.app.ui.FileKind.JPEG else dev.zremote.app.ui.FileKind.RAW }
+        val day = java.time.LocalDate.of(2026, 12, 1).atTime(10, 15).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val phone = listOf(
+            dev.zremote.app.ui.PhoneFile(31, "DSC_0020.JPG", day, 9_000_000, onCard = true),
+            dev.zremote.app.ui.PhoneFile(32, "DSC_0019.NEF", day - 60_000, 25_000_000, onCard = true),
+            dev.zremote.app.ui.PhoneFile(33, "DSC_0007.JPG", day - 86_400_000L * 3, 8_000_000),
+            dev.zremote.app.ui.PhoneFile(34, "DSC_0018_nbd.jpg", day - 120_000, 6_000_000, look = "nbd", label = "Noir et blanc doux"),
+        )
+        val ui = GalleryUi(handles = handles, types = types, onPhone = setOf(20, 19), phone = phone,
+            days = listOf(dev.zremote.app.ui.GalleryDay("20261201", handles.size)))
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.onNodeWithText("Tout · 12").assertExists()
+        compose.onAllNodesWithTag("on-phone").assertCountEquals(2)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_carte.png")
+        // Filtre RAW : les seuls NEF
+        compose.onNodeWithText("RAW (NEF) · 6").performClick()
+        compose.onNodeWithText("6 fichiers").assertExists()
+        // Sélection (appui long) puis Rapatrier
+        compose.onNodeWithContentDescription("Photo 19, copiée sur le téléphone", substring = true).performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Photo 17", substring = true).performClick()
+        compose.onNodeWithText("Rapatrier").performClick()
+        assertTrue(g.calls.toString(), "download [19, 17]" in g.calls)
+        // Onglet Téléphone
+        compose.onNodeWithText("Téléphone").performClick()
+        compose.onNodeWithText("2 uniquement ici", substring = true).assertExists()
+        compose.onAllNodesWithTag("phone-file").assertCountEquals(4)
+        compose.onAllNodesWithText("SD").assertCountEquals(2)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_telephone.png")
+        compose.onNodeWithContentDescription("DSC_0007.JPG", substring = true).performClick()
+        compose.onNodeWithTag("phone-viewer").assertExists()
+        compose.onNodeWithText("Uniquement sur le téléphone").assertExists()
+        compose.onNodeWithContentDescription("Supprimer").performClick()
+        compose.onNodeWithText("Effacer 1 fichier du téléphone ?").assertExists()
     }
 
     @Test

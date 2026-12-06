@@ -216,12 +216,19 @@ interface PhotoAlbum {
     fun save(name: String, bytes: ByteArray)
     /** Fichiers JPEG de l'album que l'application voit : (identifiant, nom). */
     fun list(): List<Pair<Long, String>>
+    /** Fichiers de l'album que l'application voit (JPEG, NEF, HEIF…), avec date et taille quand elles sont connues. */
+    fun files(): List<AlbumFile> = list().map { (id, name) -> AlbumFile(id, name) }
+    /** Vignette de [id] ([max] pixels sur le grand côté) : aperçu du système (NEF compris), à défaut [image]. */
+    fun thumb(id: Long, max: Int): Bitmap? = image(id, max)
     /** Image réduite ([max] pixels sur le grand côté), ou null. */
     fun image(id: Long, max: Int): Bitmap?
     /** Flux du fichier complet (décodage en pleine définition par zones), ou null. */
     fun open(id: Long): java.io.InputStream? = null
     fun delete(id: Long): Boolean
 }
+
+/** Fichier de l'album : identifiant, nom, date (ms, prise ou ajout ; 0 : inconnue), taille (octets). */
+data class AlbumFile(val id: Long, val name: String, val dateMs: Long = 0, val size: Long = 0)
 
 /** Album réel : MediaStore, dossier Pictures/ZRemote (fichiers créés par l'application, sans permission). */
 class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
@@ -234,6 +241,20 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
             while (c.moveToNext()) add(c.getLong(0) to c.getString(1).orEmpty())
         }
     }
+
+    override fun files(): List<AlbumFile> = buildList {
+        val cols = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_TAKEN,
+            MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.SIZE)
+        context.contentResolver.query(collection, cols, "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf("$DIR/"), null)?.use { c ->
+            while (c.moveToNext()) {
+                val taken = if (c.isNull(2)) 0L else c.getLong(2)
+                add(AlbumFile(c.getLong(0), c.getString(1).orEmpty(), taken.takeIf { it > 0 } ?: (c.getLong(3) * 1000), c.getLong(4)))
+            }
+        }
+    }
+
+    override fun thumb(id: Long, max: Int): Bitmap? =
+        runCatching { context.contentResolver.loadThumbnail(uri(id), android.util.Size(max, max), null) }.getOrNull() ?: runCatching { image(id, max) }.getOrNull()
 
     override fun save(name: String, bytes: ByteArray) {
         val resolver = context.contentResolver

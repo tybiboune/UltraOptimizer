@@ -741,6 +741,23 @@
     <string name="process_failed_title">%1$s : échec</string>
     <string name="process_done_where">Enregistrée sur le téléphone (Images › ZRemote), et dans la galerie, sous Créations du téléphone.</string>
     <string name="process_view">Voir</string>
+    <string name="thumb_unreadable">Aperçu illisible</string>
+    <string name="gallery_tab_card">Carte SD</string>
+    <string name="gallery_tab_phone">Téléphone</string>
+    <string name="filter_all">Tout</string>
+    <string name="filter_raw">RAW (NEF)</string>
+    <string name="filter_video">Vidéo</string>
+    <string name="filter_other">Autres</string>
+    <string name="filter_count" tools:ignore="PluralsCandidate">%1$s · %2$d</string>
+    <string name="gallery_copy">Rapatrier</string>
+    <string name="gallery_on_phone">copiée sur le téléphone</string>
+    <string name="phone_where">Sur le téléphone, dans Images › ZRemote</string>
+    <string name="phone_copies">Copies et versions au look</string>
+    <string name="phone_empty">Rien sur le téléphone pour l’instant. Dans l’onglet Carte SD, appui long sur des photos (JPEG ou NEF) puis Rapatrier, ou activez le transfert automatique.</string>
+    <string name="phone_only">Uniquement sur le téléphone</string>
+    <string name="phone_also_card">Aussi sur la carte</string>
+    <string name="phone_undated">Date inconnue</string>
+    <string name="phone_delete_text">Effacé du téléphone seulement : la carte n’est pas touchée.</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>
@@ -855,5 +872,25 @@
         <item quantity="one">%1$d photo effacée du téléphone est encore sur le boîtier</item>
         <item quantity="many">%1$d photos effacées du téléphone sont encore sur le boîtier</item>
         <item quantity="other">%1$d photos effacées du téléphone sont encore sur le boîtier</item>
+    </plurals>
+    <plurals name="transfers_added">
+        <item quantity="one">%1$d fichier ajouté aux transferts vers le téléphone</item>
+        <item quantity="many">%1$d fichiers ajoutés aux transferts vers le téléphone</item>
+        <item quantity="other">%1$d fichiers ajoutés aux transferts vers le téléphone</item>
+    </plurals>
+    <plurals name="phone_files_deleted">
+        <item quantity="one">%1$d fichier effacé du téléphone</item>
+        <item quantity="many">%1$d fichiers effacés du téléphone</item>
+        <item quantity="other">%1$d fichiers effacés du téléphone</item>
+    </plurals>
+    <plurals name="phone_delete_title">
+        <item quantity="one">Effacer %1$d fichier du téléphone ?</item>
+        <item quantity="many">Effacer %1$d fichiers du téléphone ?</item>
+        <item quantity="other">Effacer %1$d fichiers du téléphone ?</item>
+    </plurals>
+    <plurals name="phone_only_count">
+        <item quantity="one">%1$d uniquement ici</item>
+        <item quantity="many">%1$d uniquement ici</item>
+        <item quantity="other">%1$d uniquement ici</item>
     </plurals>
 </resources>

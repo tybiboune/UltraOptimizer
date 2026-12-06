@@ -18,24 +18,47 @@ h4{margin:14px 0 6px;font-size:13px;font-weight:600;display:flex}h4 span{flex:1}
 .c.busy{background:#222;border:1px solid #f2c23080;display:flex;align-items:center;justify-content:center}.c.busy .ring{width:30px;height:30px;margin-bottom:14px}
 .dlg{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center}.dlg.on{display:flex}
 .dlg>div{width:320px;background:#141414;border:1px solid #fff2;border-radius:14px;padding:16px}.dlg .img{aspect-ratio:1.5;border-radius:8px;background:linear-gradient(135deg,#0d1b2a,#331a05)}
+.tabs{display:flex;gap:3px;background:#ffffff14;border-radius:5px;padding:3px;margin-bottom:6px}.tabs a{flex:1;text-align:center;padding:10px 0;border-radius:5px;color:#bbb;cursor:pointer;border:1px solid transparent}
+.tabs a.on{background:#f2c2302e;border-color:#f2c230b0;color:#f2c230}.tabs a.ph.on{background:#7fc8ff2e;border-color:#7fc8ffb0;color:#7fc8ff}.tabs em{font-style:normal;color:#888;font-size:12px}
+.pills{display:flex;gap:6px;margin:6px 0}.pills a{padding:6px 12px;border-radius:99px;background:#ffffff14;font-size:12px;cursor:pointer}.pills a.on{background:#f2c230;color:#111}
+.t b{position:absolute;left:5px;top:5px;width:20px;height:20px;border-radius:50%;background:#000b;color:#7fc8ff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.t q{position:absolute;right:5px;top:5px;font-size:9px;background:#000b;border-radius:4px;padding:1px 4px;quotes:none}.t q::before,.t q::after{content:none}
+.t.lk i{position:absolute;left:5px;bottom:5px;font-style:normal;font-size:9px;color:#f2c230;background:#000b;border-radius:4px;padding:1px 4px}
+.pane{display:none}.pane.on{display:block}
 .dlg button{flex:1;padding:10px;border-radius:10px;border:0;background:#2a2a2a;color:#eee}.dlg button.p{background:#f2c230;color:#111}
 </style></head><body><div class="phone">
-<div class="top">←<b>Galerie du boîtier</b><span class="chip" id="chip"><span class="ring"></span><span id="ct">Pinceau lumineux en cours · 3 / 12</span></span>⟳</div>
+<div class="top">←<b>Galerie</b><span class="chip" id="chip"><span class="ring"></span><span id="ct">Pinceau lumineux en cours · 3 / 12</span></span>⟳</div>
+<div class="tabs"><a class="on" id="tc" onclick="sw(0)">Carte SD <em>· 642</em></a><a class="ph" id="tp" onclick="sw(1)"><span class="ring" style="display:inline-block;vertical-align:middle;margin-right:6px" id="tr"></span>Téléphone <em>· 23</em></a></div>
+<div class="pane on" id="pc">
+<div class="pills"><a class="on">Tout · 642</a><a>JPEG · 321</a><a>RAW (NEF) · 318</a><a>Vidéo · 3</a></div>
 <div class="count">642 fichiers<span class="hint">Appui long pour sélectionner · pincez pour changer la taille</span></div>
 <div class="read">Lecture de la carte : 212 / 642</div><div class="bar"><u></u></div>
-<h4><span>Créations du téléphone</span></h4>
-<div class="strip"><div class="c busy" id="busy"><span class="ring"></span><i id="bt">Pinceau lumineux en cours · 3 / 12</i></div><div class="c"><i>Pinceau lumineux</i></div><div class="c" style="background:linear-gradient(135deg,#223,#544)"><i>Double expo</i></div><div class="c" style="background:linear-gradient(135deg,#132,#463)"><i>HDR</i></div></div>
 <h4><span>Aujourd’hui</span><em>5 fichiers</em></h4>
-<div class="grid"><div class="t new"><s>JPG</s></div><div class="t"><s>NEF</s></div><div class="t"><s>JPG</s></div><div class="t"><s>JPG</s></div><div class="t"><s>JPG</s></div></div>
+<div class="grid"><div class="t new"><b>↓</b><s>JPG</s></div><div class="t"><b>↓</b><s>NEF</s></div><div class="t"><s>JPG</s></div><div class="t"><s>JPG</s></div><div class="t"><s>JPG</s></div></div>
 <h4><span>Samedi 28 novembre 2026</span><em>6 fichiers</em></h4>
 <div class="grid"><div class="t"></div><div class="t"></div><div class="t"></div><div class="t"></div><div class="t"></div><div class="t"></div></div>
 <h4><span>En cours de lecture sur la carte</span><em>430 fichiers</em></h4>
 <div class="grid"><div class="t"></div><div class="t"></div><div class="t"></div></div>
 <p style="font-size:11px;color:#999;margin-top:16px">La dernière prise (cerclée) est toujours en tête, même avant la lecture de sa date. Ordre : date de prise, du plus récent au plus ancien ; dossiers écartés.</p>
+<p style="font-size:11px;color:#999">↓ bleu : déjà copiée sur le téléphone. Appui long, puis « Rapatrier » : les JPEG et NEF choisis partent vers le téléphone.</p>
+</div>
+<div class="pane" id="pp">
+<div class="read" style="margin:8px 0 2px">Sur le téléphone, dans Images › ZRemote · 9 uniquement ici</div>
+<h4><span>Créations du téléphone</span></h4>
+<div class="strip"><div class="c busy" id="busy"><span class="ring"></span><i id="bt">Pinceau lumineux en cours · 3 / 12</i></div><div class="c"><i>Pinceau lumineux</i></div><div class="c" style="background:linear-gradient(135deg,#223,#544)"><i>Double expo</i></div><div class="c" style="background:linear-gradient(135deg,#132,#463)"><i>HDR</i></div></div>
+<h4><span>Copies et versions au look</span></h4>
+<div class="pills"><a class="on">Tout · 14</a><a>JPEG · 10</a><a>RAW (NEF) · 4</a></div>
+<h4><span>Aujourd’hui</span><em>4 fichiers</em></h4>
+<div class="grid"><div class="t"><q>SD</q><s>JPG</s></div><div class="t" style="background:#26344a"><q>SD</q><s>NEF</s></div><div class="t lk"><i>Noir et blanc doux</i></div><div class="t"><s>JPG</s></div></div>
+<h4><span>Mardi 1 décembre 2026</span><em>2 fichiers</em></h4>
+<div class="grid"><div class="t"><s>JPG</s></div><div class="t lk"><i>Film chaud</i></div></div>
+<p style="font-size:11px;color:#999;margin-top:16px">« SD » : la photo est aussi sur la carte. Sans « SD », elle n’existe que sur le téléphone. Appui long pour choisir, puis la corbeille : effacé du téléphone seulement.</p>
+</div>
 <div class="dlg" id="dlg"><div><div style="font-size:16px;margin-bottom:10px">Pinceau lumineux : terminé</div><div class="img"></div>
 <p style="font-size:12px;color:#ccc">Pinceau lumineux : 12 vues fusionnées, 11 raccords</p>
 <p style="font-size:11px;color:#999">Enregistrée sur le téléphone (Images › ZRemote), et dans la galerie, sous Créations du téléphone.</p>
 <div style="display:flex;gap:8px"><button onclick="dlg.classList.remove('on')">OK</button><button class="p" onclick="dlg.classList.remove('on')">Voir</button></div></div></div>
-<script>let n=2;const t=setInterval(()=>{n++;const l='Pinceau lumineux en cours · '+Math.min(n+1,12)+' / 12';ct.textContent=l;bt.textContent=l;
-if(n>=12){clearInterval(t);chip.remove();busy.className='c';busy.innerHTML='<i>Pinceau lumineux</i>';dlg.classList.add('on')}},700)</script>
+<script>function sw(i){pc.classList.toggle('on',i==0);pp.classList.toggle('on',i==1);tc.classList.toggle('on',i==0);tp.classList.toggle('on',i==1)}
+let n=2;const t=setInterval(()=>{n++;const l='Pinceau lumineux en cours · '+Math.min(n+1,12)+' / 12';ct.textContent=l;bt.textContent=l;
+if(n>=12){clearInterval(t);chip.remove();tr.remove();busy.className='c';busy.innerHTML='<i>Pinceau lumineux</i>';dlg.classList.add('on')}},700)</script>
 </div></body></html>
