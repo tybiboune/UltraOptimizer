@@ -31,7 +31,7 @@ class LightCompositeTest {
         c.publish(c.add(sw, sh, 0, frame(100, 100)))            // première image : fond atténué
         c.publish(c.add(sw, sh, 0, frame(300, 200)))
         c.publish(c.add(sw, sh, 0, frame(500, 400, floor = 60))) // bruit plus fort : n'éclaircit pas le fond
-        val b = assertNotNull(c.image).asAndroidBitmap()
+        val b = requireNotNull(c.image) { "image cumulée" }.asAndroidBitmap()
         assertEquals(320, b.width); assertEquals(240, b.height)
         // Les deux derniers points sont là (le premier est dans le fond atténué : 2/5 de sa valeur)
         assertEquals(0xFFA040, b.getPixel(150, 100) and 0xFFFFFF)
@@ -46,7 +46,7 @@ class LightCompositeTest {
         // Rotation 90° (horaire) : le point (x, y) du capteur va en (1 − y, x) dans l'image droite
         c.publish(c.add(sw, sh, 90, frame(0, 0, floor = 0)))
         c.publish(c.add(sw, sh, 90, frame(600, 40)))
-        val b = assertNotNull(c.image).asAndroidBitmap()
+        val b = requireNotNull(c.image) { "image cumulée" }.asAndroidBitmap()
         assertEquals(240, b.width); assertEquals(320, b.height)
         assertEquals(0xFFA040, b.getPixel((sh - 1 - 40) / 2, 600 / 2) and 0xFFFFFF)
     }

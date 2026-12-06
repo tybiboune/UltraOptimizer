@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -121,7 +122,7 @@ internal class LightComposite {
             acc[i] = (0xFF shl 24) or (maxOf(a shr 16 and 0xFF, cr) shl 16) or (maxOf(a shr 8 and 0xFF, cg) shl 8) or maxOf(a and 0xFF, cb)
         }
         fresh = false
-        val b = ring[k] ?: Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888).also { ring[k] = it }
+        val b = ring[k] ?: createBitmap(tw, th).also { ring[k] = it }
         k = (k + 1) % ring.size
         b.setPixels(acc, 0, tw, 0, 0, tw, th)
         return b
