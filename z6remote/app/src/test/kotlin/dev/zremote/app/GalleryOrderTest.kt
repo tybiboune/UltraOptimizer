@@ -27,7 +27,7 @@ class GalleryOrderTest {
     }
 
     @Test
-    fun `prise de la session pas encore lue - tout en haut, du jour ; les autres non lus a la fin`() {
+    fun `prise de la session pas encore lue - tout en haut, du jour, les autres non lus a la fin`() {
         val infos = mapOf(0x5 to info("DSC_0005.JPG", "20261201T080000"))
         val order = GalleryOrder.order(listOf(0x5, 0x3, 0x9), infos, recent = listOf(0x9))
         assertEquals(listOf(0x9, 0x5, 0x3), order)
