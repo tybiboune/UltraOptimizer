@@ -18,7 +18,7 @@
   à suivre, la part déjà tracée, la suite en pointillés, et quand **allumer** ou **éteindre** pour passer au trait suivant,
   avec un bip à chaque changement. Le guide démarre à l'ouverture effective de l'obturateur. Les modes exigés sont
   imposés le temps de la pose : **M**, **vue par vue**, **ISO auto coupé**, vitesse **Bulb** ; tout est rétabli
-  ensuite. Si le boîtier refuse le mode M à distance (sélecteur de mode), l'appli demande de le tourner sur M.
+  ensuite.
 - Maquette : `docs/maquettes/pinceau-declencheur.html`.
 - **Pinceau lumineux : taille et position de la figure** : boutons **−** / **+** (pas de ×1,25, taille affichée en % du
   cadre), **Plein cadre** (la plus grande taille qui tient, centrée), ou **deux doigts sur le dessin** (pincer pour
@@ -30,7 +30,7 @@
   painting : **M**, **vue par vue**, **ISO fixe** (100, 200, 400 ou 800 ; 100 par défaut), **ouverture** (f/5.6, f/8,
   f/11 ou inchangée ; f/8 par défaut), **sans autofocus** (le noir le faisait échouer), vitesse fixe la plus courte
   couvrant le tracé (jusqu'à 30 s), sinon pose B ; attente de fin de pose adaptée à sa durée ; tout est rétabli ensuite.
-  Si le sélecteur de mode du boîtier n'est pas sur M, l'écran le dit et le bouton reste grisé. Le déclencheur vocal ne
+  Le passage en M est réessayé si le boîtier répond occupé, et vérifié avant la pose. Le déclencheur vocal ne
   fait plus de bips réguliers (sons du système coupés pendant l'écoute), n'écoute qu'appli au premier plan et se coupe
   pendant le pinceau lumineux.
 - **Pinceau lumineux : suivi de la lumière réelle** (section « Suivi de la lumière ») : le téléphone, posé près du boîtier

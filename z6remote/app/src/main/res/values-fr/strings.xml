@@ -668,7 +668,7 @@
     <string name="lp_done">FINI</string>
     <string name="lp_rehearsal">Répétition</string>
     <string name="lp_bulb">Pose</string>
-    <string name="lp_needs_m">Le pinceau lumineux demande le mode M : tournez le sélecteur de mode du boîtier sur M (l\'appli ne peut pas le changer à distance)</string>
+    <string name="lp_needs_m">Le boîtier n\'est pas passé en mode M : vérifiez qu\'il n\'est pas occupé (menu ouvert, enregistrement), puis réessayez</string>
     <string name="lp_preparing">Réglage du boîtier : M, vue par vue, ISO et ouverture, sans autofocus</string>
     <string name="seq_lp">Pinceau lumineux</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Pinceau lumineux : pose de %1$s s</string>

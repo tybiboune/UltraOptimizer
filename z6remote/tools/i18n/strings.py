@@ -741,7 +741,7 @@ S.update({
  "lp_done": ("DONE", "FINI"),
  "lp_rehearsal": ("Rehearsal", "Répétition"),
  "lp_bulb": ("Exposure", "Pose"),
- "lp_needs_m": ("Light painting needs M mode: turn the camera mode dial to M (the phone cannot change it remotely)", "Le pinceau lumineux demande le mode M : tournez le sélecteur de mode du boîtier sur M (l'appli ne peut pas le changer à distance)"),
+ "lp_needs_m": ("The camera did not switch to M mode: check it is not busy (menu open, recording), then try again", "Le boîtier n'est pas passé en mode M : vérifiez qu'il n'est pas occupé (menu ouvert, enregistrement), puis réessayez"),
  "lp_preparing": ("Setting the camera: M, single frame, ISO and aperture, no autofocus", "Réglage du boîtier : M, vue par vue, ISO et ouverture, sans autofocus"),
  "seq_lp": ("Light painting", "Pinceau lumineux"),
  "seq_lp_done": ("Light painting: %1$s s exposure", "Pinceau lumineux : pose de %1$s s"),

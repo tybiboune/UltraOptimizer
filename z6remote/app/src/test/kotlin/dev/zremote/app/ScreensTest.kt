@@ -1127,12 +1127,11 @@ class ScreensTest {
         compose.onNodeWithText("vitesse de 30 s (couvre le tracé de 10,0 s)", substring = true).performScrollTo().assertExists()
         compose.onNodeWithText("Lancer la pose").performScrollTo().assertIsEnabled()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_reglages.png")
-        // Sélecteur sur A, mode non modifiable à distance
+        // Boîtier en A : l'appli le passe en M elle-même, la pose reste possible
         val mode = props.getValue(Prop.EXPOSURE_PROGRAM_MODE)
-        ui = base.copy(properties = props + (Prop.EXPOSURE_PROGRAM_MODE to mode.copy(current = PtpValue.Num(3), writable = false)))
+        ui = base.copy(properties = props + (Prop.EXPOSURE_PROGRAM_MODE to mode.copy(current = PtpValue.Num(3))))
         compose.waitForIdle()
-        compose.onNodeWithText("tournez le sélecteur de mode", substring = true).performScrollTo().assertExists()
-        compose.onNodeWithText("Lancer la pose").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Lancer la pose").performScrollTo().assertIsEnabled()
     }
 
     /** Suivi de la lumière : tolérance au choix ; pendant la pose, lumière suivie (anneau recalé) ; reprise annoncée. */

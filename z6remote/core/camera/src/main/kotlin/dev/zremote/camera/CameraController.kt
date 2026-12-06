@@ -523,32 +523,54 @@ class CameraController(
      */
     suspend fun lightPaintExposure(durationMs: Long, iso: Int?, fNumber: Double?, stoppable: Boolean = false, onOpen: (stoppable: Boolean) -> Unit = {}): Long {
         val cam = cam()
-        val modes = forceSettings(listOf(
-            Prop.EXPOSURE_PROGRAM_MODE to PtpValue.Num(1), Prop.STILL_CAPTURE_MODE to PtpValue.Num(1), NikonProp.ISO_AUTO to PtpValue.Num(0),
-        ))
+        val before = ensureManual()
         try {
-            val program = (_properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
-            if (program != null && program != 1L) throw ManualModeRequired()
-            val code = shutterCode ?: error(Tr.t("err.no_shutter"))
-            // Suivi de la lumière : pose B si possible, que l'on peut interrompre (annuler la coroutine) dès l'écart
-            val timed = if (stoppable && bulbAvailable()) null else lightPaintShutter(durationMs)
-            val wanted = buildList {
-                iso?.let { i -> _properties.value[Prop.EXPOSURE_INDEX]?.takeIf { it.writable }?.nearest(i.toDouble())?.let { add(Prop.EXPOSURE_INDEX to it) } }
-                fNumber?.let { f -> _properties.value[Prop.F_NUMBER]?.takeIf { it.writable }?.nearest(f)?.let { add(Prop.F_NUMBER to it) } }
-                timed?.let { add(code to it.first) }
-            }
-            val set = forceSettings(wanted)
+            val modes = forceSettings(listOf(Prop.STILL_CAPTURE_MODE to PtpValue.Num(1), NikonProp.ISO_AUTO to PtpValue.Num(0)))
             try {
-                if (timed == null) { longExposure(durationMs) { onOpen(true) }; return durationMs }
-                val ms = (timed.second * 1000).toLong()
-                cam.capture(autofocus = false, onOpen = { onOpen(false) }, waitMs = ms * 2 + 30_000).also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
-                return ms
+                val code = shutterCode ?: error(Tr.t("err.no_shutter"))
+                // Suivi de la lumière : pose B si possible, que l'on peut interrompre (annuler la coroutine) dès l'écart
+                val timed = if (stoppable && bulbAvailable()) null else lightPaintShutter(durationMs)
+                val wanted = buildList {
+                    iso?.let { i -> _properties.value[Prop.EXPOSURE_INDEX]?.takeIf { it.writable }?.nearest(i.toDouble())?.let { add(Prop.EXPOSURE_INDEX to it) } }
+                    fNumber?.let { f -> _properties.value[Prop.F_NUMBER]?.takeIf { it.writable }?.nearest(f)?.let { add(Prop.F_NUMBER to it) } }
+                    timed?.let { add(code to it.first) }
+                }
+                val set = forceSettings(wanted)
+                try {
+                    if (timed == null) { longExposure(durationMs) { onOpen(true) }; return durationMs }
+                    val ms = (timed.second * 1000).toLong()
+                    cam.capture(autofocus = false, onOpen = { onOpen(false) }, waitMs = ms * 2 + 30_000).also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
+                    return ms
+                } finally {
+                    withContext(NonCancellable) { restoreSettings(set) }
+                }
             } finally {
-                withContext(NonCancellable) { restoreSettings(set) }
+                withContext(NonCancellable) { restoreSettings(modes) }
             }
         } finally {
-            withContext(NonCancellable) { restoreSettings(modes) }
+            before?.let { withContext(NonCancellable) { runCatching { setProperty(Prop.EXPOSURE_PROGRAM_MODE, it) } } }
         }
+    }
+
+    private fun program() = (_properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
+
+    /**
+     * Passe le boîtier en mode M (avant tout le reste : un changement de mode recharge les réglages). Le boîtier peut
+     * répondre occupé ou n'appliquer le mode qu'un instant après : jusqu'à 3 essais, relus. Renvoie le mode d'origine
+     * (null : déjà en M, ou mode inconnu) ; [ManualModeRequired] si le boîtier refuse.
+     */
+    private suspend fun ensureManual(): PtpValue? {
+        val d = _properties.value[Prop.EXPOSURE_PROGRAM_MODE] ?: return null
+        if (program() == 1L) return null
+        var why: Throwable? = null
+        repeat(3) {
+            runCatching { setProperty(Prop.EXPOSURE_PROGRAM_MODE, PtpValue.Num(1)) }.onFailure { why = it }
+            if (program() == 1L) return d.current
+            delay(400)
+            runCatching { loadProperties(cam()) }
+            if (program() == 1L) return d.current
+        }
+        throw ManualModeRequired(why?.message)
     }
 
     /** Vitesse fixe du pinceau lumineux : la plus courte (≤ 30 s) qui couvre [durationMs], et sa durée (s) ; null : pose B. */
@@ -562,7 +584,7 @@ class CameraController(
     }
 
     /** Le boîtier n'est pas en M et refuse d'y passer à distance (sélecteur de mode). */
-    class ManualModeRequired : IllegalStateException(Tr.t("err.bulb_needs_m"))
+    class ManualModeRequired(val reason: String? = null) : IllegalStateException(Tr.t("err.m_refused") + (reason?.let { " ($it)" } ?: ""))
 
     /** Pose B possible (boîtier en mode M) : sinon [longExposure] échoue. */
     fun bulbAvailable(): Boolean {

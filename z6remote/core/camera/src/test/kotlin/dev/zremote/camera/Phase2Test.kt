@@ -125,6 +125,16 @@ class Phase2Test {
     }
 
     @Test
+    fun `pinceau lumineux - passage en M reessaye si le boitier est occupe`() = run { ctl, sim, _ ->
+        sim.camera.busySets = 2
+        var mode: PtpValue? = null
+        ctl.lightPaintExposure(800, iso = 200, fNumber = 8.0) { mode = sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE) }
+        assertEquals(n(1), mode)
+        assertEquals(1, sim.camera.captures)
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
+    }
+
+    @Test
     fun `pinceau lumineux - selecteur de mode hors M, refus explicite`() = run(PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, sim, _ ->
         assertFailsWith<CameraController.ManualModeRequired> { ctl.lightPaintExposure(800, 200, 8.0) }
         assertEquals(0, sim.camera.captures)

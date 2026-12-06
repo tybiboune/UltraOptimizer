@@ -132,6 +132,8 @@ class FakeCamera(
     private var frameNo = 0
     private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
     private var busyPolls = 0
+    /** Nombre d'écritures de réglage refusées « occupé » avant d'être acceptées (boîtier qui finit une tâche). */
+    @Volatile var busySets = 0
 
     var captures = 0
         private set
@@ -348,6 +350,7 @@ class FakeCamera(
     private fun setProp(code: Int?, dataIn: ByteArray?): SimResult {
         val d = props[code] ?: return SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
         if (!d.writable || locked) return SimResult(Resp.ACCESS_DENIED)
+        if (busySets > 0) { busySets--; return SimResult(Resp.DEVICE_BUSY) }
         val v = runCatching { decodeValue(d.dataType, dataIn ?: ByteArray(0)) }.getOrNull() ?: return SimResult(Resp.INVALID_DEVICE_PROP_FORMAT)
         val valid = when (val f = d.form) {
             is PropForm.Enumeration -> v in f.values

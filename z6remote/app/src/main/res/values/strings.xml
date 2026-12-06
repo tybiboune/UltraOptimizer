@@ -668,7 +668,7 @@
     <string name="lp_done">DONE</string>
     <string name="lp_rehearsal">Rehearsal</string>
     <string name="lp_bulb">Exposure</string>
-    <string name="lp_needs_m">Light painting needs M mode: turn the camera mode dial to M (the phone cannot change it remotely)</string>
+    <string name="lp_needs_m">The camera did not switch to M mode: check it is not busy (menu open, recording), then try again</string>
     <string name="lp_preparing">Setting the camera: M, single frame, ISO and aperture, no autofocus</string>
     <string name="seq_lp">Light painting</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Light painting: %1$s s exposure</string>

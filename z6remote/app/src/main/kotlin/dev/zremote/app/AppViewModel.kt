@@ -1099,10 +1099,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
         val title = str(R.string.seq_lp)
         startSequence(title) { update ->
-            // Sélecteur de mode hors M, et le boîtier refuse d'en changer à distance : le dire avant le compte à rebours
-            controller.properties.value[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.let { d ->
-                if ((d.current as? PtpValue.Num)?.value != 1L && !d.writable) throw java.io.IOException(str(R.string.lp_needs_m))
-            }
             // Les essais ratés ne partent pas vers le téléphone : transfert automatique suspendu, repris pour la réussie
             val auto = session.transfers.auto
             if (follow) session.transfers.auto = dev.zremote.camera.AutoTransfer.OFF
@@ -1129,8 +1125,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     attempt++
                 }
                 done.orEmpty()
-            } catch (_: dev.zremote.camera.CameraController.ManualModeRequired) {
-                throw java.io.IOException(str(R.string.lp_needs_m))
+            } catch (e: dev.zremote.camera.CameraController.ManualModeRequired) {
+                throw java.io.IOException(str(R.string.lp_needs_m) + (e.reason?.let { " ($it)" } ?: ""))
             } finally {
                 session.transfers.auto = auto
                 lpResetFollow()

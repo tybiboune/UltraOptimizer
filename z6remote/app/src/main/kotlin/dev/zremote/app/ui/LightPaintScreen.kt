@@ -14,8 +14,6 @@ import android.media.ToneGenerator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
-import dev.zremote.ptp.PtpValue
-import dev.zremote.ptp.Prop
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.allowedValues
 import androidx.compose.ui.unit.IntSize
@@ -217,8 +215,6 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
     val plan = remember(d, lp.pace, lp.durationS) { d.plan(lp.pace, lp.durationS * 1_000L) }
     val locale = LocalConfiguration.current.locales[0]
     val smaller = stringResource(R.string.lp_smaller); val bigger = stringResource(R.string.lp_bigger)
-    // Sélecteur de mode hors M et non modifiable à distance : la pose est impossible tant qu'il n'est pas sur M
-    val needsDial = camera.properties[Prop.EXPOSURE_PROGRAM_MODE]?.let { d -> (d.current as? PtpValue.Num)?.value != 1L && !d.writable } == true
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = ZGap) {
         Text(stringResource(R.string.lp_title), style = MaterialTheme.typography.titleSmall, color = Color.White)
         ZNote(if (plan == null) stringResource(R.string.lp_draw_hint)
@@ -259,7 +255,6 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
                     else stringResource(R.string.lp_exposure_bulb, drawn))
             }
             ZNote(stringResource(R.string.lp_exposure_tips))
-            if (needsDial) ZNote(stringResource(R.string.lp_needs_m), error = true)
         }
         ZSection(stringResource(R.string.lp_pace)) {
             ZChoices(listOf(
@@ -275,7 +270,7 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
         LpTrackSection(lp, actions)
         ZButtons {
             ZButton(stringResource(R.string.lp_rehearse), { actions.startLightPainting(true) }, Modifier.weight(1f), enabled = plan != null)
-            ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null && camera.connected && !needsDial, primary = true)
+            ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null && camera.connected, primary = true)
         }
         ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
     }
