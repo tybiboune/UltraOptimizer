@@ -175,6 +175,9 @@ private fun App(vm: AppViewModel) {
         }
     }
 
+    // Fin d'un calcul sur le téléphone (fusion…) : annoncée par-dessus la visée ou la galerie
+    val finishedCalc by vm.processDone.collectAsStateWithLifecycle()
+    finishedCalc?.let { d -> dev.zremote.app.ui.ProcessDoneDialog(d, { v -> vm.versionImage(v, 1024) }, vm::showProcessResult, vm::dismissProcessDone) }
     if ((state is ControllerState.Connected || state is ControllerState.Reconnecting) && screen == Screen.GALLERY) {
         val ui by vm.galleryUi.collectAsStateWithLifecycle()
         GalleryScreen(ui, vm, snackbar)

@@ -167,6 +167,8 @@ data class CameraUi(
     val original: ImageBitmap? = null,
     /** Prises en cours de rendu au look. */
     val lookBusy: Int = 0,
+    /** Calcul en cours sur le téléphone (fusion, HDR, ND, double exposition, pinceau lumineux), ou null. */
+    val processing: ProcessingUi? = null,
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
     val presets: List<Preset> = emptyList(),
@@ -246,7 +248,17 @@ data class GalleryUi(
     val reading: Pair<Int, Int>? = null,
     /** Images calculées sur le téléphone (fusion, HDR, ND, double exposition, pinceau lumineux), la plus récente en tête. */
     val creations: List<GalleryCreation> = emptyList(),
+    /** Calcul en cours sur le téléphone, ou null. */
+    val processing: ProcessingUi? = null,
+    /** Création à ouvrir dès l'arrivée dans la galerie (bouton « Voir » de l'annonce de fin). */
+    val focus: GalleryCreation? = null,
 )
+
+/** Calcul en cours sur le téléphone : [name] (fusion, HDR…), avancement [done] / [total] s'il est connu. */
+data class ProcessingUi(val name: String, val done: Int = 0, val total: Int? = null)
+
+/** Calcul terminé, annoncé par une fenêtre : réussi ou non, [detail], et la [creation] obtenue (pour « Voir »). */
+data class ProcessDoneUi(val ok: Boolean, val name: String, val detail: String, val creation: GalleryCreation? = null)
 
 /** Jour de prise dans la galerie : [date] « AAAAMMJJ » ("" : fichiers pas encore lus), et le nombre de vues qui suivent. */
 data class GalleryDay(val date: String, val count: Int)
@@ -393,6 +405,8 @@ interface CameraActions {
 
 interface GalleryActions {
     fun back()
+    /** La création demandée ([GalleryUi.focus]) est ouverte. */
+    fun focusShown() {}
     /** Garder sur la carte les photos effacées du téléphone (ne plus les proposer). */
     fun keepOnCamera(handles: List<Int>) {}
     fun refresh()

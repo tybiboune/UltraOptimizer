@@ -140,6 +140,7 @@ private data class LocalUi(
     val lookBusy: Int = 0,
     val dexp: DexpUi? = null,
     val lightPaint: dev.zremote.app.ui.LightPaintUi? = null,
+    val processing: dev.zremote.app.ui.ProcessingUi? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
@@ -253,7 +254,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy, dexp = l.dexp, lightPaint = l.lightPaint,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -268,6 +269,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Prises annoncées pendant la connexion, la dernière en tête : toujours en haut de la galerie, même avant d'être lues. */
     private val sessionShots = MutableStateFlow<List<Int>>(emptyList())
     private val galleryReading = MutableStateFlow<Pair<Int, Int>?>(null)
+    /** Création à ouvrir à l'arrivée dans la galerie (« Voir » de l'annonce de fin d'un calcul). */
+    private val galleryFocus = MutableStateFlow<GalleryCreation?>(null)
 
     private class GalleryView(val handles: List<Int>?, val stacks: Map<Int, List<Int>>, val kinds: Map<Int, String>, val days: List<GalleryDay>, val infos: Map<Int, ObjectInfo>)
 
@@ -288,7 +291,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, v.kinds.filterKeys { it in stacks },
             phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } }, days = v.days, creations = creations)
     }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.combine(galleryReading) { g, r -> g.copy(reading = r) }
+        .combine(local.map { it.processing }.distinctUntilChanged()) { g, p -> g.copy(processing = p) }
+        .combine(galleryFocus) { g, f -> g.copy(focus = f) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
+
+    // --- Calculs sur le téléphone : en cours (icône animée), puis annoncés (fenêtre) ---
+
+    private val _processDone = MutableStateFlow<dev.zremote.app.ui.ProcessDoneUi?>(null)
+    /** Calcul terminé à annoncer (fenêtre par-dessus la visée ou la galerie), ou null. */
+    val processDone: StateFlow<dev.zremote.app.ui.ProcessDoneUi?> = _processDone
+
+    /**
+     * Calcul de [kind] (fusion, HDR, ND, double exposition, pinceau lumineux) : montré en cours ([LocalUi.processing],
+     * avancement repris de [update]), puis annoncé, réussi (l'image enregistrée, image de [lead]) ou non.
+     */
+    private suspend fun <T> processing(kind: String, update: (SequenceStatus.Running) -> Unit,
+                                       block: suspend (update: (SequenceStatus.Running) -> Unit) -> T): T {
+        val name = mergedName(kind) ?: kind
+        local.update { it.copy(processing = dev.zremote.app.ui.ProcessingUi(name)) }
+        try {
+            return block { s -> update(s); local.update { it.copy(processing = dev.zremote.app.ui.ProcessingUi(name, s.done, s.total)) } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            _processDone.value = dev.zremote.app.ui.ProcessDoneUi(false, name, describe(t))
+            throw t
+        } finally {
+            local.update { it.copy(processing = null) }
+        }
+    }
+
+    /** Annonce la fin réussie d'un calcul : l'image enregistrée de [filename] ([kind]), version de la photo [lead]. */
+    private suspend fun announce(kind: String, filename: String, lead: Int?, detail: String) {
+        reloadAlbum()
+        val name = mergedName(kind) ?: kind
+        val key = LookAlbum.key(filename)
+        val v = LookAlbum.versions(albumFiles.value).firstOrNull { it.key == key && it.look == kind }
+        _processDone.value = dev.zremote.app.ui.ProcessDoneUi(true, name, detail, v?.let { GalleryCreation(LookVersion(it.id, kind, name), lead) })
+    }
+
+    fun dismissProcessDone() { _processDone.value = null }
+
+    /** « Voir » : la galerie, la création ouverte (avec sa photo si elle est sur la carte). */
+    fun showProcessResult() {
+        val c = _processDone.value?.creation
+        _processDone.value = null
+        galleryFocus.value = c
+        openGallery()
+    }
+
+    override fun focusShown() { galleryFocus.value = null }
 
     init {
         refreshDiagnostic()
@@ -1147,7 +1199,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 while (done == null) {
                     val r = if (lp.chain) lpChainAttempt(plan, lp, follow, attempt, why, title, update) else lpAttempt(plan, lp, follow, attempt, why, title, update)
                     if (r.verdict == null && r.frames != null) {
-                        done = lpFuse(plan, r, title, update) + if (attempt > 1) " · " + str(R.string.lp_attempts, attempt) else ""
+                        done = processing(LP, update) { up -> lpFuse(plan, r, title, up) } + if (attempt > 1) " · " + str(R.string.lp_attempts, attempt) else ""
                         continue
                     }
                     if (r.verdict == null) {
@@ -1348,9 +1400,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
         withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
         withContext(Dispatchers.IO) { album.save(LookAlbum.name(leadInfo.filename, LP), bytes) }
-        reloadAlbum()
-        _messages.tryEmit(str(R.string.lp_chain_saved))
-        return str(R.string.seq_lp_chain_done, r.files.size, st.bridges)
+        return str(R.string.seq_lp_chain_done, r.files.size, st.bridges).also { announce(LP, leadInfo.filename, lead, it) }
     }
 
     /** Un essai de pose : compte à rebours, réglages, pose ; interrompu si le suivi juge la lumière hors du motif. */
@@ -1576,15 +1626,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val hs = shoot()
             val b = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
             val bInfo = controller.objectInfo(b)
-            update(SequenceStatus.Running(title, str(R.string.dexp_merging), 1, 2))
-            val bytes = try { mergeDexp(a, b, bInfo, d, FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); mergeDexp(a, b, bInfo, d, FUSE_PX / 2) }
-            val group = StackGroup(b, bInfo.filename, listOfNotNull(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
-            stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
-            withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
-            withContext(Dispatchers.IO) { album.save(LookAlbum.name(bInfo.filename, DEXP), bytes.second) }
-            reloadAlbum()
-            cancelDoubleExposure()
-            str(R.string.dexp_saved, String.format(java.util.Locale.ROOT, "%.1f", bytes.first / 1e6))
+            processing(DEXP, update) { up ->
+                up(SequenceStatus.Running(title, str(R.string.dexp_merging), 1, 2))
+                val bytes = try { mergeDexp(a, b, bInfo, d, FUSE_PX) } catch (_: OutOfMemoryError) { System.gc(); mergeDexp(a, b, bInfo, d, FUSE_PX / 2) }
+                val group = StackGroup(b, bInfo.filename, listOfNotNull(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
+                stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
+                withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+                withContext(Dispatchers.IO) { album.save(LookAlbum.name(bInfo.filename, DEXP), bytes.second) }
+                cancelDoubleExposure()
+                str(R.string.dexp_saved, String.format(java.util.Locale.ROOT, "%.1f", bytes.first / 1e6)).also { announce(DEXP, bInfo.filename, b, it) }
+            }
         }
     }
 
@@ -1735,14 +1786,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val group = StackGroup(use.first().first, use.first().second.filename, use.map { it.first }, infos.map { it.first }, kind)
             stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
             withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
-            val (w, h, px) = try { fuse(use, kind, title, FUSE_PX, update) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, kind, title, FUSE_PX / 2, update) }
-            val bytes = withContext(Dispatchers.Default) {
-                val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
-                java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+            processing(kind, update) { up ->
+                val (w, h, px) = try { fuse(use, kind, title, FUSE_PX, up) } catch (_: OutOfMemoryError) { System.gc(); fuse(use, kind, title, FUSE_PX / 2, up) }
+                val bytes = withContext(Dispatchers.Default) {
+                    val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+                    java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it); bmp.recycle() }.toByteArray()
+                }
+                withContext(Dispatchers.IO) { album.save(LookAlbum.name(use.first().second.filename, kind), bytes) }
+                str(R.string.stack_fused, String.format(java.util.Locale.ROOT, "%.1f", w * h / 1e6))
+                    .also { announce(kind, use.first().second.filename, use.first().first, it) }
             }
-            withContext(Dispatchers.IO) { album.save(LookAlbum.name(use.first().second.filename, kind), bytes) }
-            reloadAlbum()
-            str(R.string.stack_fused, String.format(java.util.Locale.ROOT, "%.1f", w * h / 1e6))
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e

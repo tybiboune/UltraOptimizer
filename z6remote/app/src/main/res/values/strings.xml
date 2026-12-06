@@ -735,7 +735,12 @@
     <string name="gallery_reading" tools:ignore="PluralsCandidate">Reading the card: %1$d / %2$d</string>
     <string name="gallery_creations">Made on the phone</string>
     <string name="gallery_creation_where">Saved on the phone, in Pictures › ZRemote</string>
-    <string name="lp_chain_saved">Light painting merged: in the gallery (Made on the phone) and in Pictures › ZRemote</string>
+    <string name="processing_running">%1$s in progress</string>
+    <string name="processing_step" tools:ignore="PluralsCandidate">%1$s in progress · %2$d / %3$d</string>
+    <string name="process_done_title">%1$s ready</string>
+    <string name="process_failed_title">%1$s failed</string>
+    <string name="process_done_where">Saved on the phone (Pictures › ZRemote), and in the gallery under Made on the phone.</string>
+    <string name="process_view">View</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

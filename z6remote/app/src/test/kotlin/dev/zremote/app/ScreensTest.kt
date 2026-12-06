@@ -1296,6 +1296,41 @@ class ScreensTest {
         compose.onNodeWithText("Enregistrée sur le téléphone, dans Images › ZRemote").assertExists()
     }
 
+    /**
+     * Calcul en cours sur le téléphone : pastille animée en haut de la galerie, et la création à venir en tête du bandeau ;
+     * fin annoncée par une fenêtre (l'image, « Voir » ou « OK ») ; échec annoncé avec sa raison.
+     */
+    @Test
+    fun calculEnCoursPuisAnnonce() {
+        val g = FakeGallery(frame())
+        val running = dev.zremote.app.ui.ProcessingUi("Pinceau lumineux", done = 2, total = 12)
+        val creations = listOf(dev.zremote.app.ui.GalleryCreation(LookVersion(7, DEXP, "Double expo"), 18))
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList(), creations = creations, processing = running), g) } }
+        compose.onAllNodesWithText("Pinceau lumineux en cours · 3 / 12").assertCountEquals(2)
+        compose.onNodeWithTag("creation-processing").assertExists()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_calcul_en_cours.png")
+    }
+
+    @Test
+    fun calculTermineFenetre() {
+        val calls = mutableListOf<String>()
+        var d by mutableStateOf(dev.zremote.app.ui.ProcessDoneUi(true, "Pinceau lumineux", "Pinceau lumineux : 14 vues fusionnées, 12 raccords",
+            dev.zremote.app.ui.GalleryCreation(LookVersion(11, LP, "Pinceau lumineux"), null)))
+        val img = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF2A1A08.toInt()) }.asImageBitmap()
+        compose.setContent { ZRemoteTheme { dev.zremote.app.ui.ProcessDoneDialog(d, { img }, { calls += "view" }, { calls += "ok" }) } }
+        compose.onNodeWithText("Pinceau lumineux : terminé").assertExists()
+        compose.onNodeWithText("Enregistrée sur le téléphone", substring = true).assertExists()
+        runCatching { compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("build/outputs/roborazzi/calcul_termine.png") }
+        compose.onNodeWithText("Voir").performClick()
+        // Échec : la raison, un seul bouton
+        d = dev.zremote.app.ui.ProcessDoneUi(false, "Fusion", "Mémoire insuffisante")
+        compose.waitForIdle()
+        compose.onNodeWithText("Fusion : échec").assertExists()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(listOf("view", "ok"), calls)
+    }
+
     /** Photos effacées du téléphone, encore sur le boîtier : bandeau, effacement confirmé, ou garder. */
     @Test
     fun effaceesDuTelephone() {

@@ -831,5 +831,11 @@ S.update({
 })
 LABELLED |= {"gallery_reading"}
 S.update({
-    "lp_chain_saved": ("Light painting merged: in the gallery (Made on the phone) and in Pictures › ZRemote", "Pinceau lumineux fusionné : dans la galerie (Créations du téléphone) et dans Images › ZRemote"),
+    "processing_running": ("%1$s in progress", "%1$s en cours"),
+    "processing_step": ("%1$s in progress · %2$d / %3$d", "%1$s en cours · %2$d / %3$d"),
+    "process_done_title": ("%1$s ready", "%1$s : terminé"),
+    "process_failed_title": ("%1$s failed", "%1$s : échec"),
+    "process_done_where": ("Saved on the phone (Pictures › ZRemote), and in the gallery under Made on the phone.", "Enregistrée sur le téléphone (Images › ZRemote), et dans la galerie, sous Créations du téléphone."),
+    "process_view": ("View", "Voir"),
 })
+LABELLED |= {"processing_step"}

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
@@ -89,6 +90,13 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     var dropVersion by remember { mutableStateOf<LookVersion?>(null) }
     // Création du téléphone dont la photo d'origine n'est pas dans la galerie : montrée seule
     var creation by remember { mutableStateOf<LookVersion?>(null) }
+    // « Voir » à la fin d'un calcul : la création ouverte dès que la galerie est là
+    LaunchedEffect(ui.focus, ui.handles != null) {
+        val c = ui.focus ?: return@LaunchedEffect
+        if (ui.handles == null) return@LaunchedEffect
+        if (c.lead != null && c.lead in ui.handles) { viewerLook = c.version.look; selected = c.lead } else creation = c.version
+        actions.focusShown()
+    }
     val haptic = LocalHapticFeedback.current
     fun resize(delta: Int) {
         val n = (columns + delta).coerceIn(1, MAX_COLUMNS)
@@ -109,7 +117,9 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
             if (chosen.isEmpty()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = actions::back) { Icon(ZIcons.Back, stringResource(R.string.gallery_back)) }
-                    Text(stringResource(R.string.gallery_title), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.gallery_title), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ui.processing?.let { ProcessingChip(it, Modifier.padding(end = 4.dp)) }
                     IconButton(onClick = actions::refresh) { Icon(ZIcons.Refresh, stringResource(R.string.refresh), Modifier.size(22.dp)) }
                 }
             } else {
@@ -158,8 +168,8 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                         }
                     }
                     // Créations du téléphone (fusions, HDR, ND, double expositions, pinceau lumineux) : en tête, en bandeau
-                    if (ui.creations.isNotEmpty() && !ui.pickingDexp) item(span = { GridItemSpan(maxLineSpan) }, key = "creations") {
-                        Creations(ui.creations, actions) { c ->
+                    if ((ui.creations.isNotEmpty() || ui.processing != null) && !ui.pickingDexp) item(span = { GridItemSpan(maxLineSpan) }, key = "creations") {
+                        Creations(ui.creations, ui.processing, actions) { c ->
                             if (c.lead != null && c.lead in present) { viewerLook = c.version.look; selected = c.lead } else creation = c.version
                         }
                     }
@@ -233,10 +243,21 @@ private fun DayHeader(d: GalleryDay) {
 
 /** Bandeau des images calculées gardées sur le téléphone, la plus récente à gauche ; un toucher l'ouvre. */
 @Composable
-private fun Creations(items: List<GalleryCreation>, actions: GalleryActions, onOpen: (GalleryCreation) -> Unit) {
+private fun Creations(items: List<GalleryCreation>, processing: ProcessingUi?, actions: GalleryActions, onOpen: (GalleryCreation) -> Unit) {
     Column(Modifier.padding(top = 10.dp)) {
         Text(stringResource(R.string.gallery_creations), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("gallery-creations")) {
+            // Celle qui se calcule : en premier, anneau animé et avancement
+            processing?.let { p ->
+                item(key = "processing") {
+                    Box(Modifier.width(132.dp).height(88.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.dp, Amber.copy(alpha = 0.5f), MaterialTheme.shapes.small).testTag("creation-processing"), contentAlignment = Alignment.Center) {
+                        ProcessingRing(34.dp, Modifier.padding(bottom = 16.dp))
+                        Text(processingLabel(p), Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 5.dp),
+                            color = Amber, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             items(items.size, key = { items[it].version.id }) { i ->
                 val c = items[i]
                 val img by produceState<ImageBitmap?>(null, c.version.id) { value = actions.versionImage(c.version, MERGED_THUMB_PX) }

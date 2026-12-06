@@ -1,5 +1,10 @@
 # Version suivante (en cours)
 
+- **Calculs en cours visibles, fin annoncée** : pendant une fusion sur le téléphone (empilement, HDR, ND, double
+  exposition, pinceau lumineux), un **anneau animé** tourne sur la vignette de la dernière prise (visée) ; dans la
+  galerie, une pastille animée « … en cours · 3 / 12 » en haut, et la création à venir en tête du bandeau « Créations du
+  téléphone ». À la fin, une **fenêtre** montre l'image obtenue et où elle est enregistrée : **Voir** ouvre la galerie
+  sur elle ; en cas d'échec, la raison.
 - **Galerie revue** : rangée par **date de prise**, la plus récente **tout en haut**, avec une séparation par jour
   (« Aujourd’hui », « Hier », puis la date). Les numéros d'objet du boîtier ne suivent pas l'ordre de prise (et ceux
   au-delà de 0x7FFFFFFF passaient en fin de liste) : les dates de tous les fichiers sont lues en tâche de fond, avec

@@ -419,8 +419,12 @@ internal fun LastShotButton(ui: CameraUi, onReview: () -> Unit, onGallery: () ->
         } else {
             Icon(ZIcons.Gallery, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
-        // Version au look en cours de calcul
-        if (ui.lookBusy > 0) {
+        // Fusion (ou autre calcul) en cours sur le téléphone : anneau animé ; sinon version au look en cours de calcul
+        val p = ui.processing
+        if (p != null) {
+            val busy = processingLabel(p)
+            ProcessingRing(size - 10.dp, Modifier.semantics { contentDescription = busy }.testTag("processing"))
+        } else if (ui.lookBusy > 0) {
             val busy = stringResource(R.string.look_saving)
             CircularProgressIndicator(Modifier.size(size - 10.dp).semantics { contentDescription = busy }, strokeWidth = 2.dp, color = Amber)
         }

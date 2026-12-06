@@ -735,7 +735,12 @@
     <string name="gallery_reading" tools:ignore="PluralsCandidate">Lecture de la carte : %1$d / %2$d</string>
     <string name="gallery_creations">Créations du téléphone</string>
     <string name="gallery_creation_where">Enregistrée sur le téléphone, dans Images › ZRemote</string>
-    <string name="lp_chain_saved">Pinceau lumineux fusionné : dans la galerie (Créations du téléphone) et dans Images › ZRemote</string>
+    <string name="processing_running">%1$s en cours</string>
+    <string name="processing_step" tools:ignore="PluralsCandidate">%1$s en cours · %2$d / %3$d</string>
+    <string name="process_done_title">%1$s : terminé</string>
+    <string name="process_failed_title">%1$s : échec</string>
+    <string name="process_done_where">Enregistrée sur le téléphone (Images › ZRemote), et dans la galerie, sous Créations du téléphone.</string>
+    <string name="process_view">Voir</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>
