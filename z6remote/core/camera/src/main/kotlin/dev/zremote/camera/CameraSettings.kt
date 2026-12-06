@@ -93,10 +93,22 @@ object CameraSettings {
         "1/15", "1/13", "1/10", "1/8", "1/6", "1/5", "1/4", "1/3", "1/2,5", "1/2", "1/1,6", "1/1,3", "1 s", "1,3 s", "1,6 s",
         "2 s", "2,5 s", "3 s", "4 s", "5 s", "6 s", "8 s", "10 s", "13 s", "15 s", "20 s", "25 s", "30 s")
 
+    /**
+     * Anciens boîtiers : index de table (0..0x34). Z6 III : le boîtier annonce des vitesses codées sur 32 bits comme celle
+     * de l'obturateur (numérateur << 16 | dénominateur), 0xFFFFFFFF pour « auto » ; sans cela, des numéros fantaisistes.
+     */
+    private fun minShutterLabel(v: Long): String = when {
+        v in minShutter.indices.map { it.toLong() } -> minShutter[v.toInt()]
+        v == 0xFFFF_FFFFL -> "Auto"
+        v > 0xFFFF && (v and 0xFFFF) != 0L -> PropFormat.nikonShutterCode(v)
+        else -> "n° $v"
+    }
+
     val ISO_SHUTTER = SubSetting("isoShutter", NikonProp.ISO_AUTO_SHUTTER_TIME, Txt("Vitesse minimale", "Minimum shutter speed"),
         Txt("en dessous, le boîtier monte les ISO plutôt que de ralentir", "below it, the camera raises ISO rather than slowing down"),
-        values = mapOf(0x34L to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal")),
-        format = { v -> minShutter.getOrNull(v.toInt()) ?: "n° $v" })
+        values = mapOf(0x34L to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal"),
+            0xFFFF_FFFFL to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal")),
+        format = ::minShutterLabel)
 
     /** Correction de l'éclair, en sixièmes d'IL (libgphoto2). */
     val FLASH_COMP = SubSetting("flashComp", NikonProp.FLASH_EXPOSURE_COMPENSATION, Txt("Correction flash", "Flash compensation"),

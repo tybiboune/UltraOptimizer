@@ -41,6 +41,11 @@ class SubSettingsTest {
         assertEquals("1/60", CameraSettings.ISO_SHUTTER.label(n(0x12)))
         assertEquals("30 s", CameraSettings.ISO_SHUTTER.label(n(0x33)))
         assertEquals("Auto", CameraSettings.ISO_SHUTTER.label(n(0x34)))
+        // Z6 III : vitesses codées sur 32 bits (comme D100), 0xFFFFFFFF = auto
+        assertEquals("Auto", CameraSettings.ISO_SHUTTER.label(n(0xFFFF_FFFFL)))
+        assertEquals("1/25", CameraSettings.ISO_SHUTTER.label(n(65561)))
+        assertEquals("1/250", CameraSettings.ISO_SHUTTER.label(n(0x1_00FAL)))
+        assertEquals("2\"", CameraSettings.ISO_SHUTTER.label(n(0x2_0001L)))
         assertEquals("±0 IL", CameraSettings.FLASH_COMP.label(n(0)))
         assertEquals("−0,3 IL", CameraSettings.FLASH_COMP.label(n(-2)))
         assertEquals("+1,0 IL", CameraSettings.FLASH_COMP.label(n(6)))

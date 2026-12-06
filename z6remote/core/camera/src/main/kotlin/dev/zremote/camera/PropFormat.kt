@@ -84,6 +84,9 @@ object PropFormat {
         return if (den == 0L) null else num.toDouble() / den
     }
 
+    /** Vitesse codée sur 32 bits (numérateur << 16 | dénominateur), comme celle du boîtier. */
+    fun nikonShutterCode(v: Long): String = nikonShutter(v)
+
     private fun nikonShutter(v: Long): String {
         if (v == BULB) return "Bulb"
         if (v == 0xFFFF_FFFEL) return "Time"
