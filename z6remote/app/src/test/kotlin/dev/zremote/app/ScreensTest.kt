@@ -1380,7 +1380,8 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_carte.png")
         // Filtre RAW : les seuls NEF
         compose.onNodeWithText("RAW (NEF) · 6").performClick()
-        compose.onNodeWithText("6 fichiers").assertExists()
+        // Le total et le jour gardent les seuls NEF
+        compose.onAllNodesWithText("6 fichiers").assertCountEquals(2)
         // Sélection (appui long) puis Rapatrier
         compose.onNodeWithContentDescription("Photo 19, copiée sur le téléphone", substring = true).performTouchInput { longClick() }
         compose.onNodeWithContentDescription("Photo 17", substring = true).performClick()
