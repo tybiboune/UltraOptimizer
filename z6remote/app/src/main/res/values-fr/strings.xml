@@ -667,9 +667,9 @@
     <string name="lp_move" tools:ignore="PluralsCandidate">allez au point suivant · %1$s s</string>
     <string name="lp_done">FINI</string>
     <string name="lp_rehearsal">Répétition</string>
-    <string name="lp_bulb">Pose B</string>
-    <string name="lp_needs_m">Pose B indisponible : le boîtier refuse le mode M à distance, tournez son sélecteur de mode sur M</string>
-    <string name="lp_preparing">Réglage du boîtier : M, vue par vue, ISO fixe</string>
+    <string name="lp_bulb">Pose</string>
+    <string name="lp_needs_m">Le pinceau lumineux demande le mode M : tournez le sélecteur de mode du boîtier sur M (l\'appli ne peut pas le changer à distance)</string>
+    <string name="lp_preparing">Réglage du boîtier : M, vue par vue, ISO et ouverture, sans autofocus</string>
     <string name="seq_lp">Pinceau lumineux</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Pinceau lumineux : pose de %1$s s</string>
     <string name="lp_description">Zone de dessin</string>
@@ -684,6 +684,14 @@
     <string name="lp_smaller">Plus petit</string>
     <string name="lp_bigger">Plus grand</string>
     <string name="lp_pinch_hint">Ou à deux doigts sur le dessin : pincez pour agrandir ou réduire, glissez pour déplacer.</string>
+    <string name="lp_exposure">Réglages de la pose</string>
+    <string name="lp_iso">ISO</string>
+    <string name="lp_aperture">Ouverture</string>
+    <string name="lp_keep">Inchangée</string>
+    <string name="lp_exposure_timed" tools:ignore="PluralsCandidate">L\'appli règle le boîtier pour la pose : M, vue par vue, ISO fixe, sans autofocus, vitesse de %1$s s (couvre le tracé de %2$s s). Tout est rétabli ensuite.</string>
+    <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">L\'appli règle le boîtier pour la pose : M, vue par vue, ISO fixe, sans autofocus, pose B de %1$s s. Tout est rétabli ensuite.</string>
+    <string name="lp_exposure_tips">Faites la mise au point avant (touchez la visée sur le sujet éclairé) : elle n\'est pas refaite pendant la pose. Travaillez dans le noir ; dans une pièce éclairée, fermez davantage (f/11) ou baissez l\'ISO.</string>
+    <string name="lp_rehearsal_live">Répétition : visée du boîtier, comme dans un miroir</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>

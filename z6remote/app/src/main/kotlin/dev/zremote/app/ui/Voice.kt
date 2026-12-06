@@ -15,6 +15,9 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,8 +51,11 @@ internal fun VoiceTrigger(mode: VoiceMode, onDenied: () -> Unit, onShot: () -> U
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted = ok; if (!ok) denied() }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.RECORD_AUDIO) }
-    DisposableEffect(granted) {
-        if (!granted) return@DisposableEffect onDispose {}
+    // N'écoute que l'appli au premier plan : en arrière-plan ou écran éteint, plus de micro ni de bips
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    DisposableEffect(granted, resumed) {
+        if (!granted || !resumed) return@DisposableEffect onDispose {}
         if (!SpeechRecognizer.isRecognitionAvailable(context)) { denied(); return@DisposableEffect onDispose {} }
         val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -80,14 +86,25 @@ internal fun VoiceTrigger(mode: VoiceMode, onDenied: () -> Unit, onShot: () -> U
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
+        // La reconnaissance vocale joue un bip à chaque reprise d'écoute (toutes les quelques secondes de silence) :
+        // ses sons (média, système) sont coupés le temps de l'écoute, puis rétablis
+        val audio = context.getSystemService(AudioManager::class.java)
+        val muted = listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM).filter { st ->
+            audio != null && !audio.isStreamMute(st) && runCatching { audio.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0) }.isSuccess
+        }
         listen()
-        onDispose { alive = false; runCatching { recognizer.cancel(); recognizer.destroy() } }
+        onDispose {
+            alive = false
+            runCatching { recognizer.cancel(); recognizer.destroy() }
+            muted.forEach { st -> runCatching { audio?.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0) } }
+        }
     }
 }
 
 /** Trois bips et trois vibrations, un par seconde. */
 private suspend fun countdown(context: Context) {
-    val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 90) }.getOrNull()
+    // Flux « alarme » : audible alors que les sons média sont coupés pendant l'écoute
+    val tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 90) }.getOrNull()
     val vibrator = context.getSystemService(Vibrator::class.java)
     try {
         repeat(3) {

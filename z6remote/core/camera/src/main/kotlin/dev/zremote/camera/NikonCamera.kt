@@ -123,7 +123,7 @@ class NikonCamera(val client: PtpTransport) {
      * Déclenchement. Préfère InitiateCaptureRecInMedia (enregistrement carte) puis repli sur
      * InitiateCapture standard. Paramètres de 0x9207 repris de libgphoto2 : à valider sur Z6 III.
      */
-    suspend fun capture(autofocus: Boolean = true): CaptureTiming {
+    suspend fun capture(autofocus: Boolean = true, onOpen: () -> Unit = {}, waitMs: Long = 10_000): CaptureTiming {
         val t0 = System.nanoTime()
         if (supports(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)) {
             // libgphoto2 (ptp.h, ptp_nikon_capture2) : 0xFFFFFFFE = AF avant la vue, 0xFFFFFFFF = sans AF ; 0 = carte
@@ -133,7 +133,8 @@ class NikonCamera(val client: PtpTransport) {
             client.call(Op.INITIATE_CAPTURE, 0, 0)
         }
         val t1 = System.nanoTime()
-        waitReady()
+        onOpen()
+        waitReady(timeoutMs = waitMs)
         return CaptureTiming(commandMs = (t1 - t0) / 1_000_000, totalMs = (System.nanoTime() - t0) / 1_000_000)
     }
 

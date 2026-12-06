@@ -8,6 +8,14 @@ import android.media.ToneGenerator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
+import dev.zremote.ptp.PtpValue
+import dev.zremote.ptp.Prop
+import dev.zremote.camera.PropFormat
+import dev.zremote.camera.allowedValues
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.setValue
@@ -82,6 +90,21 @@ private val LP_PRESETS = listOf(
     LpPreset.CIRCLE to R.string.lp_circle, LpPreset.SPIRAL to R.string.lp_spiral, LpPreset.FLOWER to R.string.lp_flower,
     LpPreset.WAVE to R.string.lp_wave, LpPreset.BOLT to R.string.lp_bolt, LpPreset.SMILEY to R.string.lp_smiley,
 )
+private val LP_ISOS = listOf(100, 200, 400, 800)
+private val LP_APERTURES = listOf(5.6, 8.0, 11.0, null)
+
+/**
+ * Vitesse fixe que prendra la pose (s) : la plus courte, jusqu'à 30 s, qui couvre le tracé, parmi celles du boîtier
+ * (ou la gamme usuelle s'il ne les donne pas hors M) ; null : pose B.
+ */
+private fun lpShutterSeconds(camera: CameraUi, totalMs: Long): Double? {
+    val secs = totalMs / 1000.0
+    val code = camera.shutterCode
+    val known = code?.let { c -> camera.properties[c]?.allowedValues().orEmpty().mapNotNull { PropFormat.physical(c, it) } }.orEmpty().filter { it >= 1.0 }
+    val stops = known.ifEmpty { listOf(1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 13.0, 15.0, 20.0, 25.0, 30.0) }
+    return stops.filter { it >= secs - 1e-6 && it <= 30.0 + 1e-6 }.minOrNull()
+}
+
 /** Pas des boutons de taille : ×1,25 / ÷1,25. */
 private const val LP_STEP = 1.25f
 
@@ -110,9 +133,9 @@ private fun LightDrawing.center(): Pair<Float, Float> = bounds()?.let { (it[0] +
 
 /** Pinceau lumineux, plein écran sur la prise de vue : le dessin, puis le guide pendant la pose. */
 @Composable
-internal fun LightPaintLayer(lp: LightPaintUi, actions: CameraActions) {
+internal fun LightPaintLayer(lp: LightPaintUi, camera: CameraUi, actions: CameraActions) {
     val run = lp.run
-    if (run != null) LightPaintGuide(lp, run, actions) else LightPaintEditor(lp, actions)
+    if (run != null) LightPaintGuide(lp, run, camera.frame, actions) else LightPaintEditor(lp, camera, actions)
 }
 
 /**
@@ -120,16 +143,16 @@ internal fun LightPaintLayer(lp: LightPaintUi, actions: CameraActions) {
  * réglages et lancement à côté (paysage) ou dessous (portrait).
  */
 @Composable
-private fun LightPaintEditor(lp: LightPaintUi, actions: CameraActions) {
+private fun LightPaintEditor(lp: LightPaintUi, camera: CameraUi, actions: CameraActions) {
     BackHandler { actions.closeLightPainting() }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val landscape = maxWidth > maxHeight
         if (landscape) Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { DrawingArea(lp, actions) }
-            LpPanel(lp, actions, Modifier.width(290.dp).fillMaxHeight())
+            LpPanel(lp, camera, actions, Modifier.width(290.dp).fillMaxHeight())
         } else Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { DrawingArea(lp, actions) }
-            LpPanel(lp, actions, Modifier.fillMaxWidth().weight(1f))
+            LpPanel(lp, camera, actions, Modifier.fillMaxWidth().weight(1f))
         }
     }
 }
@@ -183,11 +206,13 @@ private fun DrawingArea(lp: LightPaintUi, actions: CameraActions) {
 }
 
 @Composable
-private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier) {
+private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, modifier: Modifier) {
     val d = lp.drawing
     val plan = remember(d, lp.pace, lp.durationS) { d.plan(lp.pace, lp.durationS * 1_000L) }
     val locale = LocalConfiguration.current.locales[0]
     val smaller = stringResource(R.string.lp_smaller); val bigger = stringResource(R.string.lp_bigger)
+    // Sélecteur de mode hors M et non modifiable à distance : la pose est impossible tant qu'il n'est pas sur M
+    val needsDial = camera.properties[Prop.EXPOSURE_PROGRAM_MODE]?.let { d -> (d.current as? PtpValue.Num)?.value != 1L && !d.writable } == true
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = ZGap) {
         Text(stringResource(R.string.lp_title), style = MaterialTheme.typography.titleSmall, color = Color.White)
         ZNote(if (plan == null) stringResource(R.string.lp_draw_hint)
@@ -214,6 +239,22 @@ private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier
             }
             ZNote(stringResource(R.string.lp_pinch_hint))
         }
+        // Réglages de la pose : l'appli règle le boîtier (M, ISO, ouverture, sans AF, vitesse ou pose B), puis rétablit
+        ZSection(stringResource(R.string.lp_exposure)) {
+            ZNote(stringResource(R.string.lp_iso))
+            ZChoices(LP_ISOS.map { v -> MenuOption("$v", v == lp.iso) { actions.lpExposure(v, lp.fNumber) } })
+            ZNote(stringResource(R.string.lp_aperture))
+            val keep = stringResource(R.string.lp_keep)
+            ZChoices(LP_APERTURES.map { f -> MenuOption(if (f == null) keep else "f/" + (if (f % 1.0 == 0.0) "${f.toInt()}" else "$f"), f == lp.fNumber) { actions.lpExposure(lp.iso, f) } })
+            plan?.let { pl ->
+                val drawn = String.format(locale, "%.1f", pl.totalMs / 1000.0)
+                val shutter = lpShutterSeconds(camera, pl.totalMs)
+                ZNote(if (shutter != null) stringResource(R.string.lp_exposure_timed, String.format(locale, "%.0f", shutter), drawn)
+                    else stringResource(R.string.lp_exposure_bulb, drawn))
+            }
+            ZNote(stringResource(R.string.lp_exposure_tips))
+            if (needsDial) ZNote(stringResource(R.string.lp_needs_m), error = true)
+        }
         ZSection(stringResource(R.string.lp_pace)) {
             ZChoices(listOf(
                 MenuOption(stringResource(R.string.lp_pace_drawn), lp.pace == LpPace.DRAWN) { actions.lpSettings(LpPace.DRAWN, lp.durationS, lp.mirror) },
@@ -227,7 +268,7 @@ private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier
         ZChoices(listOf(MenuOption(stringResource(R.string.lp_mirror), lp.mirror) { actions.lpSettings(lp.pace, lp.durationS, !lp.mirror) }), columns = 1)
         ZButtons {
             ZButton(stringResource(R.string.lp_rehearse), { actions.startLightPainting(true) }, Modifier.weight(1f), enabled = plan != null)
-            ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null, primary = true)
+            ZButton(stringResource(R.string.lp_shoot), { actions.startLightPainting(false) }, Modifier.weight(1.4f), enabled = plan != null && camera.connected && !needsDial, primary = true)
         }
         ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
     }
@@ -239,7 +280,7 @@ private fun LpPanel(lp: LightPaintUi, actions: CameraActions, modifier: Modifier
  * changement. [LightPaintUi.mirror] : retourné, pour que le modèle bouge comme dans un miroir.
  */
 @Composable
-private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, actions: CameraActions) {
+private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, liveFrame: ImageBitmap?, actions: CameraActions) {
     BackHandler { actions.stopLightPainting() }
     val t by produceState(run.frozenAtMs ?: (System.nanoTime() / 1_000_000 - run.startAtMs), run) {
         if (run.frozenAtMs != null) return@produceState
@@ -256,7 +297,16 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, actions: CameraActions
     Beeper(cue, live)
 
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("lp-guide")) {
-        Canvas(Modifier.fillMaxSize()) { drawGuide(plan, t, c, lp.mirror, waiting) }
+        // Répétition : la visée du boîtier en direct, pour se placer et voir le geste comme l'appareil le verra ;
+        // compte à rebours d'une pose : la visée figée, atténuée ; obturateur ouvert : noir (pas de lumière parasite)
+        val backdrop = when { run.rehearsal -> liveFrame ?: lp.frame; !run.open -> lp.frame; else -> null }
+        val dim = if (run.rehearsal) 0.75f else 0.3f
+        Canvas(Modifier.fillMaxSize()) {
+            backdrop?.let { img -> drawBackdrop(img, plan.drawing.aspect, lp.mirror, dim) }
+            drawGuide(plan, t, c, lp.mirror, waiting)
+        }
+        if (run.rehearsal && liveFrame != null) Text(stringResource(R.string.lp_rehearsal_live), Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
+            color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
         val state = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -283,11 +333,20 @@ private fun LightPaintGuide(lp: LightPaintUi, run: LpRun, actions: CameraActions
 
 /** Repère du dessin dans l'écran : cadre aux proportions du dessin, centré, retourné si [mirror]. */
 private class Fit(size: Size, aspect: Float, private val mirror: Boolean) {
-    private val w = min(size.width, size.height * aspect)
-    private val h = w / aspect
-    private val left = (size.width - w) / 2
-    private val top = (size.height - h) / 2
+    val w = min(size.width, size.height * aspect)
+    val h = w / aspect
+    val left = (size.width - w) / 2
+    val top = (size.height - h) / 2
     fun at(x: Float, y: Float) = Offset(left + (if (mirror) 1 - x else x) * w, top + y * h)
+}
+
+/** L'image de visée dans le cadre du guide (mêmes proportions, miroir compris), atténuée par [alpha]. */
+private fun DrawScope.drawBackdrop(img: ImageBitmap, aspect: Float, mirror: Boolean, alpha: Float) {
+    val f = Fit(size, aspect, false)
+    val dst = IntOffset(f.left.toInt(), f.top.toInt()) to IntSize(f.w.toInt(), f.h.toInt())
+    scale(if (mirror) -1f else 1f, 1f, pivot = Offset(size.width / 2, size.height / 2)) {
+        drawImage(img, dstOffset = dst.first, dstSize = dst.second, alpha = alpha)
+    }
 }
 
 private fun DrawScope.drawGuide(plan: LightPlan, t: Long, c: LpCursor, mirror: Boolean, waiting: Boolean) {

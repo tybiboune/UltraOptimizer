@@ -25,6 +25,14 @@
   agrandir ou réduire, glisser pour déplacer ; aperçu en direct). La figure reste toujours entière dans le cadre et le
   rythme du dessin est gardé. **Nouveaux modèles** : **infini** (d'un seul trait depuis le croisement), cercle, fleur,
   vague, éclair, sourire (quatre traits, lumière éteinte entre eux).
+- **Pinceau lumineux : visée en répétition, réglages de pose, silence** : **Répéter** montre la visée live du boîtier
+  (en miroir si choisi) sous le guide, au lieu d'un écran noir. **Lancer la pose** règle le boîtier pour le light
+  painting : **M**, **vue par vue**, **ISO fixe** (100, 200, 400 ou 800 ; 100 par défaut), **ouverture** (f/5.6, f/8,
+  f/11 ou inchangée ; f/8 par défaut), **sans autofocus** (le noir le faisait échouer), vitesse fixe la plus courte
+  couvrant le tracé (jusqu'à 30 s), sinon pose B ; attente de fin de pose adaptée à sa durée ; tout est rétabli ensuite.
+  Si le sélecteur de mode du boîtier n'est pas sur M, l'écran le dit et le bouton reste grisé. Le déclencheur vocal ne
+  fait plus de bips réguliers (sons du système coupés pendant l'écoute), n'écoute qu'appli au premier plan et se coupe
+  pendant le pinceau lumineux.
 - **Pictogrammes des modes de prise de vue (Outils)** : chaque mode a son icône ambre en tête (retardateur, timelapse,
   jour → nuit, bracketing, pose longue, ND virtuel, double exposition, déclencheur auto — un œil qui guette —, pinceau
   lumineux — trait de lumière et lampe —, empilement — plans de netteté en perspective). Les choix aussi : mouvement,

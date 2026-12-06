@@ -1071,30 +1071,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             return
         }
         val title = str(R.string.seq_lp)
-        val secs = String.format(java.util.Locale.getDefault(), "%.1f", plan.totalMs / 1000.0)
         startSequence(title) { update ->
-            // Modes exigés, imposés le temps de la pose : M (pose B n'existe qu'en M), vue par vue, ISO fixe ;
-            // la vitesse passe sur Bulb dans longExposure. Tout est rétabli ensuite.
-            update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
-            val before = controller.forceSettings(listOf(
-                dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE to PtpValue.Num(1),
-                dev.zremote.ptp.Prop.STILL_CAPTURE_MODE to PtpValue.Num(1),
-                dev.zremote.ptp.NikonProp.ISO_AUTO to PtpValue.Num(0),
-            ))
-            try {
-                if (!controller.bulbAvailable()) throw java.io.IOException(str(R.string.lp_needs_m))
-                lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false)) }
-                update(SequenceStatus.Running(title, str(R.string.lp_get_ready)))
+            // Sélecteur de mode hors M, et le boîtier refuse d'en changer à distance : le dire avant le compte à rebours
+            controller.properties.value[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.let { d ->
+                if ((d.current as? PtpValue.Num)?.value != 1L && !d.writable) throw java.io.IOException(str(R.string.lp_needs_m))
+            }
+            // Le boîtier est réglé pour la pose (M, vue par vue, ISO et ouverture choisis, sans AF, vitesse fixe ou pose B)
+            // juste avant l'ouverture, après le compte à rebours ; tout est rétabli ensuite.
+            update(SequenceStatus.Running(title, str(R.string.lp_get_ready)))
+            lpUpdate { it.copy(run = dev.zremote.app.ui.LpRun(plan, nowMs() + LP_LEAD_MS, rehearsal = false, open = false)) }
+            val ms = try {
                 delay(LP_LEAD_MS)
-                update(SequenceStatus.Running(title, str(R.string.lp_bulb) + " · $secs s"))
-                controller.longExposure(plan.totalMs) { lpUpdate { it.copy(run = it.run?.copy(startAtMs = nowMs(), open = true)) } }
+                update(SequenceStatus.Running(title, str(R.string.lp_preparing)))
+                controller.lightPaintExposure(plan.totalMs, lp.iso, lp.fNumber) {
+                    lpUpdate { it.copy(run = it.run?.copy(startAtMs = nowMs(), open = true)) }
+                    update(SequenceStatus.Running(title, str(R.string.lp_bulb)))
+                }
+            } catch (_: dev.zremote.camera.CameraController.ManualModeRequired) {
+                throw java.io.IOException(str(R.string.lp_needs_m))
             } finally {
                 lpUpdate { it.copy(run = null) }
-                withContext(kotlinx.coroutines.NonCancellable) { controller.restoreSettings(before) }
             }
-            str(R.string.seq_lp_done, secs)
+            str(R.string.seq_lp_done, String.format(java.util.Locale.getDefault(), "%.0f", ms / 1000.0))
         }
     }
+
+    override fun lpExposure(iso: Int, fNumber: Double?) = lpUpdate { it.copy(iso = iso, fNumber = fNumber) }
 
     override fun stopLightPainting() {
         val run = local.value.lightPaint?.run ?: return

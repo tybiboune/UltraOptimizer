@@ -667,9 +667,9 @@
     <string name="lp_move" tools:ignore="PluralsCandidate">move to the next dot · %1$s s</string>
     <string name="lp_done">DONE</string>
     <string name="lp_rehearsal">Rehearsal</string>
-    <string name="lp_bulb">Bulb</string>
-    <string name="lp_needs_m">Bulb unavailable: the camera refuses M mode from the phone, turn its mode dial to M</string>
-    <string name="lp_preparing">Setting the camera: M, single frame, fixed ISO</string>
+    <string name="lp_bulb">Exposure</string>
+    <string name="lp_needs_m">Light painting needs M mode: turn the camera mode dial to M (the phone cannot change it remotely)</string>
+    <string name="lp_preparing">Setting the camera: M, single frame, ISO and aperture, no autofocus</string>
     <string name="seq_lp">Light painting</string>
     <string name="seq_lp_done" tools:ignore="PluralsCandidate">Light painting: %1$s s exposure</string>
     <string name="lp_description">Drawing area</string>
@@ -684,6 +684,14 @@
     <string name="lp_smaller">Smaller</string>
     <string name="lp_bigger">Bigger</string>
     <string name="lp_pinch_hint">Or with two fingers on the drawing: pinch to resize, slide to move.</string>
+    <string name="lp_exposure">Exposure settings</string>
+    <string name="lp_iso">ISO</string>
+    <string name="lp_aperture">Aperture</string>
+    <string name="lp_keep">Unchanged</string>
+    <string name="lp_exposure_timed" tools:ignore="PluralsCandidate">The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, shutter %1$s s (covers the %2$s s drawing). Everything is restored afterwards.</string>
+    <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, bulb for %1$s s. Everything is restored afterwards.</string>
+    <string name="lp_exposure_tips">Focus first (tap the live view on the subject, lit), it is not redone during the exposure. Work in the dark; in a lit room, close the aperture (f/11) or lower the ISO.</string>
+    <string name="lp_rehearsal_live">Rehearsal: live view of the camera, as in a mirror</string>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

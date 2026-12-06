@@ -185,6 +185,7 @@ class ScreensTest {
         var drawn: dev.zremote.camera.LightDrawing? = null
         override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { drawn = drawing; calls += "lp draw ${drawing.strokes.size}" }
         override fun startLightPainting(rehearsal: Boolean) { calls += if (rehearsal) "lp rehearse" else "lp shoot" }
+        override fun lpExposure(iso: Int, fNumber: Double?) { calls += "lp exposure $iso $fNumber" }
         override fun stopLightPainting() { calls += "lp stop" }
     }
 
@@ -1094,6 +1095,41 @@ class ScreensTest {
             }
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/pictogrammes_outils.png")
+    }
+
+    /** Répétition : la visée du boîtier en direct sous le guide (en miroir), plus un écran noir. */
+    @Test
+    fun pinceauLumineuxRepetition() {
+        val rec = Recorder()
+        val star = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.STAR, 1.5f)
+        val plan = star.plan(dev.zremote.camera.LpPace.EVEN, 10_000)!!
+        val ui = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = star,
+            run = dev.zremote.app.ui.LpRun(plan, 0, rehearsal = true, open = true, frozenAtMs = 3_000)))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Répétition : visée du boîtier, comme dans un miroir").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_repetition.png")
+    }
+
+    /** Réglages de la pose (ISO, ouverture, vitesse annoncée) ; sélecteur hors M non modifiable : pose refusée d'avance. */
+    @Test
+    fun pinceauLumineuxReglagesPose() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 1.5f)
+        val base = connected(UiLevel.ADVANCED).copy(lightPaint = dev.zremote.app.ui.LightPaintUi(drawing = heart, durationS = 10, frame = frame()))
+        var ui by mutableStateOf(base)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithContentDescription("400").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("f/11").performScrollTo().performClick()
+        assertEquals(listOf("lp exposure 400 8.0", "lp exposure 100 11.0"), rec.calls)
+        compose.onNodeWithText("vitesse de 30 s (couvre le tracé de 10,0 s)", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("Lancer la pose").performScrollTo().assertIsEnabled()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_reglages.png")
+        // Sélecteur sur A, mode non modifiable à distance
+        val mode = props.getValue(Prop.EXPOSURE_PROGRAM_MODE)
+        ui = base.copy(properties = props + (Prop.EXPOSURE_PROGRAM_MODE to mode.copy(current = PtpValue.Num(3), writable = false)))
+        compose.waitForIdle()
+        compose.onNodeWithText("tournez le sélecteur de mode", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("Lancer la pose").performScrollTo().assertIsNotEnabled()
     }
 
     /** Guide du pinceau lumineux, écran en paysage tourné vers le modèle : à 4 s, lumière allumée sur l'étoile. */

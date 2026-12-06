@@ -128,7 +128,7 @@ fun CameraScreen(
         Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) {
             ImmersiveCamera(ui, actions, glass)
             // Pinceau lumineux : plein écran, par-dessus la prise de vue
-            ui.lightPaint?.let { LightPaintLayer(it, actions) }
+            ui.lightPaint?.let { LightPaintLayer(it, ui, actions) }
         }
     }
 }

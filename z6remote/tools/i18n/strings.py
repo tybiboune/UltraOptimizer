@@ -740,9 +740,9 @@ S.update({
  "lp_move": ("move to the next dot · %1$s s", "allez au point suivant · %1$s s"),
  "lp_done": ("DONE", "FINI"),
  "lp_rehearsal": ("Rehearsal", "Répétition"),
- "lp_bulb": ("Bulb", "Pose B"),
- "lp_needs_m": ("Bulb unavailable: the camera refuses M mode from the phone, turn its mode dial to M", "Pose B indisponible : le boîtier refuse le mode M à distance, tournez son sélecteur de mode sur M"),
- "lp_preparing": ("Setting the camera: M, single frame, fixed ISO", "Réglage du boîtier : M, vue par vue, ISO fixe"),
+ "lp_bulb": ("Exposure", "Pose"),
+ "lp_needs_m": ("Light painting needs M mode: turn the camera mode dial to M (the phone cannot change it remotely)", "Le pinceau lumineux demande le mode M : tournez le sélecteur de mode du boîtier sur M (l'appli ne peut pas le changer à distance)"),
+ "lp_preparing": ("Setting the camera: M, single frame, ISO and aperture, no autofocus", "Réglage du boîtier : M, vue par vue, ISO et ouverture, sans autofocus"),
  "seq_lp": ("Light painting", "Pinceau lumineux"),
  "seq_lp_done": ("Light painting: %1$s s exposure", "Pinceau lumineux : pose de %1$s s"),
  "lp_description": ("Drawing area", "Zone de dessin"),
@@ -762,3 +762,15 @@ S.update({
     "lp_bigger": ("Bigger", "Plus grand"),
     "lp_pinch_hint": ("Or with two fingers on the drawing: pinch to resize, slide to move.", "Ou à deux doigts sur le dessin : pincez pour agrandir ou réduire, glissez pour déplacer."),
 })
+
+S.update({
+    "lp_exposure": ("Exposure settings", "Réglages de la pose"),
+    "lp_iso": ("ISO", "ISO"),
+    "lp_aperture": ("Aperture", "Ouverture"),
+    "lp_keep": ("Unchanged", "Inchangée"),
+    "lp_exposure_timed": ("The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, shutter %1$s s (covers the %2$s s drawing). Everything is restored afterwards.", "L'appli règle le boîtier pour la pose : M, vue par vue, ISO fixe, sans autofocus, vitesse de %1$s s (couvre le tracé de %2$s s). Tout est rétabli ensuite."),
+    "lp_exposure_bulb": ("The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, bulb for %1$s s. Everything is restored afterwards.", "L'appli règle le boîtier pour la pose : M, vue par vue, ISO fixe, sans autofocus, pose B de %1$s s. Tout est rétabli ensuite."),
+    "lp_exposure_tips": ("Focus first (tap the live view on the subject, lit), it is not redone during the exposure. Work in the dark; in a lit room, close the aperture (f/11) or lower the ISO.", "Faites la mise au point avant (touchez la visée sur le sujet éclairé) : elle n'est pas refaite pendant la pose. Travaillez dans le noir ; dans une pièce éclairée, fermez davantage (f/11) ou baissez l'ISO."),
+    "lp_rehearsal_live": ("Rehearsal: live view of the camera, as in a mirror", "Répétition : visée du boîtier, comme dans un miroir"),
+})
+LABELLED |= {"lp_exposure_timed", "lp_exposure_bulb"}

@@ -8,6 +8,7 @@ import dev.zremote.camera.TriggerKind
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PtpValue
 import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +58,36 @@ class AutomationTest {
             (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok) }
         } finally {
             messages.cancel()
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Pinceau lumineux sur la démo : réglé pour la pose (M, ISO, ouverture, vitesse fixe), déclenché, tout rétabli. */
+    @Test
+    fun pinceauLumineuxPose() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            val before = vm.cameraUi.value.properties
+            vm.openLightPainting()
+            vm.lpDraw(dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.CIRCLE, 1.5f))
+            vm.lpSettings(dev.zremote.camera.LpPace.EVEN, 1, false)
+            vm.lpExposure(400, 11.0)
+            vm.startLightPainting(rehearsal = false)
+            until("pose ouverte") { vm.cameraUi.value.lightPaint?.run?.open == true }
+            val during = vm.cameraUi.value.properties
+            assertEquals(PtpValue.Num(1), during[Prop.EXPOSURE_PROGRAM_MODE]?.current)
+            assertEquals(PtpValue.Num(400), during[Prop.EXPOSURE_INDEX]?.current)
+            assertEquals(PtpValue.Num(1100), during[Prop.F_NUMBER]?.current)
+            until("fin de la pose") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
+            (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok); assertTrue(it.summary, "1 s" in it.summary) }
+            until("réglages rétablis") {
+                listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER).all { vm.cameraUi.value.properties[it]?.current == before[it]?.current }
+            }
+        } finally {
             vm.disconnect()
             ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
         }

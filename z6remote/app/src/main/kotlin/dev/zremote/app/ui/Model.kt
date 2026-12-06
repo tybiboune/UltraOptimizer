@@ -327,6 +327,8 @@ interface CameraActions {
     /** Remplace le dessin (trait ajouté, annulé, modèle). */
     fun lpDraw(drawing: dev.zremote.camera.LightDrawing) {}
     fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) {}
+    /** Pose du pinceau lumineux : sensibilité et ouverture (null : celle du boîtier). */
+    fun lpExposure(iso: Int, fNumber: Double?) {}
     /** [rehearsal] : le guide se joue sans déclencher ; sinon pose B synchronisée. */
     fun startLightPainting(rehearsal: Boolean) {}
     fun stopLightPainting() {}
@@ -430,6 +432,9 @@ data class LightPaintUi(
     val pace: dev.zremote.camera.LpPace = dev.zremote.camera.LpPace.DRAWN,
     val durationS: Int = 0,
     val mirror: Boolean = true,
+    /** Réglages de la pose : sensibilité basse et ouverture moyenne, pour que seule la lumière tracée s'inscrive. */
+    val iso: Int = 100,
+    val fNumber: Double? = 8.0,
     val frame: ImageBitmap? = null,
     val run: LpRun? = null,
 )

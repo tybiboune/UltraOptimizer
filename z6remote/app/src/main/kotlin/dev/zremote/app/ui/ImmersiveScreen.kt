@@ -149,7 +149,8 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val quickMenu: @Composable (Boolean) -> Unit = { fixed ->
             QuickMenu(tiles, columns, docked = fixed, favorites = handling.favorites, onFavorites = { actions.setHandling(handling.copy(favorites = it)) })
         }
-        VoiceTrigger(handling.voice, onDenied = { actions.setHandling(handling.copy(voice = VoiceMode.OFF)) }) {
+        // Pas d'écoute pendant le pinceau lumineux (le micro et ses bips gêneraient la pose)
+        VoiceTrigger(if (ui.lightPaint != null) VoiceMode.OFF else handling.voice, onDenied = { actions.setHandling(handling.copy(voice = VoiceMode.OFF)) }) {
             // Même effet qu'un appui sur le déclencheur, hors vidéo et hors séquence en cours
             if (ui.connected && !ui.capturing && !ui.sequenceRunning && !video) when {
                 drive == Drive.BURST -> actions.startBurst()

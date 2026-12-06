@@ -88,6 +88,32 @@ class Phase2Test {
     }
 
     @Test
+    fun `pinceau lumineux - M, ISO, ouverture, vitesse fixe sans AF, tout retabli`() = run { ctl, sim, _ ->
+        val seen = ConcurrentHashMap<Int, PtpValue>()
+        val ms = ctl.lightPaintExposure(800, iso = 200, fNumber = 8.0) {
+            listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED).forEach { c -> sim.camera.current(c)?.let { seen[c] = it } }
+        }
+        assertEquals(1_000, ms)                                     // 1 s : la plus courte vitesse qui couvre 0,8 s
+        assertEquals(n(1), seen[Prop.EXPOSURE_PROGRAM_MODE]); assertEquals(n(200), seen[Prop.EXPOSURE_INDEX])
+        assertEquals(n(800), seen[Prop.F_NUMBER]); assertEquals(frac(1, 1), seen[NikonProp.SHUTTER_SPEED])
+        assertEquals(1, sim.camera.captures); assertEquals(0, sim.camera.bulbExposures)
+        // Rétabli : mode A, ISO 100, f/4, 1/125
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE)); assertEquals(n(100), sim.camera.current(Prop.EXPOSURE_INDEX))
+        assertEquals(n(400), sim.camera.current(Prop.F_NUMBER)); assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        // Au-delà de 30 s : pose B
+        ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(1))
+        assertEquals(frac(30, 1), ctl.lightPaintShutter(25_000)?.first)
+        assertEquals(null, ctl.lightPaintShutter(45_000))
+    }
+
+    @Test
+    fun `pinceau lumineux - selecteur de mode hors M, refus explicite`() = run(PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, sim, _ ->
+        assertFailsWith<CameraController.ManualModeRequired> { ctl.lightPaintExposure(800, 200, 8.0) }
+        assertEquals(0, sim.camera.captures)
+        assertEquals(n(100), sim.camera.current(Prop.EXPOSURE_INDEX))
+    }
+
+    @Test
     fun `intervalometre reel avec poses B et rampe ISO`() = run { ctl, sim, _ ->
         val ramp = ExposureRamp(Prop.EXPOSURE_INDEX, n(100), n(1600))
         val r = Intervalometer(IntervalPlan(2_200, 3, exposureMs = 1_000, ramp = ramp), ctl.shotTarget()).run()
