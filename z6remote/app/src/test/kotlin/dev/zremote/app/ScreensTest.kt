@@ -569,7 +569,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Photo 19").performTouchInput { longClick() }
         compose.onNodeWithContentDescription("Photo 18").performClick() // en mode sélection, un simple toucher ajoute
         compose.onNodeWithText("2 sélectionnés").assertExists()
-        compose.onNodeWithText("Supprimer").performClick()
+        compose.onNodeWithContentDescription("Supprimer").performClick()
         compose.onNodeWithText("Supprimer 2 fichiers ?").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_suppression.png")
         compose.onAllNodesWithText("Supprimer").onLast().performClick()
@@ -1375,7 +1375,7 @@ class ScreensTest {
             days = listOf(dev.zremote.app.ui.GalleryDay("20261201", handles.size)))
         compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
         compose.onNodeWithText("Tout · 12").assertExists()
-        compose.onAllNodesWithTag("on-phone").assertCountEquals(2)
+        compose.onAllNodesWithTag("on-phone", useUnmergedTree = true).assertCountEquals(2)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/galerie_carte.png")
         // Filtre RAW : les seuls NEF
