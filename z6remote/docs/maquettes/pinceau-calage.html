@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Pinceau lumineux : calage</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl .seg{display:flex;gap:4px}.ctl .seg a{flex:1;text-align:center}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.ctl input[type=range]{width:100%;accent-color:#f2c230}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;overflow:auto;padding:0 12px 20px}
+.top{display:flex;align-items:center;gap:10px;height:50px}.top b{flex:1;font-size:19px;font-weight:500}
+.steps{display:flex;gap:3px;margin-bottom:10px}.steps div{flex:1;text-align:center;font-size:10.5px;padding:6px 0 5px;border-radius:6px;background:#ffffff0d;color:#888;cursor:pointer}
+.steps div.on{background:#f2c2302e;color:#f2c230;outline:1px solid #f2c230}.steps div.ok{color:#5bd46b}
+.lab{font-size:12px;color:#fff9;margin:10px 0 5px}
+.ch{display:flex;gap:4px;flex-wrap:wrap}.ch a{flex:1 0 auto;min-width:40px;text-align:center;padding:8px 5px;border-radius:7px;background:#ffffff12;cursor:pointer;font-size:12.5px}
+.ch a.on{background:#f2c2302e;outline:1px solid #f2c230;color:#f2c230}
+.card{background:#1e1e1e;border-radius:12px;padding:12px;margin-top:10px}
+.card h4{margin:0 0 6px;font-size:15px;font-weight:500}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}.note.o{color:#f2a530}.note.g{color:#5bd46b}
+.big{font-size:22px;font-weight:300;margin:4px 0}.big b{color:#f2c230;font-weight:500}
+.btn{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:12px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}.btn:disabled{opacity:.35;cursor:default}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+svg.plan{width:100%;height:120px;display:block;margin-top:6px}
+.lv{position:relative;margin:0 -12px;height:267px;background:#000;cursor:none}
+.lv canvas{width:100%;height:100%;display:block}
+.tag{position:absolute;left:10px;top:10px;font-size:11px;background:#000a;border-radius:5px;padding:3px 7px;z-index:2}
+.guide{margin-top:10px;background:#111;border-radius:12px;padding:14px;text-align:center}
+.guide .arrow{font-size:46px;line-height:1;color:#f2c230;height:52px}
+.guide .say{font-size:18px;margin-top:6px}.guide .sub{font-size:12px;color:#999;margin-top:4px}
+.guide.ok .arrow,.guide.ok .say{color:#5bd46b}
+.ck{display:flex;gap:10px;padding:9px 0;border-top:1px solid #ffffff0f}.ck .d{flex:0 0 10px;height:10px;border-radius:50%;margin-top:5px}
+.ck.g .d{background:#5bd46b}.ck.o .d{background:#f2a530}.ck .t{flex:1}.ck .t b{font-weight:500;display:block}.ck .t span{font-size:12px;color:#aaa;line-height:1.4;display:block;margin-top:2px}
+.ck .act{display:flex;gap:6px;margin-top:8px}.ck .act a{padding:7px 10px;border-radius:7px;background:#ffffff16;font-size:12px;cursor:pointer}.ck .act a.p{background:#f2c230;color:#111;font-weight:600}
+.dlg{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5}.dlg.on{display:flex}
+.dlg>div{width:330px;background:#1b1b1b;border:1px solid #fff2;border-radius:14px;padding:16px}.dlg h3{margin:0 0 6px;font-weight:500}
+.dlg p,.dlg li{margin:4px 0;font-size:13px;color:#bbb;line-height:1.45}.dlg ol{padding-left:20px;margin:6px 0}
+.thumb{width:100%;border-radius:8px;display:block;margin:8px 0;background:#000}
+.bar{height:5px;background:#2a2a2a;border-radius:3px;margin:9px 0}.bar u{display:block;height:5px;border-radius:3px;background:#f2c230}
+</style></head><body>
+
+<div class="ctl">
+<h3>Pinceau lumineux · calage</h3>
+<p>Maquette du bloc 8 du cahier des charges : distance calculée, calage par la visée, ambiance mesurée, vue test expliquée. La peinture elle-même reste celle des maquettes « pinceau-téléphone » et « pinceau-déclencheur ».</p>
+<h5>Lumière</h5>
+<div class="seg"><a id="lPh" onclick="setLamp(false)">Téléphone (torche)</a><a id="lOt" onclick="setLamp(true)">Autre lampe</a></div>
+<h5>Focale lue sur le boîtier</h5>
+<div class="seg" id="focs"></div>
+<h5>Le peintre est à <span id="dV"></span> de l'appareil</h5>
+<input type="range" id="dist" min="10" max="80" value="45" oninput="dist=this.value/10;$('dV').textContent=num(dist)+' m'">
+<h5>Ambiance (pose prévue de 20 s)</h5>
+<div class="seg"><a id="aD" onclick="setAmb(false)">Nuit noire</a><a id="aC" onclick="setAmb(true)">Ville éclairée</a></div>
+<h5>Résultat de la vue test</h5>
+<div class="seg" id="tres"></div>
+<p>Étape 2 : la souris sur la visée joue la torche du téléphone, vue par le boîtier. L'appli la repère et guide vers le point de départ.</p>
+</div>
+
+<div class="phone"><div class="scr">
+ <div class="top"><span>‹</span><b>Pinceau lumineux</b></div>
+ <div class="steps" id="steps"></div>
+ <div id="body"></div>
+</div>
+ <div class="dlg" id="dlg"><div id="dlgBox"></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const num=v=>String(+(+v).toFixed(1)).replace('.',',');
+let step=0, lamp=false, foc=35, size=1.3, shape='heart', dist=4.5, city=false, testRes='burn', aperture=8, iso=100, mouse=null, locked=false, tested=false;
+const STEPS=['Distance','Calage','Ambiance','Vue test','Peindre'];
+const SIZES=[[.8,'Petit','0,8 m'],[1.3,'Moyen','1,3 m'],[1.8,'Grand','1,8 m']];
+const W=400,H=267;
+/* dessin : coordonnées dans un carré −1..1 */
+function shapePts(){ const p=[];
+  if(shape==='heart') for(let i=0;i<=120;i++){ const a=i/120*2*Math.PI; p.push([Math.pow(Math.sin(a),3), -(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/16]) }
+  if(shape==='star') for(let i=0;i<=10;i++){ const a=-Math.PI/2+i*Math.PI/5, r=i%2?.42:1; p.push([Math.cos(a)*r,Math.sin(a)*r]) }
+  if(shape==='spiral') for(let i=0;i<=140;i++){ const a=i/140*5*Math.PI, r=i/140; p.push([Math.cos(a)*r,Math.sin(a)*r]) }
+  return p }
+/* optique : largeur de champ à la distance d (capteur 36 × 24 mm) */
+const fieldW=d=>d*36/foc, fieldH=d=>d*24/foc;
+const idealD=()=>Math.max(size/(.55*36/foc), size/(.8*24/foc));   // dessin ≈ 55 % de la largeur et ≤ 80 % de la hauteur du cadre
+function figPx(){ return size/fieldW(dist)*W }          // largeur du dessin en pixels, au peintre réel
+function painter(){ const hp=1.75/fieldH(dist)*H; return {x:W*.5, feet:H/2+1.3/fieldH(dist)*H, h:hp} }   // boîtier visé sur le centre du dessin, à 1,3 m du sol
+function figCenter(){ return [W/2,H/2] }
+
+/* ---------- écrans ---------- */
+function steps(){ $('steps').innerHTML=STEPS.map((s,i)=>`<div class="${i===step?'on':i<step?'ok':''}" onclick="go(${i})">${i<step?'✓ ':''}${i+1}. ${s}</div>`).join('') }
+function go(i){ step=i; steps(); render() }
+function render(){
+  const b=$('body');
+  if(step===0){
+    const d=idealD();
+    b.innerHTML=`<div class="card"><h4>Où se placer</h4>
+      <div class="lab">Dessin</div><div class="ch">${[['heart','Cœur'],['star','Étoile'],['spiral','Spirale']].map(([v,l])=>`<a class="${shape===v?'on':''}" onclick="shape='${v}';render()">${l}</a>`).join('')}</div>
+      <div class="lab">Taille du geste</div><div class="ch">${SIZES.map(([v,l,m])=>`<a class="${size===v?'on':''}" onclick="size=${v};render()">${l} · ${m}</a>`).join('')}</div>
+      <div class="lab">Calcul d'après la focale (${foc} mm) et la taille du dessin</div>
+      <div class="big">Placez-vous à environ <b>${num(d)} m</b> de l'appareil</div>
+      <svg class="plan" viewBox="0 0 360 120">
+       <rect x="6" y="50" width="22" height="20" rx="3" fill="#888"/><circle cx="30" cy="60" r="6" fill="#555"/>
+       <path d="M30 60 L340 ${60-Math.min(55,fieldW(d*1.6)/2*30)} L340 ${60+Math.min(55,fieldW(d*1.6)/2*30)} Z" fill="#f2c23014" stroke="#f2c23055"/>
+       <line x1="30" y1="104" x2="${30+d/(d*1.6)*310}" y2="104" stroke="#f2c230" stroke-width="1.5"/>
+       <text x="${30+d/(d*1.6)*155}" y="100" fill="#f2c230" font-size="12" text-anchor="middle">${num(d)} m</text>
+       <circle cx="${30+d/(d*1.6)*310}" cy="60" r="7" fill="#7fe0ff"/><line x1="${30+d/(d*1.6)*310}" y1="${60-size/fieldW(d)*310*.18}" x2="${30+d/(d*1.6)*310}" y2="${60+size/fieldW(d)*310*.18}" stroke="#7fe0ff" stroke-width="3"/>
+       <text x="${30+d/(d*1.6)*310+12}" y="64" fill="#7fe0ff" font-size="11">vous</text></svg>
+      <div class="note">À ${num(d)} m, le cadre fait ${num(fieldW(d))} m de large : un geste de ${num(size)} m y tient avec de la marge. C'est un point de départ : le calage par la visée affine.</div>
+      <button class="btn" onclick="go(1)">Caler par la visée</button></div>`;
+  }
+  if(step===1){
+    b.innerHTML=`<div class="lv" id="lv"><canvas id="cv" width="${W}" height="${H}"></canvas><span class="tag">Visée du boîtier · en direct</span></div>
+      <div class="guide" id="guide"></div>
+      <div class="note">${lamp?'Allumez votre lampe et tenez-la face à l\'objectif.':'La torche, au dos du téléphone, est tournée vers l\'appareil : vous gardez l\'écran sous les yeux.'} Amenez la lumière sur le <b style="color:#f2c230">point de départ</b> du dessin.</div>
+      <div class="row"><button class="btn q" onclick="go(0)">Retour</button><button class="btn" id="nextB" onclick="go(2)" ${locked?'':'disabled'}>Suivant</button></div>`;
+    const lv=$('lv'); lv.onmousemove=e=>{ const r=lv.getBoundingClientRect(); mouse=[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H] }; lv.onmouseleave=()=>mouse=null;
+  }
+  if(step===2){
+    const bright=city&&aperture<11&&iso>=100;
+    b.innerHTML=`<div class="card"><h4>Ambiance mesurée</h4><div class="note" style="margin-top:0">Le boîtier mesure le fond avant la pose : pose prévue 20 s · f/${aperture} · ISO ${iso}.</div>
+      ${bright?`<div class="ck o"><span class="d"></span><div class="t"><b>Fond trop clair pour 20 s</b><span>Les lumières de la ville apparaîtront et voileront le tracé. L'appli propose de réduire la lumière du fond :</span>
+        <div class="act"><a class="p" onclick="aperture=11;render()">Fermer à f/11</a><a onclick="iso=64;render()">Baisser à ISO 64</a></div></div></div>`
+       :`<div class="ck g"><span class="d"></span><div class="t"><b>Fond assez sombre</b><span>${city?'Réglé : f/'+aperture+' · ISO '+iso+'. La ville restera discrète, le tracé dominera.':'Nuit noire : seul le tracé marquera la photo.'}</span></div></div>`}
+      <div class="ck g"><span class="d"></span><div class="t"><b>Mise au point sur le peintre</b><span>Faite pendant le calage (torche allumée), puis verrouillée.</span></div></div>
+      <div class="row"><button class="btn q" onclick="go(1)">Retour</button><button class="btn" onclick="go(3)" ${bright?'disabled':''}>Suivant</button></div></div>`;
+  }
+  if(step===3){
+    b.innerHTML=`<div class="card"><h4>Vue test</h4>
+      <p class="note" style="margin-top:0">Avant la vraie photo, une vue test de 5 s règle la lumière de la trace.</p>
+      ${tested?testCard():`<button class="btn" onclick="explain()">Préparer la vue test</button><button class="btn q" onclick="go(4)">Passer</button>`}</div>`;
+  }
+  if(step===4){
+    b.innerHTML=`<div class="card"><h4>Prêt à peindre</h4>
+      <div class="ck g"><span class="d"></span><div class="t"><b>Placé à ${num(dist)} m, calé sur le point de départ</b></div></div>
+      <div class="ck g"><span class="d"></span><div class="t"><b>Pose 20 s · f/${aperture} · ISO ${iso}</b><span>${tested?'Réglée d\'après la vue test.':'Sans vue test.'}</span></div></div>
+      <div class="note">${lamp?'Gardez la lampe face à l\'objectif et suivez le guide à l\'écran.':'Retournez le téléphone, écran vers l\'appareil : il devient le pinceau. Le son vous guide, l\'écran ne s\'allume que sur le tracé.'}</div>
+      <button class="btn">Lancer la pose (voir maquette pinceau-téléphone)</button></div>`;
+  }
+}
+function testCard(){ const t={burn:['Trace brûlée','La trace sature : l\'appli ferme à f/11 et baisse à ISO 64.'],pale:['Trace trop pâle','La trace est faible : l\'appli ouvre à f/5.6.'],ok:['Trace juste','Rien à changer.']}[testRes];
+  return `<canvas class="thumb" id="tc" width="320" height="213"></canvas>
+   <div class="ck ${testRes==='ok'?'g':'o'}"><span class="d"></span><div class="t"><b>${t[0]}</b><span>${t[1]} La vue test est supprimée de la carte.</span></div></div>
+   <div class="row"><button class="btn q" onclick="tested=false;render()">Refaire</button><button class="btn" onclick="go(4)">Suivant</button></div>` }
+function explain(){ dialog(`<h3>Ce qui va se passer</h3><ol>
+  <li>Placez-vous où vous avez calé la lumière.</li>
+  <li>Trois bips : le boîtier ouvre pendant <b>5 s</b>.</li>
+  <li>Pendant ces 5 s, agitez ${lamp?'la lampe':'le téléphone, écran allumé et tourné vers l\'appareil,'} là où vous dessinerez.</li>
+  <li>Un bip aigu : c'est fini. L'appli regarde la trace et règle ouverture et ISO.</li></ol>
+  <p>Ce n'est pas la vraie photo : la vue test est supprimée ensuite.</p>
+  <div class="row"><button class="btn q" onclick="closeDlg()">Annuler</button><button class="btn" onclick="runTest()">Lancer la vue test</button></div>`) }
+function runTest(){ let k=0; const s=()=>{ dialog(`<h3>Vue test</h3><div class="bar"><u style="width:${k/5*100}%"></u></div><p>${k<1?'Trois bips…':'Agitez la lumière… '+(5-k)+' s'}</p>`); if(++k<=5) setTimeout(s,500); else { closeDlg(); tested=true;
+    if(testRes==='burn'){aperture=11;iso=64} if(testRes==='pale'){aperture=5.6;iso=100} render(); drawTest() } }; s() }
+function drawTest(){ const c=$('tc'); if(!c) return; const g=c.getContext('2d'); g.fillStyle=city?'#1a1a22':'#050608'; g.fillRect(0,0,320,213);
+  if(city){ g.fillStyle='#ffd27a55'; for(let i=0;i<30;i++) g.fillRect((i*53)%320,150+(i*37)%50,3,3) }
+  g.lineWidth=testRes==='burn'?9:testRes==='pale'?2:4; g.strokeStyle=testRes==='pale'?'#7fe0ff66':testRes==='burn'?'#fff':'#bff2ff'; g.shadowColor='#7fe0ff'; g.shadowBlur=testRes==='burn'?18:8;
+  g.beginPath(); for(let i=0;i<60;i++){ const x=110+i*1.8, y=106+Math.sin(i*.4)*40; i?g.lineTo(x,y):g.moveTo(x,y) } g.stroke(); g.shadowBlur=0 }
+
+/* ---------- calage : boucle de visée ---------- */
+function loop(){ requestAnimationFrame(loop); if(step!==1||!$('cv')) return;
+  const g=$('cv').getContext('2d'), t=performance.now()/1000;
+  g.fillStyle=city?'#141620':'#06070a'; g.fillRect(0,0,W,H);
+  if(city){ for(let i=0;i<40;i++){ g.fillStyle=`rgba(255,210,122,${.35+.2*Math.sin(t+i)})`; g.fillRect((i*97)%W,H*.55+(i*31)%(H*.25),3,3) } }
+  // peintre, à sa taille réelle dans le cadre
+  const p=painter(); g.fillStyle='#0d0f0d'; g.fillRect(0,p.feet,W,H); g.fillStyle='#1c1f26'; const hw=p.h*.13;
+  g.beginPath(); g.arc(p.x,p.feet-p.h*.92,p.h*.075,0,7); g.fill(); g.fillRect(p.x-hw,p.feet-p.h*.83,hw*2,p.h*.45); g.fillRect(p.x-hw*.8,p.feet-p.h*.4,hw*.7,p.h*.4); g.fillRect(p.x+hw*.1,p.feet-p.h*.4,hw*.7,p.h*.4);
+  // figure en superposition
+  const pts=shapePts(), fw=figPx(), [cx,cy]=figCenter(), sc=fw/2;
+  g.strokeStyle='#ffffffaa'; g.lineWidth=2; g.setLineDash([6,5]); g.beginPath(); pts.forEach(([x,y],i)=>i?g.lineTo(cx+x*sc,cy+y*sc):g.moveTo(cx+x*sc,cy+y*sc)); g.stroke(); g.setLineDash([]);
+  const st=[cx+pts[0][0]*sc, cy+pts[0][1]*sc];
+  g.strokeStyle='#f2c230'; g.lineWidth=3; g.beginPath(); g.arc(st[0],st[1],9+3*Math.sin(t*5),0,7); g.stroke(); g.fillStyle='#f2c230'; g.font='11px system-ui'; g.fillText('départ',st[0]+14,st[1]+4);
+  // lumière vue par le boîtier
+  let say='', arrow='', sub='', ok=false;
+  const fits=fw<=W*.92&&fw<=H*.95, small=fw<W*.35;
+  if(!fits){ arrow='↓'; say='Reculez d\'environ '+num(Math.max(.3,idealD()-dist))+' m'; sub='Le dessin dépasserait du cadre (vous êtes à ~'+num(dist)+' m, la silhouette est repérée).' }
+  else if(small){ arrow='↑'; say='Avancez d\'environ '+num(Math.max(.3,dist-idealD()))+' m'; sub='Le dessin serait petit dans le cadre.' }
+  else if(!mouse){ arrow='◌'; say=lamp?'Allumez la lampe':'Allumez la torche'; sub='Aucune lumière repérée dans la visée.' }
+  else { const gr=g.createRadialGradient(mouse[0],mouse[1],0,mouse[0],mouse[1],22); gr.addColorStop(0,'#fff'); gr.addColorStop(.25,'#e8fbff'); gr.addColorStop(1,'#7fe0ff00');
+    g.fillStyle=gr; g.beginPath(); g.arc(mouse[0],mouse[1],22,0,7); g.fill();
+    g.strokeStyle='#5bd46b'; g.lineWidth=1.5; g.strokeRect(mouse[0]-14,mouse[1]-14,28,28);
+    const dx=st[0]-mouse[0], dy=st[1]-mouse[1], d=Math.hypot(dx,dy);
+    if(d<14){ ok=true; arrow='✓'; say='Calé sur le point de départ'; sub=lamp?'Gardez la lampe ici pour commencer.':'Retenez cette position. Pour peindre, retournez le téléphone : écran vers l\'appareil.' }
+    else { // le peintre est face à l'appareil : sa gauche est à droite de l'image
+      const hor= Math.abs(dx)>14 ? (dx>0?'vers votre gauche':'vers votre droite') : '', ver= Math.abs(dy)>14 ? (dy>0?'plus bas':'plus haut') : '';
+      arrow= Math.abs(dx)>Math.abs(dy) ? (dx>0?'←':'→') : (dy>0?'↓':'↑'); say=[hor,ver].filter(Boolean).join(', '); say=say[0].toUpperCase()+say.slice(1);
+      sub='Encore '+Math.round(d/fw*size*100)+' cm environ'; } }
+  if(ok&&!locked){ locked=true; if($('nextB')) $('nextB').disabled=false }
+  const gd=$('guide'); gd.className='guide'+(ok?' ok':''); gd.innerHTML=`<div class="arrow">${arrow}</div><div class="say">${say}</div><div class="sub">${sub}</div>`; }
+
+function setLamp(b){ lamp=b; $('lPh').className=b?'':'on'; $('lOt').className=b?'on':''; render() }
+function setAmb(b){ city=b; aperture=8; iso=100; $('aD').className=b?'':'on'; $('aC').className=b?'on':''; render() }
+$('focs').innerHTML=[24,35,50,85].map(f=>`<a data-f="${f}" onclick="foc=${f};[...$('focs').children].forEach(a=>a.className=+a.dataset.f===foc?'on':'');render()">${f} mm</a>`).join('');
+$('tres').innerHTML=[['burn','Brûlée'],['pale','Pâle'],['ok','Juste']].map(([v,l])=>`<a data-v="${v}" onclick="testRes='${v}';[...$('tres').children].forEach(a=>a.className=a.dataset.v===testRes?'on':'');if(tested){tested=false;aperture=8;iso=100;render()}">${l}</a>`).join('');
+[...$('focs').children].forEach(a=>a.className=+a.dataset.f===foc?'on':''); [...$('tres').children].forEach(a=>a.className=a.dataset.v===testRes?'on':'');
+$('dV').textContent=num(dist)+' m';
+function dialog(h){ $('dlgBox').innerHTML=h; $('dlg').className='dlg on' }
+function closeDlg(){ $('dlg').className='dlg' }
+setLamp(false); setAmb(false); go(0); loop();
+</script></body></html>
