@@ -128,6 +128,8 @@ class FakeCamera(
     @Volatile var afsFocusPriorityRefuses = false
     /** Comportement relevé sur Z6 III (obturateur silencieux) : DeviceReady répond 0xA201 tant que la vue s'enregistre. */
     @Volatile var silentRelease = false
+    /** Boîtier qui reste occupé (DeviceReady toujours occupé) : délai d'attente dépassé. */
+    @Volatile var stuckBusy = false
     private var nextHandle = 0x10000
     private var frameNo = 0
     private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
@@ -161,7 +163,7 @@ class FakeCamera(
             if (vendorCodesOp) NikonOp.GET_VENDOR_CODES else NikonOp.GET_VENDOR_PROP_CODES,
             NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
             NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE, NikonOp.TERMINATE_CAPTURE,
-            Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
+            Op.GET_STORAGE_IDS, Op.GET_STORAGE_INFO, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
             NikonOp.MF_DRIVE, NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC, NikonOp.CHANGE_CAMERA_MODE))
         if (eventsViaGetEvent) add(NikonOp.GET_EVENT)
     }
@@ -312,6 +314,9 @@ class FakeCamera(
                 SimResult(Resp.OK, events = shotEvents(listOf(h)))
             }
             Op.GET_STORAGE_IDS -> SimResult(Resp.OK, encodeU32Array(listOf(STORAGE)))
+            // Carte SD de 64 Go à moitié pleine (type, système de fichiers, accès, capacité, libre, vues, description, nom)
+            Op.GET_STORAGE_INFO -> if (params.firstOrNull() != STORAGE) SimResult(0x2008) else SimResult(Resp.OK,
+                PtpWriter().u16(4).u16(2).u16(0).u64(64_000_000_000L).u64(32_000_000_000L).u32(1234).string("SD").string("NIKON Z6_3").toByteArray())
             Op.GET_OBJECT_HANDLES -> if (params.firstOrNull() !in listOf(STORAGE, -1)) SimResult(0x2008) else SimResult(Resp.OK, encodeU32Array(objects.keys.toList()))
             Op.GET_OBJECT_INFO -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.info.encode()) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
             Op.GET_THUMB -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.thumb) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
@@ -332,7 +337,7 @@ class FakeCamera(
     private fun shotEvents(handles: List<Int>) = events(*(handles.map { Evt.OBJECT_ADDED to listOf(it) } + (Evt.CAPTURE_COMPLETE to emptyList<Int>())).toTypedArray())
 
     private fun deviceReady(): SimResult {
-        if (exposing) return SimResult(Resp.DEVICE_BUSY)
+        if (exposing || stuckBusy) return SimResult(Resp.DEVICE_BUSY)
         if (busyPolls > 0) { busyPolls--; return SimResult(if (silentRelease) NikonResp.SILENT_RELEASE_BUSY else Resp.DEVICE_BUSY) }
         if (afPending) { afPending = false; if (!focusSucceeds) return SimResult(NikonResp.OUT_OF_FOCUS) }
         return SimResult(Resp.OK)

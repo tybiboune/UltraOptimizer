@@ -109,6 +109,9 @@ data class DiagnosticUi(
     val version: String = "", val sessions: Int = 0, val crashes: Int = 0, val crashFreeRate: Double = 100.0, val reports: Int = 0,
     /** Résultat de la dernière vérification de mise à jour (texte) et lien de l'APK si une version plus récente existe. */
     val update: String? = null, val updateUrl: String? = null, val checkingUpdate: Boolean = false,
+    /** Essai des capacités du boîtier : avancement (0..1) pendant l'essai, puis résultats ; [cycle] : enchaînement mesuré. */
+    val probing: Float? = null, val probe: List<dev.zremote.camera.ProbeItem>? = null, val cycle: dev.zremote.camera.ProbeItem? = null,
+    val measuring: Boolean = false,
 )
 
 /** Boîtier Nikon repéré en Bluetooth LE. */
@@ -428,6 +431,10 @@ interface CameraActions {
     fun sendFeedback() {}
     fun scanBle() {}
     fun checkUpdate() {}
+    /** Essai des capacités du boîtier (balayage des réglages, cartes, obturateur silencieux basculé puis rétabli). */
+    fun probeCamera() {}
+    /** Mesure de l'enchaînement : 3 vues prises sur la carte. */
+    fun measureCycle() {}
     fun openUrl(url: String) {}
     fun exploreBle(address: String) {}
     // Mise au point

@@ -131,6 +131,16 @@
     <string name="shutter_hint_release">Relâcher pour déclencher</string>
     <string name="shutter_af">Mise au point (mi-course)</string>
     <string name="shutter_stop">Arrêter la séquence</string>
+    <string name="seq_busy_title">Série en cours</string>
+    <string name="seq_busy_text" tools:ignore="PluralsCandidate">Le déclencheur est pris par « %1$s ». Vues faites : %2$d. Arrêter la série ?</string>
+    <string name="seq_continue">Continuer</string>
+    <string name="probe_run">Tester le boîtier</string>
+    <string name="probe_running" tools:ignore="PluralsCandidate">Essai… %1$d %%</string>
+    <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli.</string>
+    <string name="probe_cycle">Mesurer l’enchaînement</string>
+    <string name="probe_cycle_running">Mesure…</string>
+    <string name="probe_cycle_go">Prendre 3 vues</string>
+    <string name="probe_cycle_text">Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues. Elles restent sur la carte.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Vidéo</string>
     <string name="last_shot">Dernière photo</string>

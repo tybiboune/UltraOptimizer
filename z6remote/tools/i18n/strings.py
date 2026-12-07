@@ -130,6 +130,16 @@ S = {
  "shutter_hint_release": ("Release to shoot", "Relâcher pour déclencher"),
  "shutter_af": ("Focus (half-press)", "Mise au point (mi-course)"),
  "shutter_stop": ("Stop the sequence", "Arrêter la séquence"),
+ "seq_busy_title": ("Sequence running", "Série en cours"),
+ "seq_busy_text": ("The shutter is taken by “%1$s”. Shots done: %2$d. Stop the sequence?", "Le déclencheur est pris par « %1$s ». Vues faites : %2$d. Arrêter la série ?"),
+ "seq_continue": ("Continue", "Continuer"),
+ "probe_run": ("Test the camera", "Tester le boîtier"),
+ "probe_running": ("Testing… %1$d %%", "Essai… %1$d %%"),
+ "probe_help": ("Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.", "Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli."),
+ "probe_cycle": ("Measure shot gap", "Mesurer l’enchaînement"),
+ "probe_cycle_running": ("Measuring…", "Mesure…"),
+ "probe_cycle_go": ("Take 3 shots", "Prendre 3 vues"),
+ "probe_cycle_text": ("Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots. They stay on the card.", "Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues. Elles restent sur la carte."),
  "mode_photo": ("Photo", "Photo"),
  "mode_video": ("Video", "Vidéo"),
  "last_shot": ("Last shot", "Dernière photo"),
@@ -750,7 +760,7 @@ S.update({
  "seq_lp_done": ("Light painting: %1$s s exposure", "Pinceau lumineux : pose de %1$s s"),
  "lp_description": ("Drawing area", "Zone de dessin"),
 })
-LABELLED |= {"trigger_faces_ready", "trigger_gesture_wait", "trigger_countdown", "lp_info", "lp_move", "seq_lp_done"}
+LABELLED |= {"probe_running", "seq_busy_text", "trigger_faces_ready", "trigger_gesture_wait", "trigger_countdown", "lp_info", "lp_move", "seq_lp_done"}
 
 S.update({
     "lp_infinity": ("Infinity", "Infini"),

@@ -374,8 +374,19 @@ class CameraController(
         return setProperty(code, v)
     }
 
+    /** Déclenche une vue ; l'attente de fin suit la vitesse ([expectedExposureS]) : une pose de 20 s n'échoue plus à 10 s. */
     suspend fun capture(autofocus: Boolean = true): CaptureTiming =
-        cam().capture(autofocus).also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
+        cam().capture(autofocus, waitMs = captureWaitMs(expectedExposureS())).also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
+
+    /**
+     * Durée de pose attendue (s) : la vitesse réglée. Hors M et S, le boîtier choisit et peut aller jusqu'à 30 s, d'où
+     * au moins 30 s. null : pose B ou vitesse inconnue.
+     */
+    fun expectedExposureS(): Double? {
+        val set = shutterCode?.let { c -> _properties.value[c]?.current?.let { PropFormat.physical(c, it) } }
+        val chosenByCamera = program()?.let { it != 1L && it != 4L } ?: false
+        return if (chosenByCamera) maxOf(set ?: 0.0, 30.0) else set
+    }
 
     /**
      * Mise au point sur un point de l'image (coordonnées normalisées 0..1).
@@ -669,6 +680,21 @@ class CameraController(
         val target = if (PropFormat.isLogScale(ramp.code) && a > 0 && b > 0) Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * f) else a + (b - a) * f
         val v = d.nearest(target) ?: return
         if (v != d.current) setProperty(ramp.code, v)
+    }
+
+    /**
+     * Essai des capacités du boîtier ([CapabilityProbe]) : balayage des réglages, cartes, et (si [writeTest]) bascule
+     * passagère de l'obturateur silencieux. Les réglages sont relus ensuite.
+     */
+    suspend fun probeCapabilities(writeTest: Boolean = true, onProgress: (Int, Int) -> Unit = { _, _ -> }): ProbeReport {
+        val cam = cam()
+        val target = object : ProbeTarget {
+            override val operations: Set<Int> = cam.deviceInfo.operationsSupported.toSet()
+            override suspend fun desc(code: Int) = cam.propDesc(code)
+            override suspend fun set(code: Int, value: PtpValue) = cam.setProp(code, cam.propDesc(code).dataType, value)
+            override suspend fun storage() = cam.storageIds().map { cam.storageInfo(it) }
+        }
+        return try { CapabilityProbe(target).run(writeTest, onProgress) } finally { withContext(NonCancellable) { runCatching { loadProperties(cam) } } }
     }
 
     /** Cible de l'intervalomètre : prête quand la liaison est établie. */

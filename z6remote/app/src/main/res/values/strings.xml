@@ -131,6 +131,16 @@
     <string name="shutter_hint_release">Release to shoot</string>
     <string name="shutter_af">Focus (half-press)</string>
     <string name="shutter_stop">Stop the sequence</string>
+    <string name="seq_busy_title">Sequence running</string>
+    <string name="seq_busy_text" tools:ignore="PluralsCandidate">The shutter is taken by “%1$s”. Shots done: %2$d. Stop the sequence?</string>
+    <string name="seq_continue">Continue</string>
+    <string name="probe_run">Test the camera</string>
+    <string name="probe_running" tools:ignore="PluralsCandidate">Testing… %1$d %%</string>
+    <string name="probe_help">Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.</string>
+    <string name="probe_cycle">Measure shot gap</string>
+    <string name="probe_cycle_running">Measuring…</string>
+    <string name="probe_cycle_go">Take 3 shots</string>
+    <string name="probe_cycle_text">Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots. They stay on the card.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Video</string>
     <string name="last_shot">Last shot</string>

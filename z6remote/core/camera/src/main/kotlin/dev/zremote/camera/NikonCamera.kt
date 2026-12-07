@@ -19,7 +19,6 @@ import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 /**
  * Façade haut niveau sur une session PTP avec un boîtier Nikon.
@@ -98,17 +97,22 @@ class NikonCamera(val client: PtpTransport) {
         }
     }
 
-    /** Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). */
+    /**
+     * Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). Au-delà de
+     * [timeoutMs] : [CameraBusyTimeout], une vraie erreur (pas une annulation, qui arrêterait toute la série).
+     */
     suspend fun waitReady(timeoutMs: Long = 10_000, pollMs: Long = 50) {
         if (!supports(NikonOp.DEVICE_READY)) return
-        withTimeout(timeoutMs) {
-            while (true) {
-                val r = client.transaction(NikonOp.DEVICE_READY)
-                when {
-                    r.code == Resp.OK -> return@withTimeout
-                    NikonResp.isBusy(r.code) -> delay(pollMs) // 0xA201 : déclenchement silencieux en cours (Z6 III)
-                    else -> throw PtpResponseException(r.code, NikonOp.DEVICE_READY)
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (true) {
+            val r = client.transaction(NikonOp.DEVICE_READY)
+            when {
+                r.code == Resp.OK -> return
+                NikonResp.isBusy(r.code) -> {   // 0xA201 : déclenchement silencieux en cours (Z6 III)
+                    if (System.nanoTime() >= deadline) throw CameraBusyTimeout(timeoutMs)
+                    delay(pollMs)
                 }
+                else -> throw PtpResponseException(r.code, NikonOp.DEVICE_READY)
             }
         }
     }
@@ -172,7 +176,8 @@ class NikonCamera(val client: PtpTransport) {
             // Interrompue (annulée) ou à terme : refermer, puis attendre l'écriture, pour que la suite (réglages) passe
             withContext(NonCancellable) {
                 client.call(NikonOp.TERMINATE_CAPTURE, 0, 0)
-                waitReady(timeoutMs = 60_000)
+                // Réduction du bruit des poses longues : le boîtier refait une pose noire aussi longue
+                waitReady(timeoutMs = durationMs + 60_000)
             }
         }
     }
@@ -207,6 +212,15 @@ class NikonCamera(val client: PtpTransport) {
     }
 
     suspend fun storageIds(): List<Int> = decodeU32Array(client.call(Op.GET_STORAGE_IDS).data)
+
+    /** Espace d'une carte (GetStorageInfo standard) : capacité, octets et vues restants. */
+    suspend fun storageInfo(id: Int): StorageSpace = PtpReader(client.call(Op.GET_STORAGE_INFO, id).data).run {
+        u16(); u16(); u16()                         // type, système de fichiers, accès
+        val max = u64(); val free = u64(); val images = u32Unsigned()
+        val description = runCatching { string() }.getOrDefault("")
+        val label = runCatching { string() }.getOrDefault("")
+        StorageSpace(id, label.ifBlank { description }, max, free, if (images == 0xFFFF_FFFFL) -1 else images)
+    }
 
     /** Tous les objets d'un stockage (dossiers compris). */
     suspend fun objectHandles(storageId: Int): List<Int> = decodeU32Array(client.call(Op.GET_OBJECT_HANDLES, storageId, 0, 0).data)
@@ -269,6 +283,16 @@ class NikonCamera(val client: PtpTransport) {
 
 /** Durées d'un déclenchement : réponse à la commande, puis boîtier de nouveau prêt. */
 data class CaptureTiming(val commandMs: Long, val totalMs: Long)
+
+/** Le boîtier est resté occupé plus de [timeoutMs] ms (vue pas encore enregistrée, pose plus longue que prévu). */
+class CameraBusyTimeout(val timeoutMs: Long) : java.io.IOException(Tr.t("err.busy_timeout", (timeoutMs + 999) / 1000))
+
+/**
+ * Attente de fin de vue pour une pose de [exposureS] secondes (null : inconnue ou pose B) : la pose, autant pour la
+ * réduction du bruit des poses longues, plus une marge pour l'enregistrement sur carte.
+ */
+fun captureWaitMs(exposureS: Double?): Long =
+    if (exposureS == null || exposureS <= 0) 10_000 else (exposureS * 2_000).toLong() + 15_000
 
 class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
     /** Largeur et hauteur du JPEG, ou null si illisibles. */

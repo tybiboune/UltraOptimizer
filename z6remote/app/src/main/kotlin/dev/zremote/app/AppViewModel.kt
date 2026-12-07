@@ -2013,7 +2013,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Diagnostic et Bluetooth ---
 
     override fun shareDiagnostic() {
-        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + connectLogText()))
+        val probe = listOfNotNull(probeReport?.text(), diagnostic.value.cycle?.let { "${it.label} : ${it.detail}" }).joinToString("\n", "\n")
+        fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + probe + connectLogText()))
+    }
+
+    /** Dernier essai des capacités (rapport complet, balayage compris), joint au diagnostic partagé. */
+    private var probeReport: dev.zremote.camera.ProbeReport? = null
+
+    override fun probeCamera() {
+        if (diagnostic.value.probing != null || session.runner.isRunning || local.value.capturing) return
+        diagnostic.update { it.copy(probing = 0f) }
+        launchAction(str(R.string.probe_run)) {
+            try {
+                val r = controller.probeCapabilities { done, total -> diagnostic.update { it.copy(probing = done.toFloat() / total) } }
+                probeReport = r
+                diagnostic.update { it.copy(probe = r.items) }
+            } finally {
+                diagnostic.update { it.copy(probing = null) }
+            }
+        }
+    }
+
+    override fun measureCycle() {
+        if (diagnostic.value.measuring || session.runner.isRunning || local.value.capturing) return
+        diagnostic.update { it.copy(measuring = true) }
+        local.update { it.copy(capturing = true) }
+        launchAction(str(R.string.probe_cycle)) {
+            try {
+                val item = dev.zremote.camera.CapabilityProbe.measureCycle(3, controller.expectedExposureS(), { controller.capture(autofocus = false) })
+                diagnostic.update { it.copy(cycle = item) }
+            } finally {
+                local.update { it.copy(capturing = false) }
+                diagnostic.update { it.copy(measuring = false) }
+            }
+        }
     }
 
     private fun connectLogText() = session.connectLog.value.takeIf { it.isNotEmpty() }

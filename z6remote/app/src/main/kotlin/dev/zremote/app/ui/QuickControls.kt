@@ -320,10 +320,25 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
             else -> Color.White.copy(alpha = 0.25f)
         }, tween(160), label = "shutterFill",
     )
+    // Série en cours : le déclencheur demande avant d'arrêter (un appui de trop ne perd plus la série) ; la rafale
+    // et le déclenchement auto s'arrêtent d'un appui, c'est leur geste
+    var askStop by remember { mutableStateOf(false) }
+    val seq = ui.sequence as? SequenceStatus.Running
+    val burstTitle = stringResource(R.string.seq_burst)
+    val autoTitle = stringResource(R.string.seq_auto)
+    val quickStop = seq != null && (seq.title == burstTitle || seq.title == autoTitle)
+    LaunchedEffect(seq == null) { if (seq == null) askStop = false }   // série finie : plus rien à demander
+    if (askStop && seq != null) {
+        ZConfirm(stringResource(R.string.seq_busy_title), stringResource(R.string.stop), onConfirm = { askStop = false; latest.cancelSequence() },
+            onDismiss = { askStop = false }, dismiss = stringResource(R.string.seq_continue), danger = true) {
+            Text(stringResource(R.string.seq_busy_text, seq.title, seq.done), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+        }
+    }
     val tap: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when {
-            running -> latest.cancelSequence()
+            running && quickStop -> latest.cancelSequence()
+            running -> askStop = true
             video -> latest.toggleRecording()
             latestDrive == Drive.BURST -> latest.startBurst()
             latestDrive.timer > 0 -> latest.startSelfTimer(latestDrive.timer)

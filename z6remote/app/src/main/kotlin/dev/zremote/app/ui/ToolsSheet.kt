@@ -62,7 +62,7 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
             ))
             ZNote(stringResource(R.string.geotag_help))
         }
-        DiagnosticSection(ui.diagnostic, actions)
+        DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing)
     }
 }
 
@@ -115,7 +115,7 @@ private fun PresetSection(ui: CameraUi, actions: CameraActions) = ZSection(strin
 
 /** Diagnostic (tous niveaux) : taux de sessions sans plantage, rapports locaux, avis. */
 @Composable
-fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions) = ZSection(stringResource(R.string.diagnostic)) {
+fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolean = false) = ZSection(stringResource(R.string.diagnostic)) {
     ZNote(stringResource(R.string.diag_version, d.version))
     ZNote(stringResource(R.string.diag_stats, d.sessions, d.crashes, String.format(Locale.ROOT, "%.1f", d.crashFreeRate)))
     if (d.reports > 0) ZNote(pluralStringResource(R.plurals.diag_reports, d.reports, d.reports), error = true)
@@ -129,5 +129,40 @@ fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions) = ZSection(string
         d.updateUrl?.let { url -> ZButton(stringResource(R.string.update_download), { actions.openUrl(url) }, Modifier.weight(1f), primary = true) }
     }
     d.update?.let { ZNote(it) }
+    ProbeBlock(d, actions, connected)
     ZNote(stringResource(R.string.diag_privacy))
+}
+
+/**
+ * Essai des capacités du boîtier : ce que l'appli peut piloter (oui, non, ? à voir sur le boîtier), puis, sur demande, la
+ * mesure de l'enchaînement (3 vues prises : confirmation d'abord). Les résultats partent aussi avec le diagnostic partagé.
+ */
+@Composable
+private fun ProbeBlock(d: DiagnosticUi, actions: CameraActions, connected: Boolean) {
+    var askCycle by rememberSaveable { mutableStateOf(false) }
+    ZButtons {
+        ZButton(d.probing?.let { stringResource(R.string.probe_running, (it * 100).toInt()) } ?: stringResource(R.string.probe_run),
+            actions::probeCamera, Modifier.weight(1f), enabled = connected && d.probing == null)
+        ZButton(stringResource(if (d.measuring) R.string.probe_cycle_running else R.string.probe_cycle), { askCycle = true }, Modifier.weight(1f),
+            enabled = connected && !d.measuring && d.probing == null)
+    }
+    if (d.probing == null && d.probe == null) ZNote(stringResource(R.string.probe_help))
+    (d.probe.orEmpty() + listOfNotNull(d.cycle)).forEach { item ->
+        val (mark, color) = when (item.verdict) {
+            dev.zremote.camera.Verdict.YES -> "✓" to OkGreen
+            dev.zremote.camera.Verdict.NO -> "✗" to ErrorRed
+            dev.zremote.camera.Verdict.UNKNOWN -> "?" to Color.White.copy(alpha = 0.5f)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(mark, color = color, style = MaterialTheme.typography.bodyMedium)
+            Column {
+                Text(item.label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                Text(item.detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 3)
+            }
+        }
+    }
+    if (askCycle) ZConfirm(stringResource(R.string.probe_cycle), stringResource(R.string.probe_cycle_go),
+        onConfirm = { askCycle = false; actions.measureCycle() }, onDismiss = { askCycle = false }, dismiss = stringResource(R.string.cancel_action)) {
+        Text(stringResource(R.string.probe_cycle_text), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+    }
 }
