@@ -27,6 +27,11 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - **0.11a Fusion à partir de RAW seul** : **toujours pleine définition** (JPEG intégré au NEF).
 - **0.11b Fusion** : **boîtier libéré** dès la dernière vue ; fusion en fond **avec un témoin de travail en cours**.
 - **0.12 Niveaux** : **double expo et pinceau passent en Simple**.
+- **0.13 Obturateur** : **électronique partout** (zéro usure, zéro vibration), réglé par l'appli dès la connexion,
+  **sauf les modes très rapides**. Cas à risque (flash détecté, scintillement repéré sur la visée, scène Sport ou
+  Animaux) : **retour automatique au mécanique, signalé discrètement** (« mécanique : flash »), électronique à nouveau
+  quand le risque disparaît. À vérifier : type d'obturateur modifiable à distance, RAW 12 bits ou ISO plafonné en
+  électronique, synchro flash.
 
 ## 1. Retardateur
 
