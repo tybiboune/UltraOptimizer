@@ -293,7 +293,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         var median by rememberSaveable { mutableStateOf(false) }
         val sim = SimulatedLong.plan(effect, ui.properties)
         val smooth = stringResource(R.string.sim_smooth); val erase = stringResource(R.string.sim_erase)
-        val hint = listOfNotNull(
+        val simHint = listOfNotNull(
             stringResource(R.string.sim_help),
             sim.shutterS?.let { s -> stringResource(R.string.sim_plan, sim.frames, PropFormat.shutter(s), sim.iso ?: 0,
                 sim.fNumber?.let { f -> PropFormat.format(dev.zremote.ptp.Prop.F_NUMBER, PtpValue.Num(kotlin.math.round(f * 100).toLong())) } ?: "–") }
@@ -302,7 +302,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             if (median) stringResource(R.string.sim_erase_help, SimulatedLong.MEDIAN_FRAMES) else stringResource(R.string.sim_smooth_help),
         ).joinToString("\n")
         tiles += MenuTile("nd", "exp", stringResource(R.string.menu_nd), LongExposure.text(effect), glyph = NdGlyph, enabled = on, cycle = false,
-            title = stringResource(R.string.nd_title), hint = hint,
+            title = stringResource(R.string.nd_title), hint = simHint,
             subs = listOf(
                 scale("sim_effect", stringResource(R.string.sim_effect), SimulatedLong.EFFECTS, effect, LongExposure::text) { effect = it },
                 scale("sim_render", stringResource(R.string.sim_render), listOf(false, true), median, { if (it) erase else smooth }) { median = it },
