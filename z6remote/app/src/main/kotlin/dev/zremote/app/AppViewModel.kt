@@ -12,6 +12,7 @@ import dev.zremote.camera.DoubleExposure
 import dev.zremote.app.ui.DexpUi
 import dev.zremote.app.ui.SkyUi
 import dev.zremote.camera.median
+import dev.zremote.camera.allowedValues
 import dev.zremote.camera.rampExposure
 import dev.zremote.camera.TriggerKind
 import kotlinx.coroutines.sync.withLock
@@ -144,6 +145,7 @@ private data class LocalUi(
     val lightPaint: dev.zremote.app.ui.LightPaintUi? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
     val timerLeft: Int? = null,
+    val viewAsleep: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
@@ -265,7 +267,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
             diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
-            electronicShutter = s.electronicShutter, timerLeft = l.timerLeft,
+            electronicShutter = s.electronicShutter, timerLeft = l.timerLeft, viewAsleep = l.viewAsleep,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -423,7 +425,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
         viewModelScope.launch {
             combine(liveViewVisible, local, controller.state, screen) { visible, l, st, sc ->
-                visible && sc == Screen.CAMERA && l.liveViewOn && (st is ControllerState.Connected || st is ControllerState.Reconnecting)
+                visible && sc == Screen.CAMERA && l.liveViewOn && !l.viewAsleep && (st is ControllerState.Connected || st is ControllerState.Reconnecting)
             }.distinctUntilChanged().collectLatest { active ->
                 if (!active) { local.update { it.copy(frame = null, original = null, overlay = null, histogram = null, fps = 0.0, af = null) }; return@collectLatest }
                 var last = 0L
@@ -952,17 +954,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Contrôle avant départ affiché (bloc 0.1), et la série qu'il lance sur « Lancer ». */
     val preflight = MutableStateFlow<dev.zremote.camera.Preflight?>(null)
     private var preflightStart: (() -> Unit)? = null
+    /** Corrections proposées par les lignes du contrôle (clé de la ligne → relance corrigée). */
+    private var preflightFixes: Map<String, () -> Unit> = emptyMap()
 
     /**
      * Série précédée du contrôle avant départ : carte et batterie lues, feuille montrée seulement si une ligne n'est pas
      * verte ; sinon la série part aussitôt. [adjusted] : réglages que l'outil change le temps de la série.
      */
     private fun startChecked(title: String, plan: dev.zremote.camera.SeriesPlan, adjusted: List<String> = emptyList(),
+                             extra: List<dev.zremote.camera.PreflightCheck> = emptyList(),
                              block: suspend (update: (SequenceStatus.Running) -> Unit) -> String) {
         if (session.runner.isRunning) { _messages.tryEmit(str(R.string.seq_busy)); return }
         viewModelScope.launch {
             val storage = try { controller.storage() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
-            val pf = dev.zremote.camera.Preflight.evaluate(title, plan, storage, controller.batteryPercent(), adjusted)
+            val pf = dev.zremote.camera.Preflight.evaluate(title, plan, storage, controller.batteryPercent(), adjusted, extra)
             val start = { startSequence(title, block) }
             if (!pf.needsSheet) start() else { preflightStart = start; preflight.value = pf }
         }
@@ -981,7 +986,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         preflightStart?.invoke(); preflightStart = null
     }
 
-    fun cancelPreflight() { preflight.value = null; preflightStart = null }
+    fun cancelPreflight() { preflight.value = null; preflightStart = null; preflightFixes = emptyMap() }
+
+    /** Correction proposée par une ligne du contrôle : la feuille se ferme, la série est relancée corrigée (nouveau contrôle). */
+    fun fixPreflight(key: String) {
+        val fix = preflightFixes[key]
+        cancelPreflight()
+        fix?.invoke()
+    }
     fun overridePreflight(key: String) { preflight.value = preflight.value?.overridden(key) }
 
     /**
@@ -1026,27 +1038,82 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
+    /** Pause du timelapse en cours (bloc 2.12) : l'horaire repart de la reprise. */
+    private val tlPaused = MutableStateFlow(false)
+    override fun pauseSequence() { tlPaused.update { !it } }
+
+    /** Visée coupée pendant un timelapse (bloc 2.7) : « Rallumer la visée » la rend, le temps de cadrer. */
+    override fun wakeView(on: Boolean) { local.update { it.copy(viewAsleep = !on) } }
+
+    /**
+     * Timelapse (bloc 2). Contrôle avant départ : pose plus longue que l'intervalle (rouge, intervalle mini proposé), mode
+     * A, P ou S sans « suit la lumière » (orange, scintillement), mode M refusé à distance (rouge). Le temps de la série,
+     * rétablis à la fin : obturateur électronique, ISO auto coupé, mode M pour « suit la lumière », mise au point
+     * verrouillée, transferts en pause, visée coupée (départ différé compris). Pause et reprise.
+     */
     override fun startInterval(plan: IntervalPlan, dayNight: Boolean) {
         plan.validate()?.let { _messages.tryEmit(it); return }
-        if (dayNight && (controller.properties.value[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value != 1L) {
-            _messages.tryEmit(dev.zremote.camera.Tr.t("ramp.needs_m")); return
-        }
+        val props = controller.properties.value
+        val program = (props[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
+        val modeDesc = props[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]
+        val canSetM = modeDesc != null && modeDesc.writable && modeDesc.allowedValues()?.contains(PtpValue.Num(1)) != false
+        val exposureS = if (program == 1L || program == 4L) controller.expectedExposureS() else null
+        val longNr = (props[dev.zremote.camera.CapabilityProbe.LONG_EXPOSURE_NR]?.current as? PtpValue.Num)?.value?.let { it != 0L } ?: false
+        val extra = dev.zremote.camera.TimelapseSetup.checks(plan.intervalMs / 1000.0, exposureS, longNr, program, dayNight, canSetM)
+        val toM = dayNight && program != 1L
+        val isoAuto = (props[dev.zremote.ptp.NikonProp.ISO_AUTO]?.current as? PtpValue.Num)?.value == 1L
+        val electronic = (props[dev.zremote.ptp.NikonProp.SILENT_PHOTOGRAPHY]?.current as? PtpValue.Num)?.value?.let { it != 1L } ?: false
+        val adjusted = listOfNotNull(str(R.string.pf_adj_electronic).takeIf { electronic }, str(R.string.pf_adj_mode_m).takeIf { toM },
+            str(R.string.pf_adj_iso_auto).takeIf { isoAuto }) + seriesAdjusted(focus = true) + str(R.string.pf_adj_view)
+        preflightFixes = mapOf(
+            "tl_interval" to {
+                val minMs = (exposureS?.let { dev.zremote.camera.TimelapseSetup.minIntervalS(it, longNr) } ?: 1) * 1000L
+                val count = if (plan.count > 0) maxOf(2, Math.round(plan.count.toDouble() * plan.intervalMs / minMs).toInt()) else 0
+                startInterval(plan.copy(intervalMs = minMs, count = count), dayNight)
+            },
+            "tl_follow" to { startInterval(plan, true) },
+        )
         val fmt = DateFormat.getTimeInstance(DateFormat.MEDIUM)
         val shots = plan.count.takeIf { it > 0 }
         startChecked(str(R.string.seq_timelapse), dev.zremote.camera.SeriesPlan(shots, shots?.let { it * plan.intervalMs + plan.startDelayMs }),
-            seriesAdjusted(focus = true)) { update ->
-            val base = controller.shotTarget(autofocus = !controller.lockFocus())
-            val r = if (!dayNight) Intervalometer(plan, base).run { p -> progress(p, fmt, update) }
-                else ramped(plan, base) { target -> Intervalometer(plan, target).run { p -> progress(p, fmt, update) } }
-            str(R.string.seq_timelapse_done, r.done, r.missed) + (r.errors.lastOrNull()?.let { " — $it" } ?: "")
+            adjusted, extra) { update ->
+            tlPaused.value = false
+            local.update { it.copy(viewAsleep = true) }
+            try {
+                controller.setElectronicShutter(true)
+                if (isoAuto) runCatching { controller.setProperty(dev.zremote.ptp.NikonProp.ISO_AUTO, PtpValue.Num(0)) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                if (toM) switchToManual()
+                val base = controller.shotTarget(autofocus = !controller.lockFocus())
+                val r = if (!dayNight) Intervalometer(plan, base, tlPaused).run { p -> progress(p, fmt, update) }
+                    else ramped(plan, base, longNr) { target -> Intervalometer(plan, target, tlPaused).run { p -> progress(p, fmt, update) } }
+                str(R.string.seq_timelapse_done, r.done, r.missed) + (r.errors.lastOrNull()?.let { " — $it" } ?: "")
+            } finally {
+                tlPaused.value = false
+                local.update { it.copy(viewAsleep = false) }
+            }
         }
+    }
+
+    /**
+     * Passage en M pour « suit la lumière » (noté au journal, rétabli à la fin) : la vitesse lue avant le passage est
+     * reprise si le boîtier l'accepte, pour que la première vue garde l'exposition mesurée.
+     */
+    private suspend fun switchToManual() {
+        val code = controller.shutterCode
+        val before = code?.let { controller.properties.value[it]?.current }
+        controller.setProperty(dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE, PtpValue.Num(1))
+        val c = controller.shutterCode ?: return
+        val d = controller.properties.value[c] ?: return
+        if (before != null && before != d.current && before != PtpValue.Num(dev.zremote.camera.PropFormat.BULB) && d.allowedValues()?.contains(before) == true)
+            runCatching { controller.setProperty(c, before) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     private fun progress(p: dev.zremote.camera.IntervalProgress, fmt: DateFormat, update: (SequenceStatus.Running) -> Unit) {
         val pos = "${p.done + p.missed}/${p.total ?: "∞"}"
-        val next = p.nextShotAtMs?.let { str(R.string.seq_next_at, fmt.format(Date(it))) } ?: ""
+        val next = if (p.paused) str(R.string.seq_paused) else p.nextShotAtMs?.let { str(R.string.seq_next_at, fmt.format(Date(it))) } ?: ""
         val missed = if (p.missed > 0) str(R.string.seq_missed, p.missed) else ""
-        update(SequenceStatus.Running(str(R.string.seq_timelapse), str(R.string.seq_shot_pos, pos) + next + missed, p.done + p.missed, p.total))
+        update(SequenceStatus.Running(str(R.string.seq_timelapse), str(R.string.seq_shot_pos, pos) + next + missed, p.done + p.missed, p.total, paused = p.paused))
     }
 
     /**
@@ -1054,12 +1121,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * l'exposition corrigée d'au plus ⅓ IL ([dev.zremote.camera.DayNightRamp]) : pose allongée jusqu'à l'intervalle moins
      * 1,5 s (25 s au plus), puis ISO jusqu'à [DAYNIGHT_MAX_ISO]. Réglages d'origine restaurés à la fin.
      */
-    private suspend fun <T> ramped(plan: IntervalPlan, base: dev.zremote.camera.ShotTarget, run: suspend (dev.zremote.camera.ShotTarget) -> T): T {
+    private suspend fun <T> ramped(plan: IntervalPlan, base: dev.zremote.camera.ShotTarget, longNr: Boolean, run: suspend (dev.zremote.camera.ShotTarget) -> T): T {
         val props = controller.properties.value
         val sCode = controller.shutterCode
         val saved = listOfNotNull(sCode, dev.zremote.ptp.Prop.EXPOSURE_INDEX).mapNotNull { c -> props[c]?.let { c to it.current } }
         val baseIso = props[dev.zremote.ptp.Prop.EXPOSURE_INDEX]?.let { dev.zremote.camera.PropFormat.physical(dev.zremote.ptp.Prop.EXPOSURE_INDEX, it.current) } ?: 100.0
-        val maxShutter = ((plan.intervalMs - 1_500) / 1000.0).coerceIn(1.0 / 8000, 25.0)
+        // La nuit, la pose s'allonge jusqu'à 25 s et l'intervalle avec elle (bloc 2.6)
+        val maxShutter = 25.0
         val ramp = dev.zremote.camera.DayNightRamp()
         val last = java.util.concurrent.atomic.AtomicInteger(0)
         val target = object : dev.zremote.camera.ShotTarget {
@@ -1077,6 +1145,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     }
                 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } // mesure manquée : la vue part quand même
                 base.shoot(exposureMs)
+            }
+            override fun minIntervalMs(): Long {
+                val c = controller.shutterCode ?: return 0
+                val s = controller.properties.value[c]?.let { dev.zremote.camera.PropFormat.physical(c, it.current) } ?: return 0
+                return dev.zremote.camera.TimelapseSetup.minIntervalS(s, longNr) * 1000L
             }
         }
         val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la première prise

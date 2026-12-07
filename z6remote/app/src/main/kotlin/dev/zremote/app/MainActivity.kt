@@ -112,7 +112,7 @@ private fun App(vm: AppViewModel) {
     }
     val preflight by vm.preflight.collectAsStateWithLifecycle()
     preflight?.let { pf ->
-        dev.zremote.app.ui.PreflightSheet(pf, onLaunch = vm::launchPreflight, onBack = vm::cancelPreflight, onOverride = vm::overridePreflight)
+        dev.zremote.app.ui.PreflightSheet(pf, onLaunch = vm::launchPreflight, onBack = vm::cancelPreflight, onOverride = vm::overridePreflight, onFix = vm::fixPreflight)
     }
     val journal by vm.journalPrompt.collectAsStateWithLifecycle()
     val props by vm.controller.properties.collectAsStateWithLifecycle()

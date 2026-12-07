@@ -61,7 +61,7 @@ fun JournalDialog(entries: List<SettingsJournal.Entry>, props: Map<Int, DevicePr
  * boîtier), les réglages changés le temps de la série, puis Retour · Lancer (grisé tant qu'une ligne est rouge).
  */
 @Composable
-fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBack: () -> Unit, onOverride: (String) -> Unit) =
+fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBack: () -> Unit, onOverride: (String) -> Unit, onFix: (String) -> Unit = {}) =
     androidx.compose.ui.window.Dialog(onDismissRequest = onBack) {
         androidx.compose.foundation.layout.Column(
             androidx.compose.ui.Modifier.fillMaxWidth().clip(ZShape).background(Color(0xFF141414))
@@ -78,6 +78,7 @@ fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBac
                     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
                         Text(c.title, style = MaterialTheme.typography.bodyMedium, color = Color.White)
                         if (c.detail.isNotEmpty()) Text(c.detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                        c.fix?.let { f -> ZButton(f, { onFix(c.key) }, primary = true) }
                         c.override?.let { o -> ZButton(o, { onOverride(c.key) }, quiet = true) }
                     }
                 }
@@ -90,6 +91,26 @@ fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBac
             }
         }
     }
+
+/**
+ * Visée coupée pendant un timelapse (bloc 2.7, 2.9) : la dernière vue (sinon un fond noir) avec son heure, et
+ * « Rallumer la visée » le temps de cadrer ; la visée se recoupe d'elle-même au départ de la série suivante.
+ */
+@Composable
+fun SleepingView(ui: CameraUi, actions: CameraActions) {
+    if (!ui.viewAsleep) return
+    // Pas de fond : les commandes (pastille, déclencheur) restent visibles et utilisables autour
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            ui.lastShot?.let { androidx.compose.foundation.Image(it, null, androidx.compose.ui.Modifier.fillMaxWidth(0.7f).clip(ZShape), alpha = 0.8f) }
+            val time = ui.lastCaptureMs?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)) }
+            Text(time?.let { stringResource(R.string.view_last_shot, it) } ?: stringResource(R.string.view_asleep),
+                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+            ZButton(stringResource(R.string.view_wake), { actions.wakeView(true) })
+        }
+    }
+}
 
 /** Décompte du retardateur en miroir (bloc 1.1) : en grand au centre, la visée reste visible derrière. */
 @Composable

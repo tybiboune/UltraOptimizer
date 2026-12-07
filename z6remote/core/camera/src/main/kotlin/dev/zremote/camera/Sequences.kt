@@ -10,7 +10,8 @@ import kotlinx.coroutines.launch
 
 sealed interface SequenceStatus {
     data object Idle : SequenceStatus
-    data class Running(val title: String, val detail: String, val done: Int = 0, val total: Int? = null) : SequenceStatus {
+    /** [paused] : null si la série ne se met pas en pause, sinon son état (timelapse, bloc 2.12). */
+    data class Running(val title: String, val detail: String, val done: Int = 0, val total: Int? = null, val paused: Boolean? = null) : SequenceStatus {
         val fraction: Float? get() = total?.takeIf { it > 0 }?.let { done.toFloat() / it }
     }
     data class Finished(val title: String, val summary: String, val ok: Boolean) : SequenceStatus

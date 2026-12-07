@@ -18,6 +18,7 @@ import dev.zremote.camera.Gesture
 import dev.zremote.camera.PeopleRule
 import dev.zremote.camera.TriggerKind
 import dev.zremote.camera.SunDay
+import dev.zremote.camera.TimelapseSetup
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
@@ -27,10 +28,6 @@ import kotlin.math.roundToInt
 import java.util.Locale
 
 // Crans des sous-réglages des séquences
-private val INTERVALS = listOf(1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600)
-private val COUNTS = listOf(0, 10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000)
-private val DELAYS = listOf(0, 3, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800, 3600)
-private val BULBS = listOf(0, 1, 2, 4, 8, 15, 30, 60, 120, 240)
 private val LONGS = listOf(1, 2, 4, 8, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 480, 600, 900, 1200, 1800)
 private val EV_STEPS = listOf(1.0 / 3, 2.0 / 3, 1.0, 2.0, 3.0)
 private val STACK_FRAMES = listOf(5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200)
@@ -56,6 +53,12 @@ private fun <T> scale(key: String, label: String, values: List<T>, current: T, t
     }
 
 private fun seconds(s: Int) = if (s < 60) "$s s" else if (s % 60 == 0) "${s / 60} min" else "${s / 60} min ${s % 60}"
+
+/** Intervalle de timelapse : « 14.4 s » sous 10 s ou non entier, sinon comme [seconds]. */
+private fun intervalText(s: Double) = if (kotlin.math.abs(s - kotlin.math.round(s)) < 1e-6) seconds(kotlin.math.round(s).toInt()) else String.format(Locale.ROOT, "%.1f s", s)
+
+/** Durée d'événement : « 30 min », « 2 h ». */
+private fun minutes(m: Int) = if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60}"
 private fun ev(e: Double) = when (e) { 1.0 / 3 -> "⅓"; 2.0 / 3 -> "⅔"; else -> String.format(Locale.ROOT, "%.0f", e) }
 
 /**
@@ -82,20 +85,22 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         ),
         start = MenuOption(stringResource(R.string.timer_start), enabled = canStart) { actions.startSelfTimer(timerDelay, timerShots); onStarted() })
 
-    // Timelapse
-    var interval by rememberSaveable { mutableIntStateOf(5) }
-    var count by rememberSaveable { mutableIntStateOf(100) }
-    var delay by rememberSaveable { mutableIntStateOf(0) }
-    var bulb by rememberSaveable { mutableIntStateOf(0) }
+    // Timelapse (bloc 2) : réglé par durées (événement, vidéo, cadence), intervalle ajustable à la main ; exposition
+    // fixe ou qui suit la lumière à tous les niveaux ; départ à un moment du soleil en Avancé
+    var event by rememberSaveable { mutableIntStateOf(60) }
+    var video by rememberSaveable { mutableIntStateOf(10) }
+    var fps by rememberSaveable { mutableIntStateOf(25) }
+    var manual by rememberSaveable { mutableStateOf<Double?>(null) }
     var dayNight by rememberSaveable { mutableStateOf(false) }
-    var startAt by rememberSaveable { mutableIntStateOf(0) }
+    var startChoice by rememberSaveable { mutableIntStateOf(0) }
+    val startAt = if (advanced) startChoice else 0
+    val setup = TimelapseSetup(event, video, fps, manual)
     val sky by actions.sky.collectAsState()
     LaunchedEffect(Unit) { actions.loadSky(false) }
     // Départ à un moment du soleil : délai calculé au lancement, d'après le calendrier du lieu
     val moment = START_MOMENTS[startAt.coerceIn(START_MOMENTS.indices)]
     val startMs = if (startAt == 0) null else sky?.next(System.currentTimeMillis(), moment.second)
-    val delayMs = startMs?.let { (it - System.currentTimeMillis()).coerceAtLeast(0) } ?: delay * 1000L
-    val plan = IntervalPlan(interval * 1000L, count, delayMs, (bulb * 1000L).takeIf { advanced && it > 0 })
+    val plan = setup.plan(startMs?.let { (it - System.currentTimeMillis()).coerceAtLeast(0) } ?: 0)
     val error = plan.validate() ?: when {
         startAt == 0 -> null
         sky == null -> stringResource(R.string.start_locating)
@@ -104,8 +109,9 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     }
     val clock = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
     fun hm(t: java.time.ZonedDateTime?) = t?.format(clock) ?: "—"
-    val duration = plan.durationMs?.let { stringResource(R.string.timelapse_duration, formatDuration(it), String.format(Locale.ROOT, "%.1f", plan.count / 25.0)) }
-        ?: stringResource(R.string.timelapse_unlimited)
+    val every = intervalText(setup.intervalS)
+    val summary = setup.videoLengthS?.let { v -> stringResource(R.string.tl_summary, every, setup.count, String.format(Locale.ROOT, "%.1f", v), fps) }
+        ?: stringResource(R.string.tl_summary_endless, every)
     val skyLine = sky?.let { s ->
         // Le soir qui vient : aujourd'hui, ou demain une fois l'heure bleue passée
         val now = System.currentTimeMillis()
@@ -116,25 +122,29 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     }
     val startNote = startMs?.let { stringResource(R.string.start_at_time, java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(clock)) } ?: ""
     val moments = START_MOMENTS.map { stringResource(it.first) }
-    val autoExpo = stringResource(R.string.tl_daynight_on)
-    tiles += MenuTile("tl", "exp", stringResource(R.string.menu_timelapse), seconds(interval), glyph = if (dayNight) DuskGlyph else TimelapseGlyph, enabled = on, cycle = false,
+    val untilStop = stringResource(R.string.tl_until_stop)
+    val fixed = stringResource(R.string.tl_fixed)
+    val follow = stringResource(R.string.tl_follow)
+    val fpsUnit = stringResource(R.string.fps_unit)
+    val intervals = (TimelapseSetup.INTERVALS.map { it.toDouble() } + setup.intervalS).distinct().sorted()
+    tiles += MenuTile("tl", "exp", stringResource(R.string.menu_timelapse), every, glyph = if (dayNight) DuskGlyph else TimelapseGlyph, enabled = on, cycle = false,
         title = stringResource(R.string.timelapse),
-        hint = (error ?: (duration + startNote)) + (if (dayNight) "\n" + stringResource(R.string.tl_daynight_help) else "") + (skyLine?.let { "\n$it" } ?: ""),
+        hint = (error ?: (summary + startNote)) + (if (manual != null && event > 0) "\n" + stringResource(R.string.tl_manual) else "") +
+            (if (dayNight) "\n" + stringResource(R.string.tl_daynight_help) else "") + (if (advanced) skyLine?.let { "\n$it" } ?: "" else ""),
         subs = listOfNotNull(
-            scale("tl_interval", stringResource(R.string.tool_interval), INTERVALS, interval, ::seconds) { interval = it },
-            scale("tl_count", stringResource(R.string.shots), COUNTS, count, { if (it == 0) "∞" else "$it" }) { count = it },
-            if (startAt == 0) scale("tl_delay", stringResource(R.string.tool_delay), DELAYS, delay, { if (it == 0) none else seconds(it) }) { delay = it } else null,
+            scale("tl_event", stringResource(R.string.tl_event), TimelapseSetup.EVENTS, event, { if (it == 0) untilStop else minutes(it) }) { event = it; manual = null },
+            if (event > 0) scale("tl_video", stringResource(R.string.tl_video), TimelapseSetup.VIDEOS, video, ::seconds) { video = it; manual = null } else null,
+            scale("tl_interval", stringResource(R.string.tool_interval), intervals, setup.intervalS, ::intervalText) { manual = it },
+            if (event > 0) scale("tl_fps", stringResource(R.string.tl_fps), TimelapseSetup.FPS, fps, { "$it $fpsUnit" }) { fps = it } else null,
+            scale("tl_daynight", stringResource(R.string.tl_expo), listOf(false, true), dayNight, { if (it) follow else fixed }) { dayNight = it },
             if (advanced) scale("tl_start", stringResource(R.string.tl_start_at), START_MOMENTS.indices.toList(), startAt, { moments[it] }) {
-                startAt = it; if (it != 0) actions.loadSky(true)
+                startChoice = it; if (it != 0) actions.loadSky(true)
             } else null,
-            if (advanced) scale("tl_daynight", stringResource(R.string.tl_daynight), listOf(false, true), dayNight,
-                { if (it) autoExpo else none }) { dayNight = it } else null,
-            if (advanced) scale("tl_bulb", stringResource(R.string.tool_bulb), BULBS, bulb, { if (it == 0) none else seconds(it) }) { bulb = it } else null,
         ),
         start = MenuOption(stringResource(R.string.timelapse_start), enabled = canStart && error == null) {
             // Délai recalculé à l'instant du départ
             val at = if (startAt == 0) null else sky?.next(System.currentTimeMillis(), moment.second)
-            actions.startInterval(if (at != null) plan.copy(startDelayMs = (at - System.currentTimeMillis()).coerceAtLeast(0)) else plan, advanced && dayNight)
+            actions.startInterval(if (at != null) plan.copy(startDelayMs = (at - System.currentTimeMillis()).coerceAtLeast(0)) else plan, dayNight)
             onStarted()
         })
 

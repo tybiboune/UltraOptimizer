@@ -541,6 +541,7 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ErrorRed))
                 Text("${seq.title} · ${seq.detail}", Modifier.padding(start = 8.dp).weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                seq.paused?.let { p -> ZButton(stringResource(if (p) R.string.seq_resume else R.string.seq_pause), actions::pauseSequence, Modifier.padding(4.dp), quiet = true) }
                 ZButton(stringResource(R.string.stop), actions::cancelSequence, Modifier.padding(4.dp), quiet = true)
             }
         }

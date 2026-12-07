@@ -129,6 +129,7 @@ fun CameraScreen(
             ImmersiveCamera(ui, actions, glass)
             // Pinceau lumineux : plein écran, par-dessus la prise de vue
             ui.lightPaint?.let { LightPaintLayer(it, ui, actions) }
+            SleepingView(ui, actions)
             TimerCountdown(ui)
             SeriesVeil(ui)
         }

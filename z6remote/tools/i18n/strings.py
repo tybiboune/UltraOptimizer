@@ -146,6 +146,16 @@ S = {
  "pf_back": ("Back", "Retour"),
  "pf_launch": ("Start", "Lancer"),
  "pf_adj_focus": ("focus locked (MF)", "mise au point verrouillée (MF)"),
+ "pf_adj_electronic": ("electronic shutter", "obturateur électronique"),
+ "pf_adj_mode_m": ("mode M", "mode M"),
+ "pf_adj_iso_auto": ("auto ISO off", "ISO auto coupé"),
+ "pf_adj_view": ("live view off", "visée coupée"),
+ "seq_pause": ("Pause", "Pause"),
+ "seq_resume": ("Resume", "Reprendre"),
+ "seq_paused": (" · paused: the schedule restarts on resume", " · en pause : l'horaire repartira de la reprise"),
+ "view_last_shot": ("Last shot · %1$s", "Dernière vue · %1$s"),
+ "view_asleep": ("Live view off during the sequence", "Visée coupée pendant la série"),
+ "view_wake": ("Turn live view back on", "Rallumer la visée"),
  "pf_adj_transfers": ("transfers paused", "transferts en pause"),
  "shutter_type": ("Shutter", "Obturateur"),
  "shutter_elec": ("Electronic", "Électronique"),
@@ -234,8 +244,6 @@ S.update({
  "transfer_jpeg": ("JPEG", "JPEG"),
  "transfer_all": ("All", "Tout"),
  "timelapse": ("Time-lapse (intervalometer)", "Timelapse (intervalomètre)"),
- "timelapse_duration": ("Duration: %1$s · %2$s s video at 25 fps", "Durée : %1$s · vidéo de %2$s s à 25 i/s"),
- "timelapse_unlimited": ("No limit: stop manually", "Sans limite : arrêt manuel"),
  "timelapse_start": ("Start time-lapse", "Démarrer le timelapse"),
  "bracketing": ("Exposure bracketing (HDR)", "Bracketing d'exposition (HDR)"),
  "hdr_merge": ("HDR merge", "Fusion HDR"),
@@ -443,7 +451,7 @@ S.update({
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
-LABELLED = {"trigger_level", "trigger_view_lost", "viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
+LABELLED = {"trigger_level", "tl_summary", "trigger_view_lost", "viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
@@ -505,8 +513,6 @@ S.update({
  "tool_sequences": ("Sequences", "Séquences"),
  "tool_none": ("none", "aucun"),
  "tool_interval": ("Interval", "Intervalle"),
- "tool_delay": ("Start in", "Départ dans"),
- "tool_bulb": ("Bulb", "Pose B"),
  "tool_duration": ("Duration", "Durée"),
  "tool_pause": ("Pause", "Pause"),
  "gallery_bigger": ("Larger thumbnails", "Vignettes plus grandes"),
@@ -673,9 +679,18 @@ S.update({
  "location_unavailable": ("Phone location unavailable (location turned off?)", "Position du téléphone indisponible (localisation désactivée ?)"),
 })
 S.update({
- "tl_daynight": ("Day → night", "Jour → nuit"),
- "tl_daynight_on": ("Auto exposure", "Expo auto"),
- "tl_daynight_help": ("Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night.", "L'exposition suit la lumière vue après vue (mode M, ISO auto désactivé) : pose plus longue puis ISO, ⅓ IL au plus par vue ; un peu d'assombrissement est gardé pour que la nuit paraisse la nuit."),
+ "tl_event": ("Event duration", "Durée de l'événement"),
+ "tl_video": ("Video length", "Durée de la vidéo"),
+ "tl_fps": ("Video frame rate", "Cadence de la vidéo"),
+ "fps_unit": ("fps", "i/s"),
+ "tl_until_stop": ("Until stopped", "Jusqu'à l'arrêt"),
+ "tl_expo": ("Exposure", "Exposition"),
+ "tl_fixed": ("Fixed", "Fixe"),
+ "tl_follow": ("Follows the light", "Suit la lumière"),
+ "tl_summary": ("One shot every %1$s · shots: %2$d · %3$s s video at %4$d fps", "Une vue toutes les %1$s · vues : %2$d · vidéo de %3$s s à %4$d i/s"),
+ "tl_summary_endless": ("One shot every %1$s · until stopped", "Une vue toutes les %1$s · jusqu'à l'arrêt"),
+ "tl_manual": ("Interval set by hand: the video length follows from it.", "Intervalle choisi à la main : la vidéo en découle."),
+ "tl_daynight_help": ("Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night; at night the interval grows on its own to leave room for the exposure.", "L'exposition suit la lumière vue après vue (mode M, ISO auto désactivé) : pose plus longue puis ISO, ⅓ IL au plus par vue ; un peu d'assombrissement est gardé pour que la nuit paraisse la nuit ; la nuit, l'intervalle s'allonge tout seul pour laisser poser."),
  "tl_start_at": ("Start at", "Départ à"),
  "start_now": ("now", "maintenant"),
  "start_golden": ("golden hour", "heure dorée"),

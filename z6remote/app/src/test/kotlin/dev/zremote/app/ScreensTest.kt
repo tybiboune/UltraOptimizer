@@ -409,15 +409,14 @@ class ScreensTest {
             presets = listOf(Preset("Paysage perso", listOf(PresetValue(Prop.F_NUMBER, 800), PresetValue(Prop.EXPOSURE_INDEX, 100)))),
         ), rec) {} } } }
         // Séquences réglées par crans, comme les sous-réglages du menu rapide
-        compose.onNodeWithContentDescription("Intervalle : 5 s").performCustomAccessibilityActionWithLabel("Intervalle : cran suivant")
-        compose.onNodeWithContentDescription("Vues : 100").performCustomAccessibilityActionWithLabel("Vues : cran suivant")
-        compose.onNodeWithText("Durée : 14 min 54 s · vidéo de 6.0 s à 25 i/s", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Durée de l'événement : 1 h").performCustomAccessibilityActionWithLabel("Durée de l'événement : cran suivant")
+        compose.onNodeWithText("Une vue toutes les 28.8 s · vues : 250 · vidéo de 10.0 s à 25 i/s", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_avance.png")
         compose.onNodeWithText("Démarrer le timelapse").performScrollTo().performClick()
         compose.onNodeWithContentDescription("5").performScrollTo().performClick()  // bracketing : 5 vues
         compose.onNodeWithText("Lancer 5 vues").performScrollTo().performClick()
         compose.onNodeWithText("f/8 · ISO 100").performScrollTo().assertExists()
-        assertEquals("interval ${IntervalPlan(6_000, 150)}", rec.calls[0])
+        assertEquals("interval ${IntervalPlan(28_800, 250)}", rec.calls[0])
         assertEquals("bracket ${BracketPlan(5, 1.0)}", rec.calls[1])
     }
 
@@ -598,12 +597,12 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_bracketing.png")
         compose.onNodeWithText("Lancer 7 vues").performClick()
-        compose.onNodeWithContentDescription("Timelapse : 5 s").performClick()
+        compose.onNodeWithContentDescription("Timelapse : 14.4 s").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Intervalle : 5 s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Intervalle : 14.4 s").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_timelapse.png")
         compose.onNodeWithText("Démarrer le timelapse").performScrollTo().performClick()
-        assertEquals(listOf("bracket ${BracketPlan(7, 2.0)}", "interval ${IntervalPlan(5_000, 100)}"), rec.calls)
+        assertEquals(listOf("bracket ${BracketPlan(7, 2.0)}", "interval ${IntervalPlan(14_400, 250)}"), rec.calls)
     }
 
     /** Pincer la grille : écarter agrandit les vignettes, rapprocher les réduit ; aussi par actions d'accessibilité. */

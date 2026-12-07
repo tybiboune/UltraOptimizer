@@ -147,6 +147,16 @@
     <string name="pf_back">Retour</string>
     <string name="pf_launch">Lancer</string>
     <string name="pf_adj_focus">mise au point verrouillée (MF)</string>
+    <string name="pf_adj_electronic">obturateur électronique</string>
+    <string name="pf_adj_mode_m">mode M</string>
+    <string name="pf_adj_iso_auto">ISO auto coupé</string>
+    <string name="pf_adj_view">visée coupée</string>
+    <string name="seq_pause">Pause</string>
+    <string name="seq_resume">Reprendre</string>
+    <string name="seq_paused">" · en pause : l\'horaire repartira de la reprise"</string>
+    <string name="view_last_shot">Dernière vue · %1$s</string>
+    <string name="view_asleep">Visée coupée pendant la série</string>
+    <string name="view_wake">Rallumer la visée</string>
     <string name="pf_adj_transfers">transferts en pause</string>
     <string name="shutter_type">Obturateur</string>
     <string name="shutter_elec">Électronique</string>
@@ -233,8 +243,6 @@
     <string name="transfer_jpeg">JPEG</string>
     <string name="transfer_all">Tout</string>
     <string name="timelapse">Timelapse (intervalomètre)</string>
-    <string name="timelapse_duration">Durée : %1$s · vidéo de %2$s s à 25 i/s</string>
-    <string name="timelapse_unlimited">Sans limite : arrêt manuel</string>
     <string name="timelapse_start">Démarrer le timelapse</string>
     <string name="bracketing">Bracketing d\'exposition (HDR)</string>
     <string name="hdr_merge">Fusion HDR</string>
@@ -449,8 +457,6 @@
     <string name="tool_sequences">Séquences</string>
     <string name="tool_none">aucun</string>
     <string name="tool_interval">Intervalle</string>
-    <string name="tool_delay">Départ dans</string>
-    <string name="tool_bulb">Pose B</string>
     <string name="tool_duration">Durée</string>
     <string name="tool_pause">Pause</string>
     <string name="gallery_bigger">Vignettes plus grandes</string>
@@ -605,9 +611,18 @@
     <string name="mic_denied">Accès au micro refusé : le déclencheur sonore en a besoin.</string>
     <string name="location_denied">Localisation refusée : le calendrier du soleil et la géolocalisation en ont besoin.</string>
     <string name="location_unavailable">Position du téléphone indisponible (localisation désactivée ?)</string>
-    <string name="tl_daynight">Jour → nuit</string>
-    <string name="tl_daynight_on">Expo auto</string>
-    <string name="tl_daynight_help">L\'exposition suit la lumière vue après vue (mode M, ISO auto désactivé) : pose plus longue puis ISO, ⅓ IL au plus par vue ; un peu d\'assombrissement est gardé pour que la nuit paraisse la nuit.</string>
+    <string name="tl_event">Durée de l\'événement</string>
+    <string name="tl_video">Durée de la vidéo</string>
+    <string name="tl_fps">Cadence de la vidéo</string>
+    <string name="fps_unit">i/s</string>
+    <string name="tl_until_stop">Jusqu\'à l\'arrêt</string>
+    <string name="tl_expo">Exposition</string>
+    <string name="tl_fixed">Fixe</string>
+    <string name="tl_follow">Suit la lumière</string>
+    <string name="tl_summary" tools:ignore="PluralsCandidate">Une vue toutes les %1$s · vues : %2$d · vidéo de %3$s s à %4$d i/s</string>
+    <string name="tl_summary_endless">Une vue toutes les %1$s · jusqu\'à l\'arrêt</string>
+    <string name="tl_manual">Intervalle choisi à la main : la vidéo en découle.</string>
+    <string name="tl_daynight_help">L\'exposition suit la lumière vue après vue (mode M, ISO auto désactivé) : pose plus longue puis ISO, ⅓ IL au plus par vue ; un peu d\'assombrissement est gardé pour que la nuit paraisse la nuit ; la nuit, l\'intervalle s\'allonge tout seul pour laisser poser.</string>
     <string name="tl_start_at">Départ à</string>
     <string name="start_now">maintenant</string>
     <string name="start_golden">heure dorée</string>

@@ -183,6 +183,8 @@ data class CameraUi(
     val electronicShutter: Boolean = true,
     /** Secondes restantes du retardateur (décompte en miroir), sinon null. */
     val timerLeft: Int? = null,
+    /** Visée coupée par la série en cours (timelapse) : la dernière vue est montrée à la place. */
+    val viewAsleep: Boolean = false,
     /** Double exposition en cours (première vue choisie), sinon null. */
     val dexp: DexpUi? = null,
     /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
@@ -369,6 +371,10 @@ interface CameraActions {
         people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule()) {}
     fun startLongExposure(seconds: Int) {}
     fun cancelSequence() {}
+    /** Pause ou reprise de la série en cours (timelapse). */
+    fun pauseSequence() {}
+    /** Visée rallumée ([on]) ou coupée pendant un timelapse. */
+    fun wakeView(on: Boolean) {}
     fun dismissSequence() {}
     fun savePreset(name: String) {}
     fun applyPreset(preset: Preset) {}

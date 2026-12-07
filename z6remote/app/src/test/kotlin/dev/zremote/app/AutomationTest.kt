@@ -42,15 +42,16 @@ class AutomationTest {
         try {
             vm.startDemo()
             until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
-            // Hors mode M : refusé avec une explication, rien ne démarre
+            // Hors mode M : l'appli passe le boîtier en M le temps de la série (« suit la lumière »), puis rétablit son mode
+            fun mode() = (vm.cameraUi.value.properties[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
+            val mode0 = mode()
+            assertTrue(mode0 != 1L)
             vm.startInterval(IntervalPlan(1_000, 3), dayNight = true)
-            until("refus hors mode M") { log.any { "mode M" in it } }
-            assertTrue(vm.cameraUi.value.sequence !is SequenceStatus.Running)
-            vm.set(Prop.EXPOSURE_PROGRAM_MODE, PtpValue.Num(1))
-            until("mode M") { (vm.cameraUi.value.properties[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value == 1L }
-            vm.startInterval(IntervalPlan(1_000, 3), dayNight = true)
+            until("visée coupée pendant la série") { vm.cameraUi.value.viewAsleep || vm.cameraUi.value.sequence is SequenceStatus.Finished }
             until("fin du timelapse") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
-            (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok) }
+            (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary + " " + log, it.ok) }
+            until("mode rétabli") { mode() == mode0 }
+            assertTrue(!vm.cameraUi.value.viewAsleep)
             vm.dismissSequence()
             // Déclencheur : surveillance, puis arrêt demandé → fin normale
             vm.startAutoTrigger(TriggerKind.MOTION, 3, 0, 0)

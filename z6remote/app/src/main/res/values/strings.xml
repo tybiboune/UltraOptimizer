@@ -147,6 +147,16 @@
     <string name="pf_back">Back</string>
     <string name="pf_launch">Start</string>
     <string name="pf_adj_focus">focus locked (MF)</string>
+    <string name="pf_adj_electronic">electronic shutter</string>
+    <string name="pf_adj_mode_m">mode M</string>
+    <string name="pf_adj_iso_auto">auto ISO off</string>
+    <string name="pf_adj_view">live view off</string>
+    <string name="seq_pause">Pause</string>
+    <string name="seq_resume">Resume</string>
+    <string name="seq_paused">" · paused: the schedule restarts on resume"</string>
+    <string name="view_last_shot">Last shot · %1$s</string>
+    <string name="view_asleep">Live view off during the sequence</string>
+    <string name="view_wake">Turn live view back on</string>
     <string name="pf_adj_transfers">transfers paused</string>
     <string name="shutter_type">Shutter</string>
     <string name="shutter_elec">Electronic</string>
@@ -233,8 +243,6 @@
     <string name="transfer_jpeg">JPEG</string>
     <string name="transfer_all">All</string>
     <string name="timelapse">Time-lapse (intervalometer)</string>
-    <string name="timelapse_duration">Duration: %1$s · %2$s s video at 25 fps</string>
-    <string name="timelapse_unlimited">No limit: stop manually</string>
     <string name="timelapse_start">Start time-lapse</string>
     <string name="bracketing">Exposure bracketing (HDR)</string>
     <string name="hdr_merge">HDR merge</string>
@@ -449,8 +457,6 @@
     <string name="tool_sequences">Sequences</string>
     <string name="tool_none">none</string>
     <string name="tool_interval">Interval</string>
-    <string name="tool_delay">Start in</string>
-    <string name="tool_bulb">Bulb</string>
     <string name="tool_duration">Duration</string>
     <string name="tool_pause">Pause</string>
     <string name="gallery_bigger">Larger thumbnails</string>
@@ -605,9 +611,18 @@
     <string name="mic_denied">Microphone access refused: the sound trigger needs it.</string>
     <string name="location_denied">Location refused: the sun calendar and geotagging need it.</string>
     <string name="location_unavailable">Phone location unavailable (location turned off?)</string>
-    <string name="tl_daynight">Day → night</string>
-    <string name="tl_daynight_on">Auto exposure</string>
-    <string name="tl_daynight_help">Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night.</string>
+    <string name="tl_event">Event duration</string>
+    <string name="tl_video">Video length</string>
+    <string name="tl_fps">Video frame rate</string>
+    <string name="fps_unit">fps</string>
+    <string name="tl_until_stop">Until stopped</string>
+    <string name="tl_expo">Exposure</string>
+    <string name="tl_fixed">Fixed</string>
+    <string name="tl_follow">Follows the light</string>
+    <string name="tl_summary" tools:ignore="PluralsCandidate">One shot every %1$s · shots: %2$d · %3$s s video at %4$d fps</string>
+    <string name="tl_summary_endless">One shot every %1$s · until stopped</string>
+    <string name="tl_manual">Interval set by hand: the video length follows from it.</string>
+    <string name="tl_daynight_help">Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night; at night the interval grows on its own to leave room for the exposure.</string>
     <string name="tl_start_at">Start at</string>
     <string name="start_now">now</string>
     <string name="start_golden">golden hour</string>

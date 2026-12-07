@@ -3,8 +3,12 @@ package dev.zremote.camera
 /** Couleur d'une ligne du contrôle avant départ (bloc 0.1). */
 enum class CheckLevel { OK, ADJUSTED, BLOCKING }
 
-/** Une ligne : [title] en gras, [detail] dessous. [override] : action « c'est fait » qui lève le blocage (batterie branchée). */
-data class PreflightCheck(val key: String, val level: CheckLevel, val title: String, val detail: String, val override: String? = null)
+/**
+ * Une ligne : [title] en gras, [detail] dessous. [override] : action « c'est fait » qui lève le blocage (batterie
+ * branchée) ; [fix] : correction proposée par l'appli (intervalle allongé, « suit la lumière »), qui relance le contrôle.
+ */
+data class PreflightCheck(val key: String, val level: CheckLevel, val title: String, val detail: String, val override: String? = null,
+                          val fix: String? = null)
 
 /** Ce qu'une série va demander : vues (null : sans fin), durée (null : jusqu'à l'arrêt). */
 data class SeriesPlan(val shots: Int?, val durationMs: Long?)
@@ -27,8 +31,10 @@ data class Preflight(val title: String, val plan: SeriesPlan, val checks: List<P
         /** En dessous, même une série courte ou sans fin est bloquée. */
         const val BATTERY_FLOOR_PCT = 10
 
-        fun evaluate(title: String, plan: SeriesPlan, storage: List<StorageSpace>?, batteryPct: Int?, adjusted: List<String> = emptyList()): Preflight =
-            Preflight(title, plan, listOf(card(plan, storage), battery(plan, batteryPct)), adjusted)
+        /** [extra] : lignes propres à l'outil (timelapse…), montrées en tête. */
+        fun evaluate(title: String, plan: SeriesPlan, storage: List<StorageSpace>?, batteryPct: Int?, adjusted: List<String> = emptyList(),
+                     extra: List<PreflightCheck> = emptyList()): Preflight =
+            Preflight(title, plan, extra + listOf(card(plan, storage), battery(plan, batteryPct)), adjusted)
 
         /** Carte : vues restantes selon le boîtier (à la qualité réglée) contre vues demandées. */
         fun card(plan: SeriesPlan, storage: List<StorageSpace>?): PreflightCheck {
