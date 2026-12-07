@@ -771,7 +771,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Outils").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("tools").assertIsDisplayed()
-        compose.onNodeWithText("Retardateur").assertExists()
+        compose.onNodeWithContentDescription("Retardateur : 10 s").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_outils.png")
         compose.onNodeWithContentDescription("Fermer").performClick()
         compose.waitForIdle()
