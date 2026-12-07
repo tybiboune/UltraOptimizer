@@ -130,8 +130,10 @@ class VersionsTest {
             until("fin de l'empilement") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
             val done = vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished
             assertTrue(done.summary, done.ok)
+            // Boîtier libéré dès la dernière vue : la fusion se termine en fond, après la série (bloc 0.11b)
+            assertTrue(done.summary, done.summary.contains(app.getString(R.string.fusion_background)))
+            until("fusion en fond") { album.names().any { LookAlbum.parse(it)?.second == FUSION } }
             val fused = album.names().single { LookAlbum.parse(it)?.second == FUSION }
-            assertTrue(done.summary, done.summary.contains("Mpx"))
             vm.openGallery()
             until("version fusionnée dans la galerie") { vm.galleryUi.value.versions[LookAlbum.parse(fused)!!.first] != null }
             assertEquals(app.getString(R.string.stack_fusion_version), vm.galleryUi.value.versions.getValue(LookAlbum.parse(fused)!!.first).single().name)
@@ -163,11 +165,13 @@ class VersionsTest {
             until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
             vm.startBracket(dev.zremote.camera.BracketPlan(3, 1.0), hdr = true)
             until("fin du bracketing") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
-            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("Mpx")) }
+            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains(app.getString(R.string.fusion_background))) }
+            until("HDR en fond") { album.names().any { LookAlbum.parse(it)?.second == HDR } }
             vm.dismissSequence()
             vm.startVirtualNd(4)
             until("fin du ND virtuel") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
-            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("Mpx")) }
+            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains(app.getString(R.string.fusion_background))) }
+            until("ND en fond") { album.names().any { LookAlbum.parse(it)?.second == ND } }
             assertEquals(listOf(HDR, ND), album.names().mapNotNull { LookAlbum.parse(it)?.second }.sorted())
             vm.openGallery()
             until("groupes dans la galerie") { vm.galleryUi.value.stacks.size == 2 }
