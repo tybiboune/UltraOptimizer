@@ -45,9 +45,10 @@ import dev.zremote.camera.BlendMode
 import dev.zremote.camera.DexpSuggestion
 
 /**
- * Double exposition sur la visée : l'image montrée est déjà le mélange (calculé sur le téléphone à chaque image de
- * visée), la première vue se place au doigt (glisser, pincer, tourner), et un bandeau règle la fusion : Auto (conseil
- * d'après la première vue, avec sa raison), les cinq modes, l'opacité ou le bord de la silhouette, l'inversion.
+ * Exposition multiple sur la visée : l'image montrée est déjà le mélange (calculé sur le téléphone à chaque image de
+ * visée), le montage déjà fait ou la visée (« Échanger », bloc 6.5) se place au doigt (glisser, pincer, tourner), et un
+ * bandeau règle la fusion de la vue à venir : Auto (conseil d'après le montage, avec sa raison), les cinq modes,
+ * l'opacité ou le bord de la silhouette, l'inversion. Première vue à prendre : la visée seule, l'utilisateur déclenche.
  */
 @Composable
 internal fun BoxScope.DoubleExposureLayer(d: DexpUi, actions: CameraActions) {
@@ -58,7 +59,11 @@ internal fun BoxScope.DoubleExposureLayer(d: DexpUi, actions: CameraActions) {
     })
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)) {
         Glass(Modifier.fillMaxWidth().testTag("dexp-controls"), shape = RoundedCornerShape(8.dp), veil = 0.55f) {
-            if (!d.ready) Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (d.waiting && !d.loading) Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.dexp_waiting, d.total), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                Icon(ZIcons.Close, stringResource(R.string.dexp_cancel), Modifier.size(28.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = actions::cancelDoubleExposure).padding(4.dp), tint = Color.White)
+            } else if (!d.ready) Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Amber)
                 Text(stringResource(R.string.dexp_loading), Modifier.padding(start = 10.dp), color = Color.White, style = MaterialTheme.typography.bodySmall)
             } else DexpControls(d, actions)
@@ -73,7 +78,9 @@ private fun DexpControls(d: DexpUi, actions: CameraActions) {
     Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             d.first?.let { Image(it, null, Modifier.size(34.dp, 24.dp).clip(RoundedCornerShape(3.dp)).border(1.dp, Amber, RoundedCornerShape(3.dp)), contentScale = ContentScale.Crop) }
-            val why = d.suggestion?.takeIf { s == auto }?.let { "✦ " + stringResource(reason(it.reason)) } ?: stringResource(R.string.dexp_gesture)
+            Text(stringResource(R.string.dexp_count, d.taken + 1, d.total), Modifier.padding(start = 8.dp), color = Amber, style = MaterialTheme.typography.labelMedium)
+            val why = d.suggestion?.takeIf { s == auto }?.let { "✦ " + stringResource(reason(it.reason)) }
+                ?: stringResource(if (d.moveNew) R.string.dexp_gesture_new else R.string.dexp_gesture)
             Text(why, Modifier.weight(1f).padding(horizontal = 8.dp), color = if (s == auto) Amber else Color.White.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val close = stringResource(R.string.dexp_cancel)
@@ -86,6 +93,7 @@ private fun DexpControls(d: DexpUi, actions: CameraActions) {
                     actions.dexpSettings(if (m == BlendMode.SILHOUETTE) s.copy(mode = m, opacity = 1f) else s.copy(mode = m))
                 }
             }
+            BlendChip(stringResource(R.string.dexp_swap), d.moveNew) { actions.dexpSwap() }
             BlendChip(stringResource(R.string.dexp_reset), false) { actions.dexpReset() }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

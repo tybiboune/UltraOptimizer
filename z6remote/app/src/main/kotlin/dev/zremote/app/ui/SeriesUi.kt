@@ -29,7 +29,8 @@ import dev.zremote.ptp.DevicePropDesc
  * voir CameraSession). Résumé complet, réglages rétablis compris ; accès direct à la galerie.
  */
 @Composable
-fun SeriesEndDialog(seq: SequenceStatus.Finished, onGallery: () -> Unit, onClose: () -> Unit, onVideo: (() -> Unit)? = null) {
+fun SeriesEndDialog(seq: SequenceStatus.Finished, onGallery: () -> Unit, onClose: () -> Unit, onVideo: (() -> Unit)? = null,
+                    onRetake: (() -> Unit)? = null) {
     ZConfirm(seq.title, stringResource(R.string.close), onConfirm = onClose, onDismiss = onGallery, dismiss = stringResource(R.string.gallery),
         onOutside = {}) {
         Text(stringResource(if (seq.ok) R.string.series_end_ok else R.string.series_end_failed), style = MaterialTheme.typography.labelLarge,
@@ -37,6 +38,8 @@ fun SeriesEndDialog(seq: SequenceStatus.Finished, onGallery: () -> Unit, onClose
         Text(seq.summary, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
         // Timelapse (bloc 2.10) : aperçu vidéo calculé en fond sur le téléphone
         onVideo?.let { ZButton(stringResource(R.string.tl_video_make), it, androidx.compose.ui.Modifier.fillMaxWidth(), primary = true) }
+        // Exposition multiple (bloc 6.7) : refaire la dernière vue sans perdre les autres
+        onRetake?.let { ZButton(stringResource(R.string.dexp_retake), it, androidx.compose.ui.Modifier.fillMaxWidth(), primary = true) }
     }
 }
 

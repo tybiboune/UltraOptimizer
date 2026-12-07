@@ -51,6 +51,9 @@ private val AUTO_MAX = listOf(1, 5, 10, 25, 50, 100, 250, 0)
 private val AUTO_COUNTDOWNS = listOf(0, 2, 3, 5, 10)
 
 /** Sous-réglage à une borne sur une liste de [values] : le cran choisi est rendu par [onPick]. */
+/** Exposition multiple : nombre de vues (bloc 6.3). */
+private val DEXP_TOTALS = listOf(2, 3, 4, 5, 6)
+
 private fun <T> scale(key: String, label: String, values: List<T>, current: T, text: (T) -> String, hint: String? = null, onPick: (T) -> Unit) =
     MenuSub(key, label, hint, values.map(text), listOf(values.indexOf(current).coerceAtLeast(0)), listOf(values.indices.toSet()), listOf(label), true) { _, i ->
         onPick(values[i])
@@ -311,17 +314,20 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     }
 
     run {
-        // Double exposition (tous niveaux, bloc 0.12) : première vue prise maintenant, ou choisie (galerie de l'appli, photos du téléphone) ;
-        // mélange en direct sur la visée, puis seconde vue (déclencheur de l'appli ou du boîtier)
+        // Exposition multiple (tous niveaux, bloc 0.12, 6.4) : nombre de vues choisi au départ (bloc 6.3) ; première vue
+        // prise par l'utilisateur (visée ouverte), ou choisie (galerie de l'appli, photos du téléphone) ; mélange en direct
+        // sur la visée, puis chaque vue suivante (déclencheur de l'appli ou du boîtier)
         val active = ui.dexp != null
-        tiles += MenuTile("dexp", "exp", stringResource(R.string.menu_dexp), if (active) "●" else null, glyph = DexpGlyph, enabled = on, cycle = false, active = active,
+        var dexpTotal by rememberSaveable { mutableIntStateOf(2) }
+        tiles += MenuTile("dexp", "exp", stringResource(R.string.menu_dexp), if (active) "●" else "×$dexpTotal", glyph = DexpGlyph, enabled = on, cycle = false, active = active,
             title = stringResource(R.string.dexp_title), hint = stringResource(R.string.dexp_help),
             options = if (active) listOf(MenuOption(stringResource(R.string.dexp_cancel)) { actions.cancelDoubleExposure() })
                 else listOf(
-                    MenuOption(stringResource(R.string.dexp_pick_gallery), enabled = canStart) { actions.pickDoubleExposure(phone = false); onStarted() },
-                    MenuOption(stringResource(R.string.dexp_pick_phone), enabled = canStart) { actions.pickDoubleExposure(phone = true); onStarted() },
+                    MenuOption(stringResource(R.string.dexp_pick_gallery), enabled = canStart) { actions.pickDoubleExposure(phone = false, total = dexpTotal); onStarted() },
+                    MenuOption(stringResource(R.string.dexp_pick_phone), enabled = canStart) { actions.pickDoubleExposure(phone = true, total = dexpTotal); onStarted() },
                 ),
-            start = MenuOption(stringResource(R.string.dexp_start), enabled = canStart && !active) { actions.startDoubleExposure(null); onStarted() })
+            subs = if (active) emptyList() else listOf(scale("dexp_total", stringResource(R.string.shots), DEXP_TOTALS, dexpTotal, { "$it" }) { dexpTotal = it }),
+            start = MenuOption(stringResource(R.string.dexp_start), enabled = canStart && !active) { actions.startDoubleExposure(null, dexpTotal); onStarted() })
     }
 
     if (advanced) {

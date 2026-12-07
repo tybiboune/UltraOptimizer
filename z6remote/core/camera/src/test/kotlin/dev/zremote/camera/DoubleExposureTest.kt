@@ -51,6 +51,32 @@ class DoubleExposureTest {
     }
 
     @Test
+    fun `calque echange - la nouvelle vue se place, la silhouette reste celle de la vue prise`() {
+        val a = portrait(); val b = landscape()
+        val s = DoubleExposure.suggest(Luma.ofArgb(w, h, a)).settings
+        // Portrait fixe (déjà pris), paysage (nouveau) décalé vers la droite
+        val out = DoubleExposure.blend(a, w, h, b, w, h, DexpLayer().moved(.45f, 0f), s, placedIsNew = true)
+        val c = h / 2 * w + w / 2
+        assertTrue(abs(g(out[c]) - 47) <= 2, "centre ${g(out[c])}")          // le paysage pris 54 px plus à gauche
+        assertTrue(abs(g(out[h / 2 * w + 5]) - 235) <= 2)                    // hors du paysage : le portrait
+    }
+
+    @Test
+    fun `exposition multiple - trois vues, chacune sa fusion`() {
+        val img = { v: Int, ww: Int, hh: Int -> DexpImage(ww, hh, IntArray(ww * hh) { gray(v) }) }
+        val screen = DexpStep(settings = DexpSettings(BlendMode.SCREEN))
+        val out = DoubleExposure.compose(img(128, w, h), listOf(img(128, w, h) to screen, img(128, w, h) to screen))
+        assertEquals(224, g(out.px[w * 40 + 60]))                            // 128 ⊕ 128 = 192, ⊕ 128 = 224
+        val avg = DoubleExposure.compose(img(200, w, h), listOf(img(100, w, h) to DexpStep(settings = DexpSettings(BlendMode.AVERAGE))))
+        assertEquals(150, g(avg.px[w * 40 + 60]))
+        // Cadre : celui de l'image qui ne bouge pas
+        val acc = img(128, w, h)
+        assertEquals(60, DoubleExposure.step(acc, img(128, 60, 40), screen).w)
+        assertEquals(w, DoubleExposure.step(acc, img(128, 60, 40), screen.copy(moveNew = true)).w)
+        assertEquals(128, g(acc.px[0]))                                       // montage intact (pas de sortie fournie)
+    }
+
+    @Test
     fun `modes de fusion, opacite et pose`() {
         val a = IntArray(w * h) { gray(128) }; val b = IntArray(w * h) { gray(128) }
         fun one(mode: BlendMode, op: Float = 1f) = g(DoubleExposure.blend(b, w, h, a, w, h, DexpLayer(), DexpSettings(mode, op))[w * 40 + 60])

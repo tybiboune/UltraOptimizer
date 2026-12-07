@@ -109,8 +109,10 @@ private fun App(vm: AppViewModel) {
     val series by vm.series.collectAsStateWithLifecycle()
     (series as? dev.zremote.camera.SequenceStatus.Finished)?.let { f ->
         val tlShots by vm.timelapseShots.collectAsStateWithLifecycle()
+        val retake by vm.dexpRetakable.collectAsStateWithLifecycle()
         dev.zremote.app.ui.SeriesEndDialog(f, onGallery = { vm.dismissSequence(); vm.openGallery() }, onClose = vm::dismissSequence,
-            onVideo = if (tlShots != null && f.title == androidx.compose.ui.res.stringResource(R.string.seq_timelapse)) vm::makeTimelapseVideo else null)
+            onVideo = if (tlShots != null && f.title == androidx.compose.ui.res.stringResource(R.string.seq_timelapse)) vm::makeTimelapseVideo else null,
+            onRetake = if (retake && f.ok && f.title == androidx.compose.ui.res.stringResource(R.string.dexp_title)) vm::retakeDexp else null)
     }
     val preflight by vm.preflight.collectAsStateWithLifecycle()
     preflight?.let { pf ->

@@ -186,6 +186,50 @@ class VersionsTest {
     }
 
     @Test
+    fun expositionMultipleTroisVuesPuisReprise() {
+        val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
+        val vm = AppViewModel(app)
+        val album = FakeAlbum()
+        vm.album = album
+        describe = { "album=${album.names()} séquence=${vm.cameraUi.value.sequence} dexp=${vm.cameraUi.value.dexp}" }
+        try {
+            vm.startDemo()
+            until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
+            vm.startDoubleExposure(null, 3)
+            until("visée ouverte") { vm.cameraUi.value.dexp?.waiting == true }
+            vm.capture()
+            until("première vue") { vm.cameraUi.value.dexp?.let { it.ready && it.taken == 1 && it.total == 3 } == true }
+            // Deuxième vue : c'est la visée qui se place (calque échangé), mode propre à cette vue
+            vm.dexpSwap()
+            until("échange") { vm.cameraUi.value.dexp!!.moveNew }
+            vm.dexpMove(.1f, 0f, 1f, 0f)
+            vm.dexpSettings(dev.zremote.camera.DexpSettings(dev.zremote.camera.BlendMode.AVERAGE))
+            until("réglée") { vm.cameraUi.value.dexp!!.settings.mode == dev.zremote.camera.BlendMode.AVERAGE }
+            vm.capture()
+            until("deuxième vue au montage") { vm.cameraUi.value.dexp?.let { it.ready && it.taken == 2 } == true }
+            val d = vm.cameraUi.value.dexp!!
+            assertTrue(!d.moveNew && d.layer == dev.zremote.camera.DexpLayer(), "place remise à zéro pour la vue suivante")
+            assertTrue(vm.cameraUi.value.sequence !is dev.zremote.camera.SequenceStatus.Finished, "pas de fenêtre avant la dernière vue")
+            vm.capture()
+            until("montage enregistré") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished && vm.cameraUi.value.dexp == null }
+            (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("3")) }
+            assertTrue(vm.dexpRetakable.value)
+            // Reprendre la dernière vue : le montage revient à deux vues, puis une nouvelle troisième
+            vm.retakeDexp()
+            until("reprise") { vm.cameraUi.value.dexp?.let { it.ready && it.taken == 2 } == true }
+            assertTrue(!vm.dexpRetakable.value)
+            vm.capture()
+            until("nouveau montage") { album.names().count { LookAlbum.parse(it)?.second == DEXP } == 2 }
+            vm.openGallery()
+            until("groupe dans la galerie") { vm.galleryUi.value.stacks.size == 2 }
+            assertTrue(vm.galleryUi.value.stacks.values.all { it.size == 3 })
+        } finally {
+            vm.disconnect()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @Test
     fun doubleExpositionDansLaGalerie() {
         val app = ApplicationProvider.getApplicationContext<ZRemoteApp>()
         val vm = AppViewModel(app)
@@ -196,6 +240,8 @@ class VersionsTest {
             vm.startDemo()
             until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
             vm.startDoubleExposure(null)
+            until("visée ouverte pour la première vue") { vm.cameraUi.value.dexp?.waiting == true }
+            vm.capture()   // l'utilisateur déclenche la première vue (bloc 6)
             until("première vue prête") { vm.cameraUi.value.dexp?.ready == true }
             val d = vm.cameraUi.value.dexp!!
             assertTrue(d.suggestion != null && d.settings == d.suggestion!!.settings)

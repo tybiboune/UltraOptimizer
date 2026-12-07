@@ -399,14 +399,16 @@ interface CameraActions {
     /** Obturateur électronique réglé par l'appli à chaque connexion (bloc 0.13). */
     fun setElectronicShutter(on: Boolean) {}
     /** Double exposition : [fromHandle] première vue (photo de la carte), sinon une vue prise maintenant. */
-    fun startDoubleExposure(fromHandle: Int? = null) {}
+    fun startDoubleExposure(fromHandle: Int? = null, total: Int = 2) {}
     /** Double exposition à partir d'une photo existante : choisie dans la galerie de l'appli, ou ([phone]) du téléphone. */
-    fun pickDoubleExposure(phone: Boolean) {}
+    fun pickDoubleExposure(phone: Boolean, total: Int = 2) {}
     /** Pose de la première vue : déplacement (fractions de l'image), zoom, rotation (degrés). */
     fun dexpMove(dx: Float, dy: Float, zoom: Float, turn: Float) {}
     fun dexpSettings(settings: dev.zremote.camera.DexpSettings) {}
     /** Pose et réglages conseillés. */
     fun dexpReset() {}
+    /** Le geste place la visée ou le montage déjà fait (bloc 6.5). */
+    fun dexpSwap() {}
     fun cancelDoubleExposure() {}
     /** Pinceau lumineux : ouvre le dessin sur la visée figée. */
     fun openLightPainting() {}
@@ -525,8 +527,10 @@ data class SkyUi(val today: dev.zremote.camera.SunDay, val tomorrow: dev.zremote
 }
 
 /**
- * Double exposition en cours : [first] vignette de la première vue, [preview] visée fusionnée en direct, [suggestion]
- * réglages conseillés d'après la première vue. [loading] : première vue en cours de prise ou de lecture.
+ * Exposition multiple en cours : [first] vignette du montage déjà fait, [preview] visée fusionnée en direct,
+ * [suggestion] réglages conseillés d'après le montage. [loading] : vue en cours de prise ou de lecture ; [waiting] :
+ * première vue à prendre (l'utilisateur déclenche). [taken] vues dans le montage sur [total] (bloc 6.3) ; [moveNew] :
+ * le geste place la visée plutôt que le montage (bloc 6.5).
  */
 data class DexpUi(
     val settings: dev.zremote.camera.DexpSettings = dev.zremote.camera.DexpSettings(),
@@ -535,6 +539,10 @@ data class DexpUi(
     val first: ImageBitmap? = null,
     val preview: ImageBitmap? = null,
     val loading: Boolean = false,
+    val waiting: Boolean = false,
+    val total: Int = 2,
+    val taken: Int = 0,
+    val moveNew: Boolean = false,
 ) {
     val ready get() = !loading && first != null
 }

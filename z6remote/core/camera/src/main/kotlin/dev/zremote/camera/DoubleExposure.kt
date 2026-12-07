@@ -28,6 +28,15 @@ data class DexpLayer(val cx: Float = .5f, val cy: Float = .5f, val scale: Float 
  */
 data class DexpSettings(val mode: BlendMode = BlendMode.SCREEN, val opacity: Float = 1f, val threshold: Int = 128, val invert: Boolean = false)
 
+/**
+ * Une vue ajoutée à l'exposition multiple (bloc 6.6) : sa place, sa fusion ; [moveNew] (bloc 6.5) : c'est la nouvelle
+ * vue qui se place dans le cadre du montage déjà fait (sinon le montage se place dans le cadre de la nouvelle vue).
+ */
+data class DexpStep(val layer: DexpLayer = DexpLayer(), val settings: DexpSettings = DexpSettings(), val moveNew: Boolean = false)
+
+/** Image ARGB [w] × [h]. */
+class DexpImage(val w: Int, val h: Int, val px: IntArray) { init { require(px.size >= w * h) } }
+
 /** Mode conseillé d'après la première vue, et pourquoi. */
 data class DexpSuggestion(val settings: DexpSettings, val reason: Reason) {
     enum class Reason { SILHOUETTE_ON_LIGHT, SILHOUETTE_ON_DARK, DARK, BRIGHT, BALANCED }
@@ -83,11 +92,27 @@ object DoubleExposure {
     }
 
     /**
-     * Fusion : chaque pixel de [b] ([bw] × [bh]) avec le pixel de [a] ([aw] × [ah]) qui s'y pose selon [layer]
-     * (bilinéaire). Résultat dans [out] (peut être [b] lui-même). Hors de la première vue : la seconde seule ;
-     * en silhouette, les bords de la première prolongés (son fond).
+     * Ajoute [shot] au montage [acc] selon [step] (bloc 6.3, 6.6) : le cadre est celui de l'image qui ne bouge pas.
+     * [accSpare], [shotSpare] : l'image peut servir de sortie (inutile ensuite), sinon une nouvelle est allouée.
      */
-    fun blend(b: IntArray, bw: Int, bh: Int, a: IntArray, aw: Int, ah: Int, layer: DexpLayer, s: DexpSettings, out: IntArray = IntArray(bw * bh)): IntArray {
+    fun step(acc: DexpImage, shot: DexpImage, step: DexpStep, accSpare: Boolean = false, shotSpare: Boolean = false): DexpImage =
+        if (!step.moveNew) DexpImage(shot.w, shot.h, blend(shot.px, shot.w, shot.h, acc.px, acc.w, acc.h, step.layer, step.settings,
+            out = if (shotSpare) shot.px else IntArray(shot.w * shot.h)))
+        else DexpImage(acc.w, acc.h, blend(acc.px, acc.w, acc.h, shot.px, shot.w, shot.h, step.layer, step.settings, placedIsNew = true,
+            out = if (accSpare) acc.px else IntArray(acc.w * acc.h)))
+
+    /** Montage complet : [first], puis chaque vue suivante avec sa place et sa fusion (images consommées). */
+    fun compose(first: DexpImage, shots: List<Pair<DexpImage, DexpStep>>): DexpImage =
+        shots.fold(first) { acc, (shot, st) -> step(acc, shot, st, accSpare = true, shotSpare = true) }
+
+    /**
+     * Fusion : chaque pixel de [b] ([bw] × [bh], fixe) avec le pixel de [a] ([aw] × [ah]) qui s'y pose selon [layer]
+     * (bilinéaire). Résultat dans [out] (peut être [b] lui-même). Rôles : [a] est l'image déjà prise et [b] la nouvelle,
+     * ou l'inverse si [placedIsNew] (bloc 6.5) ; la silhouette est toujours découpée dans l'image déjà prise. Hors de
+     * l'image placée : l'image fixe seule ; en silhouette (image déjà prise placée), ses bords prolongés (son fond).
+     */
+    fun blend(b: IntArray, bw: Int, bh: Int, a: IntArray, aw: Int, ah: Int, layer: DexpLayer, s: DexpSettings,
+              placedIsNew: Boolean = false, out: IntArray = IntArray(bw * bh)): IntArray {
         // Pixel de B (x, y) → pixel de A : centre de A sur (cx, cy), A agrandie pour couvrir B, puis échelle et rotation
         val cover = max(bw.toFloat() / aw, bh.toFloat() / ah) * layer.scale
         val r = Math.toRadians(-layer.rotation.toDouble())
@@ -96,6 +121,7 @@ object DoubleExposure {
         val op = s.opacity.coerceIn(0f, 1f)
         val t = s.threshold.toFloat(); val feather = 22f
         val silhouette = s.mode == BlendMode.SILHOUETTE
+        val extend = silhouette && !placedIsNew
         for (y in 0 until bh) {
             val py = y + .5f - oy
             for (x in 0 until bw) {
@@ -103,11 +129,14 @@ object DoubleExposure {
                 val px = x + .5f - ox
                 var sx = aw / 2f + px * cs - py * sn - .5f
                 var sy = ah / 2f + px * sn + py * cs - .5f
-                val cb = b[i]
+                val fixed = b[i]
                 val inside = sx >= 0f && sy >= 0f && sx <= aw - 1f && sy <= ah - 1f
-                if (!inside && !silhouette) { out[i] = cb; continue }
+                if (!inside && !extend) { out[i] = fixed; continue }
                 if (!inside) { sx = sx.coerceIn(0f, aw - 1f); sy = sy.coerceIn(0f, ah - 1f) }
-                val ca = bilinear(a, aw, ah, sx, sy)
+                val placed = bilinear(a, aw, ah, sx, sy)
+                // ca : image déjà prise, cb : nouvelle
+                val ca = if (placedIsNew) fixed else placed
+                val cb = if (placedIsNew) placed else fixed
                 val br = (cb shr 16) and 0xFF; val bg = (cb shr 8) and 0xFF; val bb = cb and 0xFF
                 val ar = (ca shr 16) and 0xFF; val ag = (ca shr 8) and 0xFF; val ab = ca and 0xFF
                 var rr: Int; var gg: Int; var bl: Int

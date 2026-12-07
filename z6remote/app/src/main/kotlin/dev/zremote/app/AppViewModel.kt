@@ -440,8 +440,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 controller.liveView().collect { f ->
                     val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra, it.falseColor, it.lutOn && session.lut.value != null) }
                     val analyzed = withContext(Dispatchers.Default) { decode(f.jpeg, assists) } ?: return@collect
-                    // Double exposition : la visée montrée déjà fusionnée avec la première vue
-                    val dexpFrame = dexpA?.let { a -> lastLive?.let { b -> withContext(Dispatchers.Default) { dexpPreview(b, a) } } }
+                    // Exposition multiple : la visée montrée déjà fusionnée avec le montage
+                    val dexpFrame = dexpAcc?.let { acc -> lastLive?.let { b -> withContext(Dispatchers.Default) { dexpPreview(b, acc) } } }
                     val now = System.nanoTime()
                     val inst = if (last == 0L) 0.0 else 1e9 / (now - last)
                     last = now
@@ -541,7 +541,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun capture(autofocus: Boolean) {
         if (local.value.capturing || session.runner.isRunning) return
-        if (local.value.dexp?.ready == true) { shootSecondExposure(autofocus); return }
+        local.value.dexp?.let { d -> if (!d.loading) { shootDexp(autofocus); return } }
         launchAction(str(R.string.act_capture)) {
             local.update { it.copy(capturing = true) }
             try {
@@ -1936,33 +1936,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Double exposition ---
 
     /**
-     * Première vue de la double exposition : pixels réduits (aperçu en direct) ; [handle] : fichier de la carte (null :
-     * photo du téléphone) ; [fresh] : prise pour l'occasion ([all] : ses fichiers) ; [load] : pixels à [maxPx] px au plus.
+     * Première vue de l'exposition multiple : pixels réduits ; [handle] : fichier de la carte (null : photo du
+     * téléphone) ; [fresh] : prise pour l'occasion ([all] : ses fichiers) ; [load] : pixels à [maxPx] px au plus.
      */
     private class DexpSource(val handle: Int?, val w: Int, val h: Int, val px: IntArray, val fresh: Boolean, val all: List<Int>,
                              val load: suspend (maxPx: Int) -> Triple<Int, Int, IntArray>)
+    /** Vue ajoutée au montage : fichier lisible, ses fichiers, sa place et sa fusion (bloc 6.6). */
+    private class DexpShot(val handle: Int, val info: ObjectInfo, val all: List<Int>, val step: dev.zremote.camera.DexpStep)
+    /** Exposition multiple enregistrée, gardée pour en reprendre la dernière vue (bloc 6.7). */
+    private class DexpRetake(val first: DexpSource, val shots: List<DexpShot>, val acc: dev.zremote.camera.DexpImage, val ui: DexpUi)
+
     @Volatile private var dexpA: DexpSource? = null
+    /** Vues ajoutées après la première, dans l'ordre. */
+    @Volatile private var dexpShots: List<DexpShot> = emptyList()
+    /** Montage réduit (visée), mis à jour à chaque vue. */
+    @Volatile private var dexpAcc: dev.zremote.camera.DexpImage? = null
+    /** Nombre de vues choisi au départ (bloc 6.3), pour une première vue choisie dans une galerie. */
+    private var dexpTotal = 2
+    private var dexpRetake: DexpRetake? = null
+    /** La dernière exposition multiple peut être reprise (bouton de la fenêtre de fin). */
+    val dexpRetakable = MutableStateFlow(false)
 
     /**
-     * Double exposition : [fromHandle] (photo de la carte) ou, sans elle, une vue prise maintenant, devient la première ;
-     * la visée la montre alors fusionnée en direct avec ce qui est cadré, selon le mode conseillé d'après elle.
+     * Exposition multiple de [total] vues : [fromHandle] (photo de la carte) devient la première ; sans elle, la visée
+     * s'ouvre et l'utilisateur déclenche la première vue (appli ou boîtier). Chaque vue suivante se voit fusionnée en
+     * direct avec le montage, selon le mode conseillé d'après lui.
      */
-    override fun startDoubleExposure(fromHandle: Int?) {
+    override fun startDoubleExposure(fromHandle: Int?, total: Int) {
         if (session.runner.isRunning) return
+        dexpTotal = total.coerceIn(2, DEXP_MAX)
+        clearDexp()
+        dexpRetake = null; dexpRetakable.value = false
         screen.value = Screen.CAMERA
+        if (fromHandle == null) {
+            local.update { it.copy(dexp = DexpUi(waiting = true, total = dexpTotal)) }
+            return
+        }
         launchAction(str(R.string.dexp_title)) {
-            local.update { it.copy(dexp = DexpUi(loading = true)) }
+            local.update { it.copy(dexp = DexpUi(loading = true, total = dexpTotal)) }
             try {
-                val (handle, all, fresh) = if (fromHandle != null) Triple(fromHandle, listOf(fromHandle), false) else {
-                    val (_, hs) = collectShots { controller.capture() }
-                    val pick = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
-                    Triple(pick, hs, true)
-                }
-                val info = controller.objectInfo(handle)
-                dexpFirst(handle, fresh, all) { max -> decodeShot(handle, info, max) }
+                val info = controller.objectInfo(fromHandle)
+                dexpFirst(fromHandle, false, listOf(fromHandle)) { max -> decodeShot(fromHandle, info, max) }
             } catch (t: Throwable) {
-                dexpA = null
-                local.update { it.copy(dexp = null) }
+                clearDexp()
                 throw t
             }
         }
@@ -1972,18 +1988,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private suspend fun dexpFirst(handle: Int?, fresh: Boolean, all: List<Int>, load: suspend (Int) -> Triple<Int, Int, IntArray>) {
         val (w, h, px) = load(DEXP_PREVIEW_PX)
         val sug = DoubleExposure.suggest(dev.zremote.camera.Luma.ofArgb(w, h, px))
-        val thumb = withContext(Dispatchers.Default) { Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).scale(maxOf(1, w * 160 / maxOf(w, h)), maxOf(1, h * 160 / maxOf(w, h))).asImageBitmap() }
+        val acc = withContext(Dispatchers.Default) { dexpSmall(dev.zremote.camera.DexpImage(w, h, px), DEXP_LIVE_PX) }
+        val thumb = withContext(Dispatchers.Default) { dexpThumb(acc) }
         dexpA = DexpSource(handle, w, h, px, fresh, all, load)
-        local.update { it.copy(dexp = DexpUi(settings = sug.settings, suggestion = sug, first = thumb)) }
+        dexpShots = emptyList()
+        dexpAcc = acc
+        local.update { it.copy(dexp = DexpUi(settings = sug.settings, suggestion = sug, first = thumb, total = dexpTotal, taken = 1)) }
         _messages.tryEmit(str(R.string.dexp_ready))
     }
 
+    /** Image réduite à [max] px au plus sur le grand côté. */
+    private fun dexpSmall(img: dev.zremote.camera.DexpImage, max: Int): dev.zremote.camera.DexpImage {
+        val big = maxOf(img.w, img.h)
+        if (big <= max) return img
+        val w = maxOf(1, img.w * max / big); val h = maxOf(1, img.h * max / big)
+        val src = Bitmap.createBitmap(img.px, img.w, img.h, Bitmap.Config.ARGB_8888)
+        val s = src.scale(w, h); src.recycle()
+        return dev.zremote.camera.DexpImage(w, h, IntArray(w * h).also { s.getPixels(it, 0, w, 0, 0, w, h); s.recycle() })
+    }
+
+    private fun dexpThumb(img: dev.zremote.camera.DexpImage): ImageBitmap =
+        Bitmap.createBitmap(img.px, img.w, img.h, Bitmap.Config.ARGB_8888)
+            .scale(maxOf(1, img.w * 160 / maxOf(img.w, img.h)), maxOf(1, img.h * 160 / maxOf(img.w, img.h))).asImageBitmap()
+
+    /** Fin ou abandon : plus de montage en cours. */
+    private fun clearDexp() {
+        dexpA = null; dexpShots = emptyList(); dexpAcc = null
+        local.update { it.copy(dexp = null) }
+    }
+
     /**
-     * Double exposition à partir d'une photo existante : galerie de l'appli (photos du boîtier, choisies d'un toucher)
+     * Exposition multiple à partir d'une photo existante : galerie de l'appli (photos du boîtier, choisies d'un toucher)
      * ou, [phone], une photo du téléphone (sélecteur du système).
      */
-    override fun pickDoubleExposure(phone: Boolean) {
+    override fun pickDoubleExposure(phone: Boolean, total: Int) {
         if (session.runner.isRunning) return
+        dexpTotal = total.coerceIn(2, DEXP_MAX)
         if (phone) { fileRequests.tryEmit(FileRequest.PickPhoto { uri -> startDoubleExposureFrom(uri) }); return }
         dexpPicking.value = true
         openGallery()
@@ -1993,14 +2033,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     /** Première vue : une photo du téléphone ([uri]), redressée selon son EXIF. */
     private fun startDoubleExposureFrom(uri: android.net.Uri) {
+        clearDexp()
+        dexpRetake = null; dexpRetakable.value = false
         screen.value = Screen.CAMERA
         launchAction(str(R.string.dexp_title)) {
-            local.update { it.copy(dexp = DexpUi(loading = true)) }
+            local.update { it.copy(dexp = DexpUi(loading = true, total = dexpTotal)) }
             try {
                 dexpFirst(null, false, emptyList()) { max -> decodePhone(uri, max) }
             } catch (t: Throwable) {
-                dexpA = null
-                local.update { it.copy(dexp = null) }
+                clearDexp()
                 throw t
             }
         }
@@ -2025,75 +2066,147 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun dexpReset() = local.update { it.copy(dexp = it.dexp?.let { d -> d.copy(layer = DexpLayer(), settings = d.suggestion?.settings ?: d.settings) }) }
 
+    override fun dexpSwap() = local.update { it.copy(dexp = it.dexp?.let { d -> d.copy(moveNew = !d.moveNew, layer = DexpLayer()) }) }
+
     override val doubleExposureReady: Boolean
-        get() = session.settings.value.level.advanced && controller.state.value is ControllerState.Connected
+        get() = controller.state.value is ControllerState.Connected   // tous niveaux (bloc 6.4)
 
-    override fun doubleExposure(handle: Int) { dexpPicking.value = false; startDoubleExposure(handle) }
+    override fun doubleExposure(handle: Int) { dexpPicking.value = false; startDoubleExposure(handle, dexpTotal) }
 
-    override fun cancelDoubleExposure() { dexpA = null; local.update { it.copy(dexp = null) } }
+    override fun cancelDoubleExposure() = clearDexp()
 
-    /** Aperçu : la visée (réduite) fusionnée avec la première vue, selon la pose et les réglages courants. */
-    private fun dexpPreview(live: Bitmap, a: DexpSource): ImageBitmap? {
+    /** Aperçu : la visée (réduite) fusionnée avec le montage, selon la pose, les réglages et le calque déplacé. */
+    private fun dexpPreview(live: Bitmap, acc: dev.zremote.camera.DexpImage): ImageBitmap? {
         val d = local.value.dexp ?: return null
         val w = minOf(live.width, DEXP_LIVE_PX); val h = live.height * w / live.width
         val b = if (live.width == w) live else live.scale(w, h)
         val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h); if (b !== live) b.recycle() }
-        DoubleExposure.blend(px, w, h, a.px, a.w, a.h, d.layer, d.settings, out = px)
-        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val out = DoubleExposure.step(acc, dev.zremote.camera.DexpImage(w, h, px), dev.zremote.camera.DexpStep(d.layer, d.settings, d.moveNew), shotSpare = true)
+        return Bitmap.createBitmap(out.px, out.w, out.h, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    /** Seconde vue prise avec le déclencheur de l'appli. */
-    private fun shootSecondExposure(autofocus: Boolean) = secondExposure { collectShots { controller.capture(autofocus) }.second }
+    /** Vue prise avec le déclencheur de l'appli. */
+    private fun shootDexp(autofocus: Boolean) = dexpShot { collectShots { controller.capture(autofocus) }.second }
 
-    /** Vues annoncées pendant une double exposition sans prise de l'appli : le déclencheur du boîtier. */
+    /** Vues annoncées pendant une exposition multiple sans prise de l'appli : le déclencheur du boîtier. */
     private val dexpOutside = java.util.Collections.synchronizedList(mutableListOf<Int>())
     private var dexpOutsideJob: kotlinx.coroutines.Job? = null
 
     /**
-     * Seconde vue déclenchée sur le boîtier : elle est fusionnée aussi (le temps que RAW et JPEG soient annoncés).
-     * Rien si l'appli prend elle-même une vue (séquence en cours) ou si la première vue n'est pas prête.
+     * Vue déclenchée sur le boîtier : elle entre dans le montage aussi (le temps que RAW et JPEG soient annoncés).
+     * Rien si l'appli prend elle-même une vue (séquence en cours) ou si une vue est en cours de lecture.
      */
     private fun dexpFromCamera(handle: Int) {
-        if (dexpA == null || local.value.dexp?.ready != true || session.runner.isRunning || local.value.capturing) return
+        val d = local.value.dexp
+        if (d == null || d.loading || session.runner.isRunning || local.value.capturing) return
         dexpOutside += handle
         if (dexpOutsideJob?.isActive == true) return
         dexpOutsideJob = viewModelScope.launch {
             delay(1_500)
             val hs = synchronized(dexpOutside) { dexpOutside.toList().also { dexpOutside.clear() } }
-            secondExposure { hs }
+            dexpShot { hs }
         }
     }
 
-    /** Seconde vue ([shoot] : ses fichiers), puis fusion en pleine définition avec la première, enregistrée comme version de la seconde. */
-    private fun secondExposure(shoot: suspend () -> List<Int>) {
-        val a = dexpA ?: return
+    /**
+     * Une vue ([shoot] : ses fichiers) : la première (prise par l'utilisateur), une vue intermédiaire (ajoutée au
+     * montage réduit, avec sa place et sa fusion, bloc 6.6), ou la dernière : montage en pleine définition,
+     * enregistré comme version de la dernière vue.
+     */
+    private fun dexpShot(shoot: suspend () -> List<Int>) {
         val d = local.value.dexp ?: return
+        if (d.loading) return
         val title = str(R.string.dexp_title)
+        if (d.waiting) {
+            launchAction(title) {
+                local.update { it.copy(dexp = it.dexp?.copy(loading = true)) }
+                try {
+                    val hs = shoot()
+                    val pick = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
+                    val info = controller.objectInfo(pick)
+                    dexpFirst(pick, true, hs) { max -> decodeShot(pick, info, max) }
+                } catch (t: Throwable) {
+                    local.update { it.copy(dexp = it.dexp?.copy(loading = false)) }
+                    throw t
+                }
+            }
+            return
+        }
+        val a = dexpA ?: return
+        val acc = dexpAcc ?: return
+        val step = dev.zremote.camera.DexpStep(d.layer, d.settings, d.moveNew)
+        if (d.taken + 1 < d.total) {
+            launchAction(title) {
+                local.update { it.copy(dexp = it.dexp?.copy(loading = true)) }
+                try {
+                    val hs = shoot()
+                    val b = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
+                    val info = controller.objectInfo(b)
+                    val (w, h, px) = decodeShot(b, info, DEXP_LIVE_PX)
+                    val next = withContext(Dispatchers.Default) { DoubleExposure.step(acc, dev.zremote.camera.DexpImage(w, h, px), step, shotSpare = true) }
+                    val sug = DoubleExposure.suggest(dev.zremote.camera.Luma.ofArgb(next.w, next.h, next.px))
+                    val thumb = withContext(Dispatchers.Default) { dexpThumb(next) }
+                    dexpShots = dexpShots + DexpShot(b, info, hs, step)
+                    dexpAcc = next
+                    local.update { it.copy(dexp = it.dexp?.copy(loading = false, taken = d.taken + 1, layer = DexpLayer(), moveNew = false, suggestion = sug, first = thumb)) }
+                    _messages.tryEmit(str(R.string.dexp_added, d.taken + 1, d.total))
+                } catch (t: Throwable) {
+                    local.update { it.copy(dexp = it.dexp?.copy(loading = false)) }
+                    throw t
+                }
+            }
+            return
+        }
+        val before = dexpShots
         startSequence(title) { update ->
-            update(SequenceStatus.Running(title, str(R.string.dexp_shooting), 0, 2))
+            update(SequenceStatus.Running(title, str(R.string.dexp_shooting, d.total, d.total), d.taken, d.total))
             val hs = shoot()
             val b = pickReadable(hs) ?: throw java.io.IOException(str(R.string.dexp_no_file))
             val bInfo = controller.objectInfo(b)
+            val shots = before + DexpShot(b, bInfo, hs, step)
             processing(DEXP, update) { up ->
-                up(SequenceStatus.Running(title, str(R.string.dexp_merging), 1, 2))
-                val bytes = fullRes { mergeDexp(a, b, bInfo, d, it) }
-                val group = StackGroup(b, bInfo.filename, listOfNotNull(b, a.handle), hs + if (a.fresh) a.all else emptyList(), DEXP)
+                up(SequenceStatus.Running(title, str(R.string.dexp_merging), d.total - 1, d.total))
+                val bytes = fullRes { mergeDexp(a, shots, it) }
+                // Groupe de la galerie : la dernière vue en tête, puis les précédentes ; vues prises pour l'occasion masquées
+                val members = shots.asReversed().map { it.handle } + listOfNotNull(a.handle)
+                val files = shots.flatMap { it.all } + if (a.fresh) a.all else emptyList()
+                val group = StackGroup(b, bInfo.filename, members, files, DEXP)
                 stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
                 withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
                 withContext(Dispatchers.IO) { album.save(LookAlbum.name(bInfo.filename, DEXP), bytes.second) }
-                cancelDoubleExposure()
-                str(R.string.dexp_saved, String.format(java.util.Locale.ROOT, "%.1f", bytes.first / 1e6)).also { announce(DEXP, bInfo.filename, b, it) }
+                dexpRetake = DexpRetake(a, before, acc, d.copy(loading = false, preview = null))
+                clearDexp()
+                dexpRetakable.value = true
+                str(R.string.dexp_saved, String.format(java.util.Locale.ROOT, "%.1f", bytes.first / 1e6), d.total).also { announce(DEXP, bInfo.filename, b, it) }
             }
         }
     }
 
-    private suspend fun mergeDexp(a: DexpSource, b: Int, bInfo: ObjectInfo, d: DexpUi, maxPx: Int): Pair<Int, ByteArray> {
-        val (bw, bh, bpx) = decodeShot(b, bInfo, maxPx)
+    /** Reprendre la dernière vue (bloc 6.7) : le montage revient avant elle, avec sa place et sa fusion. */
+    fun retakeDexp() {
+        val r = dexpRetake ?: return
+        if (session.runner.isRunning) return
+        session.runner.dismiss()
+        dexpRetake = null; dexpRetakable.value = false
+        dexpA = r.first; dexpShots = r.shots; dexpAcc = r.acc
+        dexpTotal = r.ui.total
+        screen.value = Screen.CAMERA
+        local.update { it.copy(dexp = r.ui) }
+    }
+
+    /** Montage en pleine définition : la première vue, puis chaque vue avec sa place et sa fusion. */
+    private suspend fun mergeDexp(a: DexpSource, shots: List<DexpShot>, maxPx: Int): Pair<Int, ByteArray> {
         val (aw, ah, apx) = a.load(maxPx)
+        var acc = dev.zremote.camera.DexpImage(aw, ah, apx)
+        for (shot in shots) {
+            val (w, h, px) = decodeShot(shot.handle, shot.info, maxPx)
+            val prev = acc
+            acc = withContext(Dispatchers.Default) { DoubleExposure.step(prev, dev.zremote.camera.DexpImage(w, h, px), shot.step, accSpare = true, shotSpare = true) }
+        }
+        val out = acc
         return withContext(Dispatchers.Default) {
-            DoubleExposure.blend(bpx, bw, bh, apx, aw, ah, d.layer, d.settings, out = bpx)
-            val bmp = Bitmap.createBitmap(bpx, bw, bh, Bitmap.Config.ARGB_8888)
-            (bw * bh) to java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
+            val bmp = Bitmap.createBitmap(out.px, out.w, out.h, Bitmap.Config.ARGB_8888)
+            (out.w * out.h) to java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
         }
     }
 
@@ -2960,6 +3073,8 @@ private const val LP_MAX_ATTEMPTS = 10
 /** Première vue de la double exposition gardée pour l'aperçu, et visée fusionnée en direct (grand côté). */
 private const val DEXP_PREVIEW_PX = 1280
 private const val DEXP_LIVE_PX = 640
+/** Exposition multiple : vues au plus (bloc 6.3). */
+private const val DEXP_MAX = 9
 /** Relecture de la galerie après une vue ajoutée ou retirée (le boîtier finit d'écrire). */
 private const val RELIST_MS = 2_500L
 /** Nom d'un fichier du téléphone comparé à ceux de la carte : en capitales, sans le « (1) » d'un doublon. */

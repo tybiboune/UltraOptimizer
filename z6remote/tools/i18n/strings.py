@@ -715,29 +715,29 @@ S.update({
 S.update({
  "dexp_title": ("Double exposure", "Double exposition"),
  "menu_dexp": ("Double exp.", "Double expo"),
- "dexp_help": ("Start from a photo (the app gallery: photos on the camera; or a phone photo) or take the first image now. The live view then shows the blend live: drag, pinch and turn to place the first image, pick the blend, then shoot the second, with the app or the camera's own shutter button. The result is saved in the phone's gallery (Pictures/ZRemote) and shows in the app gallery in place of the second image.", "Partez d'une photo (galerie de l'appli : les photos du boîtier ; ou une photo du téléphone) ou prenez la première vue maintenant. La visée montre alors le mélange en direct : glissez, pincez et tournez pour placer la première vue, choisissez la fusion, puis déclenchez la seconde, avec l'appli ou le déclencheur du boîtier. Le résultat est enregistré dans la galerie du téléphone (Images/ZRemote) et paraît dans la galerie de l'appli à la place de la seconde vue."),
+ "dexp_help": ("Choose how many images (2 to 6), then start from a photo (the app gallery: photos on the camera; or a phone photo) or open the live view and shoot the first image yourself. The live view then shows the blend live: drag, pinch and turn to place the images already taken (or, with Swap, the live view), pick the blend of the next image, then shoot it with the app or the camera's own shutter button. Each image keeps its own placement and blend. The result is saved in the phone's gallery (Pictures/ZRemote) and shows in the app gallery in place of the last image; the end window lets you retake the last image.", "Choisissez le nombre de vues (2 à 6), puis partez d'une photo (galerie de l'appli : les photos du boîtier ; ou une photo du téléphone) ou ouvrez la visée et déclenchez vous-même la première vue. La visée montre alors le mélange en direct : glissez, pincez et tournez pour placer les vues déjà prises (ou, avec Échanger, la visée), choisissez la fusion de la vue suivante, puis déclenchez-la, avec l'appli ou le déclencheur du boîtier. Chaque vue garde sa place et sa fusion. Le résultat est enregistré dans la galerie du téléphone (Images/ZRemote) et paraît dans la galerie de l'appli à la place de la dernière vue ; la fenêtre de fin permet de reprendre la dernière vue."),
  "dexp_pick_gallery": ("Choose in the app gallery", "Choisir dans la galerie de l'appli"),
  "dexp_pick_phone": ("Choose a phone photo", "Choisir une photo du téléphone"),
  "dexp_pick_banner": ("Double exposure: touch the first image", "Double exposition : touchez la première vue"),
  "dexp_start": ("Take the first image", "Prendre la première vue"),
  "dexp_cancel": ("Cancel the double exposure", "Annuler la double exposition"),
  "dexp_no_file": ("No readable image (JPEG or RAW) on the card", "Pas d'image lisible (JPEG ou RAW) sur la carte"),
- "dexp_ready": ("First image ready: frame the second, the blend shows live", "Première vue prête : cadrez la seconde, le mélange s'affiche en direct"),
- "dexp_shooting": ("Second image…", "Seconde vue…"),
+ "dexp_ready": ("First image ready: frame the next one, the blend shows live", "Première vue prête : cadrez la suivante, le mélange s'affiche en direct"),
+ "dexp_shooting": ("Image %1$d/%2$d…", "Vue %1$d/%2$d…"),
  "dexp_merging": ("Blending at full resolution…", "Fusion en pleine définition…"),
- "dexp_saved": ("Double exposure saved (%1$s Mpx), in the gallery with its two images", "Double exposition enregistrée (%1$s Mpx), dans la galerie avec ses deux vues"),
- "dexp_loading": ("Preparing the first image…", "Préparation de la première vue…"),
+ "dexp_saved": ("Multiple exposure saved (%1$s Mpx), in the gallery with its %2$d images", "Exposition multiple enregistrée (%1$s Mpx), dans la galerie avec ses %2$d vues"),
+ "dexp_loading": ("Reading the image…", "Lecture de la vue…"),
  "blend_auto": ("Auto", "Auto"),
  "blend_screen": ("Screen", "Écran"),
  "blend_lighten": ("Lighten", "Éclaircir"),
  "blend_average": ("Average", "Moyenne"),
  "blend_multiply": ("Multiply", "Produit"),
  "blend_silhouette": ("Silhouette", "Silhouette"),
- "dexp_opacity": ("First image", "Première vue"),
+ "dexp_opacity": ("Images taken", "Vues prises"),
  "dexp_threshold": ("Silhouette edge", "Bord de la silhouette"),
  "dexp_invert": ("Invert", "Inverser"),
  "dexp_reset": ("Reset", "Réinitialiser"),
- "dexp_gesture": ("Drag · pinch · turn to place the first image, then shoot", "Glisser · pincer · tourner pour placer la première vue, puis déclencher"),
+ "dexp_gesture": ("Drag · pinch · turn to place the images taken, then shoot", "Glisser · pincer · tourner pour placer les vues prises, puis déclencher"),
  "dexp_why_sil_light": ("dark subject on a light background: the second image fills the silhouette", "sujet sombre sur fond clair : la seconde vue remplit la silhouette"),
  "dexp_why_sil_dark": ("light subject on a dark background: the second image fills it", "sujet clair sur fond sombre : la seconde vue le remplit"),
  "dexp_why_dark": ("dark image: its lights are added", "image sombre : ses lumières s'ajoutent"),
@@ -1047,3 +1047,14 @@ S.update({
     "pf_adj_jpeg": ("RAW + JPEG fine (merge from the JPEGs)", "RAW + JPEG fin (fusion depuis les JPEG)"),
 })
 LABELLED |= {"sim_plan", "sim_unread", "sim_erase_help", "sim_done"}
+
+# Bloc 6 : exposition multiple
+S.update({
+    "dexp_waiting": ("Image 1/%1$d: frame it and shoot (app or camera)", "Vue 1/%1$d : cadrez et déclenchez (appli ou boîtier)"),
+    "dexp_count": ("Image %1$d/%2$d", "Vue %1$d/%2$d"),
+    "dexp_added": ("Image %1$d/%2$d added to the blend: frame the next one", "Vue %1$d/%2$d ajoutée au montage : cadrez la suivante"),
+    "dexp_swap": ("Swap", "Échanger"),
+    "dexp_gesture_new": ("Drag · pinch · turn to place the live view, then shoot", "Glisser · pincer · tourner pour placer la visée, puis déclencher"),
+    "dexp_retake": ("Retake the last image", "Reprendre la dernière vue"),
+})
+LABELLED |= {"dexp_saved"}

@@ -161,7 +161,7 @@ class ScreensTest {
         override fun startFocusStack(plan: FocusStackPlan) { calls += "stack $plan" }
         override fun dexpSettings(settings: dev.zremote.camera.DexpSettings) { calls += "dexp ${settings.mode} ${settings.invert}" }
         override fun cancelDoubleExposure() { calls += "dexp off" }
-        override fun startDoubleExposure(fromHandle: Int?) { calls += "dexp start $fromHandle" }
+        override fun startDoubleExposure(fromHandle: Int?, total: Int) { calls += "dexp start $fromHandle" }
         override fun startScript(script: Script) { calls += "script ${script.name}" }
         override fun startStudio(form: StudioForm) { calls += "studio ${form.session} ${form.upload} ${form.host} ${form.password}" }
         override fun stopStudio() { calls += "studio stop" }
