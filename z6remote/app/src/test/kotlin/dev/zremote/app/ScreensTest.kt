@@ -155,7 +155,7 @@ class ScreensTest {
         override fun setAssists(assists: Assists) { calls += "assists $assists" }
         override fun openGallery() { calls += "gallery" }
         override fun startInterval(plan: IntervalPlan, dayNight: Boolean, fps: Int) { calls += "interval $plan" }
-        override fun startBracket(plan: BracketPlan, hdr: Boolean) { calls += "bracket $plan" }
+        override fun startBracket(plan: BracketPlan, hdr: Boolean, deghost: Boolean) { calls += "bracket $plan" }
         override fun cancelSequence() { calls += "cancel" }
         override fun toggleRecording() { calls += "rec" }
         override fun startFocusStack(plan: FocusStackPlan) { calls += "stack $plan" }
@@ -590,19 +590,20 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED), rec) } }
         compose.onNodeWithContentDescription("Exposition").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Bracketing : 3 × 1").performClick()
+        compose.onNodeWithContentDescription("Bracketing : Auto · 3 × 1").performClick()   // HDR auto (visée non mesurée)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("7").performClick()
+        compose.onNodeWithContentDescription("5").performClick()                            // passe en manuel
         compose.onNodeWithContentDescription("Écart : 1").performCustomAccessibilityActionWithLabel("Écart : cran suivant")
         compose.waitForIdle()
+        compose.onNodeWithContentDescription("7").assertIsNotEnabled()                     // 7 × 2 IL : plus de ±5 IL de correction
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_bracketing.png")
-        compose.onNodeWithText("Lancer 7 vues").performClick()
+        compose.onNodeWithText("Lancer 5 vues").performClick()
         compose.onNodeWithContentDescription("Timelapse : 14.4 s").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Intervalle : 14.4 s").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_timelapse.png")
         compose.onNodeWithText("Démarrer le timelapse").performScrollTo().performClick()
-        assertEquals(listOf("bracket ${BracketPlan(7, 2.0)}", "interval ${IntervalPlan(14_400, 250)}"), rec.calls)
+        assertEquals(listOf("bracket ${BracketPlan(5, 2.0)}", "interval ${IntervalPlan(14_400, 250)}"), rec.calls)
     }
 
     /** Pincer la grille : écarter agrandit les vignettes, rapprocher les réduit ; aussi par actions d'accessibilité. */

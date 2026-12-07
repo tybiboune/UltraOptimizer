@@ -108,6 +108,24 @@ class MergersTest {
     }
 
     @Test
+    fun `hdr anti-fantome - la zone mobile vient de la vue centrale`() {
+        val rad = radiance()
+        val mid = expose(rad, 1f)
+        // Vue claire où un sujet (damier bien exposé) est apparu
+        val bright = expose(rad, 1.6f).also { px ->
+            for (y in 60 until 90) for (x in 40 until 70) { val v = if ((x / 2 + y / 2) % 2 == 0) 68 else 188; px[y * w + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v }
+        }
+        fun err(out: IntArray) = (66 until 84).sumOf { y -> (46 until 64).sumOf { x -> abs((out[y * w + x] and 0xFF) - (mid[y * w + x] and 0xFF)) } } / (18.0 * 18)
+        val clean = ExposureFusion(w, h).apply { add(mid); add(bright) }.result()
+        val plain = ExposureFusion(w, h, deghost = false).apply { add(mid); add(bright) }.result()
+        assertTrue(err(clean) < 3, "anti-fantôme : ${err(clean)}")
+        assertTrue(err(plain) > 15, "sans : ${err(plain)}")
+        // Hors du sujet, la vue claire compte toujours
+        fun mean(px: IntArray) = (20 until 50).sumOf { y -> (140 until 200).sumOf { x -> px[y * w + x] and 0xFF } }
+        assertTrue(mean(clean) != mean(mid))
+    }
+
+    @Test
     fun `nd virtuel efface ce qui bouge et compense le bouge`() {
         val rnd = java.util.Random(5)
         val base = IntArray(w * h) { rnd.nextInt(180) + 40 }

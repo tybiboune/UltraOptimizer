@@ -10,7 +10,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.zremote.app.R
+import dev.zremote.camera.BracketBase
 import dev.zremote.camera.BracketPlan
+import dev.zremote.camera.BracketSetup
+import dev.zremote.camera.PropFormat
+import dev.zremote.ptp.Prop
+import dev.zremote.ptp.PtpValue
 import dev.zremote.camera.FocusDirection
 import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.IntervalPlan
@@ -29,7 +34,6 @@ import java.util.Locale
 
 // Crans des sous-réglages des séquences
 private val LONGS = listOf(1, 2, 4, 8, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 480, 600, 900, 1200, 1800)
-private val EV_STEPS = listOf(1.0 / 3, 2.0 / 3, 1.0, 2.0, 3.0)
 private val STACK_FRAMES = listOf(5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200)
 private val STACK_STEPS = listOf(10, 25, 50, 75, 100, 150, 200, 300, 500)
 private val STACK_SETTLE = listOf(0, 100, 200, 300, 500, 750, 1000, 2000)
@@ -59,7 +63,19 @@ private fun intervalText(s: Double) = if (kotlin.math.abs(s - kotlin.math.round(
 
 /** Durée d'événement : « 30 min », « 2 h ». */
 private fun minutes(m: Int) = if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60}"
-private fun ev(e: Double) = when (e) { 1.0 / 3 -> "⅓"; 2.0 / 3 -> "⅔"; else -> String.format(Locale.ROOT, "%.0f", e) }
+private fun ev(e: Double) = BracketSetup.ev(e).removePrefix("+")
+
+/** Dynamique supposée quand la visée n'est pas mesurée (coupée) : 3 vues à 1 IL. */
+private const val UNMEASURED_EV = 12.0
+
+/** Réglage actuel du boîtier, point de départ du bracketing (bloc 3.3). */
+private fun bracketBase(ui: CameraUi): BracketBase {
+    val p = ui.properties
+    val manual = (p[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value == 1L
+    val shutter = ui.shutterCode?.let { c -> p[c]?.current?.let { PropFormat.physical(c, it) } }
+    val comp = p[Prop.EXPOSURE_BIAS_COMPENSATION]?.current?.let { PropFormat.physical(Prop.EXPOSURE_BIAS_COMPENSATION, it) } ?: 0.0
+    return BracketBase(manual, shutter, comp)
+}
 
 /**
  * Séquences, en tuiles du menu rapide : réglées par crans (sous-réglages) et lancées par l'action de départ, sans
@@ -149,20 +165,59 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         })
 
     run {
-        // Bracketing (HDR) : à tous les niveaux
+        // Bracketing (HDR, bloc 3) : à tous les niveaux. HDR auto par défaut, vues et écart d'après la dynamique mesurée
+        // sur la visée (3.4) ; manuel possible, combinaisons impossibles grisées d'après le réglage actuel, avec la raison (3.3)
+        var auto by rememberSaveable { mutableStateOf(true) }
         var frames by rememberSaveable { mutableIntStateOf(3) }
         var step by rememberSaveable { mutableDoubleStateOf(1.0) }
         var hdr by rememberSaveable { mutableStateOf(true) }
+        var deghost by rememberSaveable { mutableStateOf(true) }
+        val base = bracketBase(ui)
+        val sceneEv = ui.sceneEv
+        val picked = BracketSetup.autoPick(sceneEv ?: UNMEASURED_EV, base)
+        val plan = if (auto) picked else BracketSetup.fit(BracketPlan(frames, step), base)
         val phone = stringResource(R.string.hdr_phone)
-        tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), "$frames × ${ev(step)}", glyph = BracketGlyph, enabled = on, cycle = false,
+        val autoLabel = stringResource(R.string.brk_auto)
+        val manualLabel = stringResource(R.string.brk_manual)
+        val centre = stringResource(R.string.brk_ghost_centre)
+        val ignore = stringResource(R.string.brk_ghost_ignore)
+        val crossed = if (auto) null else (BracketSetup.FRAMES.map { BracketSetup.invalid(it, plan.stepEv, base) } +
+            BracketSetup.STEPS.map { BracketSetup.invalid(plan.frames, it, base) }).firstOrNull { it != null }
+        val bulb = base.manual && (base.shutterS ?: 0.0) * Math.pow(2.0, BracketSetup.half(plan.frames, plan.stepEv)) > BracketSetup.BULB_OVER_S
+        val lines = listOfNotNull(
+            stringResource(R.string.bracketing_help),
+            if (!auto) null else if (sceneEv != null) stringResource(R.string.brk_measured, TimelapseSetup.secs(sceneEv), plan.frames, ev(plan.stepEv))
+                else stringResource(R.string.brk_unmeasured, plan.frames, ev(plan.stepEv)),
+            stringResource(R.string.brk_limited).takeIf { auto && BracketSetup.limited(sceneEv ?: UNMEASURED_EV, base) },
+            crossed?.let { stringResource(R.string.brk_crossed, it) },
+            stringResource(R.string.brk_covers, TimelapseSetup.secs(BracketSetup.coveredEv(plan))),
+            stringResource(R.string.brk_bulb).takeIf { bulb },
+            if (hdr) stringResource(R.string.bracketing_hdr_help) + " " + stringResource(R.string.brk_natural) else null,
+        )
+        val value = "${plan.frames} × ${ev(plan.stepEv)}"
+        tiles += MenuTile("brk", "exp", stringResource(R.string.menu_bracket), if (auto) "$autoLabel · $value" else value, glyph = BracketGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.bracketing),
-            hint = stringResource(R.string.bracketing_help) + if (hdr) " " + stringResource(R.string.bracketing_hdr_help) else "",
-            options = listOf(3, 5, 7, 9).map { n -> MenuOption("$n", n == frames, glyph = bracketCountGlyph(n)) { frames = n } },
-            subs = listOf(
-                scale("brk_step", stringResource(R.string.ev_step), EV_STEPS, step, ::ev) { step = it },
+            hint = lines.joinToString("\n"),
+            // Un nombre de vues choisi passe en manuel, à l'écart conseillé
+            options = listOf(3, 5, 7, 9).map { n ->
+                MenuOption("$n", !auto && n == plan.frames, enabled = BracketSetup.invalid(n, plan.stepEv, base) == null, glyph = bracketCountGlyph(n)) {
+                    if (auto) step = plan.stepEv
+                    auto = false; frames = n
+                }
+            },
+            subs = listOfNotNull(
+                scale("brk_mode", stringResource(R.string.brk_mode), listOf(true, false), auto, { if (it) autoLabel else manualLabel }) {
+                    if (!it && auto) { frames = plan.frames; step = plan.stepEv }
+                    auto = it
+                },
+                if (auto) null else MenuSub("brk_step", stringResource(R.string.ev_step), null, BracketSetup.STEPS.map(::ev),
+                    listOf(BracketSetup.STEPS.indexOfFirst { kotlin.math.abs(it - plan.stepEv) < 1e-6 }.coerceAtLeast(0)),
+                    listOf(BracketSetup.STEPS.indices.filter { BracketSetup.invalid(plan.frames, BracketSetup.STEPS[it], base) == null }.toSet()),
+                    listOf(stringResource(R.string.ev_step)), true) { _, i -> frames = plan.frames; step = BracketSetup.STEPS[i] },
                 scale("brk_hdr", stringResource(R.string.hdr_merge), listOf(true, false), hdr, { if (it) phone else none }) { hdr = it },
+                if (hdr) scale("brk_ghost", stringResource(R.string.brk_ghost), listOf(true, false), deghost, { if (it) centre else ignore }) { deghost = it } else null,
             ),
-            start = MenuOption(pluralStringResource(R.plurals.bracketing_start, frames, frames), enabled = canStart) { actions.startBracket(BracketPlan(frames, step), hdr); onStarted() })
+            start = MenuOption(pluralStringResource(R.plurals.bracketing_start, plan.frames, plan.frames), enabled = canStart) { actions.startBracket(plan, hdr, deghost); onStarted() })
     }
 
     if (advanced) {

@@ -850,6 +850,21 @@
     <string name="lp_brush_stop_hint">Appui long : arrêter</string>
     <string name="lp_brush_result" tools:ignore="PluralsCandidate">Dernière répétition : %1$s du dessin couvert, écart moyen %2$s du cadre</string>
     <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">décalage moyen %1$s s</string>
+    <string name="brk_auto">Auto</string>
+    <string name="brk_mode">Réglage</string>
+    <string name="brk_manual">Manuel</string>
+    <string name="brk_measured" tools:ignore="PluralsCandidate">Dynamique de la scène : %1$s IL (une vue en tient 10). Conseil : %2$d vues à %3$s IL d\'écart.</string>
+    <string name="brk_unmeasured" tools:ignore="PluralsCandidate">Dynamique non mesurée (visée coupée) : %1$d vues à %2$s IL d\'écart.</string>
+    <string name="brk_limited">Réduit pour tenir dans le réglage actuel.</string>
+    <string name="brk_crossed">Grisé : %1$s.</string>
+    <string name="brk_covers">Couvre %1$s IL.</string>
+    <string name="brk_bulb">Au-delà de 30 s : pose B automatique à la durée exacte.</string>
+    <string name="brk_ghost">Sujets qui bougent</string>
+    <string name="brk_ghost_centre">Pris dans la vue centrale</string>
+    <string name="brk_ghost_ignore">Ignorer</string>
+    <string name="brk_natural">Rendu naturel ; les looks restent applicables ensuite.</string>
+    <string name="pf_adj_mode_a">mode A au lieu de %1$s</string>
+    <string name="pf_adj_bulb">pose B au-delà de 30 s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

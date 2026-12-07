@@ -185,6 +185,8 @@ data class CameraUi(
     val timerLeft: Int? = null,
     /** Visée coupée par la série en cours (timelapse) : la dernière vue est montrée à la place. */
     val viewAsleep: Boolean = false,
+    /** Dynamique de la scène (IL) estimée sur la visée, pour le HDR auto (bloc 3.4) ; null sans visée. */
+    val sceneEv: Double? = null,
     /** Double exposition en cours (première vue choisie), sinon null. */
     val dexp: DexpUi? = null,
     /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
@@ -364,7 +366,7 @@ interface CameraActions {
     /** Localise le téléphone pour le calendrier ; [ask] : demande la permission s'il le faut. */
     fun loadSky(ask: Boolean) {}
     /** [hdr] : vues fusionnées ensuite sur le téléphone. */
-    fun startBracket(plan: BracketPlan, hdr: Boolean = false) {}
+    fun startBracket(plan: BracketPlan, hdr: Boolean = false, deghost: Boolean = true) {}
     /** Filtre ND virtuel : [shots] vues moyennées. */
     fun startVirtualNd(shots: Int) {}
     /** Déclencheur automatique (mouvement, éclair, son, visages, geste) ; [maxShots] 0 : sans limite ; [people] : visages et geste. */

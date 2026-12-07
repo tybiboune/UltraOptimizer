@@ -223,9 +223,14 @@ class FocusFusion(override val w: Int, override val h: Int) : ShotMerger {
  * HDR par fusion d'exposition (d'après Mertens, Kautz et Van Reeth) : chaque pixel est la moyenne des vues alignées,
  * pondérée par sa bonne exposition (proche du gris moyen), son contraste local et sa saturation ; les poids sont
  * adoucis pour éviter les transitions brutales. Pas de carte de radiance ni de tone mapping : un rendu naturel.
+ * Anti-fantôme ([deghost], bloc 3.5) : la première vue ajoutée (la vue centrale) sert de référence ; là où une autre vue
+ * s'écarte de ce que son exposition laisse attendre (feuillage, passants), elle ne compte pas : la zone vient de la
+ * vue centrale.
  */
-class ExposureFusion(override val w: Int, override val h: Int) : ShotMerger {
+class ExposureFusion(override val w: Int, override val h: Int, private val deghost: Boolean = true) : ShotMerger {
     private val n = w * h
+    private val ref = IntArray(n)
+    private val dev = FloatArray(n)
     private val aligner = Aligner(w, h, scaleSteps = 0, exposures = true)
     private val r = FloatArray(n); private val g = FloatArray(n); private val b = FloatArray(n); private val ws = FloatArray(n)
     private val wt = FloatArray(n); private val tmp = FloatArray(n)
@@ -250,8 +255,12 @@ class ExposureFusion(override val w: Int, override val h: Int) : ShotMerger {
             val expo = well(cr) * well(cg) * well(cb)
             wt[i] = if (outside?.get(i) == true) 0f else (contrast + .02f) * (sat + .05f) * (expo + 1e-4f)
         }
+        val masking = count > 0 && deghost
+        if (count == 0) for (i in 0 until n) ref[i] = (tmp[i] * 255f + .5f).toInt()
+        else if (masking) ghosts(outside)
         boxBlur(wt, tmp, w, h, radius)
         boxBlur(wt, tmp, w, h, radius)
+        if (masking) for (i in 0 until n) wt[i] *= 1f - minOf(1f, dev[i] * 2f)
         for (i in 0 until n) {
             val k = wt[i]; if (k <= 0f) continue
             val c = warped[i]
@@ -263,10 +272,35 @@ class ExposureFusion(override val w: Int, override val h: Int) : ShotMerger {
 
     private fun well(v: Float): Float { val d = v - .5f; return exp(-d * d / (2 * .2f * .2f)) }
 
+    /**
+     * Masque des zones mobiles dans [dev] (0 à 1, adouci) : courbe moyenne de passage de la vue centrale à cette vue
+     * (luminance [tmp], par niveau de la référence), écart à cette courbe moyenné sur 5 × 5 pixels (un léger défaut
+     * d'alignement sur un contour ne compte pas), seuil, puis élargi. Hors référence brûlée ou bouchée : rien à comparer.
+     */
+    private fun ghosts(outside: BooleanArray?) {
+        val sum = FloatArray(256); val cnt = IntArray(256)
+        for (i in 0 until n) {
+            if (outside?.get(i) == true) continue
+            val r = ref[i]; if (r in 6..249) { sum[r] += tmp[i]; cnt[r]++ }
+        }
+        for (i in 0 until n) {
+            val r = ref[i]
+            dev[i] = if (outside?.get(i) == true || r !in 6..249 || cnt[r] < 8) 0f else abs(tmp[i] - sum[r] / cnt[r])
+        }
+        boxBlur(dev, tmp, w, h, 2)
+        for (i in 0 until n) dev[i] = if (dev[i] > GHOST) 1f else 0f
+        boxBlur(dev, tmp, w, h, radius)
+    }
+
     override fun result(): IntArray = IntArray(n) { i ->
         val k = ws[i].coerceAtLeast(1e-12f)
         (0xFF shl 24) or ((r[i] / k + .5f).toInt().coerceIn(0, 255) shl 16) or
             ((g[i] / k + .5f).toInt().coerceIn(0, 255) shl 8) or (b[i] / k + .5f).toInt().coerceIn(0, 255)
+    }
+
+    private companion object {
+        /** Écart de luminance (0 à 1) au-delà duquel une zone est jugée mobile. */
+        const val GHOST = .16f
     }
 }
 

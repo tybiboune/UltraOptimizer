@@ -850,6 +850,21 @@
     <string name="lp_brush_stop_hint">Long press: stop</string>
     <string name="lp_brush_result" tools:ignore="PluralsCandidate">Last rehearsal: %1$s of the drawing covered, average gap %2$s of the frame</string>
     <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">average timing error %1$s s</string>
+    <string name="brk_auto">Auto</string>
+    <string name="brk_mode">Setting</string>
+    <string name="brk_manual">Manual</string>
+    <string name="brk_measured" tools:ignore="PluralsCandidate">Scene range: %1$s EV (one shot holds 10). Advice: %2$d shots %3$s EV apart.</string>
+    <string name="brk_unmeasured" tools:ignore="PluralsCandidate">Range not measured (live view off): %1$d shots %2$s EV apart.</string>
+    <string name="brk_limited">Reduced to fit the current setting.</string>
+    <string name="brk_crossed">Greyed out: %1$s.</string>
+    <string name="brk_covers">Covers %1$s EV.</string>
+    <string name="brk_bulb">Beyond 30 s: bulb at the exact duration.</string>
+    <string name="brk_ghost">Moving subjects</string>
+    <string name="brk_ghost_centre">From the centre shot</string>
+    <string name="brk_ghost_ignore">Ignore</string>
+    <string name="brk_natural">Natural rendering; looks can be applied afterwards.</string>
+    <string name="pf_adj_mode_a">mode A instead of %1$s</string>
+    <string name="pf_adj_bulb">bulb beyond 30 s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

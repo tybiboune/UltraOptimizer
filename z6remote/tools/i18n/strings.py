@@ -961,3 +961,23 @@ S.update({
     "lp_brush_result_late": ("average timing error %1$s s", "décalage moyen %1$s s"),
 })
 LABELLED |= {"lp_brush_result", "lp_brush_result_late"}
+
+# Bloc 3 : bracketing / HDR
+S.update({
+    "brk_auto": ("Auto", "Auto"),
+    "brk_mode": ("Setting", "Réglage"),
+    "brk_manual": ("Manual", "Manuel"),
+    "brk_measured": ("Scene range: %1$s EV (one shot holds 10). Advice: %2$d shots %3$s EV apart.", "Dynamique de la scène : %1$s IL (une vue en tient 10). Conseil : %2$d vues à %3$s IL d'écart."),
+    "brk_unmeasured": ("Range not measured (live view off): %1$d shots %2$s EV apart.", "Dynamique non mesurée (visée coupée) : %1$d vues à %2$s IL d'écart."),
+    "brk_limited": ("Reduced to fit the current setting.", "Réduit pour tenir dans le réglage actuel."),
+    "brk_crossed": ("Greyed out: %1$s.", "Grisé : %1$s."),
+    "brk_covers": ("Covers %1$s EV.", "Couvre %1$s IL."),
+    "brk_bulb": ("Beyond 30 s: bulb at the exact duration.", "Au-delà de 30 s : pose B automatique à la durée exacte."),
+    "brk_ghost": ("Moving subjects", "Sujets qui bougent"),
+    "brk_ghost_centre": ("From the centre shot", "Pris dans la vue centrale"),
+    "brk_ghost_ignore": ("Ignore", "Ignorer"),
+    "brk_natural": ("Natural rendering; looks can be applied afterwards.", "Rendu naturel ; les looks restent applicables ensuite."),
+    "pf_adj_mode_a": ("mode A instead of %1$s", "mode A au lieu de %1$s"),
+    "pf_adj_bulb": ("bulb beyond 30 s", "pose B au-delà de 30 s"),
+})
+LABELLED |= {"brk_measured", "brk_unmeasured"}

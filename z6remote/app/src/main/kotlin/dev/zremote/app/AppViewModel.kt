@@ -55,6 +55,7 @@ import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.TransferState
 import dev.zremote.camera.applyPreset
 import dev.zremote.camera.bracket
+import dev.zremote.camera.bracketNeedsDial
 import dev.zremote.camera.capturePreset
 import dev.zremote.ptp.ObjectFormat
 import dev.zremote.ptp.ObjectInfo
@@ -268,6 +269,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
             diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
             electronicShutter = s.electronicShutter, timerLeft = l.timerLeft, viewAsleep = l.viewAsleep,
+            sceneEv = l.histogram?.let { dev.zremote.camera.BracketSetup.sceneEv(it) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -1218,15 +1220,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    override fun startBracket(plan: BracketPlan, hdr: Boolean) {
+    /**
+     * Bracketing (bloc 3). Contrôle avant départ : mode P ou S que le boîtier refuse de quitter à distance (rouge). Le
+     * temps de la série, rétablis à la fin : obturateur électronique, mode A au lieu de P ou S, ISO auto coupé en M, pose
+     * B au-delà de 30 s, mise au point verrouillée, transferts en pause. Fusion HDR en fond, anti-fantôme ([deghost]) :
+     * zones mobiles prises dans la vue centrale.
+     */
+    override fun startBracket(plan: BracketPlan, hdr: Boolean, deghost: Boolean) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val title = str(R.string.seq_bracketing)
-        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null), seriesAdjusted(focus = true)) { update ->
+        val props = controller.properties.value
+        val modeDesc = props[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]
+        val program = (modeDesc?.current as? PtpValue.Num)?.value
+        val needsDial = controller.bracketNeedsDial()
+        val toA = (program == 2L || program == 4L) && !needsDial
+        val isoAuto = program == 1L && (props[dev.zremote.ptp.NikonProp.ISO_AUTO]?.current as? PtpValue.Num)?.value == 1L
+        val electronic = (props[dev.zremote.ptp.NikonProp.SILENT_PHOTOGRAPHY]?.current as? PtpValue.Num)?.value?.let { it != 1L } ?: false
+        val shutterS = controller.shutterCode?.let { c -> props[c]?.current?.let { dev.zremote.camera.PropFormat.physical(c, it) } }
+        val bulb = program == 1L && shutterS != null && controller.bulbAvailable() &&
+            shutterS * Math.pow(2.0, dev.zremote.camera.BracketSetup.half(plan.frames, plan.stepEv)) > dev.zremote.camera.BracketSetup.BULB_OVER_S
+        val adjusted = listOfNotNull(str(R.string.pf_adj_electronic).takeIf { electronic },
+            modeDesc?.takeIf { toA }?.let { str(R.string.pf_adj_mode_a, dev.zremote.camera.PropFormat.format(dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE, it.current)) },
+            str(R.string.pf_adj_iso_auto).takeIf { isoAuto }, str(R.string.pf_adj_bulb).takeIf { bulb }) + seriesAdjusted(focus = true)
+        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null), adjusted, dev.zremote.camera.BracketSetup.checks(needsDial)) { update ->
+            controller.setElectronicShutter(true)
+            if (isoAuto) runCatching { controller.setProperty(dev.zremote.ptp.NikonProp.ISO_AUTO, PtpValue.Num(0)) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             val locked = controller.lockFocus()
             val (report, handles) = collectShots {
                 controller.bracket(plan, autofocusFirst = !locked) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
             }
-            report.summary() + if (hdr && report.frames.size >= 2) mergeInBackground(handles, HDR, title) else ""
+            report.summary() + if (hdr && report.frames.size >= 2) mergeInBackground(handles, HDR, title, deghost) else ""
         }
     }
 
@@ -2160,16 +2184,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * Bloc 0.11b : la fusion part en fond dès la dernière vue ; la série se termine aussitôt (réglages rétablis, boîtier
      * libre, transferts repris). Témoin de calcul pendant la fusion, fenêtre de résultat à la fin (ou message d'échec).
      */
-    private fun mergeInBackground(handles: List<Int>, kind: String, title: String): String {
+    private fun mergeInBackground(handles: List<Int>, kind: String, title: String, deghost: Boolean = true): String {
         viewModelScope.launch {
             val before = _processDone.value
-            val r = mergeShots(handles, kind, title) { }
+            val r = mergeShots(handles, kind, title, deghost) { }
             if (_processDone.value === before && r.isNotBlank()) _messages.tryEmit(r.removePrefix(" — "))   // échec avant le calcul
         }
         return str(R.string.fusion_background)
     }
 
-    private suspend fun mergeShots(handles: List<Int>, kind: String, title: String, update: (SequenceStatus.Running) -> Unit): String = try {
+    private suspend fun mergeShots(handles: List<Int>, kind: String, title: String, deghost: Boolean = true, update: (SequenceStatus.Running) -> Unit): String = try {
         val infos = handles.distinct().map { it to controller.objectInfo(it) }
         val jpegs = infos.filter { it.second.format == ObjectFormat.JPEG }
         val use = jpegs.takeIf { it.size >= 2 } ?: infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }
@@ -2179,7 +2203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
             withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
             processing(kind, update) { up ->
-                val (w, h, px) = fullRes { fuse(use, kind, title, it, up) }
+                val (w, h, px) = fullRes { fuse(use, kind, title, it, deghost, up) }
                 val bytes = withContext(Dispatchers.Default) {
                     val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                     java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
@@ -2195,7 +2219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         str(R.string.stack_fuse_failed, describe(t))
     }
 
-    private suspend fun fuse(use: List<Pair<Int, ObjectInfo>>, kind: String, title: String, maxPx: Int,
+    private suspend fun fuse(use: List<Pair<Int, ObjectInfo>>, kind: String, title: String, maxPx: Int, deghost: Boolean,
                              update: (SequenceStatus.Running) -> Unit): Triple<Int, Int, IntArray> {
         var fusion: dev.zremote.camera.ShotMerger? = null
         for ((i, shot) in use.withIndex()) {
@@ -2204,7 +2228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             // Dimensions de la première vue pour toutes
             val (tw, th, px) = decodeShot(handle, info, maxPx, fusion?.let { it.w to it.h })
             val f = fusion ?: when (kind) { // dimensions de la première vue
-                HDR -> dev.zremote.camera.ExposureFusion(tw, th)
+                HDR -> dev.zremote.camera.ExposureFusion(tw, th, deghost)   // première vue : la centrale (bloc 3.5)
                 ND -> dev.zremote.camera.Averager(tw, th)
                 else -> dev.zremote.camera.FocusFusion(tw, th)
             }.also { fusion = it }

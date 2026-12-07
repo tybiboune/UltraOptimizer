@@ -59,6 +59,22 @@ class Phase2Test {
     }
 
     @Test
+    fun `bracketing en mode S - passe en A le temps de la serie`() = run { ctl, sim, _ ->
+        ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(4))
+        val modes = mutableListOf<PtpValue?>()
+        val r = ctl.bracket(BracketPlan(3, 1.0)) { _, _ -> modes += ctl.properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current }
+        assertEquals(Prop.EXPOSURE_BIAS_COMPENSATION, r.code)
+        assertEquals(List(3) { n(3) }, modes)
+        assertEquals(n(4), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
+        assertFalse(ctl.bracketNeedsDial())
+    }
+
+    @Test
+    fun `bracketing - selecteur bloque en P, ligne rouge`() = run(PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, _, _ ->
+        assertTrue(ctl.bracketNeedsDial())
+    }
+
+    @Test
     fun `bracketing par la vitesse en mode M, butee signalee`() = run { ctl, sim, _ ->
         ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(1))
         val r = ctl.bracket(BracketPlan(5, 1.0))
