@@ -108,7 +108,9 @@ private fun App(vm: AppViewModel) {
     // Fin de série (bloc 0.10) et réglages laissés modifiés par une série interrompue (bloc 0.7), quel que soit l'écran
     val series by vm.series.collectAsStateWithLifecycle()
     (series as? dev.zremote.camera.SequenceStatus.Finished)?.let { f ->
-        dev.zremote.app.ui.SeriesEndDialog(f, onGallery = { vm.dismissSequence(); vm.openGallery() }, onClose = vm::dismissSequence)
+        val tlShots by vm.timelapseShots.collectAsStateWithLifecycle()
+        dev.zremote.app.ui.SeriesEndDialog(f, onGallery = { vm.dismissSequence(); vm.openGallery() }, onClose = vm::dismissSequence,
+            onVideo = if (tlShots != null && f.title == androidx.compose.ui.res.stringResource(R.string.seq_timelapse)) vm::makeTimelapseVideo else null)
     }
     val preflight by vm.preflight.collectAsStateWithLifecycle()
     preflight?.let { pf ->

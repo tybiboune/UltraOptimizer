@@ -621,6 +621,9 @@
     <string name="tl_follow">Follows the light</string>
     <string name="tl_summary" tools:ignore="PluralsCandidate">One shot every %1$s · shots: %2$d · %3$s s video at %4$d fps</string>
     <string name="tl_summary_endless">One shot every %1$s · until stopped</string>
+    <string name="tl_video_title">Time-lapse video</string>
+    <string name="tl_video_make">Video preview (MP4)</string>
+    <string name="tl_video_saved" tools:ignore="PluralsCandidate">Shots: %1$d · %2$s in Pictures/ZRemote</string>
     <string name="tl_manual">Interval set by hand: the video length follows from it.</string>
     <string name="tl_daynight_help">Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night; at night the interval grows on its own to leave room for the exposure.</string>
     <string name="tl_start_at">Start at</string>

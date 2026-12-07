@@ -621,6 +621,9 @@
     <string name="tl_follow">Suit la lumière</string>
     <string name="tl_summary" tools:ignore="PluralsCandidate">Une vue toutes les %1$s · vues : %2$d · vidéo de %3$s s à %4$d i/s</string>
     <string name="tl_summary_endless">Une vue toutes les %1$s · jusqu\'à l\'arrêt</string>
+    <string name="tl_video_title">Vidéo du timelapse</string>
+    <string name="tl_video_make">Aperçu vidéo (MP4)</string>
+    <string name="tl_video_saved" tools:ignore="PluralsCandidate">Vues : %1$d · %2$s dans Images/ZRemote</string>
     <string name="tl_manual">Intervalle choisi à la main : la vidéo en découle.</string>
     <string name="tl_daynight_help">L\'exposition suit la lumière vue après vue (mode M, ISO auto désactivé) : pose plus longue puis ISO, ⅓ IL au plus par vue ; un peu d\'assombrissement est gardé pour que la nuit paraisse la nuit ; la nuit, l\'intervalle s\'allonge tout seul pour laisser poser.</string>
     <string name="tl_start_at">Départ à</string>

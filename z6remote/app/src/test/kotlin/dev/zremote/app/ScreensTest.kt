@@ -154,7 +154,7 @@ class ScreensTest {
         override fun disconnect() { calls += "disconnect" }
         override fun setAssists(assists: Assists) { calls += "assists $assists" }
         override fun openGallery() { calls += "gallery" }
-        override fun startInterval(plan: IntervalPlan, dayNight: Boolean) { calls += "interval $plan" }
+        override fun startInterval(plan: IntervalPlan, dayNight: Boolean, fps: Int) { calls += "interval $plan" }
         override fun startBracket(plan: BracketPlan, hdr: Boolean) { calls += "bracket $plan" }
         override fun cancelSequence() { calls += "cancel" }
         override fun toggleRecording() { calls += "rec" }

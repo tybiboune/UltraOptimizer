@@ -451,7 +451,7 @@ S.update({
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
-LABELLED = {"trigger_level", "tl_summary", "trigger_view_lost", "viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
+LABELLED = {"trigger_level", "tl_video_saved", "tl_summary", "trigger_view_lost", "viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
@@ -689,6 +689,9 @@ S.update({
  "tl_follow": ("Follows the light", "Suit la lumière"),
  "tl_summary": ("One shot every %1$s · shots: %2$d · %3$s s video at %4$d fps", "Une vue toutes les %1$s · vues : %2$d · vidéo de %3$s s à %4$d i/s"),
  "tl_summary_endless": ("One shot every %1$s · until stopped", "Une vue toutes les %1$s · jusqu'à l'arrêt"),
+ "tl_video_title": ("Time-lapse video", "Vidéo du timelapse"),
+ "tl_video_make": ("Video preview (MP4)", "Aperçu vidéo (MP4)"),
+ "tl_video_saved": ("Shots: %1$d · %2$s in Pictures/ZRemote", "Vues : %1$d · %2$s dans Images/ZRemote"),
  "tl_manual": ("Interval set by hand: the video length follows from it.", "Intervalle choisi à la main : la vidéo en découle."),
  "tl_daynight_help": ("Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night; at night the interval grows on its own to leave room for the exposure.", "L'exposition suit la lumière vue après vue (mode M, ISO auto désactivé) : pose plus longue puis ISO, ⅓ IL au plus par vue ; un peu d'assombrissement est gardé pour que la nuit paraisse la nuit ; la nuit, l'intervalle s'allonge tout seul pour laisser poser."),
  "tl_start_at": ("Start at", "Départ à"),

@@ -1051,7 +1051,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * rétablis à la fin : obturateur électronique, ISO auto coupé, mode M pour « suit la lumière », mise au point
      * verrouillée, transferts en pause, visée coupée (départ différé compris). Pause et reprise.
      */
-    override fun startInterval(plan: IntervalPlan, dayNight: Boolean) {
+    override fun startInterval(plan: IntervalPlan, dayNight: Boolean, fps: Int) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val props = controller.properties.value
         val program = (props[dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
@@ -1069,9 +1069,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             "tl_interval" to {
                 val minMs = (exposureS?.let { dev.zremote.camera.TimelapseSetup.minIntervalS(it, longNr) } ?: 1) * 1000L
                 val count = if (plan.count > 0) maxOf(2, Math.round(plan.count.toDouble() * plan.intervalMs / minMs).toInt()) else 0
-                startInterval(plan.copy(intervalMs = minMs, count = count), dayNight)
+                startInterval(plan.copy(intervalMs = minMs, count = count), dayNight, fps)
             },
-            "tl_follow" to { startInterval(plan, true) },
+            "tl_follow" to { startInterval(plan, true, fps) },
         )
         val fmt = DateFormat.getTimeInstance(DateFormat.MEDIUM)
         val shots = plan.count.takeIf { it > 0 }
@@ -1079,6 +1079,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             adjusted, extra) { update ->
             tlPaused.value = false
             local.update { it.copy(viewAsleep = true) }
+            // Vues prises, pour l'aperçu vidéo de la fin (même après un arrêt)
+            timelapseShots.value = null
+            val taken = java.util.Collections.synchronizedList(mutableListOf<Int>())
+            val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) taken += n.handle }
+            }
             try {
                 controller.setElectronicShutter(true)
                 if (isoAuto) runCatching { controller.setProperty(dev.zremote.ptp.NikonProp.ISO_AUTO, PtpValue.Num(0)) }
@@ -1091,8 +1097,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             } finally {
                 tlPaused.value = false
                 local.update { it.copy(viewAsleep = false) }
+                viewModelScope.launch {
+                    delay(1_500)   // annonce de la dernière vue
+                    watch.cancel()
+                    timelapseShots.value = TimelapseShots(taken.toList(), fps).takeIf { it.handles.size >= 2 }
+                }
             }
         }
+    }
+
+    /** Vues du dernier timelapse et cadence voulue : « Aperçu vidéo » dans la fenêtre de fin (bloc 2.10). */
+    data class TimelapseShots(val handles: List<Int>, val fps: Int)
+    val timelapseShots = MutableStateFlow<TimelapseShots?>(null)
+
+    /**
+     * Aperçu vidéo du dernier timelapse (bloc 2.10) : une image par vue (le JPEG d'une prise RAW + JPEG, l'aperçu du
+     * boîtier), 1080p, MP4 dans Images/ZRemote. Calculé en fond, avec le témoin de travail en cours.
+     */
+    fun makeTimelapseVideo() {
+        val t = timelapseShots.value ?: return
+        timelapseShots.value = null
+        session.runner.dismiss()
+        val title = str(R.string.tl_video_title)
+        viewModelScope.launch {
+            runCatching {
+                processing(title, {}) { up ->
+                    val frames = oneFilePerShot(t.handles)
+                    val file = java.io.File(getApplication<Application>().cacheDir, "timelapse.mp4")
+                    try {
+                        withContext(Dispatchers.IO) {
+                            TimelapseVideo.encode(file, frames.size, t.fps, frame = { i ->
+                                runCatching { controller.preview(frames[i]) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                                    ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            }) { n -> up(SequenceStatus.Running(title, "", n, frames.size)) }
+                        }
+                        val name = "ZRemote_timelapse_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(Date()) + ".mp4"
+                        withContext(Dispatchers.IO) { album.saveVideo(name, file) }
+                        _processDone.value = dev.zremote.app.ui.ProcessDoneUi(true, title, str(R.string.tl_video_saved, frames.size, name))
+                    } finally {
+                        file.delete()
+                    }
+                }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }   // échec : annoncé par processing
+        }
+    }
+
+    /** Une vue par prise : le JPEG quand la prise a aussi un RAW (même nom de fichier), dans l'ordre de prise. */
+    private suspend fun oneFilePerShot(handles: List<Int>): List<Int> {
+        val infos = handles.distinct().mapNotNull { h -> runCatching { h to controller.objectInfo(h) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
+        return infos.groupBy { it.second.filename.substringBeforeLast('.') }.values
+            .map { g -> (g.firstOrNull { it.second.format == ObjectFormat.JPEG } ?: g.first()).first }
+            .sortedBy { handles.indexOf(it) }
     }
 
     /**

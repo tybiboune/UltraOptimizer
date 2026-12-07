@@ -144,7 +144,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         start = MenuOption(stringResource(R.string.timelapse_start), enabled = canStart && error == null) {
             // Délai recalculé à l'instant du départ
             val at = if (startAt == 0) null else sky?.next(System.currentTimeMillis(), moment.second)
-            actions.startInterval(if (at != null) plan.copy(startDelayMs = (at - System.currentTimeMillis()).coerceAtLeast(0)) else plan, dayNight)
+            actions.startInterval(if (at != null) plan.copy(startDelayMs = (at - System.currentTimeMillis()).coerceAtLeast(0)) else plan, dayNight, fps)
             onStarted()
         })
 

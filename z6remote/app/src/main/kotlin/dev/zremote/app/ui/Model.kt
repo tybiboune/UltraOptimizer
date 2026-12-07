@@ -357,7 +357,8 @@ interface CameraActions {
     /** Retardateur (bloc 1) : délai [seconds], [shots] vues à 1 s d'écart. */
     fun startSelfTimer(seconds: Int, shots: Int = dev.zremote.camera.SelfTimer.DEFAULT_SHOTS) {}
     /** [dayNight] : exposition corrigée vue après vue (jour → nuit), boîtier en mode M. */
-    fun startInterval(plan: IntervalPlan, dayNight: Boolean = false) {}
+    /** [fps] : cadence de l'aperçu vidéo proposé à la fin (bloc 2.10). */
+    fun startInterval(plan: IntervalPlan, dayNight: Boolean = false, fps: Int = 25) {}
     /** Calendrier du soleil et de la lune, d'après la position du téléphone (null : pas encore localisé). */
     val sky: StateFlow<SkyUi?> get() = NO_SKY
     /** Localise le téléphone pour le calendrier ; [ask] : demande la permission s'il le faut. */

@@ -214,6 +214,8 @@ object LookAlbum {
 interface PhotoAlbum {
     /** Enregistre [bytes] sous [name] ; un fichier de même nom laissé par l'application est remplacé. */
     fun save(name: String, bytes: ByteArray)
+    /** Enregistre la vidéo [file] (MP4) sous [name], dans le même dossier. */
+    fun saveVideo(name: String, file: java.io.File) = save(name, file.readBytes())
     /** Fichiers JPEG de l'album que l'application voit : (identifiant, nom). */
     fun list(): List<Pair<Long, String>>
     /** Fichiers de l'album que l'application voit (JPEG, NEF, HEIF…), avec date et taille quand elles sont connues. */
@@ -269,6 +271,26 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
         try {
             (resolver.openOutputStream(uri) ?: throw IOException(context.getString(R.string.err_stream))).use { it.write(bytes) }
             Geotag.current?.let { Geotag.write(resolver, uri, it) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw t
+        }
+    }
+
+    /** Vidéo dans Pictures/ZRemote (collection des vidéos : le dossier Images l'accepte). */
+    override fun saveVideo(name: String, file: java.io.File) {
+        val resolver = context.contentResolver
+        val videos = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, DIR)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(videos, values) ?: throw IOException(context.getString(R.string.err_write, DIR))
+        try {
+            (resolver.openOutputStream(uri) ?: throw IOException(context.getString(R.string.err_stream))).use { o -> file.inputStream().use { it.copyTo(o) } }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
