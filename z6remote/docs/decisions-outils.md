@@ -91,6 +91,8 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 4.5 Durée : **crans jusqu'à 1 h + saisie libre** (min:s).
 - 4.6 **Pose cumulée** dans la tuile Pose longue (« une pose / pose cumulée ») : poses de 30 s empilées sur le
   téléphone en gardant le plus clair (traînées d'étoiles, feux) ; résultat qui grandit pendant la prise.
+  **Réduction du bruit coupée le temps de la série**, rétablie à la fin (sinon vue noire après chaque vue et
+  traînées en pointillés).
 
 ## 5. Pose longue simulée (ex-« ND virtuel »)
 
