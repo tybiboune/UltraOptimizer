@@ -105,7 +105,7 @@ fun SleepingView(ui: CameraUi, actions: CameraActions) {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-            ui.lastShot?.let { androidx.compose.foundation.Image(it, null, androidx.compose.ui.Modifier.fillMaxWidth(0.7f).clip(ZShape), alpha = 0.8f) }
+            (ui.stackPreview ?: ui.lastShot)?.let { androidx.compose.foundation.Image(it, null, androidx.compose.ui.Modifier.fillMaxWidth(0.7f).clip(ZShape), alpha = 0.8f) }
             val time = ui.lastCaptureMs?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)) }
             Text(time?.let { stringResource(R.string.view_last_shot, it) } ?: stringResource(R.string.view_asleep),
                 style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))

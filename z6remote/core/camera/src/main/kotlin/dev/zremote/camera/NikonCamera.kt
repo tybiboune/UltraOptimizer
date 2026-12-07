@@ -16,9 +16,11 @@ import dev.zremote.ptp.decodeValue
 import dev.zremote.ptp.encodeValue
 import dev.zremote.ptpip.PtpTransport
 import dev.zremote.ptpip.PtpResponseException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Façade haut niveau sur une session PTP avec un boîtier Nikon.
@@ -163,23 +165,30 @@ class NikonCamera(val client: PtpTransport) {
     /**
      * Pose B : ouvre l'obturateur (réglé sur Bulb), attend [durationMs], puis le referme par
      * TerminateCapture (0x920C), selon libgphoto2. Hypothèse H14, à valider sur Z6 III.
-     * [onOpen] : appelé dès l'obturateur ouvert (synchronisation du pinceau lumineux).
+     * [onOpen] : appelé dès l'obturateur ouvert (synchronisation du pinceau lumineux). [stop] : refermer avant le terme
+     * (la photo est gardée) ; [onClosed] : obturateur refermé, avec la durée réelle (ms), avant l'écriture (et la
+     * réduction du bruit). Rend la durée réelle (ms).
      */
-    suspend fun bulb(durationMs: Long, onOpen: () -> Unit = {}) {
+    suspend fun bulb(durationMs: Long, stop: Deferred<Unit>? = null, onClosed: (Long) -> Unit = {}, onOpen: () -> Unit = {}): Long {
         requireOp(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)
         requireOp(NikonOp.TERMINATE_CAPTURE)
         client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, CAPTURE_NO_AF, 0)
+        val t0 = System.nanoTime()
+        var ms = durationMs
         onOpen()
         try {
-            delay(durationMs)
+            if (stop == null) delay(durationMs) else withTimeoutOrNull(durationMs) { stop.await() }
         } finally {
-            // Interrompue (annulée) ou à terme : refermer, puis attendre l'écriture, pour que la suite (réglages) passe
+            // Interrompue (annulée, arrêtée) ou à terme : refermer, puis attendre l'écriture, pour que la suite (réglages) passe
             withContext(NonCancellable) {
                 client.call(NikonOp.TERMINATE_CAPTURE, 0, 0)
+                ms = (System.nanoTime() - t0) / 1_000_000
+                onClosed(ms)
                 // Réduction du bruit des poses longues : le boîtier refait une pose noire aussi longue
                 waitReady(timeoutMs = durationMs + 60_000)
             }
         }
+        return ms
     }
 
     /** Vidéo : enregistrement sur carte (0x920A) ; la visée doit être active sur les boîtiers Nikon. */

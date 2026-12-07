@@ -187,6 +187,8 @@ data class CameraUi(
     val viewAsleep: Boolean = false,
     /** Dynamique de la scène (IL) estimée sur la visée, pour le HDR auto (bloc 3.4) ; null sans visée. */
     val sceneEv: Double? = null,
+    /** Pose cumulée : l'empilement en cours, montré sur la visée coupée (bloc 4.6). */
+    val stackPreview: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** Double exposition en cours (première vue choisie), sinon null. */
     val dexp: DexpUi? = null,
     /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
@@ -373,6 +375,7 @@ interface CameraActions {
     fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int,
         people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule()) {}
     fun startLongExposure(seconds: Int) {}
+    fun startCumulative(totalS: Int, subS: Int) {}
     fun cancelSequence() {}
     /** Pause ou reprise de la série en cours (timelapse). */
     fun pauseSequence() {}

@@ -339,7 +339,7 @@ S.update({
  "stack_fusion_version": ("Focus merge", "Fusion"),
  "seq_min_duration": ("Minimum duration: 1 s", "Durée minimale : 1 s"),
  "seq_long_exposure": ("Long exposure", "Pose longue"),
- "seq_long_exposure_done": ("%1$d s exposure finished", "Pose de %1$d s terminée"),
+ "seq_long_exposure_done": ("%1$s exposure finished", "Pose de %1$s terminée"),
  "preset_name_needed": ("Name the preset", "Donnez un nom au preset"),
  "preset_saved": ("Preset “%1$s” saved", "Preset « %1$s » enregistré"),
  "preset_save_failed": ("Could not save", "Enregistrement impossible"),
@@ -981,3 +981,33 @@ S.update({
     "pf_adj_bulb": ("bulb beyond 30 s", "pose B au-delà de 30 s"),
 })
 LABELLED |= {"brk_measured", "brk_unmeasured"}
+
+# Bloc 4 : pose longue
+S.update({
+    "long_running": ("Exposing · %1$s of %2$s", "Pose en cours · %1$s sur %2$s"),
+    "long_nr": ("Noise reduction: %1$s left (camera busy, don't switch it off)", "Réduction du bruit : %1$s restantes (boîtier occupé, ne l'éteignez pas)"),
+    "long_saving": ("Saving the photo…", "Enregistrement de la photo…"),
+    "long_stopped": ("Exposure stopped at %1$s, photo kept (≈ %2$s EV darker)", "Pose arrêtée à %1$s — photo gardée (≈ %2$s IL plus sombre)"),
+    "seq_cumulative": ("Cumulative exposure", "Pose cumulée"),
+    "cum_running": ("Shot %1$d/%2$d · %3$s of %4$s", "Vue %1$d/%2$d · %3$s sur %4$s"),
+    "cum_done": ("%1$d shots of %2$d s stacked, brightest kept", "%1$d vues de %2$d s empilées, plus clair gardé"),
+    "trails_version": ("Cumulative", "Pose cumulée"),
+    "merge_kind_trails": ("Cumulative exposure", "Pose cumulée"),
+    "pf_adj_nr_off": ("noise reduction off", "réduction du bruit coupée"),
+    "long_kind": ("Type", "Type"),
+    "long_one": ("Single", "Une pose"),
+    "long_cum": ("Cumulative", "Pose cumulée"),
+    "long_free": ("Type a duration…", "Saisie libre…"),
+    "long_free_title": ("Exposure duration", "Durée de la pose"),
+    "long_free_hint": ("min:s, e.g. 2:30, or minutes", "min:s, par ex. 2:30, ou en minutes"),
+    "long_free_bad": ("Unreadable duration (4 h at most)", "Durée illisible (4 h au plus)"),
+    "long_nd": ("ND filter", "Filtre ND"),
+    "long_nd_res": ("Read without filter: %1$s → with %2$s: %3$s. Focus before screwing on the filter: focus stays locked for the exposure.", "Lu sans filtre : %1$s → avec %2$s : %3$s. Faites le point avant de visser le filtre : il reste verrouillé pendant la pose."),
+    "long_nd_unread": ("Shutter speed not readable on the camera: set the duration by hand.", "Vitesse illisible sur le boîtier : réglez la durée à la main."),
+    "long_one_help": ("Camera in M for the exposure, then back. Up to 30 s: the camera's own shutter speed; beyond: bulb timed by the app. Autofocus just before opening (unless in MF), then focus locked. Stopping early keeps the photo.", "Boîtier en M le temps de la pose, puis rétabli. Jusqu'à 30 s : vitesse du boîtier ; au-delà : pose B tenue par l'appli. Autofocus juste avant d'ouvrir (sauf en MF), puis mise au point verrouillée. Arrêter avant la fin garde la photo."),
+    "long_nr_help": ("Long-exposure noise reduction is on: the camera then takes a dark frame of the same length (setting kept).", "Réduction du bruit activée sur le boîtier : il prend ensuite une vue noire de même durée (réglage respecté)."),
+    "long_cum_help": ("%1$d shots of %2$d s stacked on the phone keeping the brightest: star trails, light trails. The result grows during the series. Noise reduction off for the series (otherwise gaps in the trails), restored afterwards.", "%1$d vues de %2$d s empilées sur le téléphone en gardant le plus clair : traînées d'étoiles, filés de phares. Le résultat grandit pendant la prise. Réduction du bruit coupée le temps de la série (sinon traînées en pointillés), rétablie à la fin."),
+    "cum_total": ("Total", "Durée totale"),
+    "cum_sub": ("Each shot", "Pose de chaque vue"),
+})
+LABELLED |= {"cum_done", "long_cum_help"}

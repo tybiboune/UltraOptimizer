@@ -88,6 +88,31 @@ class Phase2Test {
     }
 
     @Test
+    fun `pose longue de 30 s - vitesse fixe, mode M impose puis retabli`() = run { ctl, sim, _ ->
+        val bulbs = mutableListOf<Boolean>()
+        val ms = ctl.timedExposure(30) { bulbs += it }
+        assertEquals(30_000L, ms)
+        assertEquals(listOf(false), bulbs)
+        assertEquals(1, sim.camera.captures)
+        assertEquals(0, sim.camera.bulbExposures)
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
+        assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+    }
+
+    @Test
+    fun `pose B arretee avant la fin - photo gardee`() = run { ctl, sim, scope ->
+        val stop = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var closed = -1L
+        scope.launch { delay(400); stop.complete(Unit) }
+        val ms = ctl.timedExposure(60, stop, onClosed = { closed = it })
+        assertTrue(ms in 300L..5_000L, "$ms")
+        assertEquals(ms, closed)
+        assertEquals(1, sim.camera.bulbExposures)
+        assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        assertFalse(ctl.manualNeedsDial())
+    }
+
+    @Test
     fun `serie de balance des blancs`() = run { ctl, sim, _ ->
         val done = ctl.propertySeries(Prop.WHITE_BALANCE, listOf(n(4), n(6), n(0x8010)))
         assertEquals(listOf("Soleil", "Incandescent", "Nuageux"), done)

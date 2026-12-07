@@ -336,7 +336,7 @@
     <string name="stack_fusion_version">Focus merge</string>
     <string name="seq_min_duration">Minimum duration: 1 s</string>
     <string name="seq_long_exposure">Long exposure</string>
-    <string name="seq_long_exposure_done">%1$d s exposure finished</string>
+    <string name="seq_long_exposure_done">%1$s exposure finished</string>
     <string name="preset_name_needed">Name the preset</string>
     <string name="preset_saved">Preset “%1$s” saved</string>
     <string name="preset_save_failed">Could not save</string>
@@ -865,6 +865,31 @@
     <string name="brk_natural">Natural rendering; looks can be applied afterwards.</string>
     <string name="pf_adj_mode_a">mode A instead of %1$s</string>
     <string name="pf_adj_bulb">bulb beyond 30 s</string>
+    <string name="long_running">Exposing · %1$s of %2$s</string>
+    <string name="long_nr">Noise reduction: %1$s left (camera busy, don\'t switch it off)</string>
+    <string name="long_saving">Saving the photo…</string>
+    <string name="long_stopped">Exposure stopped at %1$s, photo kept (≈ %2$s EV darker)</string>
+    <string name="seq_cumulative">Cumulative exposure</string>
+    <string name="cum_running">Shot %1$d/%2$d · %3$s of %4$s</string>
+    <string name="cum_done" tools:ignore="PluralsCandidate">%1$d shots of %2$d s stacked, brightest kept</string>
+    <string name="trails_version">Cumulative</string>
+    <string name="merge_kind_trails">Cumulative exposure</string>
+    <string name="pf_adj_nr_off">noise reduction off</string>
+    <string name="long_kind">Type</string>
+    <string name="long_one">Single</string>
+    <string name="long_cum">Cumulative</string>
+    <string name="long_free">Type a duration…</string>
+    <string name="long_free_title">Exposure duration</string>
+    <string name="long_free_hint">min:s, e.g. 2:30, or minutes</string>
+    <string name="long_free_bad">Unreadable duration (4 h at most)</string>
+    <string name="long_nd">ND filter</string>
+    <string name="long_nd_res">Read without filter: %1$s → with %2$s: %3$s. Focus before screwing on the filter: focus stays locked for the exposure.</string>
+    <string name="long_nd_unread">Shutter speed not readable on the camera: set the duration by hand.</string>
+    <string name="long_one_help">Camera in M for the exposure, then back. Up to 30 s: the camera\'s own shutter speed; beyond: bulb timed by the app. Autofocus just before opening (unless in MF), then focus locked. Stopping early keeps the photo.</string>
+    <string name="long_nr_help">Long-exposure noise reduction is on: the camera then takes a dark frame of the same length (setting kept).</string>
+    <string name="long_cum_help" tools:ignore="PluralsCandidate">%1$d shots of %2$d s stacked on the phone keeping the brightest: star trails, light trails. The result grows during the series. Noise reduction off for the series (otherwise gaps in the trails), restored afterwards.</string>
+    <string name="cum_total">Total</string>
+    <string name="cum_sub">Each shot</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

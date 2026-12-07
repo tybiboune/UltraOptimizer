@@ -4,6 +4,7 @@ import dev.zremote.app.MERGED
 import dev.zremote.app.DEXP
 import dev.zremote.app.HDR
 import dev.zremote.app.ND
+import dev.zremote.app.TRAILS
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.offset
@@ -440,6 +441,7 @@ internal fun shownVersion(mine: List<LookVersion>, preferred: String?, stack: Bo
 internal fun mergeKindLabel(kind: String?): String = stringResource(when (kind) {
     HDR -> R.string.merge_kind_hdr
     ND -> R.string.merge_kind_nd
+    TRAILS -> R.string.merge_kind_trails
     DEXP -> R.string.merge_kind_dexp
     else -> R.string.merge_kind_fusion
 })

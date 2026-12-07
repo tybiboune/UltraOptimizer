@@ -13,6 +13,7 @@ import dev.zremote.app.R
 import dev.zremote.camera.BracketBase
 import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.BracketSetup
+import dev.zremote.camera.LongExposure
 import dev.zremote.camera.PropFormat
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PtpValue
@@ -33,7 +34,6 @@ import kotlin.math.roundToInt
 import java.util.Locale
 
 // Crans des sous-réglages des séquences
-private val LONGS = listOf(1, 2, 4, 8, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 480, 600, 900, 1200, 1800)
 private val STACK_FRAMES = listOf(5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200)
 private val STACK_STEPS = listOf(10, 25, 50, 75, 100, 150, 200, 300, 500)
 private val STACK_SETTLE = listOf(0, 100, 200, 300, 500, 750, 1000, 2000)
@@ -82,6 +82,25 @@ private fun bracketBase(ui: CameraUi): BracketBase {
  * quitter la visée. Les mêmes tuiles composent la page Outils. Retardateur, timelapse, bracketing, double exposition et
  * pinceau lumineux pour tous ; pose longue et empilement de mises au point dès le mode Avancé. [onStarted] : après un lancement.
  */
+/** Saisie libre de la durée de pose (bloc 4.5) : « min:s », ou des minutes. [onDone] : durée (s), null si annulé. */
+@Composable
+private fun FreeDurationDialog(initial: String, onDone: (Int?) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    val parsed = LongExposure.parse(text)
+    val bad = stringResource(R.string.long_free_bad)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { androidx.compose.material3.Text(stringResource(R.string.long_free_title)) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(text, { text = it }, singleLine = true, isError = parsed == null,
+                label = { androidx.compose.material3.Text(stringResource(R.string.long_free_hint)) },
+                supportingText = { androidx.compose.material3.Text(parsed?.let { LongExposure.text(it) } ?: bad) })
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ onDone(parsed) }, enabled = parsed != null) { androidx.compose.material3.Text(stringResource(R.string.ok)) } },
+        dismissButton = { androidx.compose.material3.TextButton({ onDone(null) }) { androidx.compose.material3.Text(stringResource(R.string.cancel_action)) } },
+    )
+}
+
 @Composable
 internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit): List<MenuTile> {
     val advanced = ui.level.advanced
@@ -222,12 +241,46 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
 
     if (advanced) {
 
-        // Pose longue
+        // Pose longue (bloc 4) : une pose (crans jusqu'à 1 h, saisie libre, calcul filtre ND) ou pose cumulée
+        var cumulative by rememberSaveable { mutableStateOf(false) }
         var long by rememberSaveable { mutableIntStateOf(60) }
-        tiles += MenuTile("long", "exp", stringResource(R.string.menu_long), seconds(long), glyph = LongGlyph, enabled = on, cycle = false,
-            title = stringResource(R.string.long_exposure), hint = stringResource(R.string.long_exposure_help),
-            subs = listOf(scale("long_s", stringResource(R.string.tool_duration), LONGS, long, ::seconds) { long = it }),
-            start = MenuOption(stringResource(R.string.expose), enabled = canStart) { actions.startLongExposure(long); onStarted() })
+        var nd by rememberSaveable { mutableIntStateOf(0) }   // IL du filtre vissé, 0 : aucun
+        var cumTotal by rememberSaveable { mutableIntStateOf(1800) }
+        var cumSub by rememberSaveable { mutableIntStateOf(30) }
+        var askFree by remember { mutableStateOf(false) }
+        val measured = ui.shutterCode?.let { c -> ui.properties[c]?.current?.let { PropFormat.physical(c, it) } }
+        val nrOn = (ui.properties[dev.zremote.camera.CapabilityProbe.LONG_EXPOSURE_NR]?.current as? PtpValue.Num)?.value?.let { it != 0L } ?: false
+        val oneLabel = stringResource(R.string.long_one)
+        val cumLabel = stringResource(R.string.long_cum)
+        val ndName = { st: Int -> if (st == 0) none else LongExposure.NDS.first { it.first == st }.second }
+        val kindSub = scale("long_kind", stringResource(R.string.long_kind), listOf(false, true), cumulative, { if (it) cumLabel else oneLabel }) { cumulative = it }
+        val count = LongExposure.cumulativeCount(cumTotal, cumSub)
+        val hint = if (cumulative) stringResource(R.string.long_cum_help, count, cumSub)
+            else listOfNotNull(
+                stringResource(R.string.long_one_help),
+                if (nd == 0) null else if (measured != null) stringResource(R.string.long_nd_res, PropFormat.shutter(measured), ndName(nd), LongExposure.text(long))
+                    else stringResource(R.string.long_nd_unread),
+                stringResource(R.string.long_nr_help).takeIf { nrOn },
+            ).joinToString("
+")
+        tiles += MenuTile("long", "exp", stringResource(R.string.menu_long), if (cumulative) "Σ " + LongExposure.text(cumTotal) else LongExposure.text(long),
+            glyph = LongGlyph, enabled = on, cycle = false, title = stringResource(R.string.long_exposure), hint = hint,
+            options = if (cumulative) emptyList() else listOf(MenuOption(stringResource(R.string.long_free)) { askFree = true }),
+            subs = if (cumulative) listOf(kindSub,
+                scale("cum_total", stringResource(R.string.cum_total), LongExposure.CUM_TOTALS, cumTotal, LongExposure::text) { cumTotal = it },
+                scale("cum_sub", stringResource(R.string.cum_sub), LongExposure.CUM_SUBS, cumSub, { "$it s" }) { cumSub = it },
+            ) else listOf(kindSub,
+                scale("long_s", stringResource(R.string.tool_duration), (LongExposure.DURATIONS + long).distinct().sorted(), long, LongExposure::text) { long = it; nd = 0 },
+                scale("long_nd", stringResource(R.string.long_nd), listOf(0) + LongExposure.NDS.map { it.first }, nd, ndName) { st ->
+                    nd = st
+                    if (st > 0 && measured != null) long = LongExposure.whole(LongExposure.withNd(measured, st))
+                },
+            ),
+            start = MenuOption(stringResource(R.string.expose), enabled = canStart) {
+                if (cumulative) actions.startCumulative(cumTotal, cumSub) else actions.startLongExposure(long)
+                onStarted()
+            })
+        if (askFree) FreeDurationDialog(LongExposure.clock(long.toLong())) { s -> if (s != null) { long = s; nd = 0 }; askFree = false }
 
         // Filtre ND virtuel : une série moyennée sur le téléphone
         var nd by rememberSaveable { mutableIntStateOf(16) }

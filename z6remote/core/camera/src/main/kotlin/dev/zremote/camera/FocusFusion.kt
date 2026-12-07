@@ -305,6 +305,30 @@ class ExposureFusion(override val w: Int, override val h: Int, private val degho
 }
 
 /**
+ * Pose cumulée (bloc 4.6) : chaque pixel garde le plus clair des vues, sans alignement (les étoiles doivent tracer
+ * leurs traînées, les phares leurs filés).
+ */
+class Lighten(override val w: Int, override val h: Int) : ShotMerger {
+    private val n = w * h
+    private val img = IntArray(n)
+    override var count = 0
+        private set
+
+    override fun add(px: IntArray): ShotAlign {
+        require(px.size >= n)
+        for (i in 0 until n) {
+            val a = img[i]; val c = px[i]
+            img[i] = (0xFF shl 24) or (maxOf((a shr 16) and 0xFF, (c shr 16) and 0xFF) shl 16) or
+                (maxOf((a shr 8) and 0xFF, (c shr 8) and 0xFF) shl 8) or maxOf(a and 0xFF, c and 0xFF)
+        }
+        count++
+        return ShotAlign(1f, 0f, 0f)
+    }
+
+    override fun result(): IntArray = img.copyOf()
+}
+
+/**
  * Filtre ND virtuel : moyenne des vues alignées (léger bougé compensé). Ce qui bouge (eau, nuages, passants) se lisse
  * ou s'efface, comme avec une pose longue derrière un filtre gris neutre.
  */

@@ -336,7 +336,7 @@
     <string name="stack_fusion_version">Fusion</string>
     <string name="seq_min_duration">Durée minimale : 1 s</string>
     <string name="seq_long_exposure">Pose longue</string>
-    <string name="seq_long_exposure_done">Pose de %1$d s terminée</string>
+    <string name="seq_long_exposure_done">Pose de %1$s terminée</string>
     <string name="preset_name_needed">Donnez un nom au preset</string>
     <string name="preset_saved">Preset « %1$s » enregistré</string>
     <string name="preset_save_failed">Enregistrement impossible</string>
@@ -865,6 +865,31 @@
     <string name="brk_natural">Rendu naturel ; les looks restent applicables ensuite.</string>
     <string name="pf_adj_mode_a">mode A au lieu de %1$s</string>
     <string name="pf_adj_bulb">pose B au-delà de 30 s</string>
+    <string name="long_running">Pose en cours · %1$s sur %2$s</string>
+    <string name="long_nr">Réduction du bruit : %1$s restantes (boîtier occupé, ne l\'éteignez pas)</string>
+    <string name="long_saving">Enregistrement de la photo…</string>
+    <string name="long_stopped">Pose arrêtée à %1$s — photo gardée (≈ %2$s IL plus sombre)</string>
+    <string name="seq_cumulative">Pose cumulée</string>
+    <string name="cum_running">Vue %1$d/%2$d · %3$s sur %4$s</string>
+    <string name="cum_done" tools:ignore="PluralsCandidate">%1$d vues de %2$d s empilées, plus clair gardé</string>
+    <string name="trails_version">Pose cumulée</string>
+    <string name="merge_kind_trails">Pose cumulée</string>
+    <string name="pf_adj_nr_off">réduction du bruit coupée</string>
+    <string name="long_kind">Type</string>
+    <string name="long_one">Une pose</string>
+    <string name="long_cum">Pose cumulée</string>
+    <string name="long_free">Saisie libre…</string>
+    <string name="long_free_title">Durée de la pose</string>
+    <string name="long_free_hint">min:s, par ex. 2:30, ou en minutes</string>
+    <string name="long_free_bad">Durée illisible (4 h au plus)</string>
+    <string name="long_nd">Filtre ND</string>
+    <string name="long_nd_res">Lu sans filtre : %1$s → avec %2$s : %3$s. Faites le point avant de visser le filtre : il reste verrouillé pendant la pose.</string>
+    <string name="long_nd_unread">Vitesse illisible sur le boîtier : réglez la durée à la main.</string>
+    <string name="long_one_help">Boîtier en M le temps de la pose, puis rétabli. Jusqu\'à 30 s : vitesse du boîtier ; au-delà : pose B tenue par l\'appli. Autofocus juste avant d\'ouvrir (sauf en MF), puis mise au point verrouillée. Arrêter avant la fin garde la photo.</string>
+    <string name="long_nr_help">Réduction du bruit activée sur le boîtier : il prend ensuite une vue noire de même durée (réglage respecté).</string>
+    <string name="long_cum_help" tools:ignore="PluralsCandidate">%1$d vues de %2$d s empilées sur le téléphone en gardant le plus clair : traînées d\'étoiles, filés de phares. Le résultat grandit pendant la prise. Réduction du bruit coupée le temps de la série (sinon traînées en pointillés), rétablie à la fin.</string>
+    <string name="cum_total">Durée totale</string>
+    <string name="cum_sub">Pose de chaque vue</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

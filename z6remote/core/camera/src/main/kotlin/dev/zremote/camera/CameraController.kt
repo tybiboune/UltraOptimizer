@@ -539,7 +539,7 @@ class CameraController(
      * Pose longue en pose B (au-delà de 30 s). La vitesse d'origine est restaurée ensuite.
      * Sur les boîtiers Nikon, Bulb n'est proposé qu'en mode M. [onOpen] : appelé dès l'obturateur ouvert.
      */
-    suspend fun longExposure(durationMs: Long, onOpen: () -> Unit = {}) {
+    suspend fun longExposure(durationMs: Long, stop: kotlinx.coroutines.Deferred<Unit>? = null, onClosed: (Long) -> Unit = {}, onOpen: () -> Unit = {}): Long {
         val cam = cam()
         val code = shutterCode ?: error(Tr.t("err.no_shutter"))
         val d = _properties.value.getValue(code)
@@ -549,12 +549,51 @@ class CameraController(
         if (original != bulb) setProperty(code, bulb)
         try {
             val t0 = System.nanoTime()
-            cam.bulb(durationMs, onOpen)
+            val open = cam.bulb(durationMs, stop, onClosed, onOpen)
             val ms = (System.nanoTime() - t0) / 1_000_000
             _notices.tryEmit(CameraNotice.CaptureDone(CaptureTiming(ms, ms)))
+            return open
         } finally {
             if (original != bulb) withContext(NonCancellable) { runCatching { setProperty(code, original) } }
         }
+    }
+
+    /**
+     * Pose longue (bloc 4) : boîtier en M (sinon [ManualModeRequired]), vue par vue, ISO auto coupé, sans autofocus
+     * (fait avant, mise au point verrouillée). Jusqu'à 30 s, vitesse fixe du boîtier quand il a exactement cette durée
+     * (plus précise que la pose B) ; sinon pose B, que [stop] referme avant le terme (photo gardée). [onOpen] : avec vrai
+     * en pose B ; [onClosed] : obturateur refermé (durée réelle, ms), en pose B. Tout est rétabli ensuite. Rend la durée
+     * réelle (ms).
+     */
+    suspend fun timedExposure(seconds: Int, stop: kotlinx.coroutines.Deferred<Unit>? = null, onClosed: (Long) -> Unit = {}, onOpen: (bulb: Boolean) -> Unit = {}): Long {
+        val cam = cam()
+        val before = ensureManual()
+        try {
+            val modes = forceSettings(listOf(Prop.STILL_CAPTURE_MODE to PtpValue.Num(1), NikonProp.ISO_AUTO to PtpValue.Num(0)))
+            try {
+                val ms = seconds * 1000L
+                val fixed = if (seconds <= 30) lightPaintShutter(ms)?.takeIf { kotlin.math.abs(kotlin.math.ln(it.second / seconds)) < 0.1 } else null
+                if (fixed == null) return longExposure(ms, stop, onClosed) { onOpen(true) }
+                val set = forceSettings(listOf((shutterCode ?: error(Tr.t("err.no_shutter"))) to fixed.first))
+                try {
+                    cam.capture(autofocus = false, onOpen = { onOpen(false) }, waitMs = (fixed.second * 2_000).toLong() + 30_000)
+                        .also { _notices.tryEmit(CameraNotice.CaptureDone(it)) }
+                    return (fixed.second * 1000).toLong()
+                } finally {
+                    withContext(NonCancellable) { restoreSettings(set) }
+                }
+            } finally {
+                withContext(NonCancellable) { restoreSettings(modes) }
+            }
+        } finally {
+            before?.let { withContext(NonCancellable) { runCatching { setProperty(Prop.EXPOSURE_PROGRAM_MODE, it) } } }
+        }
+    }
+
+    /** Le boîtier n'est pas en M et refuse d'y passer à distance (sélecteur de mode). */
+    fun manualNeedsDial(): Boolean {
+        val d = _properties.value[Prop.EXPOSURE_PROGRAM_MODE] ?: return false
+        return program() != 1L && (!d.writable || d.allowedValues()?.contains(PtpValue.Num(1)) == false)
     }
 
     /**
