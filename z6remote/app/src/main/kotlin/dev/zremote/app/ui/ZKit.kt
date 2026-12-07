@@ -131,8 +131,10 @@ internal fun ZSecureField(label: String, state: TextFieldState, modifier: Modifi
 internal fun ZConfirm(
     title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
     dismiss: String, danger: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** Toucher hors de la fenêtre (ou retour) : par défaut comme le bouton de refus. */
+    onOutside: () -> Unit = onDismiss,
     text: @Composable ColumnScope.() -> Unit = {},
-) = androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+) = androidx.compose.ui.window.Dialog(onDismissRequest = onOutside) {
     Column(
         Modifier.fillMaxWidth().clip(ZShape).background(Color(0xFF141414)).border(1.dp, Color.White.copy(alpha = 0.1f), ZShape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

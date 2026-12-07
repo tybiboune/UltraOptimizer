@@ -50,6 +50,8 @@ class TransferManager(
     private val maxAttempts: Int = 3,
 ) {
     @Volatile var auto: AutoTransfer = AutoTransfer.OFF
+    /** Transferts suspendus (pendant une série, bloc 0.5) : la file se remplit, rien ne part avant la reprise. */
+    val paused = MutableStateFlow(false)
     /** Appelé après chaque fichier enregistré : numéro sur la carte, informations, emplacement ([TransferTarget.location]). */
     @Volatile var onStored: ((handle: Int, info: ObjectInfo, location: String?) -> Unit)? = null
 
@@ -94,6 +96,7 @@ class TransferManager(
         while (true) {
             attempt++
             controller.state.filterIsInstance<ControllerState.Connected>().first()
+            paused.first { !it }
             var target: TransferTarget? = null
             try {
                 val info = controller.objectInfo(handle)

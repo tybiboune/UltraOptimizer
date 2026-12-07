@@ -241,6 +241,31 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `serie - reglages notes au journal puis retablis`() = run { ctl, sim ->
+        val file = java.io.File.createTempFile("journal", ".txt").also { it.delete() }
+        ctl.journal = SettingsJournal(file)
+        ctl.connect(); ctl.awaitConnected()
+        val f0 = ctl.properties.value.getValue(Prop.F_NUMBER).current
+        val iso0 = ctl.properties.value.getValue(Prop.EXPOSURE_INDEX).current
+        ctl.setProperty(Prop.EXPOSURE_INDEX, PtpValue.Num(if (iso0 == PtpValue.Num(1600)) 400 else 1600))   // hors série : rien de noté
+        assertTrue(ctl.journal!!.isEmpty)
+        val iso1 = ctl.properties.value.getValue(Prop.EXPOSURE_INDEX).current
+        ctl.beginSeries()
+        ctl.step(Prop.F_NUMBER, +1)
+        ctl.step(Prop.F_NUMBER, +1)                                   // seule la valeur d'origine compte
+        ctl.setProperty(Prop.EXPOSURE_INDEX, PtpValue.Num(if (iso1 == PtpValue.Num(100)) 400 else 100))
+        assertEquals(listOf(Prop.F_NUMBER, Prop.EXPOSURE_INDEX), ctl.journal!!.entries().map { it.code })
+        assertTrue(file.exists())                                     // écrit au fil de la série
+        assertEquals(listOf(PropFormat.label(Prop.EXPOSURE_INDEX), PropFormat.label(Prop.F_NUMBER)), ctl.endSeries())
+        assertEquals(f0, sim.camera.current(Prop.F_NUMBER))
+        assertEquals(iso1, sim.camera.current(Prop.EXPOSURE_INDEX))
+        assertTrue(ctl.journal!!.isEmpty)
+        assertFalse(file.exists())
+        ctl.step(Prop.F_NUMBER, +1)                                   // série finie : plus rien de noté
+        assertTrue(ctl.journal!!.isEmpty)
+    }
+
+    @Test
     fun `commande sans connexion refusee`() = run { ctl, _ ->
         kotlin.test.assertFailsWith<NotConnectedException> { ctl.capture() }
     }

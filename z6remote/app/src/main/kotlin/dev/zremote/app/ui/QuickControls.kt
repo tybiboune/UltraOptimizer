@@ -544,14 +544,7 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 ZButton(stringResource(R.string.stop), actions::cancelSequence, Modifier.padding(4.dp), quiet = true)
             }
         }
-        is SequenceStatus.Finished -> Glass(shape = CircleShape) {
-            Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.labelLarge, color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                ZButton(stringResource(R.string.ok), actions::dismissSequence, Modifier.padding(4.dp), quiet = true)
-            }
-        }
+        is SequenceStatus.Finished -> Unit   // fenêtre de fin (SeriesEndDialog), sur tous les écrans
     }
 }
 

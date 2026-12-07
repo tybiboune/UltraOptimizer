@@ -20,7 +20,15 @@ sealed interface SequenceStatus {
  * Exécute une séquence longue (intervalomètre, bracketing, pose longue) à la fois, hors de
  * l'interface : elle survit à la fermeture de l'écran ; le service de premier plan l'observe.
  */
-class SequenceRunner(private val scope: CoroutineScope) {
+/**
+ * Ce qui entoure chaque série (bloc 0) : réglages notés puis rétablis, transferts suspendus… [wrap] exécute la série
+ * et rend son résumé, complété au besoin.
+ */
+fun interface SeriesGuard {
+    suspend fun wrap(series: suspend () -> String): String
+}
+
+class SequenceRunner(private val scope: CoroutineScope, private val guard: SeriesGuard = SeriesGuard { it() }) {
     private val _status = MutableStateFlow<SequenceStatus>(SequenceStatus.Idle)
     val status: StateFlow<SequenceStatus> = _status.asStateFlow()
     private var job: Job? = null
@@ -33,7 +41,7 @@ class SequenceRunner(private val scope: CoroutineScope) {
         _status.value = SequenceStatus.Running(title, Tr.t("seq.starting"))
         job = scope.launch {
             try {
-                val summary = block { _status.value = it }
+                val summary = guard.wrap { block { _status.value = it } }
                 _status.value = SequenceStatus.Finished(title, summary, ok = true)
             } catch (e: CancellationException) {
                 val last = _status.value as? SequenceStatus.Running

@@ -110,7 +110,6 @@
     <string name="assist_false_color">False color</string>
     <string name="stop">Stop</string>
     <string name="ok">OK</string>
-    <string name="sequence_result">%1$s: %2$s</string>
     <string name="status_reconnecting">Reconnecting %1$d/%2$d…</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_lost">Link lost</string>
@@ -134,6 +133,14 @@
     <string name="seq_busy_title">Sequence running</string>
     <string name="seq_busy_text" tools:ignore="PluralsCandidate">The shutter is taken by “%1$s”. Shots done: %2$d. Stop the sequence?</string>
     <string name="seq_continue">Continue</string>
+    <string name="series_restored">Camera settings restored: %1$s</string>
+    <string name="series_end_ok">Finished</string>
+    <string name="series_end_failed">Interrupted</string>
+    <string name="series_left_title">Settings left changed</string>
+    <string name="series_left_text">A sequence was interrupted before it could restore these camera settings:</string>
+    <string name="series_left_line">%1$s: %2$s (before: %3$s)</string>
+    <string name="series_left_restore">Restore</string>
+    <string name="series_left_keep">Keep as is</string>
     <string name="probe_run">Test the camera</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Testing… %1$d %%</string>
     <string name="probe_help">Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.</string>

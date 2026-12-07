@@ -357,10 +357,44 @@ class CameraController(
         return c
     }
 
+    /** Journal des réglages changés pendant une série (bloc 0.7) ; null : rien n'est noté. */
+    @Volatile var journal: SettingsJournal? = null
+    @Volatile private var seriesActive = false
+
+    /** Début d'une série : chaque réglage changé ensuite est noté au journal, pour être rétabli à la fin. */
+    fun beginSeries() { seriesActive = true }
+
+    /** Fin d'une série : les réglages notés sont rétablis ([restoreJournal]) ; rend leurs libellés. */
+    suspend fun endSeries(): List<String> { seriesActive = false; return restoreJournal() }
+
+    /**
+     * Rétablit les réglages du journal, du dernier changé au premier (le mode en dernier : il recharge tout). Ce qui
+     * échoue (liaison perdue, refus) reste au journal pour la connexion suivante. Rend les libellés rétablis.
+     */
+    suspend fun restoreJournal(): List<String> {
+        val j = journal ?: return emptyList()
+        val st = _state.value as? ControllerState.Connected ?: return emptyList()
+        if (j.isEmpty || !j.belongsTo(st.info.serialNumber)) return emptyList()
+        val done = ArrayList<String>()
+        for (e in j.entries().asReversed()) {
+            val d = _properties.value[e.code] ?: continue        // réglage pas (encore) lu : gardé
+            if (d.current == e.original) { j.forget(e.code); continue }
+            try {
+                setProperty(e.code, e.original)
+                j.forget(e.code)
+                done += PropFormat.label(e.code)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) { /* gardé pour un nouvel essai */ }
+        }
+        return done
+    }
+
     /** Écrit un réglage et renvoie la valeur réellement appliquée. Un changement de mode recharge tout. */
     suspend fun setProperty(code: Int, value: PtpValue): PtpValue {
         val cam = cam()
         val d = _properties.value[code] ?: cam.propDesc(code)
+        if (seriesActive && d.current != value) journal?.record((_state.value as? ControllerState.Connected)?.info?.serialNumber.orEmpty(), code, d.current)
         val applied = cam.setProp(code, d.dataType, value)
         if (code == Prop.EXPOSURE_PROGRAM_MODE) loadProperties(cam) else refresh(cam, code)
         return applied

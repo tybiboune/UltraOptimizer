@@ -191,6 +191,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     init {
         viewModelScope.launch { session.usb.attached.collect { if (it == null) declinedUsb.value = null } }
+        viewModelScope.launch { session.notes.collect { _messages.tryEmit(it) } }
     }
 
     /** L'utilisateur accepte : tout passe par le câble. */
@@ -1849,6 +1850,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         if (title == str(R.string.seq_burst) || title == str(R.string.seq_auto)) burstStop.set(true) else session.runner.cancel()
     }
     override fun dismissSequence() = session.runner.dismiss()
+
+    /** État de la série (la fenêtre de fin est affichée sur tous les écrans). */
+    val series: StateFlow<SequenceStatus> get() = session.runner.status
+    /** Réglages laissés modifiés par une série interrompue (appli fermée) : à rétablir ou garder. */
+    val journalPrompt get() = session.journalPrompt
+    fun answerJournal(restore: Boolean) = session.answerJournal(restore)
+    fun laterJournal() { session.journalPrompt.value = null }
 
     // --- Presets ---
 

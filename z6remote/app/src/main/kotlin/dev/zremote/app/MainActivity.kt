@@ -105,6 +105,17 @@ private fun App(vm: AppViewModel) {
     val usbOffer by vm.usbOffer.collectAsStateWithLifecycle()
     usbOffer?.let { name -> UsbOfferDialog(name, onAccept = vm::acceptUsb, onDismiss = vm::declineUsb) }
 
+    // Fin de série (bloc 0.10) et réglages laissés modifiés par une série interrompue (bloc 0.7), quel que soit l'écran
+    val series by vm.series.collectAsStateWithLifecycle()
+    (series as? dev.zremote.camera.SequenceStatus.Finished)?.let { f ->
+        dev.zremote.app.ui.SeriesEndDialog(f, onGallery = { vm.dismissSequence(); vm.openGallery() }, onClose = vm::dismissSequence)
+    }
+    val journal by vm.journalPrompt.collectAsStateWithLifecycle()
+    val props by vm.controller.properties.collectAsStateWithLifecycle()
+    journal?.let { entries ->
+        dev.zremote.app.ui.JournalDialog(entries, props, onRestore = { vm.answerJournal(true) }, onKeep = { vm.answerJournal(false) }, onLater = vm::laterJournal)
+    }
+
     // Appairage Wi-Fi demandé par le boîtier (une fois par profil réseau)
     val pairing by vm.pairing.collectAsStateWithLifecycle()
     pairing?.let { PairingDialog(it, onCancel = vm::disconnect) }

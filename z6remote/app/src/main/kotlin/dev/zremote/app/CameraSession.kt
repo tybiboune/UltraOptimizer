@@ -51,7 +51,9 @@ import kotlinx.coroutines.flow.combine
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.net.SocketFactory
 import java.io.IOException
 
@@ -182,10 +184,60 @@ class CameraSession(private val app: Application) {
     }
 
     /** Passé les essais rapides, le boîtier est supposé en veille : on l'attend sans limite (essai toutes les 5 s). */
+    /** Réglages changés par la série en cours, ou laissés par une série interrompue (bloc 0.7). */
+    val journal = dev.zremote.camera.SettingsJournal(java.io.File(app.filesDir, "series-journal.txt"))
     val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000)).also { c ->
         c.hostControl = settings.value.phonePriority // avant toute connexion : pas de course avec la première session
+        c.journal = journal
     }
-    val runner = SequenceRunner(scope)
+    /**
+     * Toute série (bloc 0) : transferts suspendus (0.5), réglages changés notés puis rétablis à la fin, en une ligne du
+     * résumé (0.1a) ; ce qui n'a pu l'être (liaison perdue) l'est à la reconnexion.
+     */
+    val runner = SequenceRunner(scope) { series ->
+        transfers.paused.value = true
+        controller.beginSeries()
+        try {
+            val summary = series()
+            val back = withContext(NonCancellable) { runCatching { controller.endSeries() }.getOrDefault(emptyList()) }
+            if (back.isEmpty()) summary else summary + "
+" + app.getString(R.string.series_restored, back.joinToString(", "))
+        } finally {
+            withContext(NonCancellable) { runCatching { controller.endSeries() } }
+            transfers.paused.value = false
+        }
+    }
+
+    /** Réglages laissés modifiés par une série dont l'appli n'a pas vu la fin : l'interface demande avant de rétablir. */
+    val journalPrompt = MutableStateFlow<List<dev.zremote.camera.SettingsJournal.Entry>?>(null)
+    /** Messages de la session pour l'interface (réglages rétablis à la reconnexion…). */
+    val notes = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Deux vibrations courtes et un bip d'accord (série finie), ou deux longues et un bip grave (arrêt, erreur). */
+    private suspend fun alertSeriesEnd(ok: Boolean) {
+        val tone = runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull()
+        val vibrator = app.getSystemService(android.os.Vibrator::class.java)
+        try {
+            runCatching {
+                vibrator?.vibrate(android.os.VibrationEffect.createWaveform(if (ok) longArrayOf(0, 150, 120, 150) else longArrayOf(0, 400, 150, 400), -1))
+            }
+            tone?.startTone(if (ok) android.media.ToneGenerator.TONE_PROP_ACK else android.media.ToneGenerator.TONE_PROP_NACK, 400)
+            delay(600)
+        } finally {
+            tone?.release()
+        }
+    }
+
+    /** Rétablit les réglages du journal (réponse « Rétablir ») ; [keep] : les garder tels quels et oublier le journal. */
+    fun answerJournal(restore: Boolean) {
+        journalPrompt.value = null
+        if (!restore) { journal.clear(); return }
+        scope.launch {
+            val back = runCatching { controller.restoreJournal() }.getOrDefault(emptyList())
+            if (back.isNotEmpty()) notes.tryEmit(app.getString(R.string.series_restored, back.joinToString(", ")))
+            if (journal.isEmpty) journal.clear()
+        }
+    }
     /** Copies faites dans la galerie du téléphone : pour proposer d'effacer du boîtier ce qui a été effacé du téléphone. */
     val transferLog = TransferLog(java.io.File(app.filesDir, "transfers.json"))
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { t ->
@@ -512,6 +564,22 @@ class CameraSession(private val app: Application) {
         // Débranchement du boîtier utilisé : fin de session propre
         scope.launch {
             usb.attached.collect { d -> if (d == null) onUsbDetached() }
+        }
+        // Fin de série ou erreur (bloc 0.10) : vibration et son, même téléphone en poche ; la fenêtre reste à l'écran
+        scope.launch {
+            runner.status.collect { st -> if (st is dev.zremote.camera.SequenceStatus.Finished) alertSeriesEnd(st.ok) }
+        }
+        // Connexion : réglages laissés modifiés par une série (bloc 0.6, 0.7). Série interrompue dans cette session
+        // (liaison perdue) : rétablis aussitôt ; laissés par une session morte de l'appli : on demande d'abord.
+        scope.launch {
+            controller.state.collect { st ->
+                if (st !is ControllerState.Connected || runner.isRunning || journal.isEmpty || !journal.belongsTo(st.info.serialNumber)) return@collect
+                if (journal.fromPreviousRun) journalPrompt.value = journal.entries()
+                else {
+                    val back = runCatching { controller.restoreJournal() }.getOrDefault(emptyList())
+                    if (back.isNotEmpty()) notes.tryEmit(app.getString(R.string.series_restored, back.joinToString(", ")))
+                }
+            }
         }
         scope.launch {
             serviceNeeded.distinctUntilChanged().collect { needed ->

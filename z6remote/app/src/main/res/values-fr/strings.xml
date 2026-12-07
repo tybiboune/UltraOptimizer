@@ -110,7 +110,6 @@
     <string name="assist_false_color">Fausses coul.</string>
     <string name="stop">Arrêter</string>
     <string name="ok">OK</string>
-    <string name="sequence_result">%1$s : %2$s</string>
     <string name="status_reconnecting">Reconnexion %1$d/%2$d…</string>
     <string name="status_connecting">Connexion…</string>
     <string name="status_lost">Liaison perdue</string>
@@ -134,6 +133,14 @@
     <string name="seq_busy_title">Série en cours</string>
     <string name="seq_busy_text" tools:ignore="PluralsCandidate">Le déclencheur est pris par « %1$s ». Vues faites : %2$d. Arrêter la série ?</string>
     <string name="seq_continue">Continuer</string>
+    <string name="series_restored">Réglages du boîtier rétablis : %1$s</string>
+    <string name="series_end_ok">Terminé</string>
+    <string name="series_end_failed">Interrompu</string>
+    <string name="series_left_title">Réglages laissés modifiés</string>
+    <string name="series_left_text">Une série s’est interrompue avant de rétablir ces réglages du boîtier :</string>
+    <string name="series_left_line">%1$s : %2$s (avant : %3$s)</string>
+    <string name="series_left_restore">Rétablir</string>
+    <string name="series_left_keep">Garder ainsi</string>
     <string name="probe_run">Tester le boîtier</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Essai… %1$d %%</string>
     <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli.</string>
