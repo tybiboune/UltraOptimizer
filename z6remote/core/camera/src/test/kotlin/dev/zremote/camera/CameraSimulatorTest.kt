@@ -115,9 +115,9 @@ class CameraSimulatorTest {
     @Test
     fun `boitier toujours occupe - vraie erreur et non annulation`() = withCamera { cam, sim ->
         sim.camera.stuckBusy = true
+        // Une IOException, pas une CancellationException : la série continue, l'erreur est montrée
         val e = assertFailsWith<CameraBusyTimeout> { cam.capture(waitMs = 300) }
-        assertTrue(e !is kotlinx.coroutines.CancellationException)
-        assertEquals(300, e.timeoutMs)
+        assertEquals(300L, e.timeoutMs)
         sim.camera.stuckBusy = false
         cam.capture()   // la liaison reste utilisable
     }

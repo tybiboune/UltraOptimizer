@@ -84,8 +84,8 @@ class CapabilityProbeTest {
     fun `obturateur silencieux bascule puis retabli - RAW et ISO relus`() = runBlocking {
         val f = Fake()
         val r = CapabilityProbe(f).run(writeTest = true)
-        assertEquals(listOf(CapabilityProbe.SILENT to n(1), CapabilityProbe.SILENT to n(0)), f.writes)
-        assertEquals(n(0), f.props.getValue(CapabilityProbe.SILENT).current)
+        assertEquals(listOf<Pair<Int, PtpValue>>(CapabilityProbe.SILENT to n(1), CapabilityProbe.SILENT to n(0)), f.writes)
+        assertEquals<PtpValue>(n(0), f.props.getValue(CapabilityProbe.SILENT).current)
         val d = r.item("raw_bits").detail
         assertTrue("ISO 100–51200" in d && "ISO 100–25600" in d, d)
         assertTrue("RAW 1" in d && "RAW 0" in d, d)
@@ -96,7 +96,7 @@ class CapabilityProbeTest {
         val f = Fake(refuseSilent = true)
         val r = CapabilityProbe(f).run(writeTest = true)
         assertTrue("A005" in r.item("raw_bits").detail)
-        assertEquals(n(0), f.props.getValue(CapabilityProbe.SILENT).current)
+        assertEquals<PtpValue>(n(0), f.props.getValue(CapabilityProbe.SILENT).current)
     }
 
     @Test
@@ -116,10 +116,10 @@ class CapabilityProbeTest {
 
     @Test
     fun `attente de fin de vue selon la pose`() {
-        assertEquals(10_000, captureWaitMs(null))
-        assertEquals(10_000, captureWaitMs(0.0))
-        assertEquals(15_008, captureWaitMs(1 / 250.0))
-        assertEquals(55_000, captureWaitMs(20.0))
-        assertEquals(75_000, captureWaitMs(30.0))
+        assertEquals(10_000L, captureWaitMs(null))
+        assertEquals(10_000L, captureWaitMs(0.0))
+        assertEquals(15_008L, captureWaitMs(1 / 250.0))
+        assertEquals(55_000L, captureWaitMs(20.0))
+        assertEquals(75_000L, captureWaitMs(30.0))
     }
 }
