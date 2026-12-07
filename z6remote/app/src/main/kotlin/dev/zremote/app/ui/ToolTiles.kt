@@ -244,7 +244,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         // Pose longue (bloc 4) : une pose (crans jusqu'à 1 h, saisie libre, calcul filtre ND) ou pose cumulée
         var cumulative by rememberSaveable { mutableStateOf(false) }
         var long by rememberSaveable { mutableIntStateOf(60) }
-        var nd by rememberSaveable { mutableIntStateOf(0) }   // IL du filtre vissé, 0 : aucun
+        var ndStops by rememberSaveable { mutableIntStateOf(0) }   // IL du filtre vissé, 0 : aucun
         var cumTotal by rememberSaveable { mutableIntStateOf(1800) }
         var cumSub by rememberSaveable { mutableIntStateOf(30) }
         var askFree by remember { mutableStateOf(false) }
@@ -258,21 +258,27 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         val hint = if (cumulative) stringResource(R.string.long_cum_help, count, cumSub)
             else listOfNotNull(
                 stringResource(R.string.long_one_help),
-                if (nd == 0) null else if (measured != null) stringResource(R.string.long_nd_res, PropFormat.shutter(measured), ndName(nd), LongExposure.text(long))
+                if (ndStops == 0) null else if (measured != null) stringResource(R.string.long_nd_res, PropFormat.shutter(measured), ndName(ndStops), LongExposure.text(long))
                     else stringResource(R.string.long_nd_unread),
                 stringResource(R.string.long_nr_help).takeIf { nrOn },
-            ).joinToString("
-")
+                ui.isoTest?.let { t -> stringResource(R.string.long_iso_head, t.iso, LongExposure.text(t.seconds.toInt().coerceAtLeast(1)), dev.zremote.camera.IsoTest.verdict(t.errEv)) },
+            ).joinToString("\n")
+        val isoRows = ui.isoTest?.rows.orEmpty()
+        val rowLabels = isoRows.map { (iso, s) -> stringResource(R.string.iso_row, iso, LongExposure.text(s)) }
         tiles += MenuTile("long", "exp", stringResource(R.string.menu_long), if (cumulative) "Σ " + LongExposure.text(cumTotal) else LongExposure.text(long),
             glyph = LongGlyph, enabled = on, cycle = false, title = stringResource(R.string.long_exposure), hint = hint,
-            options = if (cumulative) emptyList() else listOf(MenuOption(stringResource(R.string.long_free)) { askFree = true }),
+            // Saisie libre, test haute ISO de nuit, puis le tableau du dernier test : une ISO choisie règle ISO et durée
+            options = if (cumulative) emptyList() else listOf(
+                MenuOption(stringResource(R.string.long_free)) { askFree = true },
+                MenuOption(stringResource(R.string.long_iso_test), enabled = canStart) { actions.startIsoTest(); onStarted() },
+            ) + isoRows.mapIndexed { i, (iso, s) -> MenuOption(rowLabels[i], selected = long == s) { long = s; ndStops = 0; actions.useIsoTest(iso, s) } },
             subs = if (cumulative) listOf(kindSub,
                 scale("cum_total", stringResource(R.string.cum_total), LongExposure.CUM_TOTALS, cumTotal, LongExposure::text) { cumTotal = it },
                 scale("cum_sub", stringResource(R.string.cum_sub), LongExposure.CUM_SUBS, cumSub, { "$it s" }) { cumSub = it },
             ) else listOf(kindSub,
-                scale("long_s", stringResource(R.string.tool_duration), (LongExposure.DURATIONS + long).distinct().sorted(), long, LongExposure::text) { long = it; nd = 0 },
-                scale("long_nd", stringResource(R.string.long_nd), listOf(0) + LongExposure.NDS.map { it.first }, nd, ndName) { st ->
-                    nd = st
+                scale("long_s", stringResource(R.string.tool_duration), (LongExposure.DURATIONS + long).distinct().sorted(), long, LongExposure::text) { long = it; ndStops = 0 },
+                scale("long_nd", stringResource(R.string.long_nd), listOf(0) + LongExposure.NDS.map { it.first }, ndStops, ndName) { st ->
+                    ndStops = st
                     if (st > 0 && measured != null) long = LongExposure.whole(LongExposure.withNd(measured, st))
                 },
             ),
@@ -280,7 +286,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
                 if (cumulative) actions.startCumulative(cumTotal, cumSub) else actions.startLongExposure(long)
                 onStarted()
             })
-        if (askFree) FreeDurationDialog(LongExposure.clock(long.toLong())) { s -> if (s != null) { long = s; nd = 0 }; askFree = false }
+        if (askFree) FreeDurationDialog(LongExposure.clock(long.toLong())) { s -> if (s != null) { long = s; ndStops = 0 }; askFree = false }
 
         // Filtre ND virtuel : une série moyennée sur le téléphone
         var nd by rememberSaveable { mutableIntStateOf(16) }

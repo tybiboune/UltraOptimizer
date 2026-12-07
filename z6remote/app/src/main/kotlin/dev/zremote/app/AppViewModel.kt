@@ -13,6 +13,7 @@ import dev.zremote.app.ui.DexpUi
 import dev.zremote.app.ui.SkyUi
 import dev.zremote.camera.median
 import dev.zremote.camera.allowedValues
+import dev.zremote.camera.nearest
 import dev.zremote.camera.rampExposure
 import dev.zremote.camera.TriggerKind
 import kotlinx.coroutines.sync.withLock
@@ -141,6 +142,8 @@ private data class LocalUi(
     val lastHandle: Int? = null,
     /** Pose cumulée : l'empilement en cours (plus clair gardé), sur la visée coupée. */
     val stackPreview: ImageBitmap? = null,
+    /** Dernier test haute ISO (bloc 4.3). */
+    val isoTest: dev.zremote.app.ui.IsoTestUi? = null,
     val capturing: Boolean = false,
     /** Visée sans look, quand un look agit. */
     val original: ImageBitmap? = null,
@@ -272,7 +275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
             diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
             electronicShutter = s.electronicShutter, timerLeft = l.timerLeft, viewAsleep = l.viewAsleep,
-            sceneEv = l.histogram?.let { dev.zremote.camera.BracketSetup.sceneEv(it) }, stackPreview = l.stackPreview,
+            sceneEv = l.histogram?.let { dev.zremote.camera.BracketSetup.sceneEv(it) }, stackPreview = l.stackPreview, isoTest = l.isoTest,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -2109,19 +2112,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * Pose longue (bloc 4). Boîtier en M le temps de la pose (ligne rouge s'il refuse), ISO auto coupé, autofocus juste
      * avant d'ouvrir sauf en MF (s'il échoue, la pose part quand même), puis mise au point verrouillée ; jusqu'à 30 s
      * vitesse du boîtier, au-delà pose B. « Arrêter » referme la pose B : photo gardée. Réduction du bruit du boîtier
-     * respectée, phase affichée.
+     * respectée, phase affichée. De nuit (visée sombre, soleil sous l'horizon), le contrôle avant départ propose le point
+     * sur l'infini ([infinity], bloc 4.2) : butée infini puis réglage fin sur les étoiles de la visée, puis MF.
      */
-    override fun startLongExposure(seconds: Int) {
+    override fun startLongExposure(seconds: Int, infinity: Boolean) {
         if (seconds < 1) { _messages.tryEmit(str(R.string.seq_min_duration)); return }
         val title = str(R.string.seq_long_exposure)
         val nr = longNr()
+        val sun = here?.let { dev.zremote.camera.Sun.elevation(java.time.ZonedDateTime.now(), it.latitude, it.longitude) }
+        val mf = dev.zremote.camera.Focus.snapshot(controller.properties.value).servo == AfServo.MANUAL
+        val night = if (infinity) emptyList() else dev.zremote.camera.Night.check(dev.zremote.camera.Night.isNight(local.value.histogram, sun), mf, sun)
+        preflightFixes = mapOf("long_night" to { startLongExposure(seconds, infinity = true) })
         startChecked(title, dev.zremote.camera.SeriesPlan(1, seconds * (if (nr) 2_000L else 1_000L)), longAdjusted(nrOff = false),
-            dev.zremote.camera.LongExposure.checks(controller.manualNeedsDial())) { update ->
+            dev.zremote.camera.LongExposure.checks(controller.manualNeedsDial()) + night) { update ->
             val stop = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val focusNote = if (infinity) infinityFocus(title, update) else ""
             local.update { it.copy(viewAsleep = true) }
             try {
                 controller.setElectronicShutter(true)
-                controller.lockFocus()
+                if (infinity) runCatching { controller.setServo(AfServo.MANUAL) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                else controller.lockFocus()
                 val opened = java.util.concurrent.atomic.AtomicLong(0)
                 val closedMs = java.util.concurrent.atomic.AtomicLong(-1)
                 val ms = coroutineScope {
@@ -2149,13 +2159,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                         }
                     } finally { ticker.cancel() }
                 }
-                if (ms < seconds * 1000L - 1_500) str(R.string.long_stopped, dev.zremote.camera.LongExposure.text((ms / 1000).toInt().coerceAtLeast(1)),
+                (if (ms < seconds * 1000L - 1_500) str(R.string.long_stopped, dev.zremote.camera.LongExposure.text((ms / 1000).toInt().coerceAtLeast(1)),
                     dev.zremote.camera.LongExposure.ev(dev.zremote.camera.LongExposure.shortfallEv(ms, seconds)))
-                else str(R.string.seq_long_exposure_done, dev.zremote.camera.LongExposure.text(seconds))
+                else str(R.string.seq_long_exposure_done, dev.zremote.camera.LongExposure.text(seconds))) + focusNote
             } finally {
                 longStop = null
                 local.update { it.copy(viewAsleep = false) }
             }
+        }
+    }
+
+    /**
+     * Point sur l'infini (bloc 4.2) : butée infini, puis réglage fin vers le proche en mesurant la netteté des étoiles
+     * sur des images de visée prises à part. Rend la note du résumé.
+     */
+    private suspend fun infinityFocus(title: String, update: (SequenceStatus.Running) -> Unit): String {
+        val r = dev.zremote.camera.InfinityFocus(
+            drive = { s -> controller.manualFocus(s) },
+            sharpness = {
+                runCatching {
+                    val jpeg = controller.liveViewSnapshot().jpeg
+                    withContext(Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.let { b ->
+                            val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+                            dev.zremote.camera.StarSharpness.score(px, b.width, b.height).also { b.recycle() }
+                        }
+                    }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            },
+        ).run { f, rel ->
+            update(SequenceStatus.Running(title, if (rel == null) str(R.string.inf_stop) else str(R.string.inf_fine, (rel * 100).toInt()), (f * 100).toInt(), 100))
+        }
+        return " — " + str(if (r.found) R.string.inf_done else R.string.inf_none)
+    }
+
+    /**
+     * Test haute ISO de nuit (bloc 4.3) : une vue d'essai courte (4 s) à très haute ISO, même ouverture, en M ; sa
+     * luminance médiane corrige la règle ISO × durée. Le tableau des durées s'affiche dans la tuile ; la vue d'essai est
+     * supprimée de la carte.
+     */
+    override fun startIsoTest() {
+        val title = str(R.string.iso_test)
+        val iso = controller.properties.value[dev.zremote.ptp.Prop.EXPOSURE_INDEX]?.allowedValues().orEmpty()
+            .mapNotNull { dev.zremote.camera.PropFormat.physical(dev.zremote.ptp.Prop.EXPOSURE_INDEX, it) }
+            .filter { it <= dev.zremote.camera.IsoTest.TEST_ISO }.maxOrNull()?.toInt() ?: dev.zremote.camera.IsoTest.TEST_ISO
+        startSequence(title) { update ->
+            update(SequenceStatus.Running(title, str(R.string.iso_test_run, iso, dev.zremote.camera.LongExposure.text(dev.zremote.camera.IsoTest.TEST_S.toInt()))))
+            val (ms, handles) = collectShots { controller.lightPaintExposure((dev.zremote.camera.IsoTest.TEST_S * 1000).toLong(), iso, null) }
+            val bmp = handles.asReversed().firstNotNullOfOrNull { thumbnail(it) }?.asAndroidBitmap() ?: error(str(R.string.iso_test_failed))
+            val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+            val err = dev.zremote.camera.IsoTest.errorEv(ImageAnalysis.histogram(px))
+            runCatching { controller.deleteObjects(handles) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            local.update { it.copy(isoTest = dev.zremote.app.ui.IsoTestUi(iso, ms / 1000.0, err)) }
+            str(R.string.iso_test_done, iso, dev.zremote.camera.LongExposure.text((ms / 1000).toInt()), dev.zremote.camera.IsoTest.verdict(err))
+        }
+    }
+
+    /** ISO choisie dans le tableau du test : réglée sur le boîtier (ISO auto coupé) ; la tuile règle la durée. */
+    override fun useIsoTest(iso: Int, seconds: Int) {
+        viewModelScope.launch {
+            runCatching {
+                val props = controller.properties.value
+                if ((props[dev.zremote.ptp.NikonProp.ISO_AUTO]?.current as? PtpValue.Num)?.value == 1L) controller.setProperty(dev.zremote.ptp.NikonProp.ISO_AUTO, PtpValue.Num(0))
+                props[dev.zremote.ptp.Prop.EXPOSURE_INDEX]?.nearest(iso.toDouble())?.let { controller.setProperty(dev.zremote.ptp.Prop.EXPOSURE_INDEX, it) }
+            }.onSuccess { _messages.tryEmit(str(R.string.iso_set, iso, dev.zremote.camera.LongExposure.text(seconds))) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; _messages.tryEmit(describe(it)) }
         }
     }
 

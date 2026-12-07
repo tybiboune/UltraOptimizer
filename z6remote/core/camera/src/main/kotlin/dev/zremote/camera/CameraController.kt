@@ -488,6 +488,19 @@ class CameraController(
         }
     }
 
+    /** Une image de visée, prise à part du flux (mesure de netteté du point sur l'infini) ; démarre la visée si besoin. */
+    suspend fun liveViewSnapshot(): LiveViewFrame {
+        val cam = cam()
+        return try {
+            cam.liveViewFrame()
+        } catch (e: PtpResponseException) {
+            if (e.code != dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW) throw e
+            cam.startLiveView()
+            delay(300)
+            cam.liveViewFrame()
+        }
+    }
+
     /** Supprime des fichiers de la carte ; chaque refus est motivé (fichier protégé, carte verrouillée…). */
     suspend fun deleteObjects(handles: List<Int>): DeleteReport {
         val cam = cam()

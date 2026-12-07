@@ -1011,3 +1011,19 @@ S.update({
     "cum_sub": ("Each shot", "Pose de chaque vue"),
 })
 LABELLED |= {"cum_done", "long_cum_help"}
+
+# Bloc 4 : nuit, point sur l'infini, test haute ISO
+S.update({
+    "inf_stop": ("Focus at infinity: going to the infinity stop…", "Point sur l'infini : butée infini…"),
+    "inf_fine": ("Focus at infinity: fine-tuning on the stars, sharpness %1$d/100", "Point sur l'infini : affinage sur les étoiles, netteté %1$d/100"),
+    "inf_done": ("focused at infinity on the stars, focus locked (MF)", "point fait sur l'infini (étoiles), mise au point verrouillée (MF)"),
+    "inf_none": ("no star measured: infinity stop kept, focus locked (MF)", "aucune étoile mesurée : butée infini gardée, mise au point verrouillée (MF)"),
+    "iso_test": ("High-ISO test", "Test haute ISO"),
+    "iso_test_run": ("Test shot: ISO %1$d · %2$s", "Vue d'essai : ISO %1$d · %2$s"),
+    "iso_test_failed": ("The test shot could not be read", "Vue d'essai illisible"),
+    "iso_test_done": ("Test ISO %1$d · %2$s: %3$s. Test shot deleted from the card; pick the exposure ISO in the Long exposure tile.", "Essai ISO %1$d · %2$s : %3$s. Vue d'essai supprimée de la carte ; choisissez l'ISO de la pose dans la tuile Pose longue."),
+    "iso_set": ("Set: ISO %1$d · %2$s", "Réglé : ISO %1$d · %2$s"),
+    "long_iso_test": ("Night: ISO test", "De nuit : test ISO"),
+    "long_iso_head": ("Test ISO %1$d · %2$s: %3$s. Duration at each ISO (same aperture):", "Essai ISO %1$d · %2$s : %3$s. Durée à chaque ISO (même ouverture) :"),
+    "iso_row": ("ISO %1$d · %2$s", "ISO %1$d · %2$s"),
+})

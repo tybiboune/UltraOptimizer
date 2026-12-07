@@ -890,6 +890,18 @@
     <string name="long_cum_help" tools:ignore="PluralsCandidate">%1$d shots of %2$d s stacked on the phone keeping the brightest: star trails, light trails. The result grows during the series. Noise reduction off for the series (otherwise gaps in the trails), restored afterwards.</string>
     <string name="cum_total">Total</string>
     <string name="cum_sub">Each shot</string>
+    <string name="inf_stop">Focus at infinity: going to the infinity stop…</string>
+    <string name="inf_fine">Focus at infinity: fine-tuning on the stars, sharpness %1$d/100</string>
+    <string name="inf_done">focused at infinity on the stars, focus locked (MF)</string>
+    <string name="inf_none">no star measured: infinity stop kept, focus locked (MF)</string>
+    <string name="iso_test">High-ISO test</string>
+    <string name="iso_test_run">Test shot: ISO %1$d · %2$s</string>
+    <string name="iso_test_failed">The test shot could not be read</string>
+    <string name="iso_test_done">Test ISO %1$d · %2$s: %3$s. Test shot deleted from the card; pick the exposure ISO in the Long exposure tile.</string>
+    <string name="iso_set">Set: ISO %1$d · %2$s</string>
+    <string name="long_iso_test">Night: ISO test</string>
+    <string name="long_iso_head">Test ISO %1$d · %2$s: %3$s. Duration at each ISO (same aperture):</string>
+    <string name="iso_row">ISO %1$d · %2$s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
