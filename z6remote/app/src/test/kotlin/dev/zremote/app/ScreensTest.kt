@@ -1171,24 +1171,24 @@ class ScreensTest {
     fun curseursEtDefilement() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED), rec) {} } } }
-        val scale = compose.onNodeWithTag("scale_nd_shots", useUnmergedTree = true)
+        val scale = compose.onNodeWithTag("scale_stack_frames", useUnmergedTree = true)
         fun value() = scale.onParent().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
         scale.performScrollTo()
-        assertEquals("Vues : 16", value())
+        assertEquals("Vues : 20", value())
         scale.performTouchInput { swipe(Offset(centerX, centerY), Offset(centerX + 40f, centerY - 260f), 300) }
         compose.waitForIdle()
-        assertEquals("défilement vers le haut", "Vues : 16", value())
+        assertEquals("défilement vers le haut", "Vues : 20", value())
         scale.performScrollTo()
         scale.performTouchInput { swipe(Offset(width * 0.75f, centerY), Offset(width * 0.7f, centerY + 260f), 300) }
         compose.waitForIdle()
-        assertEquals("défilement vers le bas", "Vues : 16", value())
+        assertEquals("défilement vers le bas", "Vues : 20", value())
         scale.performScrollTo()
         scale.performTouchInput { swipe(Offset(centerX, centerY), Offset(width - 1f, centerY + 6f), 300) }
         compose.waitForIdle()
-        assertEquals("glissé à droite", "Vues : 64", value())
+        assertEquals("glissé à droite", "Vues : 200", value())
         scale.performTouchInput { click(Offset(2f, centerY)) }
         compose.waitForIdle()
-        assertEquals("touché à gauche", "Vues : 4", value())
+        assertEquals("touché à gauche", "Vues : 5", value())
     }
 
     /** Planche des pictogrammes des modes de prise de vue (Outils) et de leurs choix. */
