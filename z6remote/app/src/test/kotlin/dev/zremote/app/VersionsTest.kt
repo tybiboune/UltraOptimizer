@@ -168,8 +168,8 @@ class VersionsTest {
             (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains(app.getString(R.string.fusion_background))) }
             until("HDR en fond") { album.names().any { LookAlbum.parse(it)?.second == HDR } }
             vm.dismissSequence()
-            vm.startVirtualNd(4)
-            until("fin du ND virtuel") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
+            vm.startSimulatedLong(1, median = false)   // comme une pose de 1 s : 2 à 4 vues
+            until("fin de la pose longue simulée") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished }
             (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains(app.getString(R.string.fusion_background))) }
             until("ND en fond") { album.names().any { LookAlbum.parse(it)?.second == ND } }
             assertEquals(listOf(HDR, ND), album.names().mapNotNull { LookAlbum.parse(it)?.second }.sorted())
@@ -177,7 +177,8 @@ class VersionsTest {
             until("groupes dans la galerie") { vm.galleryUi.value.stacks.size == 2 }
             val g = vm.galleryUi.value
             assertEquals(setOf(HDR, ND), g.stackKinds.values.toSet())
-            assertEquals(mapOf(HDR to 3, ND to 4), g.stacks.entries.associate { (lead, m) -> g.stackKinds.getValue(lead) to m.size })
+            val sizes = g.stacks.entries.associate { (lead, m) -> g.stackKinds.getValue(lead) to m.size }
+            assertEquals(3, sizes[HDR]); assertTrue("vues ${sizes[ND]}", sizes.getValue(ND) in 2..4)
             assertEquals(setOf(app.getString(R.string.hdr_version), app.getString(R.string.nd_version)), g.versions.values.flatten().map { it.name }.toSet())
         } finally {
             vm.disconnect()
@@ -208,8 +209,8 @@ class VersionsTest {
             vm.capture()
             until("deuxième vue au montage") { vm.cameraUi.value.dexp?.let { it.ready && it.taken == 2 } == true }
             val d = vm.cameraUi.value.dexp!!
-            assertTrue(!d.moveNew && d.layer == dev.zremote.camera.DexpLayer(), "place remise à zéro pour la vue suivante")
-            assertTrue(vm.cameraUi.value.sequence !is dev.zremote.camera.SequenceStatus.Finished, "pas de fenêtre avant la dernière vue")
+            assertTrue("place remise à zéro pour la vue suivante", !d.moveNew && d.layer == dev.zremote.camera.DexpLayer())
+            assertTrue("pas de fenêtre avant la dernière vue", vm.cameraUi.value.sequence !is dev.zremote.camera.SequenceStatus.Finished)
             vm.capture()
             until("montage enregistré") { vm.cameraUi.value.sequence is dev.zremote.camera.SequenceStatus.Finished && vm.cameraUi.value.dexp == null }
             (vm.cameraUi.value.sequence as dev.zremote.camera.SequenceStatus.Finished).let { assertTrue(it.summary, it.ok && it.summary.contains("3")) }

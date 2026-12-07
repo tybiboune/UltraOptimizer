@@ -1295,9 +1295,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                         controller.lockFocus()
                         val t0 = System.currentTimeMillis()
-                        // Jusqu'à ce que l'effet soit couvert (le temps mort réel peut différer de l'estimation), deux vues au moins
+                        // Jusqu'à ce que l'effet soit couvert (le temps mort réel peut différer de l'estimation), deux vues
+                        // au moins, deux fois le plan au plus
+                        val cap = minOf(dev.zremote.camera.SimulatedLong.MAX_FRAMES, p.frames * 2)
                         controller.lightPaintFrames(s, p.iso, p.fNumber, onOpen = { i, _ -> step(i) }) { next ->
-                            !cumStop.get() && next < dev.zremote.camera.SimulatedLong.MAX_FRAMES &&
+                            !cumStop.get() && next < cap &&
                                 (next < 2 || System.currentTimeMillis() - t0 + s * 1000 <= effectS * 1000 + SIM_SLACK_MS)
                         }
                     } else {
