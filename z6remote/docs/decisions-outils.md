@@ -117,6 +117,7 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 6.4 **Toutes les commandes à tous les niveaux** (5 modes, seuil, inversion, opacité, réinitialiser).
 - 6.5 **Calque au choix** : bouton « échanger » pour déplacer soit l'image déjà prise, soit la visée.
 - 6.6 **Placement et mode de fusion propres à chaque vue**.
+- 6.7 Fin : **« Reprendre la dernière vue »** dans la fenêtre de résultat (refaire la dernière sans perdre les autres).
 
 ## 7. Déclencheur automatique
 

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Déclencheur automatique</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;display:none;overflow:auto;padding:0 12px 20px}.scr.on{display:block}
+.top{display:flex;align-items:center;gap:10px;height:50px}.top b{flex:1;font-size:19px;font-weight:500}.top .r{font-size:13px;color:#aaa;cursor:pointer}
+.lab{font-size:12px;color:#fff9;margin:10px 0 5px}
+.ch{display:flex;gap:4px;flex-wrap:wrap}.ch a{flex:1 0 auto;min-width:36px;text-align:center;padding:8px 5px;border-radius:7px;background:#ffffff12;cursor:pointer;font-size:12.5px}
+.ch a.on{background:#f2c2302e;outline:1px solid #f2c230;color:#f2c230}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}.note.o{color:#f2a530}
+.btn{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:12px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}.btn.r{background:#ff5a4f22;color:#ff8a80}.btn.s{padding:8px;font-size:13px}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+.tile{background:#1e1e1e;border-radius:12px;padding:10px 12px 12px;margin-top:10px}
+/* visée */
+.lv{position:relative;margin:0 -12px;height:267px;background:#000;touch-action:none;user-select:none}
+.lv canvas{width:100%;height:100%;display:block}
+.zone{position:absolute;border:2px dashed #f2c230;border-radius:4px;pointer-events:none;z-index:2}
+.zone span{position:absolute;left:4px;top:2px;font-size:10px;color:#f2c230;background:#000a;padding:0 4px;border-radius:3px}
+.gauge{position:absolute;right:10px;top:16px;bottom:30px;width:16px;background:#000a;border-radius:8px;z-index:3;border:1px solid #fff3}
+.gauge u{position:absolute;left:2px;right:2px;bottom:2px;border-radius:6px;background:#5bd46b}
+.gauge .thr{position:absolute;left:-8px;right:-8px;height:4px;background:#f2c230;border-radius:2px;cursor:ns-resize;box-shadow:0 0 0 6px transparent}
+.gauge .thr::after{content:attr(data-v);position:absolute;right:24px;top:-8px;font-size:10px;color:#f2c230;background:#000c;padding:1px 4px;border-radius:3px;white-space:nowrap}
+.tag{position:absolute;left:10px;top:10px;font-size:11px;background:#000a;border-radius:5px;padding:3px 7px;z-index:3}
+.hint{position:absolute;left:10px;right:40px;bottom:8px;font-size:11px;color:#fffc;text-shadow:0 1px 3px #000;z-index:3}
+.flash{position:absolute;inset:0;border:6px solid #f2c230;z-index:4;pointer-events:none;opacity:0;transition:opacity .35s}
+.white{position:absolute;inset:0;background:#fff;z-index:4;pointer-events:none;opacity:0;transition:opacity .3s}
+.veilBlack{position:absolute;inset:0;background:#000;z-index:7;display:none;flex-direction:column;align-items:center;justify-content:center;color:#666;font-size:13px;cursor:pointer;gap:6px}
+.banner{margin:10px 0 0;background:#1e1e1e;border-radius:12px;padding:12px;display:none}.banner .h{display:flex;justify-content:space-between;font-size:15px}
+.banner .m{font-size:12px;color:#aaa;line-height:1.5;margin-top:4px}.banner.test{outline:1px solid #7fb3e688}.banner.test .h{color:#9cc6f0}
+/* feuille / fenêtres */
+.veil{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end;z-index:5}.veil.on{display:flex}
+.sheet{width:100%;background:#1b1b1b;border-radius:18px 18px 0 0;padding:16px 14px 18px;max-height:88%;overflow:auto}
+.sheet h3{margin:0 0 4px;font-weight:500;font-size:17px}.sheet .sub{font-size:12px;color:#999;margin-bottom:10px}
+.ck{display:flex;gap:10px;padding:10px 0;border-top:1px solid #ffffff0f}.ck .d{flex:0 0 10px;height:10px;border-radius:50%;margin-top:5px}
+.ck.g .d{background:#5bd46b}.ck.o .d{background:#f2a530}.ck.r .d{background:#ff5a4f}.ck .t{flex:1}.ck .t b{font-weight:500;display:block}
+.ck .t span{font-size:12px;color:#aaa;line-height:1.4;display:block;margin-top:2px}.ck .t .act{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ck .t .act a{padding:7px 10px;border-radius:7px;background:#ffffff16;font-size:12px;cursor:pointer}.ck .t .act a.p{background:#f2c230;color:#111;font-weight:600}
+.small{font-size:11px;color:#888;line-height:1.45;margin-top:10px}
+.dlg{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:8}.dlg.on{display:flex}
+.dlg>div{width:330px;background:#1b1b1b;border:1px solid #fff2;border-radius:14px;padding:16px}.dlg h3{margin:0 0 6px;font-weight:500}
+.dlg p{margin:4px 0;font-size:13px;color:#bbb;line-height:1.45}
+/* galerie */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.cell{position:relative;aspect-ratio:1;border-radius:4px;overflow:hidden;cursor:pointer;background:#222}.cell canvas{width:100%;height:100%;display:block;object-fit:cover}
+.badge{position:absolute;right:4px;top:4px;font-size:10px;background:#000c;border-radius:4px;padding:1px 5px;color:#f2c230}
+.badge.l{left:4px;right:auto;color:#ffe27a}
+.view{margin:0 -12px;position:relative}.view canvas{width:100%;display:block}
+.film{display:flex;gap:4px;margin-top:8px}.film div{flex:1;position:relative;border-radius:5px;overflow:hidden;cursor:pointer;outline:1px solid transparent}
+.film div.on{outline:2px solid #f2c230}.film canvas{width:100%;display:block}
+.film .st{position:absolute;left:3px;top:2px;font-size:10px;background:#000c;border-radius:3px;padding:0 4px}
+.score{font-size:12px;color:#aaa;margin-top:8px;line-height:1.5}
+.toast{position:absolute;left:12px;right:12px;bottom:18px;background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45;display:none;z-index:6}
+</style></head><body>
+
+<div class="ctl">
+<h3>Déclencheur automatique</h3>
+<p>Maquette du bloc 7 du cahier des charges. La visée est simulée : un oiseau traverse, des éclairs, des bruits, des visages qui sourient ou clignent, un geste.</p>
+<h5>Déclenche sur</h5>
+<div id="kinds"></div>
+<h5>Boîtier simulé</h5>
+<a id="preY" onclick="setPre(true)">Capture avant déclenchement (C30) pilotable</a><a id="preN" onclick="setPre(false)">Pas pilotable à distance</a>
+<a id="nightA" onclick="setNight(!night)">Il fait nuit</a>
+<h5>Actions</h5>
+<a onclick="noise()">Faire du bruit (son)</a>
+<a onclick="check()">Lancer (contrôle avant départ)</a>
+<a onclick="veil()">Voile noir (30 s sans geste)</a>
+<a onclick="gallery()">Galerie : série « meilleure photo »</a>
+<p>Dessinez la zone en glissant sur la visée. Déplacez la ligne jaune de la jauge pour régler le seuil. « Essayer » montre les détections (bord jaune, bip) sans prendre de photo.</p>
+</div>
+
+<div class="phone">
+ <div class="scr on" id="cam">
+  <div class="top"><span>‹</span><b>Déclencheur auto</b><span class="r" id="topR"></span></div>
+  <div class="lv" id="lv"><canvas id="cv" width="400" height="267"></canvas>
+   <div class="zone" id="zone"><span>Zone surveillée</span></div>
+   <div class="gauge" id="gauge"><u id="lvl"></u><div class="thr" id="thr"></div></div>
+   <span class="tag" id="tag">Visée</span><span class="hint" id="hint"></span>
+   <div class="flash" id="flash"></div><div class="white" id="white"></div>
+   <div class="veilBlack" id="vb" onclick="this.style.display='none'"><span id="vbTxt"></span><span style="font-size:11px">Voile noir · touchez pour rallumer</span></div>
+  </div>
+  <div class="banner" id="ban"></div>
+  <div class="tile" id="tile">
+   <div class="ch" id="kindCh"></div>
+   <div id="opts"></div>
+   <div class="note" id="pre"></div>
+   <div class="row"><button class="btn q" onclick="test()">Essayer</button><button class="btn" onclick="check()">Lancer</button></div>
+  </div>
+  <div class="toast" id="toast"></div>
+ </div>
+
+ <div class="scr" id="gal">
+  <div class="top"><span onclick="show('cam')">‹</span><b>Galerie</b><span class="r">Boîtier</span></div>
+  <div class="grid" id="grid"></div>
+  <div class="toast"></div>
+  <div class="note">★ ×5 : une série de 5 vues, l'IA a gardé la meilleure en vignette. ⚡ : vue de la série d'éclairs où un éclair a été vu.</div>
+ </div>
+
+ <div class="scr" id="viewer">
+  <div class="top"><span onclick="gallery()">‹</span><b id="vTitle">Série · 5 vues</b><span class="r" onclick="delAsk()">Supprimer</span></div>
+  <div class="view"><canvas id="big" width="400" height="267"></canvas></div>
+  <div class="film" id="film"></div>
+  <div class="score" id="score"></div>
+  <div class="row"><button class="btn q" id="favBtn" onclick="setFav()">Choisir comme préférée</button></div>
+  <div class="toast"></div>
+  <div class="note">Glissez pour parcourir la série. La galerie montre la préférée : celle de l'IA, ou la vôtre si vous en choisissez une.</div>
+ </div>
+
+ <div class="veil" id="veilS"><div class="sheet" id="sheet"></div></div>
+ <div class="dlg" id="dlg"><div id="dlgBox"></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const KINDS=[['motion','Mouvement'],['lightning','Éclair'],['sound','Son'],['faces','Visages'],['gesture','Geste']];
+let kind='motion', pre=true, night=false, state='idle', thr=.45, level=0, perDet=1, pause=2, maxV=0, wait='both', who='all', gesture='up', count=3;
+let zone={x:.05,y:.06,w:.9,h:.88}, shots=0, dets=0, lastDet=0, tStart=0, boltUntil=0, noiseUntil=0, faces=[], gestT=0, countdown=0, allSince=0, marks=0;
+const W=400,H=267;
+
+/* ---------- réglage ---------- */
+function chips(host,items,cur,cb){ const d=document.createElement('div'); d.className='ch'; items.forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;if(v===cur)a.className='on';a.onclick=()=>{cb(v);ui()};d.appendChild(a)}); host.appendChild(d); }
+function lab(host,t){ const d=document.createElement('div'); d.className='lab'; d.textContent=t; host.appendChild(d) }
+function ui(){
+  $('kindCh').innerHTML=''; KINDS.forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;if(v===kind)a.className='on';a.onclick=()=>setKind(v);$('kindCh').appendChild(a)});
+  const o=$('opts'); o.innerHTML='';
+  const burst=kind==='faces'||kind==='gesture';
+  if(!burst){ lab(o,'Vues par détection'); chips(o,[[1,'1'],[3,'3'],[5,'5']],perDet,v=>perDet=v);
+    if(kind==='lightning'&&night){ lab(o,'De nuit : poses enchaînées'); chips(o,[[1,'1 s'],[2,'2 s'],[4,'4 s']],pause,v=>pause=v) }
+    else { lab(o,'Pause après une détection'); chips(o,[[0,'Aucune'],[2,'2 s'],[5,'5 s'],[30,'30 s']],pause,v=>pause=v) }
+    lab(o,'Vues au plus'); chips(o,[[0,'Sans limite'],[20,'20'],[100,'100'],[500,'500']],maxV,v=>maxV=v) }
+  if(kind==='faces'){ lab(o,'Attendre'); chips(o,[['smile','Sourire'],['eyes','Yeux ouverts'],['both','Les deux']],wait,v=>wait=v);
+    lab(o,'Visages'); chips(o,[['all','Tous'],['one','Au moins un']],who,v=>who=v) }
+  if(kind==='gesture'){ lab(o,'Geste'); chips(o,[['up','Main levée'],['both','Deux mains'],['v','V'],['ok','OK'],['heart','Cœur']],gesture,v=>gesture=v);
+    lab(o,'Compte à rebours'); chips(o,[[0,'Aucun'],[2,'2 s'],[3,'3 s'],[5,'5 s']],count,v=>count=v) }
+  const zoneOk=kind==='motion'||kind==='lightning';
+  $('zone').style.display=zoneOk?'block':'none'; placeZone();
+  $('gauge').style.display=burst?'none':'block';
+  $('hint').textContent= zoneOk?'Glissez sur la visée pour dessiner la zone · '+(zone.w>.85?'cadre entier':'touchez deux fois : cadre entier') : kind==='sound'?'Micro du téléphone':'';
+  let p='';
+  if(burst) p=`À chaque détection : <b>rafale de 5 vues sur 1 s</b>, autofocus à chaque vue, l'IA garde la meilleure.${kind==='faces'&&who==='all'?' « Tous » : si tout le monde n\'est pas prêt en même temps, la vue part au meilleur moment après 10 s.':''}`;
+  else p= kind==='lightning'&&night ? `De nuit : poses de ${pause} s enchaînées, tout est gardé ; les vues où un éclair est vu sont marquées ⚡ dans la galerie.` : `Mise au point verrouillée au départ.`;
+  if(!(kind==='lightning'&&night)) p+= pre ? `<br>Capture avant déclenchement (C30, JPEG) le temps de la série : la photo contient aussi l'instant juste avant la détection.` : `<br>Sans capture avant déclenchement : 0,2 à 0,5 s de retard (Wi-Fi).`;
+  if(night&&kind==='motion') p+=`<br><span style="color:#f2a530">De nuit, la détection de mouvement ne voit presque rien.</span>`;
+  $('pre').innerHTML=p;
+  $('thr').style.bottom=(thr*100)+'%'; $('thr').dataset.v='seuil '+Math.round(thr*100);
+  $('topR').textContent= state==='idle'?'':state==='test'?'Essai':'En cours';
+}
+function setKind(k){ kind=k; pause=k==='lightning'&&night?2:2; state==='idle'||stop(true); faces=mkFaces(); ui() }
+function setPre(b){ pre=b; $('preY').className=b?'on':''; $('preN').className=b?'':'on'; ui() }
+function setNight(b){ night=b; $('nightA').className=b?'on':''; ui() }
+function placeZone(){ const z=$('zone').style; z.left=zone.x*100+'%'; z.top=zone.y*100+'%'; z.width=zone.w*100+'%'; z.height=zone.h*100+'%' }
+KINDS.forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;a.dataset.c=v;a.onclick=()=>setKind(v);$('kinds').appendChild(a)});
+
+/* zone dessinée au doigt, seuil déplacé sur la jauge */
+let dragZ=null, dragT=false;
+$('lv').onpointerdown=e=>{ const r=$('lv').getBoundingClientRect();
+  if(e.target.id==='thr'){ dragT=true; $('lv').setPointerCapture(e.pointerId); return }
+  if(!(kind==='motion'||kind==='lightning')) return;
+  dragZ=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]; $('lv').setPointerCapture(e.pointerId) };
+$('lv').onpointermove=e=>{ const r=$('lv').getBoundingClientRect();
+  if(dragT){ const g=$('gauge').getBoundingClientRect(); thr=Math.max(.05,Math.min(.95,1-(e.clientY-g.top)/g.height)); ui(); return }
+  if(!dragZ) return; const x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height;
+  zone={x:Math.min(x,dragZ[0]),y:Math.min(y,dragZ[1]),w:Math.abs(x-dragZ[0]),h:Math.abs(y-dragZ[1])}; placeZone() };
+$('lv').onpointerup=()=>{ dragT=false; if(dragZ&&(zone.w<.08||zone.h<.08)) zone={x:.05,y:.06,w:.9,h:.88}; dragZ=null; ui() };
+$('lv').ondblclick=()=>{ zone={x:.05,y:.06,w:.9,h:.88}; ui() };
+
+/* ---------- visée simulée ---------- */
+function rnd(i){ const x=Math.sin(i*127.1)*43758.5453; return x-Math.floor(x) }
+function mkFaces(){ return [0,1,2].map(i=>({x:.28+i*.22,y:.42+(i%2)*.05,eyes:true,smile:false,t:0})) }
+faces=mkFaces();
+function drawFace(g,f,x,y,r,st){ g.fillStyle='#e3b48f'; g.beginPath(); g.arc(x,y,r,0,7); g.fill(); g.fillStyle='#4a3020'; g.beginPath(); g.arc(x,y-r*.35,r*1.02,Math.PI,0); g.fill();
+  g.strokeStyle='#222'; g.fillStyle='#222'; g.lineWidth=2;
+  [-1,1].forEach(s=>{ if(st.eyes){ g.beginPath(); g.arc(x+s*r*.38,y-r*.1,r*.1,0,7); g.fill() } else { g.beginPath(); g.moveTo(x+s*r*.38-r*.14,y-r*.1); g.lineTo(x+s*r*.38+r*.14,y-r*.1); g.stroke() } });
+  g.beginPath(); if(st.smile) g.arc(x,y+r*.25,r*.35,.15*Math.PI,.85*Math.PI); else { g.moveTo(x-r*.25,y+r*.45); g.lineTo(x+r*.25,y+r*.45) } g.stroke() }
+function ready(f){ return wait==='smile'?f.smile:wait==='eyes'?f.eyes:f.smile&&f.eyes }
+function drawScene(g,w,h,t,opt={}){
+  const k=opt.kind||kind;
+  if(k==='lightning'){ const fl=opt.bolt||(t<boltUntil);
+    g.fillStyle=fl?'#8f8fb8':night?'#070912':'#4a5266'; g.fillRect(0,0,w,h);
+    g.fillStyle=fl?'#6a6a8a':night?'#11141f':'#5d6578'; for(let i=0;i<6;i++){ g.beginPath(); g.ellipse(w*(.1+i*.17),h*.2,w*.14,h*.1,0,0,7); g.fill() }
+    if(fl){ g.strokeStyle='#fff'; g.lineWidth=2.5; g.beginPath(); let x=w*(.3+rnd(Math.floor(t))*.4), y=h*.2; g.moveTo(x,y); while(y<h*.8){ x+=(rnd(x+y)-.5)*w*.08; y+=h*.06; g.lineTo(x,y) } g.stroke() }
+    g.fillStyle='#050505'; g.fillRect(0,h*.82,w,h*.18); return }
+  const dark=opt.day?false:night;
+  let gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,dark?'#0a0d18':'#9cc4e8'); gr.addColorStop(.6,dark?'#121a24':'#d8e8c8'); gr.addColorStop(.61,dark?'#0c120c':'#5f8a46'); gr.addColorStop(1,dark?'#080c08':'#3f6a30');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  if(k==='faces'){ g.fillStyle=dark?'#151515':'#c9b79a'; g.fillRect(0,h*.62,w,h*.38);
+    const fs=opt.faces||faces; fs.forEach(f=>{ drawFace(g,f,f.x*w,f.y*h,w*.075,f); g.fillStyle='#355a8a'; g.fillRect(f.x*w-w*.08,f.y*h+w*.08,w*.16,h*.3);
+      if(!opt.faces&&state!=='idle'||!opt.faces&&state==='idle'){ g.strokeStyle=ready(f)?'#5bd46b':'#ffffff60'; g.lineWidth=2; g.strokeRect(f.x*w-w*.09,f.y*h-w*.1,w*.18,w*.2) } }); return }
+  if(k==='gesture'){ const up=opt.up!=null?opt.up:gestUp(t), x=w*.5, y=h*.45;
+    g.fillStyle='#355a8a'; g.fillRect(x-w*.05,y,w*.1,h*.32); g.fillStyle='#e3b48f'; g.beginPath(); g.arc(x,y-h*.08,w*.04,0,7); g.fill();
+    g.strokeStyle='#355a8a'; g.lineWidth=w*.022; g.lineCap='round'; g.beginPath(); g.moveTo(x-w*.05,y+h*.04); g.lineTo(x-w*.1,y+h*.2); g.stroke();
+    g.beginPath(); g.moveTo(x+w*.05,y+h*.04); if(up) g.lineTo(x+w*.1,y-h*.16); else g.lineTo(x+w*.1,y+h*.2); g.stroke();
+    if(!opt.up&&up&&state!=='idle'){ g.strokeStyle='#5bd46b'; g.lineWidth=2; g.strokeRect(x-w*.13,y-h*.26,w*.26,h*.6) } return }
+  // oiseau qui traverse (mouvement, son)
+  const bx=((t*.18)%1.6-.3)*w, by=h*(.32+.06*Math.sin(t*3));
+  g.fillStyle=dark?'#30303a':'#222'; g.beginPath(); g.ellipse(bx,by,w*.03,h*.02,0,0,7); g.fill();
+  g.beginPath(); g.moveTo(bx,by); g.lineTo(bx-w*.03,by-h*.05*Math.abs(Math.sin(t*12))); g.lineTo(bx+w*.01,by); g.fill();
+  return {bx,by} }
+function gestUp(t){ return (t%9)>6 }
+
+/* niveau mesuré */
+function measure(t,info){
+  if(kind==='motion'){ if(night) return .04+Math.random()*.05;
+    const x=info.bx/W, y=info.by/H, inz=x>zone.x&&x<zone.x+zone.w&&y>zone.y&&y<zone.y+zone.h; return inz?.6+Math.random()*.3:.05+Math.random()*.08 }
+  if(kind==='lightning') return t<boltUntil?.85+Math.random()*.1:.03+Math.random()*.05;
+  if(kind==='sound') return t<noiseUntil?.7+Math.random()*.25:.08+Math.random()*.12;
+  return 0 }
+
+/* ---------- boucle ---------- */
+let t0=performance.now(), lastFace=0;
+function loop(){ requestAnimationFrame(loop); if(!$('cam').classList.contains('on')) return;
+  const t=(performance.now()-t0)/1000;
+  if(kind==='lightning'&&t>boltUntil+2.5&&Math.random()<.012) boltUntil=t+.18;
+  if(kind==='sound'&&t>noiseUntil+4&&Math.random()<.006) noiseUntil=t+.25;
+  if(kind==='faces'&&t-lastFace>.6){ lastFace=t; faces.forEach(f=>{ f.eyes=Math.random()>.18; f.smile=Math.random()>(f.smile?.25:.6) }) }
+  const g=$('cv').getContext('2d'); const info=drawScene(g,W,H,t)||{};
+  level= level*.6+measure(t,info)*.4; $('lvl').style.height=(level*100)+'%'; $('lvl').style.background=level>thr?'#f2c230':'#5bd46b';
+  if(state==='idle'||t<lastDet) { status(t); return }
+  // détections
+  if(kind==='faces'){ const n=faces.filter(ready).length, ok=who==='all'?n===faces.length:n>0;
+    if(ok) detect(t,'Visages prêts'); else if(who==='all'&&t-allSince>10&&n>=2) detect(t,'Meilleur moment après 10 s ('+n+'/3 prêts)'); }
+  else if(kind==='gesture'){ if(gestUp(t)&&!countdown){ countdown=t+count; } if(countdown&&t>=countdown){ countdown=0; detect(t,'Geste vu') } }
+  else if(kind==='lightning'&&night){ /* poses enchaînées : chaque pose est une vue ; l'éclair marque la vue */ if(t-lastDet>=pause){ lastDet=t; if(state==='run'){ shots++; } if(t<boltUntil+pause){ marks++; if(state==='test') ping(); } } }
+  else if(level>thr) detect(t,'Détection');
+  status(t) }
+function detect(t,why){ dets++; allSince=t; lastDet=t+(kind==='faces'||kind==='gesture'?3:Math.max(pause,.8));
+  if(state==='test'){ ping(); return }
+  const n=kind==='faces'||kind==='gesture'?5:perDet; shots+=n; snapFx(n);
+  if(kind==='faces'||kind==='gesture') toast(why+' · rafale de 5 vues · analyse IA… meilleure gardée en vignette.');
+  if(maxV&&shots>=maxV){ stop(); dialog(`<h3>Déclencheur arrêté</h3><p>${shots} vues : maximum atteint.</p><p>Réglages du boîtier rétablis · transferts repris.</p><div class="row"><button class="btn q" onclick="gallery()">Galerie</button><button class="btn q" onclick="closeDlg()">Fermer</button></div><div class="small">Vibration et son à l'ouverture ; la fenêtre reste affichée jusqu'à « Fermer ».</div>`) } }
+let ac; function ping(){ $('flash').style.transition='none'; $('flash').style.opacity=1; requestAnimationFrame(()=>{ $('flash').style.transition='opacity .4s'; $('flash').style.opacity=0 });
+  try{ ac=ac||new AudioContext(); const o=ac.createOscillator(), q=ac.createGain(); o.frequency.value=880; q.gain.value=.15; o.connect(q).connect(ac.destination); o.start(); o.stop(ac.currentTime+.08) }catch(e){} }
+function snapFx(n){ let i=0; const f=()=>{ $('white').style.transition='none'; $('white').style.opacity=.8; requestAnimationFrame(()=>{ $('white').style.transition='opacity .18s'; $('white').style.opacity=0 }); if(++i<n) setTimeout(f,200) }; f() }
+function status(t){
+  if(state==='idle'){ $('ban').style.display='none'; $('tag').textContent='Visée · réglage'; return }
+  const b=$('ban'); b.style.display='block'; b.className='banner'+(state==='test'?' test':'');
+  const el=Math.floor(t-tStart), mm=Math.floor(el/60)+':'+String(el%60).padStart(2,'0');
+  let m='';
+  if(kind==='faces'){ const n=faces.filter(ready).length; m=`Visages prêts : ${n}/3${who==='all'?' · meilleur moment dans '+Math.max(0,Math.ceil(10-(t-allSince)))+' s si personne ne se décide':''}` }
+  else if(kind==='gesture') m= countdown?`Geste vu : déclenchement dans ${Math.ceil(countdown-t)} s`:'En attente du geste';
+  else if(kind==='lightning'&&night) m=`Poses de ${pause} s enchaînées · éclairs vus : ${marks}`;
+  else m=`Niveau ${Math.round(level*100)} · seuil ${Math.round(thr*100)}`;
+  $('tag').textContent= state==='test'?'Essai : aucune photo':'Surveillance';
+  b.innerHTML= state==='test'
+   ? `<div class="h"><span>Essai · ${dets} détection${dets>1?'s':''}</span><span>${mm}</span></div><div class="m">${m}<br>Bord jaune et bip à chaque détection, aucune photo. Ajustez la zone et le seuil, puis lancez.</div><div class="row"><button class="btn q s" onclick="stop()">Fin de l'essai</button><button class="btn s" onclick="stop(true);check()">Lancer</button></div>`
+   : `<div class="h"><span>${KINDS.find(k=>k[0]===kind)[1]} · ${shots} vue${shots>1?'s':''}</span><span>${mm}</span></div><div class="m">${m}${maxV?' · au plus '+maxV:''}<br><span style="color:#777">${silent().join(' · ')}</span></div><button class="btn r s" onclick="stopAsk()">Arrêter</button>`;
+  $('tile').style.display='none' }
+function stop(quiet){ state='idle'; $('tile').style.display='block'; $('ban').style.display='none'; ui() }
+function test(){ state='test'; dets=0; marks=0; tStart=(performance.now()-t0)/1000; allSince=tStart; lastDet=0; ui() }
+
+/* ---------- contrôle avant départ ---------- */
+function silent(){ const s=['obturateur électronique']; if(kind==='faces'||kind==='gesture') s.push('autofocus à chaque vue (détection du sujet)'); else s.push('mise au point verrouillée (MF)');
+  if(pre&&!(kind==='lightning'&&night)) s.push('capture avant déclenchement C30 (JPEG)'); if(kind==='lightning'&&night) s.push('pose '+pause+' s en M'); s.push('transferts en pause'); return s }
+function check(){ $('veilS').className='veil'; const out=[];
+  if(night&&kind==='motion') out.push({k:'o',b:'De nuit, la détection de mouvement ne voit presque rien',s:'La visée est trop sombre pour voir bouger un sujet. Pour un orage, choisissez « Éclair » ; sinon, éclairez la zone.',act:[['Passer en Éclair',()=>{setKind('lightning');check()},true],['Lancer quand même',go]]});
+  out.push({k:'o',b:'Surveillance longue : alimentez le boîtier',s:'Batterie 64 % : environ 3 h de surveillance. Pour un piège de plusieurs heures, branchez-le en USB-C.',act:[]});
+  let h=`<h3>Avant de lancer</h3><div class="sub">Déclencheur auto · ${KINDS.find(k=>k[0]===kind)[1]}</div>`;
+  out.forEach((it,i)=>{ h+=`<div class="ck ${it.k}"><span class="d"></span><div class="t"><b>${it.b}</b><span>${it.s}</span>${it.act.length?`<div class="act">${it.act.map((a,j)=>`<a class="${a[2]?'p':''}" onclick="act(${i},${j})">${a[0]}</a>`).join('')}</div>`:''}</div></div>` });
+  h+=`<div class="ck g"><span class="d"></span><div class="t"><b>Carte : 412 Go libres</b></div></div>`;
+  h+=`<div class="small">Réglé pour la série, rétabli à la fin : ${silent().join(' · ')} · voile noir après 30 s.</div>`;
+  h+=`<div class="row"><button class="btn q" onclick="closeSheet()">Retour</button><button class="btn" onclick="go()">Lancer</button></div>`;
+  $('sheet').innerHTML=h; $('sheet')._l=out; $('veilS').className='veil on' }
+function act(i,j){ const a=$('sheet')._l[i].act[j]; closeSheet(); a[1]() }
+function closeSheet(){ $('veilS').className='veil' }
+function go(){ closeSheet(); state='run'; shots=0; dets=0; marks=0; tStart=(performance.now()-t0)/1000; allSince=tStart; lastDet=0; ui(); toast('Réglé pour la série : '+silent().join(' · ')+'.') }
+function stopAsk(){ dialog(`<h3>Arrêter la surveillance ?</h3><p>${shots} vues prises.</p><div class="row"><button class="btn q" onclick="closeDlg()">Continuer</button><button class="btn r" onclick="closeDlg();endRun()">Arrêter</button></div>`) }
+function endRun(){ const n=shots; stop(); dialog(`<h3>Déclencheur arrêté</h3><p>${n} vues${kind==='lightning'&&night?' · '+marks+' avec un éclair (⚡ dans la galerie)':''}${kind==='faces'||kind==='gesture'?' · '+Math.round(n/5)+' séries, la meilleure de chacune en vignette':''}.</p><p>Réglages du boîtier rétablis · transferts repris.</p>
+  <div class="row"><button class="btn q" onclick="gallery()">Galerie</button><button class="btn q" onclick="closeDlg()">Fermer</button></div><div class="small">Vibration et son à l'ouverture ; la fenêtre reste affichée jusqu'à « Fermer ».</div>`) }
+function noise(){ if(kind!=='sound') setKind('sound'); noiseUntil=(performance.now()-t0)/1000+.3 }
+function veil(){ if(state==='idle') go(); $('vbTxt').textContent='Surveillance en cours · '+shots+' vues'; $('vb').style.display='flex' }
+
+/* ---------- galerie et série « meilleure photo » ---------- */
+const SERIES=[0,1,2,3,4].map(i=>mkFaces().map((f,j)=>({...f,eyes:rnd(i*7+j)>.25||i===3,smile:rnd(i*13+j)>.4||i===3})));
+let fav=null, curF=3;
+const scoreOf=fs=>fs.reduce((a,f)=>a+(f.eyes?1:0)+(f.smile?1:0),0)+(SERIES.indexOf(fs)===3?.5:0);
+const AI=SERIES.reduce((b,fs,i)=>scoreOf(fs)>scoreOf(SERIES[b])?i:b,0);
+let seriesGone=false;
+function thumb(c,i){ const g=c.getContext('2d');
+  if(i===0) drawScene(g,c.width,c.height,0,{kind:'faces',day:true,faces:SERIES[fav??AI]});
+  else if(i===2||i===5) drawScene(g,c.width,c.height,0,{kind:'lightning',bolt:true});
+  else if(i===4) drawScene(g,c.width,c.height,0,{kind:'lightning',bolt:false});
+  else drawScene(g,c.width,c.height,i*1.7,{kind:'motion',day:true}) }
+function gallery(){ closeDlg(); show('gal');
+  const items=seriesGone==='all'?[1,2,3,4,5,6,7]:[0,1,2,3,4,5,6,7];
+  $('grid').innerHTML=items.map(i=>`<div class="cell" onclick="${i===0?'openSeries()':''}"><canvas width="150" height="150" data-i="${i}"></canvas>${i===0&&seriesGone!=='keep'?'<span class="badge">★ ×5</span>':''}${i===2||i===5?'<span class="badge l">⚡</span>':''}</div>`).join('');
+  document.querySelectorAll('#grid canvas').forEach(c=>thumb(c,+c.dataset.i)) }
+function openSeries(){ if(seriesGone==='keep'){ curF=fav??AI } show('viewer'); renderViewer() }
+function renderViewer(){ const one=seriesGone==='keep', list=one?[fav??AI]:[0,1,2,3,4];
+  $('vTitle').textContent= one?'Photo':'Série · 5 vues';
+  drawScene($('big').getContext('2d'),400,267,0,{kind:'faces',day:true,faces:SERIES[curF]});
+  $('film').innerHTML=list.map(i=>`<div class="${i===curF?'on':''}" onclick="curF=${i};renderViewer()"><canvas width="80" height="53" data-i="${i}"></canvas>${i===AI?'<span class="st">IA ★</span>':''}${fav===i?'<span class="st" style="left:auto;right:3px">♥</span>':''}</div>`).join('');
+  document.querySelectorAll('#film canvas').forEach(c=>drawScene(c.getContext('2d'),80,53,0,{kind:'faces',day:true,faces:SERIES[+c.dataset.i]}));
+  const fs=SERIES[curF]; $('score').innerHTML=`Vue ${curF+1}/5 · yeux ouverts ${fs.filter(f=>f.eyes).length}/3 · sourires ${fs.filter(f=>f.smile).length}/3${curF===AI?' · <b style="color:#f2c230">choisie par l\'IA</b>':''}${fav===curF?' · <b style="color:#f2c230">votre préférée</b>':''}`;
+  $('favBtn').style.display=one?'none':'block';
+  $('favBtn').textContent= (fav??AI)===curF?'Préférée (en vignette dans la galerie)':'Choisir comme préférée' }
+function setFav(){ fav=curF===AI&&fav===null?null:curF; renderViewer(); toast('Préférée : vue '+(curF+1)+'. Elle remplace la vignette de la série dans la galerie.') }
+function delAsk(){ const one=seriesGone==='keep';
+  dialog(one?`<h3>Supprimer cette photo ?</h3><p>Elle est effacée de la carte du boîtier.</p><div class="row"><button class="btn q" onclick="closeDlg()">Annuler</button><button class="btn r" onclick="seriesGone='all';gallery()">Supprimer</button></div>`
+   :`<h3>Supprimer 5 photos ?</h3><p>Cette vignette représente une série de 5 vues. Préférée : vue ${(fav??AI)+1} (${fav!=null?'votre choix':'choix de l\'IA'}).</p>
+   <button class="btn r" onclick="seriesGone='all';gallery()">Supprimer toute la série (5 photos)</button>
+   <button class="btn q" onclick="seriesGone='keep';gallery();toast('4 photos supprimées, la préférée est gardée.')">Ne garder que la préférée (supprimer 4 photos)</button>
+   <button class="btn q" onclick="closeDlg()">Annuler</button>`) }
+
+function show(id){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id)) }
+function toast(x){ const tt=document.querySelector('.scr.on .toast')||$('toast'); tt.textContent=x; tt.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>tt.style.display='none',4200) }
+function dialog(h){ $('dlgBox').innerHTML=h; $('dlg').className='dlg on' }
+function closeDlg(){ $('dlg').className='dlg' }
+setPre(true); setNight(false); setKind('motion'); loop();
+</script></body></html>
