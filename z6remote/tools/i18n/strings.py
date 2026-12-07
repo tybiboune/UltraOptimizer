@@ -140,6 +140,11 @@ S = {
  "series_left_line": ("%1$s: %2$s (before: %3$s)", "%1$s : %2$s (avant : %3$s)"),
  "series_left_restore": ("Restore", "Rétablir"),
  "series_left_keep": ("Keep as is", "Garder ainsi"),
+ "pf_title": ("Before starting", "Avant de lancer"),
+ "pf_shots": ("shots: %1$d", "vues : %1$d"),
+ "pf_adjusted": ("Set for the sequence, restored at the end: %1$s.", "Réglé pour la série, rétabli à la fin : %1$s."),
+ "pf_back": ("Back", "Retour"),
+ "pf_launch": ("Start", "Lancer"),
  "probe_run": ("Test the camera", "Tester le boîtier"),
  "probe_running": ("Testing… %1$d %%", "Essai… %1$d %%"),
  "probe_help": ("Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.", "Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli."),
@@ -767,7 +772,7 @@ S.update({
  "seq_lp_done": ("Light painting: %1$s s exposure", "Pinceau lumineux : pose de %1$s s"),
  "lp_description": ("Drawing area", "Zone de dessin"),
 })
-LABELLED |= {"probe_running", "seq_busy_text", "trigger_faces_ready", "trigger_gesture_wait", "trigger_countdown", "lp_info", "lp_move", "seq_lp_done"}
+LABELLED |= {"pf_shots", "probe_running", "seq_busy_text", "trigger_faces_ready", "trigger_gesture_wait", "trigger_countdown", "lp_info", "lp_move", "seq_lp_done"}
 
 S.update({
     "lp_infinity": ("Infinity", "Infini"),

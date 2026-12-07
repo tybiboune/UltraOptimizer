@@ -110,6 +110,10 @@ private fun App(vm: AppViewModel) {
     (series as? dev.zremote.camera.SequenceStatus.Finished)?.let { f ->
         dev.zremote.app.ui.SeriesEndDialog(f, onGallery = { vm.dismissSequence(); vm.openGallery() }, onClose = vm::dismissSequence)
     }
+    val preflight by vm.preflight.collectAsStateWithLifecycle()
+    preflight?.let { pf ->
+        dev.zremote.app.ui.PreflightSheet(pf, onLaunch = vm::launchPreflight, onBack = vm::cancelPreflight, onOverride = vm::overridePreflight)
+    }
     val journal by vm.journalPrompt.collectAsStateWithLifecycle()
     val props by vm.controller.properties.collectAsStateWithLifecycle()
     journal?.let { entries ->

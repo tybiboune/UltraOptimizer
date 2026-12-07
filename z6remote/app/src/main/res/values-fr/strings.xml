@@ -141,6 +141,11 @@
     <string name="series_left_line">%1$s : %2$s (avant : %3$s)</string>
     <string name="series_left_restore">Rétablir</string>
     <string name="series_left_keep">Garder ainsi</string>
+    <string name="pf_title">Avant de lancer</string>
+    <string name="pf_shots" tools:ignore="PluralsCandidate">vues : %1$d</string>
+    <string name="pf_adjusted">Réglé pour la série, rétabli à la fin : %1$s.</string>
+    <string name="pf_back">Retour</string>
+    <string name="pf_launch">Lancer</string>
     <string name="probe_run">Tester le boîtier</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Essai… %1$d %%</string>
     <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli.</string>

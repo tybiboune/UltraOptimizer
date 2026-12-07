@@ -716,6 +716,12 @@ class CameraController(
         if (v != d.current) setProperty(ramp.code, v)
     }
 
+    /** Espace des cartes (contrôle avant départ) ; vide si le boîtier n'en annonce aucune. */
+    suspend fun storage(): List<StorageSpace> { val cam = cam(); return cam.storageIds().map { cam.storageInfo(it) } }
+
+    /** Niveau de batterie du boîtier (%), ou null. */
+    fun batteryPercent(): Int? = (_properties.value[Prop.BATTERY_LEVEL]?.current as? PtpValue.Num)?.value?.toInt()
+
     /**
      * Essai des capacités du boîtier ([CapabilityProbe]) : balayage des réglages, cartes, et (si [writeTest]) bascule
      * passagère de l'obturateur silencieux. Les réglages sont relus ensuite.

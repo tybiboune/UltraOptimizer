@@ -141,6 +141,11 @@
     <string name="series_left_line">%1$s: %2$s (before: %3$s)</string>
     <string name="series_left_restore">Restore</string>
     <string name="series_left_keep">Keep as is</string>
+    <string name="pf_title">Before starting</string>
+    <string name="pf_shots" tools:ignore="PluralsCandidate">shots: %1$d</string>
+    <string name="pf_adjusted">Set for the sequence, restored at the end: %1$s.</string>
+    <string name="pf_back">Back</string>
+    <string name="pf_launch">Start</string>
     <string name="probe_run">Test the camera</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Testing… %1$d %%</string>
     <string name="probe_help">Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.</string>

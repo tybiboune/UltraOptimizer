@@ -933,6 +933,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         if (!session.runner.start(title, block)) _messages.tryEmit(str(R.string.seq_busy))
     }
 
+    /** Contrôle avant départ affiché (bloc 0.1), et la série qu'il lance sur « Lancer ». */
+    val preflight = MutableStateFlow<dev.zremote.camera.Preflight?>(null)
+    private var preflightStart: (() -> Unit)? = null
+
+    /**
+     * Série précédée du contrôle avant départ : carte et batterie lues, feuille montrée seulement si une ligne n'est pas
+     * verte ; sinon la série part aussitôt. [adjusted] : réglages que l'outil change le temps de la série.
+     */
+    private fun startChecked(title: String, plan: dev.zremote.camera.SeriesPlan, adjusted: List<String> = emptyList(),
+                             block: suspend (update: (SequenceStatus.Running) -> Unit) -> String) {
+        if (session.runner.isRunning) { _messages.tryEmit(str(R.string.seq_busy)); return }
+        viewModelScope.launch {
+            val storage = try { controller.storage() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
+            val pf = dev.zremote.camera.Preflight.evaluate(title, plan, storage, controller.batteryPercent(), adjusted)
+            val start = { startSequence(title, block) }
+            if (!pf.needsSheet) start() else { preflightStart = start; preflight.value = pf }
+        }
+    }
+
+    fun launchPreflight() {
+        val pf = preflight.value ?: return
+        if (pf.blocked) return
+        preflight.value = null
+        preflightStart?.invoke(); preflightStart = null
+    }
+
+    fun cancelPreflight() { preflight.value = null; preflightStart = null }
+    fun overridePreflight(key: String) { preflight.value = preflight.value?.overridden(key) }
+
     override fun startSelfTimer(seconds: Int) = startSequence(str(R.string.seq_self_timer)) { update ->
         for (s in seconds downTo 1) { update(SequenceStatus.Running(str(R.string.seq_self_timer), str(R.string.seq_self_timer_in, s))); delay(1_000) }
         val t = controller.capture()
@@ -945,7 +974,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             _messages.tryEmit(dev.zremote.camera.Tr.t("ramp.needs_m")); return
         }
         val fmt = DateFormat.getTimeInstance(DateFormat.MEDIUM)
-        startSequence(str(R.string.seq_timelapse)) { update ->
+        val shots = plan.count.takeIf { it > 0 }
+        startChecked(str(R.string.seq_timelapse), dev.zremote.camera.SeriesPlan(shots, shots?.let { it * plan.intervalMs + plan.startDelayMs })) { update ->
             val base = controller.shotTarget()
             val r = if (!dayNight) Intervalometer(plan, base).run { p -> progress(p, fmt, update) }
                 else ramped(plan, base) { target -> Intervalometer(plan, target).run { p -> progress(p, fmt, update) } }
@@ -1004,7 +1034,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun startBracket(plan: BracketPlan, hdr: Boolean) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val title = str(R.string.seq_bracketing)
-        startSequence(title) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null)) { update ->
             val (report, handles) = collectShots {
                 controller.bracket(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
             }
@@ -1018,7 +1048,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      */
     override fun startVirtualNd(shots: Int) {
         val title = str(R.string.seq_nd)
-        startSequence(title) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(shots, null)) { update ->
             val (n, handles) = collectShots {
                 var n = 0
                 while (n < shots) {
@@ -1816,7 +1846,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun startLongExposure(seconds: Int) {
         if (seconds < 1) { _messages.tryEmit(str(R.string.seq_min_duration)); return }
-        startSequence(str(R.string.seq_long_exposure)) { update ->
+        startChecked(str(R.string.seq_long_exposure), dev.zremote.camera.SeriesPlan(1, seconds * 1_000L)) { update ->
             coroutineScope {
                 val ticker = launch {
                     for (s in 0..seconds) { update(SequenceStatus.Running(str(R.string.seq_long_exposure), "$s / $seconds s", s, seconds)); delay(1_000) }

@@ -1,10 +1,17 @@
 package dev.zremote.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.zremote.app.R
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.SequenceStatus
@@ -42,3 +49,38 @@ fun JournalDialog(entries: List<SettingsJournal.Entry>, props: Map<Int, DevicePr
         }
     }
 }
+
+/**
+ * Contrôle avant départ (bloc 0.1) : une ligne par point (vert bon, orange corrigé par l'appli, rouge à faire sur le
+ * boîtier), les réglages changés le temps de la série, puis Retour · Lancer (grisé tant qu'une ligne est rouge).
+ */
+@Composable
+fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBack: () -> Unit, onOverride: (String) -> Unit) =
+    androidx.compose.ui.window.Dialog(onDismissRequest = onBack) {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.fillMaxWidth().clip(ZShape).background(Color(0xFF141414))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), ZShape).padding(16.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            Text(stringResource(R.string.pf_title), style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(pf.title + (pf.plan.shots?.let { " · " + stringResource(R.string.pf_shots, it) } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+            pf.checks.forEach { c ->
+                val dot = when (c.level) { dev.zremote.camera.CheckLevel.OK -> OkGreen; dev.zremote.camera.CheckLevel.ADJUSTED -> Amber; dev.zremote.camera.CheckLevel.BLOCKING -> ErrorRed }
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(top = 5.dp).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+                    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                        Text(c.title, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        if (c.detail.isNotEmpty()) Text(c.detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                        c.override?.let { o -> ZButton(o, { onOverride(c.key) }, quiet = true) }
+                    }
+                }
+            }
+            if (pf.adjusted.isNotEmpty()) Text(stringResource(R.string.pf_adjusted, pf.adjusted.joinToString(" · ")),
+                style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+            ZButtons {
+                ZButton(stringResource(R.string.pf_back), onBack, androidx.compose.ui.Modifier.weight(1f))
+                ZButton(stringResource(R.string.pf_launch), onLaunch, androidx.compose.ui.Modifier.weight(1f), enabled = !pf.blocked, primary = true)
+            }
+        }
+    }
