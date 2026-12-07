@@ -737,10 +737,21 @@ class CameraController(
         return try { CapabilityProbe(target).run(writeTest, onProgress) } finally { withContext(NonCancellable) { runCatching { loadProperties(cam) } } }
     }
 
-    /** Cible de l'intervalomètre : prête quand la liaison est établie. */
-    fun shotTarget(): ShotTarget = object : ShotTarget {
+    /**
+     * Mise au point verrouillée (bloc 0.4) : un autofocus au départ (aucun si déjà en MF), puis boîtier en MF le temps de
+     * la série ; pendant une série, le journal rétablit l'asservissement à la fin. false si le passage en MF est refusé
+     * (la série part quand même, l'AF de chaque vue restant alors celui du boîtier).
+     */
+    suspend fun lockFocus(): Boolean {
+        if (Focus.snapshot(_properties.value).servo == AfServo.MANUAL) return true
+        try { autofocus() } catch (c: CancellationException) { throw c } catch (_: Throwable) { /* pas de point : on garde la MAP actuelle */ }
+        return try { setServo(AfServo.MANUAL); true } catch (c: CancellationException) { throw c } catch (_: Throwable) { false }
+    }
+
+    /** Cible de l'intervalomètre : prête quand la liaison est établie ; [autofocus] faux une fois la MAP verrouillée. */
+    fun shotTarget(autofocus: Boolean = true): ShotTarget = object : ShotTarget {
         override val ready: StateFlow<Boolean> = readyFlow
-        override suspend fun shoot(exposureMs: Long?) { if (exposureMs != null) longExposure(exposureMs) else capture() }
+        override suspend fun shoot(exposureMs: Long?) { if (exposureMs != null) longExposure(exposureMs) else capture(autofocus) }
         override suspend fun applyRamp(ramp: ExposureRamp, fraction: Double) = this@CameraController.applyRamp(ramp, fraction)
     }
 

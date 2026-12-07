@@ -34,7 +34,7 @@ data class BracketReport(val code: Int, val frames: List<BracketFrame>, val warn
  * Bracketing d'exposition. En mode M, il fait varier la vitesse ; sinon la correction d'exposition.
  * Le réglage d'origine est toujours restauré, même si la séquence est interrompue.
  */
-suspend fun CameraController.bracket(plan: BracketPlan, onFrame: (index: Int, total: Int) -> Unit = { _, _ -> }): BracketReport {
+suspend fun CameraController.bracket(plan: BracketPlan, autofocusFirst: Boolean = true, onFrame: (index: Int, total: Int) -> Unit = { _, _ -> }): BracketReport {
     plan.validate()?.let { throw IllegalArgumentException(it) }
     val props = properties.value
     val manual = (props[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value == 1L
@@ -55,7 +55,7 @@ suspend fun CameraController.bracket(plan: BracketPlan, onFrame: (index: Int, to
             val deviation = if (manual) abs(ln(actual / target) / ln(2.0)) else abs(actual - target)
             if (deviation > 0.2) warnings += Tr.t("bracket.limited", "%+.1f".format(java.util.Locale.ROOT, off), PropFormat.format(code, v))
             if (properties.value[code]?.current != v) setProperty(code, v)
-            capture(autofocus = i == 0)
+            retryOnce(i, offsets.size) { capture(autofocus = autofocusFirst && i == 0) }   // bloc 0.3 : un essai de plus, puis arrêt
             frames += BracketFrame(off, PropFormat.format(code, v))
         }
     } finally {

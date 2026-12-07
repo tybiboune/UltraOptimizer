@@ -952,6 +952,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
+    /** Ce que toute série change le temps de son exécution, pour la ligne « réglé pour la série » du contrôle. */
+    private fun seriesAdjusted(focus: Boolean): List<String> = listOfNotNull(
+        str(R.string.pf_adj_focus).takeIf { focus && dev.zremote.camera.Focus.snapshot(controller.properties.value).servo != AfServo.MANUAL },
+        str(R.string.pf_adj_transfers).takeIf { session.transfers.auto != dev.zremote.camera.AutoTransfer.OFF },
+    )
+
     fun launchPreflight() {
         val pf = preflight.value ?: return
         if (pf.blocked) return
@@ -975,8 +981,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
         val fmt = DateFormat.getTimeInstance(DateFormat.MEDIUM)
         val shots = plan.count.takeIf { it > 0 }
-        startChecked(str(R.string.seq_timelapse), dev.zremote.camera.SeriesPlan(shots, shots?.let { it * plan.intervalMs + plan.startDelayMs })) { update ->
-            val base = controller.shotTarget()
+        startChecked(str(R.string.seq_timelapse), dev.zremote.camera.SeriesPlan(shots, shots?.let { it * plan.intervalMs + plan.startDelayMs }),
+            seriesAdjusted(focus = true)) { update ->
+            val base = controller.shotTarget(autofocus = !controller.lockFocus())
             val r = if (!dayNight) Intervalometer(plan, base).run { p -> progress(p, fmt, update) }
                 else ramped(plan, base) { target -> Intervalometer(plan, target).run { p -> progress(p, fmt, update) } }
             str(R.string.seq_timelapse_done, r.done, r.missed) + (r.errors.lastOrNull()?.let { " — $it" } ?: "")
@@ -1034,9 +1041,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun startBracket(plan: BracketPlan, hdr: Boolean) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val title = str(R.string.seq_bracketing)
-        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null)) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null), seriesAdjusted(focus = true)) { update ->
+            val locked = controller.lockFocus()
             val (report, handles) = collectShots {
-                controller.bracket(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
+                controller.bracket(plan, autofocusFirst = !locked) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
             }
             report.summary() + if (hdr && report.frames.size >= 2) mergeShots(handles, HDR, title, update) else ""
         }
@@ -1048,11 +1056,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      */
     override fun startVirtualNd(shots: Int) {
         val title = str(R.string.seq_nd)
-        startChecked(title, dev.zremote.camera.SeriesPlan(shots, null)) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(shots, null), seriesAdjusted(focus = true)) { update ->
+            val locked = controller.lockFocus()
             val (n, handles) = collectShots {
                 var n = 0
                 while (n < shots) {
-                    controller.capture(autofocus = n == 0)
+                    val k = n
+                    dev.zremote.camera.retryOnce(k, shots) { controller.capture(autofocus = !locked && k == 0) }   // bloc 0.3
                     n++
                     update(SequenceStatus.Running(title, str(R.string.seq_shot_n, n, shots), n, shots))
                 }
@@ -1846,7 +1856,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun startLongExposure(seconds: Int) {
         if (seconds < 1) { _messages.tryEmit(str(R.string.seq_min_duration)); return }
-        startChecked(str(R.string.seq_long_exposure), dev.zremote.camera.SeriesPlan(1, seconds * 1_000L)) { update ->
+        startChecked(str(R.string.seq_long_exposure), dev.zremote.camera.SeriesPlan(1, seconds * 1_000L), seriesAdjusted(focus = false)) { update ->
             coroutineScope {
                 val ticker = launch {
                     for (s in 0..seconds) { update(SequenceStatus.Running(str(R.string.seq_long_exposure), "$s / $seconds s", s, seconds)); delay(1_000) }

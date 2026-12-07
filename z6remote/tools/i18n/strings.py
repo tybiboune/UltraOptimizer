@@ -145,6 +145,8 @@ S = {
  "pf_adjusted": ("Set for the sequence, restored at the end: %1$s.", "Réglé pour la série, rétabli à la fin : %1$s."),
  "pf_back": ("Back", "Retour"),
  "pf_launch": ("Start", "Lancer"),
+ "pf_adj_focus": ("focus locked (MF)", "mise au point verrouillée (MF)"),
+ "pf_adj_transfers": ("transfers paused", "transferts en pause"),
  "probe_run": ("Test the camera", "Tester le boîtier"),
  "probe_running": ("Testing… %1$d %%", "Essai… %1$d %%"),
  "probe_help": ("Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.", "Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli."),

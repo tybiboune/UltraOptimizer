@@ -266,6 +266,20 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `serie - mise au point verrouillee en MF puis retablie`() = run { ctl, _ ->
+        ctl.journal = SettingsJournal(null)
+        ctl.connect(); ctl.awaitConnected()
+        val before = Focus.snapshot(ctl.properties.value).servo
+        ctl.beginSeries()
+        assertTrue(ctl.lockFocus())
+        assertEquals(AfServo.MANUAL, Focus.snapshot(ctl.properties.value).servo)
+        ctl.capture(autofocus = false)
+        assertTrue(ctl.lockFocus())                                   // déjà en MF : rien à faire
+        ctl.endSeries()
+        assertEquals(before, Focus.snapshot(ctl.properties.value).servo)
+    }
+
+    @Test
     fun `commande sans connexion refusee`() = run { ctl, _ ->
         kotlin.test.assertFailsWith<NotConnectedException> { ctl.capture() }
     }
