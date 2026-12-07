@@ -597,7 +597,7 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("7").assertIsNotEnabled()                     // 7 × 2 IL : plus de ±5 IL de correction
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/menu_bracketing.png")
-        compose.onNodeWithText("Lancer 5 vues").performClick()
+        compose.onNodeWithText("Lancer 5 vues").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Timelapse : 14.4 s").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Intervalle : 14.4 s").assertIsDisplayed()

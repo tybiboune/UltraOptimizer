@@ -20,8 +20,8 @@ class BracketSetupTest {
     fun `combinaisons barrees avec la raison`() {
         assertNull(BracketSetup.invalid(5, 2.0, a))                       // ±4 IL
         assertTrue("±5" in BracketSetup.invalid(7, 2.0, a)!!)             // ±6 IL
-        val set = BracketSetup.invalid(5, 1.0, BracketBase(false, compEv = 3.0))!!
-        assertTrue("déjà +3" in set, set)                                  // 3 + 2 > 5
+        val set = BracketSetup.invalid(7, 1.0, BracketBase(false, compEv = 3.0))!!
+        assertTrue("déjà +3" in set, set)                                  // 3 + 3 > 5
         assertNull(BracketSetup.invalid(5, 1.0, BracketBase(false, compEv = -3.0)))
         assertTrue("1/16000" in BracketSetup.invalid(9, 3.0, m)!!)        // 1/125 × 2^-12
         assertTrue("15 min" in BracketSetup.invalid(9, 3.0, BracketBase(true, 8.0))!!)
