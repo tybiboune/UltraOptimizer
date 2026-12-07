@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Exposition multiple</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;display:none;overflow:auto;padding:0 12px 20px}.scr.on{display:block}
+.top{display:flex;align-items:center;gap:10px;height:54px}.top b{flex:1;font-size:19px;font-weight:500}.top b small{font-size:13px;color:#999;font-weight:400}
+.top .x{font-size:13px;color:#ff8a80;cursor:pointer}
+h4{margin:14px 0 6px;font-size:12px;font-weight:600;color:#fffa;letter-spacing:.04em;text-transform:uppercase}
+.tile{background:#1e1e1e;border-radius:12px;padding:12px}
+.tile .tt{display:flex;align-items:center;gap:10px;font-size:16px;margin-bottom:4px}.tile .tt i{width:28px;height:28px;border-radius:8px;background:#f2c2302a;display:flex;align-items:center;justify-content:center;font-style:normal;color:#f2c230}
+.lab{font-size:12px;color:#fff9;margin:12px 0 5px}
+.ch{display:flex;gap:4px;flex-wrap:wrap}.ch a{flex:1 0 auto;min-width:40px;text-align:center;padding:9px 6px;border-radius:7px;background:#ffffff12;cursor:pointer;font-size:13px}
+.ch a.on{background:#f2c2302e;outline:1px solid #f2c230;color:#f2c230}.ch.sm a{padding:7px 4px;font-size:12px;min-width:0}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}
+.btn{display:block;width:100%;padding:13px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:14px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}.btn.r{background:#ff5a4f22;color:#ff8a80}.btn.s{padding:8px;font-size:13px;margin-top:0}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+/* visée */
+.lv{position:relative;margin:0 -12px;height:267px;background:#000;touch-action:none;cursor:grab}
+.lv canvas{width:100%;height:100%;display:block}
+.tag{position:absolute;left:10px;top:10px;font-size:11px;background:#000a;border-radius:5px;padding:3px 7px;z-index:2}
+.hint{position:absolute;left:10px;right:10px;bottom:8px;font-size:11px;text-align:center;color:#fffc;text-shadow:0 1px 3px #000;z-index:2}
+.veilBlack{position:absolute;inset:0;background:#000;z-index:6;display:none;align-items:center;justify-content:center;color:#555;font-size:13px;cursor:pointer}
+/* calques */
+.strip{display:flex;gap:6px;margin-top:10px;align-items:stretch}
+.lay{flex:0 0 72px;background:#ffffff0d;border-radius:8px;padding:4px;cursor:pointer;font-size:11px;text-align:center;line-height:1.3;position:relative}
+.lay canvas{width:64px;height:43px;border-radius:5px;display:block}
+.lay.on{outline:1px solid #f2c230;color:#f2c230}.lay.todo{opacity:.35;cursor:default}
+.lay .live{position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:#ff5a4f}
+.swap{flex:1;display:flex;align-items:center;justify-content:center;background:#ffffff0d;border-radius:8px;cursor:pointer;font-size:12px;text-align:center;padding:4px}
+input[type=range]{width:100%;accent-color:#f2c230;margin:2px 0}
+.sl{display:flex;align-items:center;gap:8px;font-size:12px;color:#aaa;margin-top:6px}.sl span{flex:0 0 92px}.sl b{flex:0 0 34px;text-align:right;font-weight:500;color:#eee}
+.why{font-size:12px;color:#f2c230;margin-top:6px;min-height:16px}
+.shutRow{display:flex;align-items:center;gap:14px;margin-top:12px}
+.shut{width:64px;height:64px;border-radius:50%;border:4px solid #fff;cursor:pointer;background:#fff2;flex:0 0 auto}
+.shutRow .m{font-size:12px;color:#999;line-height:1.4}
+/* fenêtres */
+.dlg{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5}.dlg.on{display:flex}
+.dlg>div{width:340px;background:#1b1b1b;border:1px solid #fff2;border-radius:14px;padding:16px;max-height:94%;overflow:auto}.dlg h3{margin:0 0 6px;font-weight:500}
+.dlg p{margin:4px 0;font-size:13px;color:#bbb;line-height:1.45}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.grid canvas{width:100%;aspect-ratio:1.5;border-radius:6px;cursor:pointer;display:block}
+.small{font-size:11px;color:#888;line-height:1.45;margin-top:10px}
+.chip{position:absolute;right:10px;top:10px;z-index:3;display:none;align-items:center;gap:6px;background:#000c;color:#f2c230;border-radius:99px;padding:5px 11px 5px 7px;font-size:12px;border:1px solid #f2c23055}
+.ring{width:15px;height:15px;border-radius:50%;border:2px solid #f2c23038;border-top-color:#f2c230;animation:spin 1.1s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:absolute;left:12px;right:12px;bottom:18px;background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45;display:none;z-index:4}
+.res{width:100%;border-radius:8px;display:block;margin:10px 0 4px}
+</style></head><body>
+
+<div class="ctl">
+<h3>Exposition multiple</h3>
+<p>Maquette du bloc 6 du cahier des charges. Le mélange est réellement calculé. Sur la visée : glisser pour placer, molette pour l'échelle, Maj + molette pour tourner (pincer et tourner au doigt sur le téléphone).</p>
+<h5>Le boîtier vise</h5>
+<div id="targets"></div>
+<h5>Écrans</h5>
+<a onclick="show('set')">Réglage de l'outil</a>
+<a onclick="begin('now')">Première vue prise maintenant</a>
+<a onclick="pick()">Première vue choisie dans une galerie</a>
+<a onclick="demo2()">Après la première vue (silhouette)</a>
+<a onclick="veil()">Voile noir (30 s sans geste)</a>
+<a onclick="cancelAsk()">Annuler en cours de route</a>
+<p>Toutes les commandes à tous les niveaux. « Appliquer les réglages à la visée » est activé en silence le temps de l'outil, pour un aperçu fidèle. C'est l'utilisateur qui déclenche chaque vue, avec l'appli ou le déclencheur du boîtier.</p>
+</div>
+
+<div class="phone">
+ <div class="scr on" id="set">
+  <div class="top"><span>‹</span><b>Outils</b></div>
+  <h4>Prise de vue</h4>
+  <div class="tile">
+   <div class="tt"><i>◐</i>Exposition multiple</div>
+   <div class="lab">Nombre de vues</div><div class="ch" id="nCh"></div>
+   <div class="lab">Première vue</div>
+   <div class="ch" style="flex-direction:column"><a onclick="begin('now')">Prendre maintenant (vous déclenchez)</a><a onclick="pick('cam')">Choisir dans la galerie de l'appli</a><a onclick="pick('phone')">Choisir une photo du téléphone</a></div>
+   <div class="note">La visée montre le montage au fil des prises (aperçu), l'image finale se calcule en pleine définition après la dernière vue.</div>
+  </div>
+ </div>
+
+ <div class="scr" id="cam">
+  <div class="top"><span onclick="cancelAsk()">‹</span><b>Exposition multiple <small id="cnt"></small></b><span class="x" onclick="cancelAsk()">Annuler</span></div>
+  <div class="lv" id="lv"><canvas id="cv" width="400" height="267"></canvas><span class="tag" id="tag"></span><span class="hint" id="hint"></span>
+   <span class="chip" id="chip"><span class="ring"></span><span id="chipTxt"></span></span>
+   <div class="veilBlack" id="vb" onclick="this.style.display='none'">Voile noir : écran allumé, image masquée · touchez pour rallumer</div></div>
+  <div class="strip" id="strip"></div>
+  <div id="ctrl">
+   <div class="lab" id="modeLab">Fusion de la visée</div><div class="ch sm" id="modeCh"></div>
+   <div class="why" id="why"></div>
+   <div class="sl"><span>Opacité</span><input type="range" id="op" min="0" max="100" oninput="setP('opacity',this.value/100)"><b id="opV"></b></div>
+   <div id="silBox">
+    <div class="lab">Détourage</div><div class="ch sm" id="cutCh"></div>
+    <div class="sl" id="thrRow"><span>Bord (seuil)</span><input type="range" id="thr" min="5" max="95" oninput="setP('thr',this.value/100)"><b id="thrV"></b></div>
+    <div class="ch sm" style="margin-top:6px"><a id="invBtn" onclick="setP('inv',!cur().inv)">Inverser</a></div>
+   </div>
+   <div class="row" style="margin-top:8px"><button class="btn q s" onclick="resetSel()">Réinitialiser</button></div>
+  </div>
+  <div class="shutRow" id="shutRow"><span class="shut" onclick="shoot()" title="Déclencheur de l'appli"></span><div class="m" id="shutTxt"></div></div>
+  <div class="toast" id="toast"></div>
+ </div>
+
+ <div class="dlg" id="dlg"><div id="dlgBox"></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const W=200,H=134;                // définition de l'aperçu (le calcul final est en pleine définition)
+let N=3, target='portrait', layers=[], liveP=null, sel='live', running=false, done=false;
+const TARGETS=[['portrait','Profil sur ciel clair'],['forest','Forêt'],['city','Ville de nuit'],['flowers','Fleurs en gros plan']];
+const MODES=[['auto','Auto'],['screen','Écran'],['lighten','Éclaircir'],['average','Moyenne'],['multiply','Produit'],['silhouette','Silhouette']];
+const newP=()=>({dx:0,dy:0,sc:1,rot:0,mode:'auto',opacity:1,cut:'ai',thr:.45,inv:false});
+
+/* ---------- scènes ---------- */
+function rnd(i){ const x=Math.sin(i*127.1)*43758.5453; return x-Math.floor(x) }
+function drawScene(g,kind,w,h,t,mask){
+  if(mask){ g.fillStyle='#000'; g.fillRect(0,0,w,h); if(kind!=='portrait') return; g.fillStyle='#fff'; person(g,w,h); return }
+  if(kind==='portrait'){ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#eef3f8'); gr.addColorStop(1,'#c4d2df'); g.fillStyle=gr; g.fillRect(0,0,w,h); g.fillStyle='#17191c'; person(g,w,h) }
+  if(kind==='forest'){ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#e4efd2'); gr.addColorStop(.5,'#9ab878'); gr.addColorStop(1,'#3e5a30'); g.fillStyle=gr; g.fillRect(0,0,w,h);
+    for(let i=0;i<11;i++){ const x=(i+.3)*w/11+Math.sin(t+i)*w*.006; g.fillStyle=`rgb(${45+i*4},${38+i*3},28)`; g.fillRect(x,h*.15*rnd(i),w*.025+rnd(i+9)*w*.02,h);
+      g.fillStyle=`rgba(${60+rnd(i)*40|0},${110+rnd(i+2)*50|0},50,.85)`; g.beginPath(); g.arc(x,h*(.1+rnd(i+5)*.25),w*(.05+rnd(i+3)*.05),0,7); g.fill() } }
+  if(kind==='city'){ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#070d24'); gr.addColorStop(1,'#1f2c5c'); g.fillStyle=gr; g.fillRect(0,0,w,h);
+    for(let i=0;i<14;i++){ const x=i*w/14, bh=h*(.25+rnd(i)*.45); g.fillStyle='#05070e'; g.fillRect(x,h-bh,w/14-1,bh);
+      for(let j=0;j<18;j++) if(rnd(i*31+j)>.45){ g.fillStyle=`rgba(255,${200+rnd(j)*50|0},120,${.6+.4*Math.sin(t*2+i+j)})`; g.fillRect(x+2+(j%3)*w/50,h-bh+4+Math.floor(j/3)*h/22,w/90,h/90) } }
+    g.fillStyle='#fff8'; for(let i=0;i<30;i++){ g.fillRect(rnd(i+50)*w,rnd(i+80)*h*.4,1,1) } }
+  if(kind==='flowers'){ g.fillStyle='#24142a'; g.fillRect(0,0,w,h);
+    for(let i=0;i<9;i++){ const cx=rnd(i)*w, cy=rnd(i+7)*h, r=w*(.06+rnd(i+3)*.07)+Math.sin(t+i)*w*.003;
+      for(let p=0;p<6;p++){ g.fillStyle=i%2?'#f08ab0':'#f2a35a'; g.beginPath(); g.ellipse(cx+Math.cos(p)*r*.6,cy+Math.sin(p)*r*.6,r*.5,r*.3,p,0,7); g.fill() }
+      g.fillStyle='#ffe27a'; g.beginPath(); g.arc(cx,cy,r*.25,0,7); g.fill() } } }
+function person(g,w,h){ g.beginPath(); g.ellipse(w*.47,h*.36,w*.11,h*.22,0,0,7); g.fill();
+  g.beginPath(); g.moveTo(w*.57,h*.32); g.lineTo(w*.62,h*.42); g.lineTo(w*.565,h*.45); g.fill();
+  g.fillRect(w*.42,h*.5,w*.1,h*.2); g.beginPath(); g.ellipse(w*.46,h*1.02,w*.33,h*.33,0,Math.PI,0); g.fill() }
+
+/* ---------- calques ---------- */
+function snap(kind,t){ const c=document.createElement('canvas'); c.width=W; c.height=H; drawScene(c.getContext('2d'),kind,W,H,t);
+  const m=document.createElement('canvas'); m.width=W; m.height=H; drawScene(m.getContext('2d'),kind,W,H,t,true); return {kind,img:c,mask:m} }
+const tmp=document.createElement('canvas'); tmp.width=W; tmp.height=H; const tg=tmp.getContext('2d',{willReadFrequently:true});
+function placed(src,p){ tg.setTransform(1,0,0,1,0,0); tg.clearRect(0,0,W,H); tg.translate(W/2+p.dx,H/2+p.dy); tg.rotate(p.rot); tg.scale(p.sc,p.sc); tg.drawImage(src,-W/2,-H/2); tg.setTransform(1,0,0,1,0,0); return tg.getImageData(0,0,W,H).data }
+function lum(d,i){ return (d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255 }
+function autoMode(acc,hasPerson,d){ let s=0; for(let i=0;i<d.length;i+=16) s+=lum(d,i); const m=s/(d.length/16);   // m : luminosité de la vue qui arrive
+  if(hasPerson) return ['silhouette', 'sujet sombre sur fond clair : la vue suivante remplit la silhouette'];
+  if(m<.35) return ['screen','vue sombre : ses lumières s\'ajoutent'];
+  if(m>.65) return ['multiply','vue claire : ses sombres s\'ajoutent'];
+  return ['lighten','vue équilibrée : le plus clair des deux l\'emporte'] }
+/* empile les vues prises (+ la visée) ; chaque vue a sa fusion, sa place et ses réglages */
+function compose(list){
+  const acc=new Float32Array(W*H*4); let pmask=null, why='', filled=false; const used=[];
+  list.forEach((L,k)=>{ const d=placed(L.src.img,L.p), mk=L.src.kind==='portrait'?placed(L.src.mask,L.p):null;
+    if(k===0){ for(let i=0;i<d.length;i++) acc[i]=d[i]; pmask=mk?Float32Array.from(mk):null; return }
+    let mode=L.p.mode; if(mode==='auto'){ const a=autoMode(acc,!!pmask&&!filled,d); mode=a[0]; if(L===list[list.length-1]) why='Auto → '+MODES.find(m=>m[0]===mode)[1]+' : '+a[1] }
+    used[k]=mode; if(mode==='silhouette') filled=true;
+    for(let i=0;i<d.length;i+=4){ if(d[i+3]===0) continue;
+      let m=1; if(mode==='silhouette'){ m = L.p.cut==='ai'&&pmask ? pmask[i]/255 : Math.max(0,Math.min(1,(L.p.thr-lum(acc,i))*8+.5)); if(L.p.inv) m=1-m }
+      for(let c=0;c<3;c++){ const a=acc[i+c], b=d[i+c]; let v;
+        switch(mode){ case 'screen': v=255-(255-a)*(255-b)/255; break; case 'lighten': v=Math.max(a,b); break; case 'average': v=(a+b)/2; break;
+          case 'multiply': v=a*b/255; break; default: v=a+(b-a)*m }
+        acc[i+c]=a+(v-a)*L.p.opacity } }
+    if(mk&&pmask) for(let i=0;i<mk.length;i++) pmask[i]=Math.max(pmask[i],mk[i]) });
+  const out=new ImageData(W,H); for(let i=0;i<acc.length;i++) out.data[i]=i%4===3?255:acc[i]; return {out,why,used} }
+const small=document.createElement('canvas'); small.width=W; small.height=H;
+function paint(img,c){ small.getContext('2d').putImageData(img,0,0); const g=c.getContext('2d'); g.imageSmoothingEnabled=true; g.drawImage(small,0,0,c.width,c.height) }
+
+/* ---------- boucle de visée ---------- */
+let t0=performance.now();
+function loop(){ if(!running) return; requestAnimationFrame(loop); const t=(performance.now()-t0)/1000;
+  const live={src:snap(target,t),p:liveP};
+  const list=done?layers:[...layers,live];
+  const r=compose(list.length?list:[live]); paint(r.out,$('cv'));
+  $('why').textContent= cur().mode==='auto'&&sel==='live'&&layers.length ? r.why : '';
+  const lc=document.querySelector('#lay-live canvas'); if(lc){ const g=lc.getContext('2d'); g.drawImage(live.src.img,0,0,lc.width,lc.height) } }
+
+/* ---------- interface ---------- */
+function cur(){ return sel==='live'?liveP:layers[sel].p }
+function setP(k,v){ cur()[k]=v; ui() }
+function ui(){
+  const k=layers.length; $('cnt').textContent= done?'· montage final':`· vue ${Math.min(k+1,N)}/${N}`;
+  $('tag').textContent= done?'Montage':k?'Montage en direct · aperçu':'Visée';
+  $('hint').textContent= done?'':k?(sel==='live'?'Glisser · pincer · tourner : déplace la visée sur le montage':'Glisser · pincer · tourner : déplace la vue '+(sel+1)):'Cadrez la première vue, puis déclenchez';
+  // calques
+  let h=layers.map((L,i)=>`<div class="lay ${sel===i?'on':''}" onclick="sel=${i};ui()"><canvas width="64" height="43" id="lay-${i}"></canvas>Vue ${i+1}<br>${i?MODES.find(m=>m[0]===L.p.mode)[1]:'Base'}</div>`).join('');
+  if(!done) h+=`<div class="lay ${sel==='live'?'on':''}" id="lay-live" onclick="sel='live';ui()"><span class="live"></span><canvas width="64" height="43"></canvas>Visée<br>${k?MODES.find(m=>m[0]===liveP.mode)[1]:'vue 1'}</div>`;
+  for(let i=k+(done?0:1);i<N;i++) h+=`<div class="lay todo"><canvas width="64" height="43"></canvas>Vue ${i+1}<br>à venir</div>`;
+  if(k&&!done) h+=`<div class="swap" onclick="sel=sel==='live'?layers.length-1:'live';ui()">⇄<br>Échanger<br><span style="color:#888">${sel==='live'?'déplacer la vue '+k:'déplacer la visée'}</span></div>`;
+  $('strip').innerHTML=h;
+  layers.forEach((L,i)=>{ const g=$('lay-'+i).getContext('2d'); g.drawImage(L.src.img,0,0,64,43) });
+  // commandes
+  const p=cur(), base=sel!=='live'&&sel===0, first=!k&&sel==='live';
+  $('ctrl').style.display= first?'none':'block';
+  $('modeLab').textContent= sel==='live'?`Fusion de la vue ${k+1} (visée)`:base?'Vue 1 : base du montage (place et opacité)':`Fusion de la vue ${sel+1}`;
+  $('modeCh').style.display= base?'none':'flex';
+  $('modeCh').innerHTML=''; MODES.forEach(([m,l])=>{ const a=document.createElement('a'); a.textContent=l; if(p.mode===m)a.className='on'; a.onclick=()=>setP('mode',m); $('modeCh').appendChild(a) });
+  $('op').value=p.opacity*100; $('opV').textContent=Math.round(p.opacity*100)+' %';
+  const sil=!base&&(p.mode==='silhouette'||(p.mode==='auto'&&layers.some(L=>L.src.kind==='portrait')));
+  $('silBox').style.display=sil?'block':'none';
+  const person=layers.slice(0,sel==='live'?k:sel).some(L=>L.src.kind==='portrait');
+  $('cutCh').innerHTML=''; [['ai',person?'IA : personne détectée':'IA : aucune personne'],['thr','Seuil de luminosité']].forEach(([v,l])=>{ const a=document.createElement('a'); a.textContent=l; if(p.cut===v)a.className='on'; if(v==='ai'&&!person) a.style.opacity=.4; a.onclick=()=>setP('cut',v); $('cutCh').appendChild(a) });
+  $('thrRow').style.display=p.cut==='thr'||!person?'flex':'none'; $('thr').value=p.thr*100; $('thrV').textContent=Math.round(p.thr*100);
+  $('invBtn').className=p.inv?'on':'';
+  $('shutRow').style.display=done?'none':'flex';
+  $('shutTxt').innerHTML= done?'':`Déclenchez la vue ${k+1}/${N} : ici ou avec le déclencheur du boîtier.${k?'<br>La vue prise garde la fusion et la place choisies ; tout reste modifiable jusqu\'au montage final.':''}`;
+}
+function resetSel(){ const p=cur(), m=p.mode; Object.assign(p,newP()); if(sel==='live') p.mode=m; ui() }
+
+/* déplacements à la souris (doigts sur le téléphone) */
+let drag=null;
+$('lv').onpointerdown=e=>{ if(!layers.length||done&&false) return; drag=[e.clientX,e.clientY]; $('lv').setPointerCapture(e.pointerId) };
+$('lv').onpointermove=e=>{ if(!drag) return; const p=cur(), k=W/400; p.dx+=(e.clientX-drag[0])*k; p.dy+=(e.clientY-drag[1])*k; drag=[e.clientX,e.clientY] };
+$('lv').onpointerup=()=>drag=null;
+$('lv').onwheel=e=>{ if(!layers.length) return; e.preventDefault(); const p=cur(); if(e.shiftKey) p.rot+=e.deltaY*.002; else p.sc=Math.max(.3,Math.min(3,p.sc*(1-e.deltaY*.001))) };
+
+/* ---------- déroulé ---------- */
+function show(id){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id)); closeDlg(); running=id==='cam'; if(running) loop() }
+function begin(how,first){ layers=[]; done=false; liveP=newP(); sel='live'; $('chip').style.display='none'; $('vb').style.display='none';
+  if(first){ layers.push({src:first,p:newP()}); liveP=newP() }
+  show('cam'); ui(); toast('Réglé le temps de l\'outil : appliquer les réglages à la visée · obturateur électronique. Rétabli à la fin.') }
+function shoot(){ if(done) return; const t=(performance.now()-t0)/1000;
+  const flash=document.createElement('div'); flash.style.cssText='position:absolute;inset:0;background:#fff;z-index:3;transition:opacity .3s'; $('lv').appendChild(flash); setTimeout(()=>flash.style.opacity=0,30); setTimeout(()=>flash.remove(),350);
+  layers.push({src:snap(target,t),p:liveP}); liveP=newP(); sel='live';
+  if(layers.length>=N) return finish();
+  ui(); toast(`Vue ${layers.length} prise. ${layers.length===1?'Visez la scène suivante (panneau de gauche) : le montage s\'affiche en direct.':'Visez la scène suivante.'}`) }
+function finish(){ done=true; sel=layers.length-1; ui(); $('chip').style.display='flex'; let q=0;
+  const s=()=>{ q+=20; $('chipTxt').textContent='Montage pleine définition · '+q+' %'; if(q<100) setTimeout(s,350); else { $('chip').style.display='none'; result() } }; s() }
+function result(){ const r=compose(layers); const c=document.createElement('canvas'); c.width=400; c.height=267; paint(r.out,c);
+  dialog(`<h3>Exposition multiple enregistrée</h3><img class="res" src="${c.toDataURL()}"><p>${layers.length} vues · ${layers.slice(1).map((L,i)=>'vue '+(i+2)+' en '+MODES.find(m=>m[0]===r.used[i+1])[1].toLowerCase()+(L.p.mode==='auto'?' (auto)':'')).join(' · ')}</p>
+   <p>Pleine définition (24 Mpx), dans la galerie du téléphone (Images/ZRemote) et dans celle de l'appli, avec ses ${layers.length} vues.</p>
+   <p class="small" style="margin:0">Réglages rétablis : appliquer les réglages à la visée.</p>
+   <div class="row"><button class="btn q" onclick="closeDlg();done=false;layers.pop();sel='live';liveP=newP();ui()">Reprendre la dernière vue</button></div>
+   <div class="row"><button class="btn q">Galerie</button><button class="btn q" onclick="closeDlg();show('set')">Fermer</button></div>
+   <div class="small">Vibration et son à l'ouverture ; la fenêtre reste affichée jusqu'à « Fermer ».</div>`) }
+function pick(src){ show('set'); const kinds=['portrait','forest','city','flowers','portrait','city'];
+  dialog(`<h3>Première vue</h3><div class="ch sm"><a class="${src!=='phone'?'on':''}" onclick="pick('cam')">Galerie de l'appli (boîtier)</a><a class="${src==='phone'?'on':''}" onclick="pick('phone')">Photos du téléphone</a></div>
+   <div class="grid">${kinds.map((k,i)=>`<canvas width="120" height="80" data-k="${k}" data-i="${i}" onclick="chosen('${k}',${i})"></canvas>`).join('')}</div>
+   <p class="small">Touchez une image : elle devient la vue 1, la visée s'ouvre pour la vue 2.</p>
+   <div class="row"><button class="btn q" onclick="closeDlg()">Retour</button></div>`);
+  document.querySelectorAll('.grid canvas').forEach(c=>drawScene(c.getContext('2d'),c.dataset.k,120,80,+c.dataset.i)) }
+function chosen(k,i){ closeDlg(); begin('pick',snap(k,i)); if(k==='portrait') setTarget('forest') }
+function demo2(){ setTarget('portrait'); begin('now'); shoot(); setTarget('forest') }
+function veil(){ if(!running) demo2(); $('vb').style.display='flex' }
+function cancelAsk(){ if(!running||!layers.length){ show('set'); return }
+  dialog(`<h3>Annuler l'exposition multiple ?</h3><p>${layers.length} vue${layers.length>1?'s':''} prise${layers.length>1?'s':''} : elles restent sur la carte. Le montage est abandonné.</p>
+   <div class="row"><button class="btn q" onclick="closeDlg()">Continuer</button><button class="btn r" onclick="show('set')">Annuler</button></div>`) }
+function setTarget(t){ target=t; document.querySelectorAll('#targets a').forEach(a=>a.className=a.dataset.c===t?'on':'') }
+TARGETS.forEach(([c,l])=>{const a=document.createElement('a');a.textContent=l;a.dataset.c=c;a.onclick=()=>setTarget(c);$('targets').appendChild(a)});
+function chips(id,items,curV,cb){ $(id).innerHTML=''; items.forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;if(v===curV)a.className='on';a.onclick=()=>{cb(v);chips(id,items,v,cb)};$(id).appendChild(a)}) }
+chips('nCh',[[2,'2'],[3,'3'],[4,'4'],[5,'5']],N,v=>N=v);
+function toast(x){ $('toast').textContent=x; $('toast').style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>$('toast').style.display='none',4500) }
+function dialog(h){ $('dlgBox').innerHTML=h; $('dlg').className='dlg on' }
+function closeDlg(){ $('dlg').className='dlg' }
+setTarget('portrait');
+</script></body></html>
