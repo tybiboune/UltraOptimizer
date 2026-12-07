@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Pose longue</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;display:none;overflow:auto;padding:0 12px 20px}.scr.on{display:block}
+.top{display:flex;align-items:center;gap:10px;height:54px}.top b{flex:1;font-size:19px;font-weight:500}
+h4{margin:14px 0 6px;font-size:12px;font-weight:600;color:#fffa;letter-spacing:.04em;text-transform:uppercase}
+.tile{background:#1e1e1e;border-radius:12px;padding:12px}
+.tile .tt{display:flex;align-items:center;gap:10px;font-size:16px;margin-bottom:4px}.tile .tt i{width:28px;height:28px;border-radius:8px;background:#f2c2302a;display:flex;align-items:center;justify-content:center;font-style:normal;color:#f2c230}
+.lab{font-size:12px;color:#fff9;margin:12px 0 5px}
+.ch{display:flex;gap:4px;flex-wrap:wrap}.ch a{flex:1 0 auto;min-width:40px;text-align:center;padding:9px 6px;border-radius:7px;background:#ffffff12;cursor:pointer;font-size:13px}
+.ch a.on{background:#f2c2302e;outline:1px solid #f2c230;color:#f2c230}.ch a.off{opacity:.3;pointer-events:none}
+.ch input{flex:1 0 70px;width:70px;padding:8px;border-radius:7px;border:1px solid #ffffff30;background:#111;color:#eee;font-size:13px;text-align:center}
+.ch input.on{border-color:#f2c230;color:#f2c230}
+.sum{margin-top:12px;background:#111;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.55}
+.sum b{color:#fff;font-weight:600}.mut{color:#999;font-size:12px}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}.note.o{color:#f2a530}
+.btn{display:block;width:100%;padding:13px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:14px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}.btn.r{background:#ff5a4f22;color:#ff8a80}.btn:disabled{opacity:.35;cursor:default}
+.btn.s{padding:9px;font-size:13px;margin-top:8px}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+.aid{margin-top:10px;background:#151515;border:1px solid #ffffff14;border-radius:10px;padding:10px 12px;display:none}
+.aid h5{margin:0 0 2px;font-size:13px;font-weight:600}
+.res{margin-top:8px;font-size:13px;line-height:1.5}.res b{color:#f2c230}
+.isoT{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}.isoT td{padding:6px 4px;border-top:1px solid #ffffff10}.isoT tr{cursor:pointer}.isoT tr.on td{color:#f2c230}
+.isoT td:last-child{text-align:right;color:#888;font-size:12px}
+.thumb{height:110px;border-radius:7px;position:relative;overflow:hidden;margin-top:8px;background:radial-gradient(ellipse at 70% 10%,#2a3550,#0b0f1a 70%)}
+/* feuille / fenêtres */
+.veil{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end;z-index:4}.veil.on{display:flex}
+.sheet{width:100%;background:#1b1b1b;border-radius:18px 18px 0 0;padding:16px 14px 18px;max-height:88%;overflow:auto}
+.sheet h3{margin:0 0 4px;font-weight:500;font-size:17px}.sheet .sub{font-size:12px;color:#999;margin-bottom:10px}
+.ck{display:flex;gap:10px;padding:10px 0;border-top:1px solid #ffffff0f}.ck .d{flex:0 0 10px;height:10px;border-radius:50%;margin-top:5px}
+.ck.g .d{background:#5bd46b}.ck.o .d{background:#f2a530}.ck.r .d{background:#ff5a4f}.ck .t{flex:1}.ck .t b{font-weight:500;display:block}
+.ck .t span{font-size:12px;color:#aaa;line-height:1.4;display:block;margin-top:2px}.ck .t .act{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ck .t .act a{padding:7px 10px;border-radius:7px;background:#ffffff16;font-size:12px;cursor:pointer}.ck .t .act a.p{background:#f2c230;color:#111;font-weight:600}
+.small{font-size:11px;color:#888;line-height:1.45;margin-top:10px}
+.dlg{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5}.dlg.on{display:flex}
+.dlg>div{width:340px;background:#1b1b1b;border:1px solid #fff2;border-radius:14px;padding:16px;max-height:94%;overflow:auto}.dlg h3{margin:0 0 6px;font-weight:500}
+.dlg p{margin:4px 0;font-size:13px;color:#bbb;line-height:1.45}.dlg .err{color:#ff8a80}
+.bar{height:5px;background:#2a2a2a;border-radius:3px;margin:9px 0}.bar u{display:block;height:5px;border-radius:3px;background:#f2c230;transition:width .3s}
+/* en cours */
+.big{position:relative;height:330px;margin:0 -12px;overflow:hidden;background:#05070c}
+.big canvas{position:absolute;inset:0;width:100%;height:100%}
+.big .tag{position:absolute;left:12px;bottom:12px;font-size:11px;background:#000a;border-radius:5px;padding:3px 7px;z-index:2}
+.clock{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:2}
+.clock svg{width:190px;height:190px}.clock .t{position:absolute;text-align:center}.clock .t b{display:block;font-size:34px;font-weight:300;font-variant-numeric:tabular-nums}
+.clock .t span{font-size:12px;color:#aaa}
+.banner{margin:12px 0 0;background:#1e1e1e;border-radius:12px;padding:12px}.banner .h{display:flex;justify-content:space-between;font-size:15px}
+.banner .m{font-size:12px;color:#aaa;line-height:1.5}.banner.nr{outline:1px solid #7fb3e688}.banner.nr .h{color:#9cc6f0}
+.shut{width:64px;height:64px;border-radius:50%;border:4px solid #fff;margin:16px auto 0;cursor:pointer;display:block;background:#fff2}
+.toast{position:absolute;left:12px;right:12px;bottom:18px;background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45;display:none;z-index:4}
+.img{aspect-ratio:1.5;border-radius:8px;margin:10px 0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 70% 10%,#24304a,#090c14 70%)}
+.img canvas{width:100%;height:100%;display:block}
+</style></head><body>
+
+<div class="ctl">
+<h3>Pose longue</h3>
+<p>Maquette du bloc 4 du cahier des charges. Le temps de la pose est accéléré (1 s ici = 20 s réelles).</p>
+<h5>Boîtier simulé</h5>
+<div id="cases"></div>
+<h5>Réduction du bruit pose longue (menu du boîtier)</h5>
+<a id="nrY" onclick="setNr(true)">Activée : le boîtier respecté</a><a id="nrN" onclick="setNr(false)">Désactivée</a>
+<h5>Écrans</h5>
+<a onclick="show('set');kind='one';render()">Réglage · une pose</a>
+<a onclick="show('set');kind='cum';render()">Réglage · pose cumulée</a>
+<a onclick="aid('nd')">Aide : calcul filtre ND</a>
+<a onclick="aid('iso')">Aide : test haute ISO de nuit</a>
+<a onclick="start()">Démarrer (nuit, contrôle avant départ)</a>
+<a onclick="runOne()">Pose en cours</a>
+<a onclick="runOne(true)">Pose arrêtée avant la fin</a>
+<a onclick="runCum()">Pose cumulée en cours</a>
+<p>Jusqu'à 30 s : vitesse du boîtier (plus précise). Au-delà : pose B, durée tenue par l'appli. Arrêter avant la fin garde la photo.</p>
+</div>
+
+<div class="phone">
+ <div class="scr on" id="set">
+  <div class="top"><span>‹</span><b>Outils</b></div>
+  <h4>Prise de vue</h4>
+  <div class="tile">
+   <div class="tt"><i>◷</i>Pose longue</div>
+   <div class="ch" style="margin-top:8px" id="kindCh"></div>
+   <div id="oneBox">
+    <div class="lab">Durée de la pose</div><div class="ch" id="durCh"></div>
+    <div class="lab">Aides</div>
+    <div class="row"><button class="btn q s" onclick="aid('nd')">Avec un filtre ND</button><button class="btn q s" onclick="aid('iso')">De nuit : test ISO</button></div>
+    <div class="aid" id="aidNd">
+     <h5>Calcul filtre ND</h5>
+     <div class="mut">Vitesse mesurée sans filtre : <b style="color:#eee">1/60 s</b> (lue sur le boîtier, f/8, ISO 100)</div>
+     <div class="lab">Filtre vissé</div><div class="ch" id="ndCh"></div>
+     <div class="res" id="ndRes"></div>
+     <div class="note o">Faites le point avant de visser le filtre : l'appli verrouille la mise au point (MF) le temps de la pose.</div>
+     <div class="row"><button class="btn q s" onclick="toast('Mise au point faite · verrouillée en MF jusqu\'à la fin de la pose.')">Faire le point maintenant</button><button class="btn s" onclick="useNd()">Régler cette durée</button></div>
+    </div>
+    <div class="aid" id="aidIso">
+     <h5>Test haute ISO</h5>
+     <div class="mut">Vue d'essai courte à très haute ISO, même ouverture (f/4) : l'appli en déduit la durée à l'ISO voulue.</div>
+     <div id="isoBody"></div>
+    </div>
+   </div>
+   <div id="cumBox">
+    <div class="lab">Durée totale</div><div class="ch" id="totCh"></div>
+    <div class="lab">Pose de chaque vue</div><div class="ch" id="subCh"></div>
+    <div class="note">Les vues s'empilent sur le téléphone en gardant le plus clair : traînées d'étoiles, filés de phares. Le résultat grandit pendant la prise.</div>
+   </div>
+   <div class="sum" id="sum"></div>
+   <button class="btn" onclick="start()">Démarrer la pose</button>
+  </div>
+ </div>
+
+ <div class="scr" id="run">
+  <div class="big" id="runBig"><canvas id="cv" width="400" height="330"></canvas>
+   <div class="clock" id="clock"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#ffffff18" stroke-width="5"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#f2c230" stroke-width="5" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5" transform="rotate(-90 50 50)"/></svg>
+    <div class="t"><b id="clk">0:00</b><span id="clkSub"></span></div></div>
+   <span class="tag" id="runTag">Visée coupée pendant la pose</span>
+  </div>
+  <div class="banner" id="ban"></div>
+  <span class="shut" onclick="shutter()" title="Déclencheur de l'appli"></span>
+  <div class="toast" id="toast"></div>
+ </div>
+
+ <div class="veil" id="veil"><div class="sheet" id="sheet"></div></div>
+ <div class="dlg" id="dlg"><div id="dlgBox"></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let isoSet=100, caseId='M', nr=true, kind='one', dur=240, free='', nd=10, isoPick=800, tested=false, cumTot=1800, cumSub=30, timer=null, t=0, stopFn=null, focused=false;
+const CASES=[['M','Mode M · f/8 · ISO 100'],['A','Mode A (l\'appli passe en M)'],['Ar','Mode A, changement refusé à distance'],['MF','Objectif en MF'],
+  ['AFko','AF qui échoue (nuit sans repère)'],['night','Nuit détectée (soleil −14°)'],['batt','Batterie boîtier 22 %']];
+const DURS=[1,2,4,8,15,30,60,120,240,480,900,1800,3600];
+const NDS=[[3,'ND8'],[6,'ND64'],[10,'ND1000'],[13,'ND8000'],[15,'ND32000']];
+const STD=[1/60,1/50,1/40,1/30,1/25,1/20,1/15,1/13,1/10,1/8,1/6,1/5,1/4,.3,.4,.5,.6,.8,1,1.3,1.6,2,2.5,3,4,5,6,8,10,13,15,20,25,30];
+const num=v=>String(v).replace('.',',');
+const mmss=s=>{s=Math.round(s);return s>=3600?Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0'):s>=60?Math.floor(s/60)+' min'+(s%60?' '+String(s%60).padStart(2,'0'):''):s+' s'};
+const clk=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const fmtShut=s=>s<1?'1/'+Math.round(1/s):num(+s.toFixed(1))+' s';
+const nearStd=s=>STD.reduce((b,x)=>Math.abs(Math.log2(x/s))<Math.abs(Math.log2(b/s))?x:b);
+const now=14*60+7; const hm=m=>{m=Math.round(m)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const night=()=>caseId==='night'||caseId==='AFko';
+const hhmm0=()=>night()?22*60+41:now;
+
+function chips(id,items,cur,cb){ $(id).innerHTML=''; items.forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;if(v===cur)a.className='on';a.onclick=()=>{cb(v);render()};$(id).appendChild(a)}) }
+function render(){
+  chips('kindCh',[['one','Une pose'],['cum','Pose cumulée']],kind,v=>{kind=v});
+  $('oneBox').style.display=kind==='one'?'block':'none'; $('cumBox').style.display=kind==='cum'?'block':'none';
+  chips('durCh',DURS.map(d=>[d,d<60?d+' s':d<3600?d/60+' min':'1 h']),free?null:dur,v=>{dur=v;free=''});
+  const inp=document.createElement('input'); inp.placeholder='min:s'; inp.value=free; inp.className=free?'on':''; inp.title='Saisie libre';
+  inp.onchange=()=>{const m=inp.value.match(/^(\d+)(?::(\d{1,2}))?$/); if(m){dur=(+m[1])*(m[2]!=null?60:1)+(+(m[2]||0)); if(m[2]==null&&+m[1]>0) dur=+m[1]*60; free=inp.value;} render()};
+  $('durCh').appendChild(inp);
+  chips('ndCh',NDS.map(n=>[n[0],n[1]]),nd,v=>{nd=v});
+  const raw=Math.pow(2,nd)/60, set=raw>30.5?raw:nearStd(raw);
+  $('ndRes').innerHTML=`1/60 s × ${NDS.find(n=>n[0]===nd)[1].slice(2)} (${nd} IL) = <b>${raw>30.5?mmss(raw):fmtShut(raw)}</b>${raw<=30.5&&Math.abs(set-raw)>.05?` → <b>${fmtShut(set)}</b> au cran du boîtier le plus proche`:raw>30.5?' en pose B':''}`;
+  isoBox();
+  chips('totCh',[[300,'5 min'],[600,'10 min'],[900,'15 min'],[1800,'30 min'],[3600,'1 h'],[7200,'2 h']],cumTot,v=>{cumTot=v});
+  chips('subCh',[[10,'10 s'],[15,'15 s'],[20,'20 s'],[30,'30 s']],cumSub,v=>{cumSub=v});
+  // résumé
+  let h;
+  const t0=hhmm0();
+  if(kind==='one'){
+    const nrT=nr?dur:0, B=dur>30;
+    h=`<b>${mmss(dur)}</b> · ${B?'pose B, durée tenue par l\'appli':'vitesse du boîtier'} · f/8 · ISO ${isoSet}`;
+    h+=`<div class="mut">Fin de la pose vers ${hm(t0+dur/60)}${nr?` · puis réduction du bruit ≈ ${mmss(nrT)} (photo prête vers ${hm(t0+(dur+nrT)/60)})`:''}</div>`;
+    h+=`<div class="mut">${caseId==='MF'?'Objectif en MF : pas d\'autofocus':'Autofocus juste avant d\'ouvrir'}, puis mise au point verrouillée.</div>`;
+    if(nr) h+=`<div class="mut">Réduction du bruit activée sur le boîtier : après la pose, il prend une vue noire de même durée. Réglage du boîtier respecté.</div>`;
+  } else {
+    const n=Math.round(cumTot/(cumSub+1));
+    h=`<b>${n} vues de ${cumSub} s</b> · ${mmss(cumTot)} au total · ~1 s entre deux vues (obturateur électronique)`;
+    h+=`<div class="mut">Fin vers ${hm(t0+cumTot/60)} · carte ≈ ${num((n*0.062).toFixed(1))} Go · traînées continues</div>`;
+    if(nr) h+=`<div class="mut" style="color:#f2a530">Réduction du bruit coupée le temps de la série : sinon une vue noire après chaque vue, et des traînées en pointillés. Rétablie à la fin.</div>`;
+  }
+  $('sum').innerHTML=h;
+}
+function isoBox(){
+  if(!tested){ $('isoBody').innerHTML=`<button class="btn s" onclick="isoTest()">Prendre la vue d'essai (ISO 51200 · 4 s)</button>`; return }
+  const rows=[100,200,400,800,1600,3200,6400].map(i=>[i,4*51200/i]);
+  $('isoBody').innerHTML=`<div class="thumb" id="isoTh"></div><div class="res">Essai : ISO 51200 · 4 s · f/4 — <b>bien exposé</b> (histogramme au centre, étoiles non brûlées).</div>
+   <table class="isoT">${rows.map(([i,s])=>`<tr class="${i===isoPick?'on':''}" onclick="isoPick=${i};render()"><td>ISO ${i}</td><td>${mmss(s)}</td><td>${i<=400?'propre, très long':i<=1600?'bon compromis':'plus de bruit'}</td></tr>`).join('')}</table>
+   <div class="row"><button class="btn q s" onclick="tested=false;render()">Refaire l'essai</button><button class="btn s" onclick="useIso()">Régler ISO ${isoPick} · ${mmss(4*51200/isoPick)}</button></div>`;
+  drawStars($('isoTh'),0,1) }
+function isoTest(){ $('isoBody').innerHTML=`<div class="res">Vue d'essai en cours… ISO 51200 · 4 s</div><div class="bar"><u id="isoBar" style="width:0"></u></div>`;
+  let k=0; const s=()=>{k+=25;$('isoBar').style.width=k+'%'; if(k<100) setTimeout(s,300); else {tested=true;render()} }; s() }
+function useIso(){ isoSet=isoPick; dur=Math.round(4*51200/isoPick); free=clk(dur); $('aidIso').style.display='none'; render(); toast(`Réglé : ISO ${isoPick} · ${mmss(dur)} (pose B). La vue d'essai est supprimée de la carte.`) }
+function useNd(){ const raw=Math.pow(2,nd)/60; dur=raw>30.5?Math.round(raw):nearStd(raw); free=dur>=1?clk(dur):''; $('aidNd').style.display='none'; render(); toast('Durée réglée d\'après le filtre '+NDS.find(n=>n[0]===nd)[1]+'.') }
+function aid(w){ show('set'); kind='one'; render(); $('aidNd').style.display=w==='nd'?'block':'none'; $('aidIso').style.display=w==='iso'?'block':'none'; $(w==='nd'?'aidNd':'aidIso').scrollIntoView({block:'center'}) }
+function setCase(c){caseId=c;focused=false;document.querySelectorAll('#cases a').forEach(a=>a.className=a.dataset.c===c?'on':'');render()}
+function setNr(b){nr=b;$('nrY').className=b?'on':'';$('nrN').className=b?'':'on';render()}
+CASES.forEach(([c,l])=>{const a=document.createElement('a');a.textContent=l;a.dataset.c=c;a.onclick=()=>setCase(c);$('cases').appendChild(a)});
+
+/* ---------- démarrage : nuit puis contrôle ---------- */
+function start(){ show('set'); if(night()&&!focused) return nightAsk(); check() }
+function nightAsk(){ dialog(`<h3>Il fait nuit</h3><p>Visée très sombre, soleil 14° sous l'horizon : l'autofocus risque d'échouer.</p>
+  <p>Faire le point sur l'infini ? L'appli va en butée infini, puis affine sur l'étoile la plus brillante en mesurant la netteté sur la visée.</p>
+  <div class="row"><button class="btn q" onclick="closeDlg();focused=true;check()">Garder l'autofocus</button><button class="btn" onclick="infinity()">Point sur l'infini</button></div>`) }
+function infinity(){ let k=0; const st=['Butée infini…','Affinage sur Véga : netteté 58 %','Affinage sur Véga : netteté 84 %','Affinage sur Véga : netteté 93 %'];
+  const s=()=>{ dialog(`<h3>Point sur l'infini</h3><div class="bar"><u style="width:${(k+1)/st.length*100}%"></u></div><p>${st[k]}</p>`);
+    if(++k<st.length) timer=setTimeout(s,700); else timer=setTimeout(()=>{ focused=true; dialog(`<h3>Point fait sur l'infini</h3><p>Netteté maximale sur Véga. Mise au point verrouillée (MF) jusqu'à la fin, rétablie ensuite.</p>
+      <div class="row"><button class="btn" onclick="closeDlg();check()">Continuer</button></div>`) },700) }; s() }
+function silent(){ const s=['obturateur électronique', caseId==='MF'?'mise au point inchangée (MF)':'mise au point verrouillée (MF)'];
+  if(caseId==='A') s.push('mode M au lieu de A'); s.push('ISO auto coupé');
+  if(kind==='cum'&&nr) s.push('réduction du bruit coupée'); s.push('transferts en pause','visée coupée'); return s }
+function issues(){ const out=[], tot=kind==='one'?dur*(nr?2:1):cumTot;
+  if(caseId==='Ar') out.push({k:'r',b:'Le boîtier refuse de passer en M à distance',s:'La pose longue a besoin du mode M (et de la pose B au-delà de 30 s). Tournez le sélecteur de mode sur M : la vérification se refait seule.',act:[['C\'est fait',()=>{setCase('M');check()},true]]});
+  if(caseId==='batt'&&tot>1200) out.push({k:'r',b:`Batterie du boîtier : 22 %, environ 25 min de pose`,s:`La pose dure ${mmss(tot)}${kind==='one'&&nr?' avec la réduction du bruit':''}. Branchez le boîtier en USB-C : la vérification se refait seule.`,act:[['C\'est branché',()=>{setCase('M');check()},true]]});
+  return out }
+function check(){ const list=issues(); if(!list.length) return go();
+  let h=`<h3>Avant de lancer</h3><div class="sub">${kind==='one'?'Pose longue · '+mmss(dur):'Pose cumulée · '+mmss(cumTot)}</div>`;
+  list.forEach((it,i)=>{ h+=`<div class="ck ${it.k}"><span class="d"></span><div class="t"><b>${it.b}</b><span>${it.s}</span><div class="act">${it.act.map((a,j)=>`<a class="${a[2]?'p':''}" onclick="act(${i},${j})">${a[0]}</a>`).join('')}</div></div></div>` });
+  h+=`<div class="ck g"><span class="d"></span><div class="t"><b>Carte : 412 Go libres</b></div></div>`;
+  if(caseId!=='batt') h+=`<div class="ck g"><span class="d"></span><div class="t"><b>Batterie du boîtier : 78 %</b></div></div>`;
+  h+=`<div class="small">Réglé pour la pose, rétabli à la fin : ${silent().join(' · ')}.</div>`;
+  h+=`<div class="row"><button class="btn q" onclick="closeSheet()">Retour</button><button class="btn" disabled>Lancer</button></div>`;
+  $('sheet').innerHTML=h; $('sheet')._list=list; $('veil').className='veil on' }
+function act(i,j){ const a=$('sheet')._list[i].act[j]; closeSheet(); a[1]() }
+function closeSheet(){ $('veil').className='veil' }
+function go(){ closeSheet(); kind==='one'?runOne(false,true):runCum(true) }
+
+/* ---------- pose en cours ---------- */
+function show(id){ clearTimeout(timer); stopFn=null; document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id)); closeDlg(); closeSheet() }
+const SPEED=20;
+function setArc(f){ $('arc').style.strokeDashoffset=276.5*(1-f) }
+function runOne(early,fresh){ kind='one'; if(early&&dur<=30) dur=240; show('run'); $('clock').style.display='flex'; $('cv').style.opacity=.15; drawStars($('runBig'),0,1,true);
+  const D=dur; t=0; $('runTag').textContent='Visée coupée pendant la pose';
+  if(fresh){ if(caseId==='AFko') toast('Autofocus impossible (aucun repère) : la pose part quand même, mise au point inchangée.'); else toast('Réglé pour la pose : '+silent().join(' · ')+'.') }
+  const tick=()=>{ $('clk').textContent=clk(D-t); $('clkSub').textContent='restantes sur '+mmss(D); setArc(t/D);
+    $('ban').className='banner';
+    $('ban').innerHTML=`<div class="h"><span>${D>30?'Pose B':'Pose'} · ${mmss(D)}</span><span>${clk(t)}</span></div><div class="bar"><u style="width:${t/D*100}%"></u></div>
+     <div class="m">Fin vers ${hm(hhmm0()+D/60)}${nr?' · puis réduction du bruit ≈ '+mmss(D):''}<br><span style="color:#777">M · f/8 · ISO ${isoSet} · MAP verrouillée · transferts en pause</span></div>
+     ${D>30?'<button class="btn r" onclick="earlyStop()">Arrêter maintenant (photo gardée)</button>':'<div class="m" style="margin-top:8px">Vitesse du boîtier : la pose ne peut pas être écourtée.</div>'}`;
+    if(early&&t>=Math.min(D*.55,133)) return earlyStop(true);
+    if(t>=D) return nr?nrPhase(D,D):doneOne(D);
+    stopFn=()=>{t=Math.min(D,t+SPEED/4);tick()}; timer=setTimeout(stopFn,250) };
+  tick() }
+function nrPhase(D,left){ $('clkSub').textContent='réduction du bruit'; $('clk').textContent=clk(left); setArc(1-left/D); $('arc').style.stroke='#9cc6f0';
+  $('ban').className='banner nr';
+  $('ban').innerHTML=`<div class="h"><span>Réduction du bruit</span><span>${mmss(left)} restantes</span></div><div class="bar"><u style="width:${(1-left/D)*100}%;background:#9cc6f0"></u></div>
+   <div class="m">La pose est faite. Le boîtier prend une vue noire de même durée pour retirer le bruit. Ne l'éteignez pas ; il ne répond pas pendant ce temps.</div>`;
+  if(left<=0){ $('arc').style.stroke='#f2c230'; return doneOne(D) }
+  stopFn=null; timer=setTimeout(()=>nrPhase(D,Math.max(0,left-SPEED/4)),250) }
+function earlyStop(auto){ clearTimeout(timer); const at=Math.round(t);
+  dialog(`<h3>Pose arrêtée à ${mmss(at)}</h3><div class="img" id="rImg"></div><p>Photo gardée : ${mmss(at)} au lieu de ${mmss(dur)}, environ ${num((Math.log2(dur/Math.max(at,1))).toFixed(1))} IL plus sombre.</p><p>Réglages du boîtier rétablis · transferts repris.</p>
+   <div class="row"><button class="btn q">Voir la photo</button><button class="btn q" onclick="closeDlg();show('set')">Fermer</button></div>
+   <div class="small">Vibration et son à l'ouverture ; la fenêtre reste affichée jusqu'à « Fermer ».</div>`); drawStars($('rImg'),0,1) }
+function doneOne(D){ dialog(`<h3>Pose terminée</h3><div class="img" id="rImg"></div><p>${mmss(D)} · f/8 · ISO ${isoSet}${nr?' · bruit réduit par le boîtier':''}</p><p>Réglages du boîtier rétablis · transferts repris.</p>
+   <div class="row"><button class="btn q">Voir dans la galerie</button><button class="btn q" onclick="closeDlg();show('set')">Fermer</button></div>
+   <div class="small">Vibration et son à l'ouverture ; la fenêtre reste affichée jusqu'à « Fermer ».</div>`); drawStars($('rImg'),0,1) }
+function shutter(){ if(!stopFn) return; if(kind==='one'&&dur<=30) return toast('Pose en cours : fin dans '+clk(dur-t)+'.'); clearTimeout(timer); const f=stopFn;
+  dialog(`<h3>${kind==='one'?'Pose en cours':'Pose cumulée en cours'}</h3><p>Le déclencheur est pris (${clk(t)} écoulées). Arrêter maintenant ? ${kind==='one'?'La photo est gardée.':'Les vues déjà empilées sont gardées.'}</p>
+   <div class="row"><button class="btn q" onclick="closeDlg();resume()">Continuer</button><button class="btn r" onclick="${kind==='one'?'earlyStop()':'doneCum(true)'}">Arrêter</button></div>`); window.resume=f }
+
+/* ---------- pose cumulée ---------- */
+function runCum(fresh){ kind='cum'; show('run'); $('clock').style.display='none'; $('cv').style.opacity=1; $('runTag').textContent='Aperçu de l\'empilement · plus clair gardé';
+  if(fresh) toast('Réglé pour la série : '+silent().join(' · ')+'.');
+  const n=Math.round(cumTot/(cumSub+1)); let k=0; const g=$('cv').getContext('2d'); g.clearRect(0,0,400,330); t=0;
+  const tick=()=>{ k++; t=k*(cumSub+1); drawStars($('runBig'),k-1,k,false,true);
+    $('ban').className='banner';
+    $('ban').innerHTML=`<div class="h"><span>Pose cumulée · vue ${k}/${n}</span><span>${clk(t)} / ${mmss(cumTot)}</span></div><div class="bar"><u style="width:${k/n*100}%"></u></div>
+     <div class="m">Vues de ${cumSub} s, empilées au fil de l'eau · fin vers ${hm(hhmm0()+cumTot/60)}<br><span style="color:#777">M · électronique · MAP verrouillée · réduction du bruit coupée · transferts en pause</span></div>
+     <button class="btn r" onclick="shutter()">Arrêter (vues gardées)</button>`;
+    if(k>=n) return doneCum();
+    stopFn=tick; timer=setTimeout(tick,Math.max(60,6000/n)) };
+  tick() }
+function doneCum(stopped){ clearTimeout(timer); const n=Math.round(cumTot/(cumSub+1)), k=Math.round(t/(cumSub+1));
+  dialog(`<h3>${stopped?'Pose cumulée arrêtée':'Pose cumulée terminée'}</h3><div class="img"><canvas id="rc" width="400" height="267"></canvas></div>
+   <p>${stopped?k+'/'+n:n} vues de ${cumSub} s · ${mmss(k*(cumSub+1))} empilées · plus clair gardé</p>
+   <p>Image finale en pleine définition calculée en fond (témoin sur la visée) · les ${k} vues restent sur la carte.</p><p>Réglages du boîtier rétablis · transferts repris.</p>
+   <div class="row"><button class="btn q">Voir dans la galerie</button><button class="btn q" onclick="closeDlg();show('set')">Fermer</button></div>
+   <div class="small">Vibration et son à l'ouverture ; la fenêtre reste affichée jusqu'à « Fermer ».</div>`);
+  const src=$('cv'), c=$('rc').getContext('2d'); c.fillStyle='#090c14'; c.fillRect(0,0,400,267); c.drawImage(src,0,0,400,330,0,0,400,267) }
+
+/* ---------- ciel simulé ---------- */
+const STARS=[...Array(170)].map((_,i)=>{const r=Math.pow(Math.random(),.7)*420, a=Math.random()*6.283;return{r,a,b:.35+Math.random()*.65*(i%9?1:1.6)}});
+function drawStars(host,k0,k1,dimOnly,accum){
+  let cv=host.tagName==='CANVAS'?host:host.querySelector('canvas');
+  if(!cv){ cv=document.createElement('canvas'); cv.width=400; cv.height=267; host.appendChild(cv) }
+  const g=cv.getContext('2d'), W=cv.width, H=cv.height, px=W*.68, py=H*.12;
+  if(!accum){ g.fillStyle='#070a12'; g.fillRect(0,0,W,H) }
+  g.globalCompositeOperation='lighten';
+  const step=.012; STARS.forEach(s=>{ const a0=s.a+k0*step, a1=s.a+k1*step;
+    g.strokeStyle=`rgba(255,${235-s.b*40|0},${210+s.b*40|0},${s.b})`; g.lineWidth=s.b>1?1.8:1.1; g.beginPath();
+    if(k1-k0<=1&&!accum){ g.arc(px+Math.cos(a0)*s.r,py+Math.sin(a0)*s.r*.9,s.b>1?1.6:1,0,7); g.fillStyle=g.strokeStyle; g.fill() }
+    else { g.ellipse(px,py,s.r,s.r*.9,0,a0,a1); g.stroke() } });
+  g.globalCompositeOperation='source-over';
+  g.fillStyle='#030405'; g.beginPath(); g.moveTo(0,H); g.lineTo(0,H*.78); g.quadraticCurveTo(W*.3,H*.66,W*.55,H*.8); g.quadraticCurveTo(W*.8,H*.9,W,H*.74); g.lineTo(W,H); g.fill();
+  g.fillRect(W*.2,H*.6,3,H*.2); g.beginPath(); g.arc(W*.2+1.5,H*.6,12,0,7); g.fill() }
+
+function toast(x){ $('toast').textContent=x; $('toast').style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>$('toast').style.display='none',4500);
+  if(!$('run').classList.contains('on')){ const tt=document.createElement('div'); tt.className='toast'; tt.style.display='block'; tt.textContent=x; $('set').appendChild(tt); setTimeout(()=>tt.remove(),4000) } }
+function dialog(h){ $('dlgBox').innerHTML=h; $('dlg').className='dlg on' }
+function closeDlg(){ $('dlg').className='dlg' }
+setCase('M'); setNr(true);
+</script></body></html>
