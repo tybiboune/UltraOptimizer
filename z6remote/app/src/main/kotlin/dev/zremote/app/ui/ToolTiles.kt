@@ -60,8 +60,8 @@ private fun ev(e: Double) = when (e) { 1.0 / 3 -> "⅓"; 2.0 / 3 -> "⅔"; else 
 
 /**
  * Séquences, en tuiles du menu rapide : réglées par crans (sous-réglages) et lancées par l'action de départ, sans
- * quitter la visée. Les mêmes tuiles composent la page Outils. Retardateur, timelapse et bracketing pour tous ; pose
- * longue et empilement de mises au point dès le mode Avancé. [onStarted] : après un lancement.
+ * quitter la visée. Les mêmes tuiles composent la page Outils. Retardateur, timelapse, bracketing, double exposition et
+ * pinceau lumineux pour tous ; pose longue et empilement de mises au point dès le mode Avancé. [onStarted] : après un lancement.
  */
 @Composable
 internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit): List<MenuTile> {
@@ -165,8 +165,8 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             start = MenuOption(stringResource(R.string.nd_start), enabled = canStart) { actions.startVirtualNd(nd); onStarted() })
     }
 
-    if (advanced) {
-        // Double exposition : première vue prise maintenant, ou choisie (galerie de l'appli, photos du téléphone) ;
+    run {
+        // Double exposition (tous niveaux, bloc 0.12) : première vue prise maintenant, ou choisie (galerie de l'appli, photos du téléphone) ;
         // mélange en direct sur la visée, puis seconde vue (déclencheur de l'appli ou du boîtier)
         val active = ui.dexp != null
         tiles += MenuTile("dexp", "exp", stringResource(R.string.menu_dexp), if (active) "●" else null, glyph = DexpGlyph, enabled = on, cycle = false, active = active,
@@ -224,8 +224,8 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             start = MenuOption(stringResource(R.string.auto_start), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max, people); onStarted() })
     }
 
-    if (advanced) {
-        // Pinceau lumineux synchronisé : dessin sur la visée figée, puis pose B guidée
+    run {
+        // Pinceau lumineux synchronisé (tous niveaux, bloc 0.12) : dessin sur la visée figée, puis pose B guidée
         tiles += MenuTile("lp", "exp", stringResource(R.string.menu_lp), null, glyph = LightPaintGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.lp_title), hint = stringResource(R.string.lp_help),
             start = MenuOption(stringResource(R.string.lp_open), enabled = canStart) { actions.openLightPainting(); onStarted() })

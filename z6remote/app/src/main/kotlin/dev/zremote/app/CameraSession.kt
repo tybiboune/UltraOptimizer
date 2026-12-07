@@ -78,6 +78,8 @@ data class Settings(
     val phonePriority: Boolean = true,
     /** Position du téléphone inscrite dans les JPEG enregistrés sur le téléphone. */
     val geotag: Boolean = false,
+    /** Obturateur électronique réglé par l'appli à chaque connexion (bloc 0.13) ; sinon le boîtier garde le sien. */
+    val electronicShutter: Boolean = true,
 )
 
 /**
@@ -124,6 +126,7 @@ class CameraSession(private val app: Application) {
             ),
             phonePriority = prefs.getBoolean("phonePriority", true),
             geotag = prefs.getBoolean("geotag", false),
+            electronicShutter = prefs.getBoolean("electronicShutter", true),
         ),
     )
 
@@ -138,7 +141,7 @@ class CameraSession(private val app: Application) {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority); putBoolean("geotag", s.geotag)
+            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority); putBoolean("geotag", s.geotag); putBoolean("electronicShutter", s.electronicShutter)
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
             putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
@@ -567,6 +570,12 @@ class CameraSession(private val app: Application) {
         // Fin de série ou erreur (bloc 0.10) : vibration et son, même téléphone en poche ; la fenêtre reste à l'écran
         scope.launch {
             runner.status.collect { st -> if (st is dev.zremote.camera.SequenceStatus.Finished) alertSeriesEnd(st.ok) }
+        }
+        // Connexion : obturateur électronique (bloc 0.13), hors série en cours
+        scope.launch {
+            controller.state.collect { st ->
+                if (st is ControllerState.Connected && settings.value.electronicShutter && !runner.isRunning) runCatching { controller.setElectronicShutter(true) }
+            }
         }
         // Connexion : réglages laissés modifiés par une série (bloc 0.6, 0.7). Série interrompue dans cette session
         // (liaison perdue) : rétablis aussitôt ; laissés par une session morte de l'appli : on demande d'abord.

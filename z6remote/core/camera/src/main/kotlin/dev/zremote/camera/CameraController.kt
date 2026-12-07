@@ -716,6 +716,19 @@ class CameraController(
         if (v != d.current) setProperty(ramp.code, v)
     }
 
+    /**
+     * Obturateur électronique (bloc 0.13 : zéro usure, zéro vibration) par la prise de vue silencieuse (0xD315,
+     * libgphoto2 ; à confirmer par l'essai des capacités). Rend false si le boîtier ne permet pas de le régler à distance.
+     */
+    suspend fun setElectronicShutter(on: Boolean): Boolean {
+        val d = _properties.value[NikonProp.SILENT_PHOTOGRAPHY] ?: return false
+        if (!d.writable) return false
+        val v = PtpValue.Num(if (on) 1 else 0)
+        if (d.current == v) return true
+        if (d.allowedValues()?.contains(v) == false) return false
+        return try { setProperty(NikonProp.SILENT_PHOTOGRAPHY, v); true } catch (c: CancellationException) { throw c } catch (_: Throwable) { false }
+    }
+
     /** Espace des cartes (contrôle avant départ) ; vide si le boîtier n'en annonce aucune. */
     suspend fun storage(): List<StorageSpace> { val cam = cam(); return cam.storageIds().map { cam.storageInfo(it) } }
 

@@ -148,6 +148,13 @@
     <string name="pf_launch">Lancer</string>
     <string name="pf_adj_focus">mise au point verrouillée (MF)</string>
     <string name="pf_adj_transfers">transferts en pause</string>
+    <string name="shutter_type">Obturateur</string>
+    <string name="shutter_elec">Électronique</string>
+    <string name="shutter_mech">Celui du boîtier</string>
+    <string name="shutter_elec_help">Électronique : aucune usure, aucune vibration, réglé à chaque connexion. Les scènes Sport et Animaux repassent en mécanique (sujets rapides).</string>
+    <string name="shutter_mech_scene">Obturateur mécanique : %1$s</string>
+    <string name="shutter_elec_refused">Le boîtier ne laisse pas l’appli changer le type d’obturateur</string>
+    <string name="veil_hint">Écran éteint pour la batterie · touchez pour revoir la visée</string>
     <string name="probe_run">Tester le boîtier</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Essai… %1$d %%</string>
     <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli.</string>

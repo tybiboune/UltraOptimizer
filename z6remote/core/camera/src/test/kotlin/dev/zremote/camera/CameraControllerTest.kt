@@ -280,6 +280,16 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `obturateur electronique - prise de vue silencieuse`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        assertTrue(ctl.setElectronicShutter(true))
+        assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.SILENT_PHOTOGRAPHY))
+        assertTrue(ctl.setElectronicShutter(true))                    // déjà réglé
+        assertTrue(ctl.setElectronicShutter(false))
+        assertEquals(PtpValue.Num(0), sim.camera.current(NikonProp.SILENT_PHOTOGRAPHY))
+    }
+
+    @Test
     fun `commande sans connexion refusee`() = run { ctl, _ ->
         kotlin.test.assertFailsWith<NotConnectedException> { ctl.capture() }
     }

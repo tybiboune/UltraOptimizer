@@ -178,6 +178,7 @@ data class CameraUi(
     /** Priorité des commandes voulue (téléphone) et obtenue du boîtier (vrai : téléphone, faux : boîtier, null : pas de bascule). */
     val phonePriority: Boolean = true,
     val geotag: Boolean = false,
+    val electronicShutter: Boolean = true,
     /** Double exposition en cours (première vue choisie), sinon null. */
     val dexp: DexpUi? = null,
     /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
@@ -374,6 +375,8 @@ interface CameraActions {
     fun setPhonePriority(on: Boolean) {}
     /** Géolocalisation des photos par le téléphone. */
     fun setGeotag(on: Boolean) {}
+    /** Obturateur électronique réglé par l'appli à chaque connexion (bloc 0.13). */
+    fun setElectronicShutter(on: Boolean) {}
     /** Double exposition : [fromHandle] première vue (photo de la carte), sinon une vue prise maintenant. */
     fun startDoubleExposure(fromHandle: Int? = null) {}
     /** Double exposition à partir d'une photo existante : choisie dans la galerie de l'appli, ou ([phone]) du téléphone. */

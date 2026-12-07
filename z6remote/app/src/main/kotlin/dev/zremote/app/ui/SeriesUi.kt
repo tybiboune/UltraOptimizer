@@ -2,14 +2,19 @@ package dev.zremote.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.zremote.app.R
@@ -84,3 +89,27 @@ fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBac
             }
         }
     }
+
+/**
+ * Voile noir des outils qui lisent la visée (bloc 0.8 : déclencheur auto, double exposition) : l'écran reste allumé
+ * (visée lue en continu), puis devient noir après 30 s pour la batterie ; un toucher le rallume pour 30 s. Pas de voile
+ * pendant le pinceau lumineux : l'écran du téléphone peut servir de pinceau.
+ */
+@Composable
+fun SeriesVeil(ui: CameraUi) {
+    val seq = ui.sequence as? SequenceStatus.Running
+    val autoTitle = stringResource(R.string.seq_auto)
+    val dexpTitle = stringResource(R.string.dexp_title)
+    val readsView = seq != null && ui.lightPaint == null && (seq.title == autoTitle || seq.title == dexpTitle)
+    if (!readsView) return
+    var dark by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var wake by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(wake) { dark = false; kotlinx.coroutines.delay(30_000); dark = true }
+    if (dark) androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxSize().background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { wake++ } }.padding(bottom = 48.dp),
+        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+    ) {
+        Text(stringResource(R.string.veil_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.3f))
+    }
+}

@@ -264,6 +264,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
             diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
+            electronicShutter = s.electronicShutter,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -585,7 +586,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun step(code: Int, delta: Int) = launchAction(str(R.string.act_setting)) { controller.step(code, delta) }
     override fun set(code: Int, value: PtpValue) = launchAction(str(R.string.act_setting)) { controller.setProperty(code, value) }
-    override fun applyScene(scene: Scene) = launchAction(scene.name) { _messages.tryEmit(controller.applyScene(scene).summary()) }
+    override fun applyScene(scene: Scene) = launchAction(scene.name) {
+        _messages.tryEmit(controller.applyScene(scene).summary())
+        // Bloc 0.13 : sujets rapides (déformation de l'obturateur électronique) en mécanique, signalé ; électronique sinon
+        if (session.settings.value.electronicShutter) {
+            val fast = scene.id == "sport" || scene.id == "animals"
+            if (controller.setElectronicShutter(!fast) && fast) _messages.tryEmit(str(R.string.shutter_mech_scene, scene.name))
+        }
+    }
+
+    override fun setElectronicShutter(on: Boolean) {
+        session.updateSettings { it.copy(electronicShutter = on) }
+        if (isConnected) launchAction(str(R.string.act_setting)) {
+            if (!controller.setElectronicShutter(on)) _messages.tryEmit(str(R.string.shutter_elec_refused))
+        }
+    }
     override fun setLevel(level: UiLevel) = session.updateSettings { it.copy(level = level) }
     override fun setHandling(handling: Handling) = session.updateSettings { it.copy(handling = handling) }
 

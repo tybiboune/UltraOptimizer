@@ -54,6 +54,13 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
             ZNote(stringResource(when { refused -> R.string.control_refused; ui.phonePriority -> R.string.control_phone_hint; else -> R.string.control_camera_hint }),
                 error = refused)
         }
+        ZSection(stringResource(R.string.shutter_type)) {
+            ZChoices(listOf(
+                MenuOption(stringResource(R.string.shutter_elec), ui.electronicShutter) { actions.setElectronicShutter(true) },
+                MenuOption(stringResource(R.string.shutter_mech), !ui.electronicShutter) { actions.setElectronicShutter(false) },
+            ))
+            ZNote(stringResource(R.string.shutter_elec_help))
+        }
         ZSection(stringResource(R.string.auto_transfer_phone)) { AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer) }
         ZSection(stringResource(R.string.geotag)) {
             ZChoices(listOf(
