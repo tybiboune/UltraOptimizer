@@ -321,6 +321,7 @@ S.update({
  "stack_fusing": ("Merging %1$d/%2$d", "Fusion %1$d/%2$d"),
  "stack_fused": (" — merged image saved (%1$s Mpx), in the gallery with the first shot", " — image fusionnée enregistrée (%1$s Mpx), dans la galerie avec la première vue"),
  "stack_fuse_failed": (" — merge failed: %1$s", " — fusion impossible : %1$s"),
+ "fusion_background": (" — merging on the phone, the camera is free", " — fusion en cours sur le téléphone, le boîtier est libre"),
  "stack_fusion_version": ("Focus merge", "Fusion"),
  "seq_min_duration": ("Minimum duration: 1 s", "Durée minimale : 1 s"),
  "seq_long_exposure": ("Long exposure", "Pose longue"),
@@ -436,7 +437,7 @@ S.update({
 })
 
 # Libellé suivi d'un nombre (« en échec : 2 ») : forme invariable, correcte quel que soit le nombre.
-LABELLED = {"trigger_level", "viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
+LABELLED = {"trigger_level", "trigger_view_lost", "viewer_stack_shot", "viewer_stack_merged", "stack_fusing", "studio_uploads", "seq_timelapse_done", "diag_stats", "studio_status_failed", "seq_missed", "studio_status_upload", "clipped", "last_capture", "seq_shot_pos", "seq_shot_n", "seq_burst_n"}
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
@@ -742,6 +743,7 @@ S.update({
  "auto_countdown": ("Countdown", "Compte à rebours"),
  "trigger_faces_ready": ("Faces ready: %1$d / %2$d · shots: %3$d", "Visages prêts : %1$d / %2$d · vues : %3$d"),
  "trigger_gesture_wait": ("Waiting for the gesture · %1$d %% · shots: %2$d", "En attente du geste · %1$d %% · vues : %2$d"),
+ "trigger_view_lost": ("View lost: paused until it is back · shots: %1$d", "Visée perdue : en pause jusqu'à son retour · vues : %1$d"),
  "trigger_countdown": ("Gesture seen: shooting in %1$d s", "Geste vu : déclenchement dans %1$d s"),
  "detector_failed": ("Face and pose recognition unavailable on this phone", "Reconnaissance des visages et des poses indisponible sur ce téléphone"),
  "menu_lp": ("Light painting", "Pinceau lumineux"),

@@ -1061,7 +1061,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val (report, handles) = collectShots {
                 controller.bracket(plan, autofocusFirst = !locked) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
             }
-            report.summary() + if (hdr && report.frames.size >= 2) mergeShots(handles, HDR, title, update) else ""
+            report.summary() + if (hdr && report.frames.size >= 2) mergeInBackground(handles, HDR, title) else ""
         }
     }
 
@@ -1083,7 +1083,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 }
                 n
             }
-            plural(R.plurals.seq_script_done, n, n) + if (n >= 2) mergeShots(handles, ND, title, update) else ""
+            plural(R.plurals.seq_script_done, n, n) + if (n >= 2) mergeInBackground(handles, ND, title) else ""
         }
     }
 
@@ -1161,12 +1161,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 }
                 update(SequenceStatus.Running(title, text, shots, maxShots.takeIf { it > 0 }))
             }
+            // Visée perdue (bloc 0.8 : plus d'image depuis VIEW_LOST_MS, écran quitté, visée coupée) : vibration, pause,
+            // puis reprise au retour des images, sur une nouvelle référence
+            var lost = false
+            var since = android.os.SystemClock.elapsedRealtime()
+            fun nextFrame(prev: Bitmap?): Bitmap? {
+                val b = lastLive
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (b == null || b === prev) {
+                    if (!lost && now - since > VIEW_LOST_MS) {
+                        lost = true
+                        session.nudge(false)
+                        update(SequenceStatus.Running(title, str(R.string.trigger_view_lost, shots), shots, maxShots.takeIf { it > 0 }))
+                    }
+                    return null
+                }
+                since = now
+                if (lost) {
+                    lost = false
+                    session.nudge(true)
+                    if (smart != null) smart.reset() else t = basic()
+                    status(true)
+                }
+                return b
+            }
             suspend fun fire() {
                 controller.capture(autofocus = false)
                 shots++
                 status(true)
                 delay(cooldownMs)
                 if (smart != null) smart.reset() else t = basic() // nouvelle référence : la visée a pu changer pendant la prise
+                since = android.os.SystemClock.elapsedRealtime()   // la visée reprend après la prise
             }
             status(true)
             if (kind == TriggerKind.SOUND) {
@@ -1187,8 +1212,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     var src: Bitmap? = null
                     while (more()) {
                         delay(30)
-                        val b = lastLive
-                        if (b == null || b === src) continue
+                        val b = nextFrame(src) ?: continue
                         src = b
                         val now = android.os.SystemClock.elapsedRealtime()
                         val hit = if (kind == TriggerKind.FACE) smart.feedFaces(detector.faces(b), now)
@@ -1210,8 +1234,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 var src: Bitmap? = null
                 while (more()) {
                     delay(15)
-                    val b = lastLive
-                    if (b == null || b === src) continue
+                    val b = nextFrame(src) ?: continue
                     src = b
                     val img = withContext(Dispatchers.Default) { LookImaging.luma(b) } ?: continue
                     if (t!!.feed(img)) fire() else status()
@@ -1954,11 +1977,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun startFocusStack(plan: FocusStackPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val title = str(R.string.seq_focus_stack)
-        startSequence(title) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null)) { update ->
             val (report, handles) = collectShots {
                 controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
             }
-            report.summary() + if (report.frames >= 2) mergeShots(handles, FUSION, title, update) else ""
+            report.summary() + if (report.frames >= 2) mergeInBackground(handles, FUSION, title) else ""
         }
     }
 
@@ -1968,6 +1991,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * enregistrée comme version de la première vue, et la galerie montre la série comme une seule photo.
      * Mémoire insuffisante : nouvel essai à demi-définition.
      */
+    /**
+     * Bloc 0.11b : la fusion part en fond dès la dernière vue ; la série se termine aussitôt (réglages rétablis, boîtier
+     * libre, transferts repris). Témoin de calcul pendant la fusion, fenêtre de résultat à la fin (ou message d'échec).
+     */
+    private fun mergeInBackground(handles: List<Int>, kind: String, title: String): String {
+        viewModelScope.launch {
+            val before = _processDone.value
+            val r = mergeShots(handles, kind, title) { }
+            if (_processDone.value === before && r.isNotBlank()) _messages.tryEmit(r.removePrefix(" — "))   // échec avant le calcul
+        }
+        return str(R.string.fusion_background)
+    }
+
     private suspend fun mergeShots(handles: List<Int>, kind: String, title: String, update: (SequenceStatus.Running) -> Unit): String = try {
         val infos = handles.distinct().map { it to controller.objectInfo(it) }
         val jpegs = infos.filter { it.second.format == ObjectFormat.JPEG }
@@ -2458,6 +2494,8 @@ private val FUSE_LADDER = intArrayOf(8256, 4536, 3024, 1512)
 /** Qualité JPEG des images calculées. */
 private const val MERGED_QUALITY = 97
 private const val MIC_RATE = 16_000
+/** Déclencheur auto : sans image de visée depuis ce délai, la visée est perdue (pause). */
+private const val VIEW_LOST_MS = 3_000L
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
 /** Pinceau-téléphone, rythme libre : pose la plus longue (le dessin fini la referme avant). */

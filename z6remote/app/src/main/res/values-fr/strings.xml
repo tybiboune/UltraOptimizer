@@ -318,6 +318,7 @@
     <string name="stack_fusing" tools:ignore="PluralsCandidate">Fusion %1$d/%2$d</string>
     <string name="stack_fused">" — image fusionnée enregistrée (%1$s Mpx), dans la galerie avec la première vue"</string>
     <string name="stack_fuse_failed">" — fusion impossible : %1$s"</string>
+    <string name="fusion_background">" — fusion en cours sur le téléphone, le boîtier est libre"</string>
     <string name="stack_fusion_version">Fusion</string>
     <string name="seq_min_duration">Durée minimale : 1 s</string>
     <string name="seq_long_exposure">Pose longue</string>
@@ -669,6 +670,7 @@
     <string name="auto_countdown">Compte à rebours</string>
     <string name="trigger_faces_ready" tools:ignore="PluralsCandidate">Visages prêts : %1$d / %2$d · vues : %3$d</string>
     <string name="trigger_gesture_wait" tools:ignore="PluralsCandidate">En attente du geste · %1$d %% · vues : %2$d</string>
+    <string name="trigger_view_lost" tools:ignore="PluralsCandidate">Visée perdue : en pause jusqu\'à son retour · vues : %1$d</string>
     <string name="trigger_countdown" tools:ignore="PluralsCandidate">Geste vu : déclenchement dans %1$d s</string>
     <string name="detector_failed">Reconnaissance des visages et des poses indisponible sur ce téléphone</string>
     <string name="menu_lp">Pinceau lumineux</string>

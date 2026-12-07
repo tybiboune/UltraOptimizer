@@ -215,6 +215,11 @@ class CameraSession(private val app: Application) {
     /** Messages de la session pour l'interface (réglages rétablis à la reconnexion…). */
     val notes = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
 
+    /** Visée perdue (une longue vibration) ou retrouvée (une courte) : la série attend sans qu'on regarde l'écran. */
+    fun nudge(back: Boolean) {
+        runCatching { app.getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createOneShot(if (back) 120L else 500L, android.os.VibrationEffect.DEFAULT_AMPLITUDE)) }
+    }
+
     /** Deux vibrations courtes et un bip d'accord (série finie), ou deux longues et un bip grave (arrêt, erreur). */
     private suspend fun alertSeriesEnd(ok: Boolean) {
         val tone = runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull()

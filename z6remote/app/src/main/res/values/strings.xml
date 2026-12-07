@@ -318,6 +318,7 @@
     <string name="stack_fusing" tools:ignore="PluralsCandidate">Merging %1$d/%2$d</string>
     <string name="stack_fused">" — merged image saved (%1$s Mpx), in the gallery with the first shot"</string>
     <string name="stack_fuse_failed">" — merge failed: %1$s"</string>
+    <string name="fusion_background">" — merging on the phone, the camera is free"</string>
     <string name="stack_fusion_version">Focus merge</string>
     <string name="seq_min_duration">Minimum duration: 1 s</string>
     <string name="seq_long_exposure">Long exposure</string>
@@ -669,6 +670,7 @@
     <string name="auto_countdown">Countdown</string>
     <string name="trigger_faces_ready" tools:ignore="PluralsCandidate">Faces ready: %1$d / %2$d · shots: %3$d</string>
     <string name="trigger_gesture_wait" tools:ignore="PluralsCandidate">Waiting for the gesture · %1$d %% · shots: %2$d</string>
+    <string name="trigger_view_lost" tools:ignore="PluralsCandidate">View lost: paused until it is back · shots: %1$d</string>
     <string name="trigger_countdown" tools:ignore="PluralsCandidate">Gesture seen: shooting in %1$d s</string>
     <string name="detector_failed">Face and pose recognition unavailable on this phone</string>
     <string name="menu_lp">Light painting</string>
