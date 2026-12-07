@@ -77,6 +77,32 @@ class DoubleExposureTest {
     }
 
     @Test
+    fun `silhouette par detourage de la personne`() {
+        // Personne aussi claire que le fond : le seuil ne la voit pas, le détourage si
+        val a = IntArray(w * h) { gray(200) }; val b = landscape()
+        val mask = DexpMask(w / 2, h / 2, FloatArray(w / 2 * h / 2) { i ->
+            val x = i % (w / 2); val y = i / (w / 2)
+            val dx = (x - w / 4f) / 12f; val dy = (y - h / 4f) / 15f
+            if (dx * dx + dy * dy < 1f) 1f else 0f
+        })
+        assertTrue(mask.hasPerson())
+        assertTrue(!DexpMask(4, 4, FloatArray(16) { 1f }).hasPerson())
+        val base = DoubleExposure.suggest(Luma.ofArgb(w, h, a))
+        val s = DoubleExposure.suggestPerson(base)
+        assertEquals(DexpSuggestion.Reason.PERSON, s.reason)
+        val out = DoubleExposure.blend(b, w, h, a, w, h, DexpLayer(), s.settings, mask = mask)
+        val c = h / 2 * w + w / 2
+        assertTrue(abs(g(out[c]) - g(b[c])) <= 2, "dans la personne : la vue suivante")
+        assertTrue(abs(g(out[5 * w + 5]) - 200) <= 2, "dans le fond : la vue prise")
+        // Calque échangé : le détourage suit l'image déjà prise, fixe
+        val swapped = DoubleExposure.blend(a, w, h, b, w, h, DexpLayer(), s.settings, placedIsNew = true, mask = mask)
+        assertTrue(abs(g(swapped[c]) - g(b[c])) <= 2); assertTrue(abs(g(swapped[5 * w + 5]) - 200) <= 2)
+        // Sans détourage demandé : le seuil (image uniforme, pas de silhouette)
+        val plain = DoubleExposure.blend(b, w, h, a, w, h, DexpLayer(), s.settings.copy(useMask = false, threshold = 100), mask = mask)
+        assertTrue(abs(g(plain[c]) - 200) <= 2)
+    }
+
+    @Test
     fun `modes de fusion, opacite et pose`() {
         val a = IntArray(w * h) { gray(128) }; val b = IntArray(w * h) { gray(128) }
         fun one(mode: BlendMode, op: Float = 1f) = g(DoubleExposure.blend(b, w, h, a, w, h, DexpLayer(), DexpSettings(mode, op))[w * 40 + 60])

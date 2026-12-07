@@ -924,6 +924,8 @@
     <string name="dexp_swap">Swap</string>
     <string name="dexp_gesture_new">Drag · pinch · turn to place the live view, then shoot</string>
     <string name="dexp_retake">Retake the last image</string>
+    <string name="dexp_why_person">person detected: the next image fills them (AI cut-out)</string>
+    <string name="dexp_ai">AI cut-out</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

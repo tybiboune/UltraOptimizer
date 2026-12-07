@@ -90,7 +90,7 @@ private fun DexpControls(d: DexpUi, actions: CameraActions) {
             if (auto != null) BlendChip(stringResource(R.string.blend_auto), s == auto) { actions.dexpSettings(auto) }
             BlendMode.entries.forEach { m ->
                 BlendChip(stringResource(label(m)), s.mode == m && s != auto) {
-                    actions.dexpSettings(if (m == BlendMode.SILHOUETTE) s.copy(mode = m, opacity = 1f) else s.copy(mode = m))
+                    actions.dexpSettings(if (m == BlendMode.SILHOUETTE) s.copy(mode = m, opacity = 1f, useMask = d.person) else s.copy(mode = m))
                 }
             }
             BlendChip(stringResource(R.string.dexp_swap), d.moveNew) { actions.dexpSwap() }
@@ -98,9 +98,13 @@ private fun DexpControls(d: DexpUi, actions: CameraActions) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.mode == BlendMode.SILHOUETTE) {
-                Text(stringResource(R.string.dexp_threshold), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
-                ThinSlider(s.threshold.toFloat(), { actions.dexpSettings(s.copy(threshold = it.toInt())) }, Modifier.weight(1f).padding(horizontal = 8.dp).height(30.dp).testTag("dexp-threshold"),
-                    valueRange = 10f..245f)
+                // Personne détourée (bloc 6.2) : silhouette par détourage, ou par le seuil de luminosité
+                if (d.person) BlendChip(stringResource(R.string.dexp_ai), s.useMask) { actions.dexpSettings(s.copy(useMask = !s.useMask)) }
+                if (s.useMask && d.person) Box(Modifier.weight(1f)) else {
+                    Text(stringResource(R.string.dexp_threshold), Modifier.padding(start = 6.dp), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                    ThinSlider(s.threshold.toFloat(), { actions.dexpSettings(s.copy(threshold = it.toInt())) }, Modifier.weight(1f).padding(horizontal = 8.dp).height(30.dp).testTag("dexp-threshold"),
+                        valueRange = 10f..245f)
+                }
                 BlendChip(stringResource(R.string.dexp_invert), s.invert) { actions.dexpSettings(s.copy(invert = !s.invert)) }
             } else {
                 Text(stringResource(R.string.dexp_opacity), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
@@ -129,6 +133,7 @@ private fun label(m: BlendMode) = when (m) {
 }
 
 private fun reason(r: DexpSuggestion.Reason) = when (r) {
+    DexpSuggestion.Reason.PERSON -> R.string.dexp_why_person
     DexpSuggestion.Reason.SILHOUETTE_ON_LIGHT -> R.string.dexp_why_sil_light
     DexpSuggestion.Reason.SILHOUETTE_ON_DARK -> R.string.dexp_why_sil_dark
     DexpSuggestion.Reason.DARK -> R.string.dexp_why_dark

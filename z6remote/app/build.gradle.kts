@@ -86,6 +86,7 @@ dependencies {
     // Déclencheur sur visages et gestes : modèles embarqués dans l'APK (hors ligne, sans services Google)
     implementation(libs.mlkit.face)
     implementation(libs.mlkit.pose)
+    implementation(libs.mlkit.selfie)          // exposition multiple : détourage des personnes (bloc 6.2)
     implementation(libs.camerax.camera2)       // pinceau lumineux : la caméra frontale suit la lumière
     implementation(libs.camerax.lifecycle)
     implementation(libs.mediapipe.vision)   // doigts (V, OK, cœur) : 21 points par main

@@ -26,20 +26,50 @@ data class DexpLayer(val cx: Float = .5f, val cy: Float = .5f, val scale: Float 
  * Réglages : [opacity] poids de la première vue (0–1) ; [threshold] (0–255) seuil de la silhouette, [invert] silhouette
  * claire sur fond sombre.
  */
-data class DexpSettings(val mode: BlendMode = BlendMode.SCREEN, val opacity: Float = 1f, val threshold: Int = 128, val invert: Boolean = false)
+data class DexpSettings(val mode: BlendMode = BlendMode.SCREEN, val opacity: Float = 1f, val threshold: Int = 128, val invert: Boolean = false,
+                        /** Silhouette découpée par le détourage de la personne (bloc 6.2) plutôt que par le seuil. */
+                        val useMask: Boolean = false)
+
+/**
+ * Détourage d'une image (bloc 6.2) : [w] × [h] valeurs de 0 (fond) à 1 (personne), dans le cadre de l'image détourée
+ * (n'importe quelle définition : il est lu en fractions).
+ */
+class DexpMask(val w: Int, val h: Int, val v: FloatArray) {
+    init { require(v.size >= w * h && w > 0 && h > 0) }
+
+    /** Valeur au point ([u], [t]) en fractions de l'image (bilinéaire, bords prolongés). */
+    fun at(u: Float, t: Float): Float {
+        val x = (u * w - .5f).coerceIn(0f, w - 1f); val y = (t * h - .5f).coerceIn(0f, h - 1f)
+        val x0 = x.toInt(); val y0 = y.toInt(); val x1 = min(x0 + 1, w - 1); val y1 = min(y0 + 1, h - 1)
+        val fx = x - x0; val fy = y - y0
+        val top = v[y0 * w + x0] * (1 - fx) + v[y0 * w + x1] * fx
+        val bot = v[y1 * w + x0] * (1 - fx) + v[y1 * w + x1] * fx
+        return top * (1 - fy) + bot * fy
+    }
+
+    /** Une personne détourée : entre 3 % et 90 % de l'image sûrement sur elle. */
+    fun hasPerson(): Boolean {
+        val n = w * h
+        var on = 0
+        for (i in 0 until n) if (v[i] > .5f) on++
+        return on > n * .03 && on < n * .9
+    }
+}
 
 /**
  * Une vue ajoutée à l'exposition multiple (bloc 6.6) : sa place, sa fusion ; [moveNew] (bloc 6.5) : c'est la nouvelle
  * vue qui se place dans le cadre du montage déjà fait (sinon le montage se place dans le cadre de la nouvelle vue).
  */
-data class DexpStep(val layer: DexpLayer = DexpLayer(), val settings: DexpSettings = DexpSettings(), val moveNew: Boolean = false)
+data class DexpStep(val layer: DexpLayer = DexpLayer(), val settings: DexpSettings = DexpSettings(), val moveNew: Boolean = false,
+                    /** Détourage du montage au moment de la vue (silhouette « personne »), null : aucun. */
+                    val mask: DexpMask? = null)
 
 /** Image ARGB [w] × [h]. */
 class DexpImage(val w: Int, val h: Int, val px: IntArray) { init { require(px.size >= w * h) } }
 
 /** Mode conseillé d'après la première vue, et pourquoi. */
 data class DexpSuggestion(val settings: DexpSettings, val reason: Reason) {
-    enum class Reason { SILHOUETTE_ON_LIGHT, SILHOUETTE_ON_DARK, DARK, BRIGHT, BALANCED }
+    enum class Reason { PERSON, SILHOUETTE_ON_LIGHT, SILHOUETTE_ON_DARK, DARK, BRIGHT, BALANCED }
 }
 
 /** Double exposition calculée sur le téléphone, en direct sur la visée comme en pleine définition. */
@@ -76,6 +106,10 @@ object DoubleExposure {
         }
     }
 
+    /** Conseil quand une personne est détourée (bloc 6.2) : la vue suivante la remplit. */
+    fun suggestPerson(base: DexpSuggestion): DexpSuggestion =
+        DexpSuggestion(base.settings.copy(mode = BlendMode.SILHOUETTE, opacity = 1f, invert = false, useMask = true), DexpSuggestion.Reason.PERSON)
+
     /** Seuil d'Otsu (séparation optimale des sombres et des clairs), placé à mi-chemin des deux classes. */
     fun otsu(hist: IntArray, n: Int): Int {
         var total = 0.0; for (v in 0..255) total += v.toDouble() * hist[v]
@@ -97,9 +131,9 @@ object DoubleExposure {
      */
     fun step(acc: DexpImage, shot: DexpImage, step: DexpStep, accSpare: Boolean = false, shotSpare: Boolean = false): DexpImage =
         if (!step.moveNew) DexpImage(shot.w, shot.h, blend(shot.px, shot.w, shot.h, acc.px, acc.w, acc.h, step.layer, step.settings,
-            out = if (shotSpare) shot.px else IntArray(shot.w * shot.h)))
+            mask = step.mask, out = if (shotSpare) shot.px else IntArray(shot.w * shot.h)))
         else DexpImage(acc.w, acc.h, blend(acc.px, acc.w, acc.h, shot.px, shot.w, shot.h, step.layer, step.settings, placedIsNew = true,
-            out = if (accSpare) acc.px else IntArray(acc.w * acc.h)))
+            mask = step.mask, out = if (accSpare) acc.px else IntArray(acc.w * acc.h)))
 
     /** Montage complet : [first], puis chaque vue suivante avec sa place et sa fusion (images consommées). */
     fun compose(first: DexpImage, shots: List<Pair<DexpImage, DexpStep>>): DexpImage =
@@ -110,9 +144,10 @@ object DoubleExposure {
      * (bilinéaire). Résultat dans [out] (peut être [b] lui-même). Rôles : [a] est l'image déjà prise et [b] la nouvelle,
      * ou l'inverse si [placedIsNew] (bloc 6.5) ; la silhouette est toujours découpée dans l'image déjà prise. Hors de
      * l'image placée : l'image fixe seule ; en silhouette (image déjà prise placée), ses bords prolongés (son fond).
+     * [mask] : détourage de l'image déjà prise, qui découpe la silhouette si [DexpSettings.useMask].
      */
     fun blend(b: IntArray, bw: Int, bh: Int, a: IntArray, aw: Int, ah: Int, layer: DexpLayer, s: DexpSettings,
-              placedIsNew: Boolean = false, out: IntArray = IntArray(bw * bh)): IntArray {
+              placedIsNew: Boolean = false, mask: DexpMask? = null, out: IntArray = IntArray(bw * bh)): IntArray {
         // Pixel de B (x, y) → pixel de A : centre de A sur (cx, cy), A agrandie pour couvrir B, puis échelle et rotation
         val cover = max(bw.toFloat() / aw, bh.toFloat() / ah) * layer.scale
         val r = Math.toRadians(-layer.rotation.toDouble())
@@ -122,6 +157,7 @@ object DoubleExposure {
         val t = s.threshold.toFloat(); val feather = 22f
         val silhouette = s.mode == BlendMode.SILHOUETTE
         val extend = silhouette && !placedIsNew
+        val cut = mask?.takeIf { silhouette && s.useMask }
         for (y in 0 until bh) {
             val py = y + .5f - oy
             for (x in 0 until bw) {
@@ -141,10 +177,15 @@ object DoubleExposure {
                 val ar = (ca shr 16) and 0xFF; val ag = (ca shr 8) and 0xFF; val ab = ca and 0xFF
                 var rr: Int; var gg: Int; var bl: Int
                 if (silhouette) {
-                    // Masque : 1 dans la silhouette (sombre, ou claire si inversée), fondu sur ±feather autour du seuil
-                    val l = luma(ca)
-                    var m = ((t + feather - l) / (2 * feather)).coerceIn(0f, 1f)
-                    m = m * m * (3 - 2 * m)
+                    // Masque : 1 dans la silhouette (la personne détourée ; sinon le sombre, ou le clair si inversée,
+                    // fondu sur ±feather autour du seuil)
+                    var m = if (cut != null) {
+                        if (placedIsNew) cut.at((x + .5f) / bw, (y + .5f) / bh) else cut.at((sx + .5f) / aw, (sy + .5f) / ah)
+                    } else {
+                        val l = luma(ca)
+                        val k = ((t + feather - l) / (2 * feather)).coerceIn(0f, 1f)
+                        k * k * (3 - 2 * k)
+                    }
                     if (s.invert) m = 1 - m
                     rr = (br * m + ar * (1 - m)).toInt(); gg = (bg * m + ag * (1 - m)).toInt(); bl = (bb * m + ab * (1 - m)).toInt()
                 } else {

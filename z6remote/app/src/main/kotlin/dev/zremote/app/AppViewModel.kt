@@ -1944,13 +1944,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Vue ajoutée au montage : fichier lisible, ses fichiers, sa place et sa fusion (bloc 6.6). */
     private class DexpShot(val handle: Int, val info: ObjectInfo, val all: List<Int>, val step: dev.zremote.camera.DexpStep)
     /** Exposition multiple enregistrée, gardée pour en reprendre la dernière vue (bloc 6.7). */
-    private class DexpRetake(val first: DexpSource, val shots: List<DexpShot>, val acc: dev.zremote.camera.DexpImage, val ui: DexpUi)
+    private class DexpRetake(val first: DexpSource, val shots: List<DexpShot>, val acc: dev.zremote.camera.DexpImage,
+                             val mask: dev.zremote.camera.DexpMask?, val ui: DexpUi)
 
     @Volatile private var dexpA: DexpSource? = null
     /** Vues ajoutées après la première, dans l'ordre. */
     @Volatile private var dexpShots: List<DexpShot> = emptyList()
     /** Montage réduit (visée), mis à jour à chaque vue. */
     @Volatile private var dexpAcc: dev.zremote.camera.DexpImage? = null
+    /** Détourage de la personne du montage (bloc 6.2), calculé en fond après chaque vue ; null : aucune. */
+    @Volatile private var dexpMask: dev.zremote.camera.DexpMask? = null
+    private var dexpMaskJob: kotlinx.coroutines.Job? = null
+    /** « Appliquer les réglages à la visée » forcé le temps de l'outil (bloc 6.1), à rétablir. */
+    private var dexpLv: List<Pair<Int, PtpValue>> = emptyList()
+    private var dexpLvJob: kotlinx.coroutines.Job? = null
     /** Nombre de vues choisi au départ (bloc 6.3), pour une première vue choisie dans une galerie. */
     private var dexpTotal = 2
     private var dexpRetake: DexpRetake? = null
@@ -1967,6 +1974,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         dexpTotal = total.coerceIn(2, DEXP_MAX)
         clearDexp()
         dexpRetake = null; dexpRetakable.value = false
+        dexpLvOn()
         screen.value = Screen.CAMERA
         if (fromHandle == null) {
             local.update { it.copy(dexp = DexpUi(waiting = true, total = dexpTotal)) }
@@ -1994,6 +2002,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         dexpShots = emptyList()
         dexpAcc = acc
         local.update { it.copy(dexp = DexpUi(settings = sug.settings, suggestion = sug, first = thumb, total = dexpTotal, taken = 1)) }
+        dexpSegment(acc, sug)
         _messages.tryEmit(str(R.string.dexp_ready))
     }
 
@@ -2011,10 +2020,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         Bitmap.createBitmap(img.px, img.w, img.h, Bitmap.Config.ARGB_8888)
             .scale(maxOf(1, img.w * 160 / maxOf(img.w, img.h)), maxOf(1, img.h * 160 / maxOf(img.w, img.h))).asImageBitmap()
 
-    /** Fin ou abandon : plus de montage en cours. */
+    /**
+     * Détourage du montage [acc] en fond (bloc 6.2) : une personne trouvée, la silhouette par détourage devient le
+     * conseil (et le réglage, s'il suivait le conseil). Le détourage indisponible ou en échec laisse le seuil.
+     */
+    private fun dexpSegment(acc: dev.zremote.camera.DexpImage, sug: dev.zremote.camera.DexpSuggestion) {
+        dexpMaskJob?.cancel()
+        dexpMask = null
+        dexpMaskJob = viewModelScope.launch {
+            val m = (try { PersonMask.of(acc) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }) ?: return@launch
+            if (dexpAcc !== acc) return@launch
+            dexpMask = m
+            val person = DoubleExposure.suggestPerson(sug)
+            local.update { st -> st.copy(dexp = st.dexp?.let { d ->
+                d.copy(person = true, suggestion = person, settings = if (d.settings == sug.settings) person.settings else d.settings) }) }
+        }
+    }
+
+    /** « Appliquer les réglages à la visée » le temps de l'outil (bloc 6.1), en silence, si le boîtier l'accepte. */
+    private fun dexpLvOn() {
+        val prev = dexpLvJob
+        dexpLvJob = viewModelScope.launch {
+            prev?.join()
+            if (dexpLv.isNotEmpty()) return@launch
+            dexpLv = try {
+                controller.forceSettings(listOf(dev.zremote.camera.CapabilityProbe.APPLY_LV_SETTING to PtpValue.Num(1),
+                    dev.zremote.camera.CapabilityProbe.VIEW_SHOW_EFFECTS to PtpValue.Num(1)))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { emptyList() }
+        }
+    }
+
+    private fun dexpLvOff() {
+        val prev = dexpLvJob
+        dexpLvJob = viewModelScope.launch {
+            prev?.join()
+            val l = dexpLv
+            dexpLv = emptyList()
+            if (l.isNotEmpty()) try { controller.restoreSettings(l) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { }
+        }
+    }
+
+    /** Fin ou abandon : plus de montage en cours, réglage de la visée rétabli. */
     private fun clearDexp() {
-        dexpA = null; dexpShots = emptyList(); dexpAcc = null
+        dexpMaskJob?.cancel()
+        dexpA = null; dexpShots = emptyList(); dexpAcc = null; dexpMask = null
         local.update { it.copy(dexp = null) }
+        dexpLvOff()
     }
 
     /**
@@ -2035,6 +2086,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private fun startDoubleExposureFrom(uri: android.net.Uri) {
         clearDexp()
         dexpRetake = null; dexpRetakable.value = false
+        dexpLvOn()
         screen.value = Screen.CAMERA
         launchAction(str(R.string.dexp_title)) {
             local.update { it.copy(dexp = DexpUi(loading = true, total = dexpTotal)) }
@@ -2081,7 +2133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val w = minOf(live.width, DEXP_LIVE_PX); val h = live.height * w / live.width
         val b = if (live.width == w) live else live.scale(w, h)
         val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h); if (b !== live) b.recycle() }
-        val out = DoubleExposure.step(acc, dev.zremote.camera.DexpImage(w, h, px), dev.zremote.camera.DexpStep(d.layer, d.settings, d.moveNew), shotSpare = true)
+        val out = DoubleExposure.step(acc, dev.zremote.camera.DexpImage(w, h, px), dev.zremote.camera.DexpStep(d.layer, d.settings, d.moveNew, dexpMask), shotSpare = true)
         return Bitmap.createBitmap(out.px, out.w, out.h, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
@@ -2134,7 +2186,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
         val a = dexpA ?: return
         val acc = dexpAcc ?: return
-        val step = dev.zremote.camera.DexpStep(d.layer, d.settings, d.moveNew)
+        val mask = dexpMask
+        val step = dev.zremote.camera.DexpStep(d.layer, d.settings, d.moveNew, mask?.takeIf { d.settings.useMask })
         if (d.taken + 1 < d.total) {
             launchAction(title) {
                 local.update { it.copy(dexp = it.dexp?.copy(loading = true)) }
@@ -2148,7 +2201,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     val thumb = withContext(Dispatchers.Default) { dexpThumb(next) }
                     dexpShots = dexpShots + DexpShot(b, info, hs, step)
                     dexpAcc = next
-                    local.update { it.copy(dexp = it.dexp?.copy(loading = false, taken = d.taken + 1, layer = DexpLayer(), moveNew = false, suggestion = sug, first = thumb)) }
+                    local.update { st -> st.copy(dexp = st.dexp?.let { x -> x.copy(loading = false, taken = d.taken + 1, layer = DexpLayer(), moveNew = false,
+                        suggestion = sug, first = thumb, person = false, settings = x.settings.copy(useMask = false)) }) }
+                    dexpSegment(next, sug)
                     _messages.tryEmit(str(R.string.dexp_added, d.taken + 1, d.total))
                 } catch (t: Throwable) {
                     local.update { it.copy(dexp = it.dexp?.copy(loading = false)) }
@@ -2174,7 +2229,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
                 withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
                 withContext(Dispatchers.IO) { album.save(LookAlbum.name(bInfo.filename, DEXP), bytes.second) }
-                dexpRetake = DexpRetake(a, before, acc, d.copy(loading = false, preview = null))
+                dexpRetake = DexpRetake(a, before, acc, mask, d.copy(loading = false, preview = null))
                 clearDexp()
                 dexpRetakable.value = true
                 str(R.string.dexp_saved, String.format(java.util.Locale.ROOT, "%.1f", bytes.first / 1e6), d.total).also { announce(DEXP, bInfo.filename, b, it) }
@@ -2188,8 +2243,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         if (session.runner.isRunning) return
         session.runner.dismiss()
         dexpRetake = null; dexpRetakable.value = false
-        dexpA = r.first; dexpShots = r.shots; dexpAcc = r.acc
+        dexpA = r.first; dexpShots = r.shots; dexpAcc = r.acc; dexpMask = r.mask
         dexpTotal = r.ui.total
+        dexpLvOn()
         screen.value = Screen.CAMERA
         local.update { it.copy(dexp = r.ui) }
     }

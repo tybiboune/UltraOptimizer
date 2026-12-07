@@ -1056,5 +1056,7 @@ S.update({
     "dexp_swap": ("Swap", "Échanger"),
     "dexp_gesture_new": ("Drag · pinch · turn to place the live view, then shoot", "Glisser · pincer · tourner pour placer la visée, puis déclencher"),
     "dexp_retake": ("Retake the last image", "Reprendre la dernière vue"),
+    "dexp_why_person": ("person detected: the next image fills them (AI cut-out)", "personne détectée : la vue suivante la remplit (détourage IA)"),
+    "dexp_ai": ("AI cut-out", "Détourage IA"),
 })
 LABELLED |= {"dexp_saved"}

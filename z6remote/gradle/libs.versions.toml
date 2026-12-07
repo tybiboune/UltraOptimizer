@@ -16,6 +16,7 @@ junit4 = "4.13.2"
 glance = "1.2.0"
 mlkit-face = "16.1.7"
 mlkit-pose = "18.0.0-beta5"
+mlkit-selfie = "16.0.0-beta6"
 # 1.0.0 : les versions 1.1+ tirent en plus un moteur de LLM (litertlm), inutile ici
 mediapipe = "1.0.0"
 camerax = "1.4.2"
@@ -26,6 +27,7 @@ camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref =
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face" }
 mediapipe-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
 mlkit-pose = { module = "com.google.mlkit:pose-detection", version.ref = "mlkit-pose" }
+mlkit-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkit-selfie" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }

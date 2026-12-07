@@ -543,6 +543,8 @@ data class DexpUi(
     val total: Int = 2,
     val taken: Int = 0,
     val moveNew: Boolean = false,
+    /** Une personne est détourée dans le montage (bloc 6.2) : silhouette par détourage possible. */
+    val person: Boolean = false,
 ) {
     val ready get() = !loading && first != null
 }
