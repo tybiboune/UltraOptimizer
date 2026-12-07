@@ -111,6 +111,8 @@ data class DiagnosticUi(
     val update: String? = null, val updateUrl: String? = null, val checkingUpdate: Boolean = false,
     /** Essai des capacités du boîtier : avancement (0..1) pendant l'essai, puis résultats ; [cycle] : enchaînement mesuré. */
     val probing: Float? = null, val probe: List<dev.zremote.camera.ProbeItem>? = null, val cycle: dev.zremote.camera.ProbeItem? = null,
+    /** Décompte du boîtier essayé après l'enchaînement (bloc 1.1). */
+    val timer: dev.zremote.camera.ProbeItem? = null,
     val measuring: Boolean = false,
 )
 
@@ -179,6 +181,8 @@ data class CameraUi(
     val phonePriority: Boolean = true,
     val geotag: Boolean = false,
     val electronicShutter: Boolean = true,
+    /** Secondes restantes du retardateur (décompte en miroir), sinon null. */
+    val timerLeft: Int? = null,
     /** Double exposition en cours (première vue choisie), sinon null. */
     val dexp: DexpUi? = null,
     /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
@@ -348,7 +352,8 @@ interface CameraActions {
     /** Comme [saveShotWithLook], avec la recette et l'intensité retouchées après la prise. */
     fun saveShotWithLookAs(id: String, params: LookParams, k: Float) { saveShotWithLook(id) }
     fun openGallery() {}
-    fun startSelfTimer(seconds: Int) {}
+    /** Retardateur (bloc 1) : délai [seconds], [shots] vues à 1 s d'écart. */
+    fun startSelfTimer(seconds: Int, shots: Int = dev.zremote.camera.SelfTimer.DEFAULT_SHOTS) {}
     /** [dayNight] : exposition corrigée vue après vue (jour → nuit), boîtier en mode M. */
     fun startInterval(plan: IntervalPlan, dayNight: Boolean = false) {}
     /** Calendrier du soleil et de la lune, d'après la position du téléphone (null : pas encore localisé). */

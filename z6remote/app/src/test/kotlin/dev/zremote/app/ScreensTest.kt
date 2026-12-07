@@ -139,7 +139,7 @@ class ScreensTest {
         override fun capture() { calls += "capture" }
         override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
         override fun startBurst() { calls += "burst" }
-        override fun startSelfTimer(seconds: Int) { calls += "timer $seconds" }
+        override fun startSelfTimer(seconds: Int, shots: Int) { calls += "timer $seconds" }
         override fun setPhonePriority(on: Boolean) { calls += "priority $on" }
         var preview: ImageBitmap? = null
         override suspend fun lastShotPreview(): ImageBitmap? = preview

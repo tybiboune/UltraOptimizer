@@ -143,6 +143,7 @@ private data class LocalUi(
     val dexp: DexpUi? = null,
     val lightPaint: dev.zremote.app.ui.LightPaintUi? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
+    val timerLeft: Int? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, GalleryActions {
@@ -264,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
             diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
-            electronicShutter = s.electronicShutter,
+            electronicShutter = s.electronicShutter, timerLeft = l.timerLeft,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -983,10 +984,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     fun cancelPreflight() { preflight.value = null; preflightStart = null }
     fun overridePreflight(key: String) { preflight.value = preflight.value?.overridden(key) }
 
-    override fun startSelfTimer(seconds: Int) = startSequence(str(R.string.seq_self_timer)) { update ->
-        for (s in seconds downTo 1) { update(SequenceStatus.Running(str(R.string.seq_self_timer), str(R.string.seq_self_timer_in, s))); delay(1_000) }
-        val t = controller.capture()
-        str(R.string.seq_photo_taken, t.commandMs.toInt())
+    /**
+     * Retardateur (bloc 1) : décompte par le boîtier (voyant avant, bip) quand l'essai l'a confirmé et que le boîtier a ce
+     * délai, sinon par le téléphone (bips, vibration) ; dans les deux cas, décompte en grand à l'écran. Mise au point sur
+     * la première vue (un nouvel essai si elle échoue, puis la vue part quoi qu'il arrive), puis les suivantes à 1 s.
+     */
+    override fun startSelfTimer(seconds: Int, shots: Int) {
+        val title = str(R.string.seq_self_timer)
+        val plan = dev.zremote.camera.SelfTimerPlan(seconds, shots)
+        startChecked(title, dev.zremote.camera.SeriesPlan(shots, null)) { update ->
+            var done = 0
+            fun show(text: String) = update(SequenceStatus.Running(title, text, done, shots.takeIf { it > 1 }))
+            val target = object : dev.zremote.camera.TimerTarget {
+                override suspend fun focus() = dev.zremote.camera.Focus.snapshot(controller.properties.value).servo == AfServo.MANUAL || controller.autofocus()
+                override suspend fun shoot() { controller.capture(autofocus = false) }
+            }
+            fun tick(left: Int, beep: Boolean) {
+                local.update { it.copy(timerLeft = left.takeIf { l -> l > 0 }) }
+                show(if (left > 0) str(R.string.seq_self_timer_in, left) else str(R.string.timer_shooting))
+                if (beep && left > 0) session.timerTick(left)
+            }
+            try {
+                // Décompte du boîtier : mise au point d'abord, décompte en miroir pendant que le boîtier compte
+                val onCamera = session.settings.value.cameraTimer == true && dev.zremote.camera.SelfTimer.cameraDelayCode(seconds) != null
+                var camFocused = true
+                val camShot = if (!onCamera) false else {
+                    camFocused = dev.zremote.camera.SelfTimer.focusTwice(target)
+                    val ms = kotlinx.coroutines.coroutineScope {
+                        val mirror = launch { for (s in seconds downTo 1) { tick(s, beep = false); delay(1_000) }; tick(0, beep = false) }
+                        try { controller.captureWithCameraTimer(seconds) } finally { mirror.cancel() }
+                    }
+                    if (ms == null) _messages.tryEmit(str(R.string.timer_camera_refused)) else { done = 1; show(str(R.string.seq_shot_n, 1, shots)) }
+                    ms != null
+                }
+                val focused = dev.zremote.camera.SelfTimer.run(plan, target, { tick(it, beep = true) }, { done = it; show(str(R.string.seq_shot_n, it, shots)) },
+                    firstDone = camShot).let { if (camShot) camFocused else it }
+                plural(R.plurals.timer_done, done, done) + if (focused) "" else str(R.string.timer_no_focus)
+            } finally {
+                local.update { it.copy(timerLeft = null) }
+            }
+        }
     }
 
     override fun startInterval(plan: IntervalPlan, dayNight: Boolean) {
@@ -2112,7 +2149,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Diagnostic et Bluetooth ---
 
     override fun shareDiagnostic() {
-        val probe = listOfNotNull(probeReport?.text(), diagnostic.value.cycle?.let { "${it.label} : ${it.detail}" }).joinToString("\n", "\n")
+        val probe = listOfNotNull(probeReport?.text(), diagnostic.value.cycle?.let { "${it.label} : ${it.detail}" },
+            diagnostic.value.timer?.let { "${it.label} : ${it.detail}" }).joinToString("\n", "\n")
         fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + probe + connectLogText()))
     }
 
@@ -2139,8 +2177,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         local.update { it.copy(capturing = true) }
         launchAction(str(R.string.probe_cycle)) {
             try {
-                val item = dev.zremote.camera.CapabilityProbe.measureCycle(3, controller.expectedExposureS(), { controller.capture(autofocus = false) })
+                val took = ArrayList<Long>()
+                val item = dev.zremote.camera.CapabilityProbe.measureCycle(3, controller.expectedExposureS(), {
+                    val t0 = System.nanoTime()
+                    controller.capture(autofocus = false).also { took += (System.nanoTime() - t0) / 1_000_000 }
+                })
                 diagnostic.update { it.copy(cycle = item) }
+                // Décompte du boîtier (bloc 1.1) : une vue en retardateur 2 s, réglages rétablis ensuite
+                controller.beginSeries()
+                val ms = try { controller.captureWithCameraTimer(2) } finally { withContext(kotlinx.coroutines.NonCancellable) { controller.endSeries() } }
+                val timer = dev.zremote.camera.SelfTimer.verdict(ms, took.average().toLong())
+                session.updateSettings { it.copy(cameraTimer = timer.verdict == dev.zremote.camera.Verdict.YES) }
+                diagnostic.update { it.copy(timer = timer) }
             } finally {
                 local.update { it.copy(capturing = false) }
                 diagnostic.update { it.copy(measuring = false) }

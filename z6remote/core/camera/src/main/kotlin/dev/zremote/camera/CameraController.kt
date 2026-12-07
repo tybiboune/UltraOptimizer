@@ -729,6 +729,42 @@ class CameraController(
         return try { setProperty(NikonProp.SILENT_PHOTOGRAPHY, v); true } catch (c: CancellationException) { throw c } catch (_: Throwable) { false }
     }
 
+    /**
+     * Retardateur du boîtier (bloc 1.1) : cadence « retardateur » au délai [delayS] (voyant avant et bip du boîtier), une
+     * vue, puis retour à la cadence d'avant. Pendant une série, délai et nombre de vues du retardateur sont notés au
+     * journal (rétablis à la fin). Rend la durée de la prise (ms), ou null si le boîtier n'a pas ce délai ou refuse le
+     * réglage : rien n'est pris, le décompte se fait alors sur le téléphone.
+     */
+    suspend fun captureWithCameraTimer(delayS: Int): Long? {
+        val code = SelfTimer.cameraDelayCode(delayS) ?: return null
+        val cam = cam()
+        fun desc(c: Int) = _properties.value[c]
+        suspend fun read(c: Int) = desc(c) ?: try { cam.propDesc(c) } catch (_: PtpResponseException) { null }
+        val drive = read(Prop.STILL_CAPTURE_MODE)?.takeIf { it.writable } ?: return null
+        val timer = read(CapabilityProbe.SELF_TIMER)?.takeIf { it.writable } ?: return null
+        val selfDrive = PtpValue.Num(SelfTimer.DRIVE_SELF_TIMER)
+        if (drive.allowedValues()?.contains(selfDrive) == false || timer.allowedValues()?.contains(PtpValue.Num(code)) == false) return null
+        try {
+            setProperty(CapabilityProbe.SELF_TIMER, PtpValue.Num(code))
+            // Une vue par décompte : les suivantes sont prises par l'appli, à 1 s d'écart
+            read(CapabilityProbe.SELF_TIMER_SHOTS)?.takeIf { it.writable }?.let { s ->
+                s.allowedValues()?.filterIsInstance<PtpValue.Num>()?.minByOrNull { it.value }?.let { if (it != s.current) setProperty(CapabilityProbe.SELF_TIMER_SHOTS, it) }
+            }
+            setProperty(Prop.STILL_CAPTURE_MODE, selfDrive)
+        } catch (_: PtpResponseException) {
+            withContext(NonCancellable) { runCatching { if (desc(Prop.STILL_CAPTURE_MODE)?.current != drive.current) setProperty(Prop.STILL_CAPTURE_MODE, drive.current) } }
+            return null
+        }
+        try {
+            val t0 = System.nanoTime()
+            val t = cam.capture(false, waitMs = delayS * 1_000L + captureWaitMs(expectedExposureS()))
+            _notices.tryEmit(CameraNotice.CaptureDone(t))
+            return (System.nanoTime() - t0) / 1_000_000
+        } finally {
+            withContext(NonCancellable) { runCatching { setProperty(Prop.STILL_CAPTURE_MODE, drive.current) } }
+        }
+    }
+
     /** Espace des cartes (contrôle avant départ) ; vide si le boîtier n'en annonce aucune. */
     suspend fun storage(): List<StorageSpace> { val cam = cam(); return cam.storageIds().map { cam.storageInfo(it) } }
 

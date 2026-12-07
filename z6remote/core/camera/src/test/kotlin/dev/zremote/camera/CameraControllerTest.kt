@@ -290,6 +290,23 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `retardateur du boitier - une vue, cadence et delai retablis`() = run { ctl, sim ->
+        ctl.journal = SettingsJournal(null)
+        ctl.connect(); ctl.awaitConnected()
+        val before = sim.camera.captures
+        ctl.beginSeries()
+        assertNotNull(ctl.captureWithCameraTimer(10))
+        assertEquals(before + 1, sim.camera.captures)
+        assertEquals(PtpValue.Num(1), sim.camera.current(Prop.STILL_CAPTURE_MODE))       // cadence d'avant, aussitôt
+        assertEquals(PtpValue.Num(2), sim.camera.current(CapabilityProbe.SELF_TIMER))    // 10 s pendant la série
+        assertEquals(PtpValue.Num(1), sim.camera.current(CapabilityProbe.SELF_TIMER_SHOTS))
+        assertNull(ctl.captureWithCameraTimer(3))                                      // pas de 3 s sur le boîtier
+        ctl.endSeries()
+        assertEquals(PtpValue.Num(1), sim.camera.current(CapabilityProbe.SELF_TIMER))    // délai et vues d'origine
+        assertEquals(PtpValue.Num(3), sim.camera.current(CapabilityProbe.SELF_TIMER_SHOTS))
+    }
+
+    @Test
     fun `commande sans connexion refusee`() = run { ctl, _ ->
         kotlin.test.assertFailsWith<NotConnectedException> { ctl.capture() }
     }

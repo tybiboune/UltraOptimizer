@@ -154,7 +154,7 @@ private fun ProbeBlock(d: DiagnosticUi, actions: CameraActions, connected: Boole
             enabled = connected && !d.measuring && d.probing == null)
     }
     if (d.probing == null && d.probe == null) ZNote(stringResource(R.string.probe_help))
-    (d.probe.orEmpty() + listOfNotNull(d.cycle)).forEach { item ->
+    (d.probe.orEmpty() + listOfNotNull(d.cycle, d.timer)).forEach { item ->
         val (mark, color) = when (item.verdict) {
             dev.zremote.camera.Verdict.YES -> "✓" to OkGreen
             dev.zremote.camera.Verdict.NO -> "✗" to ErrorRed

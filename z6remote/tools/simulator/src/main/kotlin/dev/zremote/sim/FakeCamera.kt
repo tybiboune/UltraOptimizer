@@ -107,6 +107,10 @@ class FakeCamera(
         NikonProp.CAPTURE_AREA_CROP to desc(NikonProp.CAPTURE_AREA_CROP, DataType.UINT8, true, 0, enumOf(0, 1)),
         NikonProp.VIBRATION_REDUCTION to desc(NikonProp.VIBRATION_REDUCTION, DataType.UINT8, true, 1, enumOf(0, 1, 2)),
         NikonProp.SILENT_PHOTOGRAPHY to desc(NikonProp.SILENT_PHOTOGRAPHY, DataType.UINT8, true, 0, enumOf(0, 1)),
+        // Cadence et retardateur (codes libgphoto2 : délai 0xD063 = 2, 5, 10, 20 s ; vues par décompte 0xD0F5)
+        Prop.STILL_CAPTURE_MODE to desc(Prop.STILL_CAPTURE_MODE, DataType.UINT16, true, 1, enumOf(1, 2, 0x8010, 0x8011)),
+        0xD063 to desc(0xD063, DataType.UINT8, true, 1, enumOf(0, 1, 2, 3)),
+        0xD0F5 to desc(0xD0F5, DataType.UINT8, true, 3, PropForm.Range(n(1), n(9), n(1))),
         NikonProp.AFC_PRIORITY to desc(NikonProp.AFC_PRIORITY, DataType.UINT8, true, 0, enumOf(0, 1, 2)),
         NikonProp.AFS_PRIORITY to desc(NikonProp.AFS_PRIORITY, DataType.UINT8, true, 1, enumOf(0, 1)),
         NikonProp.AF_ACTIVATION to desc(NikonProp.AF_ACTIVATION, DataType.UINT8, true, 0, enumOf(0, 1)),

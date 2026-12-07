@@ -160,8 +160,8 @@
     <string name="probe_help">Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.</string>
     <string name="probe_cycle">Measure shot gap</string>
     <string name="probe_cycle_running">Measuring…</string>
-    <string name="probe_cycle_go">Take 3 shots</string>
-    <string name="probe_cycle_text">Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots. They stay on the card.</string>
+    <string name="probe_cycle_go">Take 4 shots</string>
+    <string name="probe_cycle_text">Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots, then one with the camera self-timer (2 s) to see whether the camera counts down itself. They stay on the card.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Video</string>
     <string name="last_shot">Last shot</string>
@@ -306,6 +306,12 @@
     <string name="act_setting">Setting</string>
     <string name="seq_busy">A sequence is already running</string>
     <string name="seq_self_timer">Self-timer</string>
+    <string name="timer_delay">Delay</string>
+    <string name="timer_start">Start the self-timer</string>
+    <string name="timer_hint">1 s between shots, focus on the first. Counted down by the camera (front lamp, beep) once “Measure shot gap” has confirmed it can, otherwise by the phone. Group selfie: Auto trigger › Gesture.</string>
+    <string name="timer_shooting">Focusing and shooting…</string>
+    <string name="timer_camera_refused">The camera refused its self-timer: counting down on the phone</string>
+    <string name="timer_no_focus">" · focus not found, shot taken anyway"</string>
     <string name="seq_self_timer_in">Shooting in %1$d s</string>
     <string name="seq_photo_taken">Photo taken (%1$d ms)</string>
     <string name="seq_timelapse">Time-lapse</string>
@@ -826,6 +832,10 @@
     <string name="lp_brush_stop_hint">Long press: stop</string>
     <string name="lp_brush_result" tools:ignore="PluralsCandidate">Last rehearsal: %1$s of the drawing covered, average gap %2$s of the frame</string>
     <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">average timing error %1$s s</string>
+    <plurals name="timer_done">
+        <item quantity="one">%1$d shot taken</item>
+        <item quantity="other">%1$d shots taken</item>
+    </plurals>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>

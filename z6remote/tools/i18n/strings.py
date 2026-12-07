@@ -159,8 +159,8 @@ S = {
  "probe_help": ("Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.", "Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli."),
  "probe_cycle": ("Measure shot gap", "Mesurer l’enchaînement"),
  "probe_cycle_running": ("Measuring…", "Mesure…"),
- "probe_cycle_go": ("Take 3 shots", "Prendre 3 vues"),
- "probe_cycle_text": ("Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots. They stay on the card.", "Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues. Elles restent sur la carte."),
+ "probe_cycle_go": ("Take 4 shots", "Prendre 4 vues"),
+ "probe_cycle_text": ("Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots, then one with the camera self-timer (2 s) to see whether the camera counts down itself. They stay on the card.", "Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues, puis une au retardateur du boîtier (2 s) pour voir s’il décompte lui-même. Elles restent sur la carte."),
  "mode_photo": ("Photo", "Photo"),
  "mode_video": ("Video", "Vidéo"),
  "last_shot": ("Last shot", "Dernière photo"),
@@ -309,6 +309,12 @@ S.update({
  "act_setting": ("Setting", "Réglage"),
  "seq_busy": ("A sequence is already running", "Une séquence est déjà en cours"),
  "seq_self_timer": ("Self-timer", "Retardateur"),
+ "timer_delay": ("Delay", "Délai"),
+ "timer_start": ("Start the self-timer", "Lancer le retardateur"),
+ "timer_hint": ("1 s between shots, focus on the first. Counted down by the camera (front lamp, beep) once “Measure shot gap” has confirmed it can, otherwise by the phone. Group selfie: Auto trigger › Gesture.", "1 s entre les vues, mise au point sur la première. Décompte par le boîtier (voyant avant, bip) une fois que « Mesurer l’enchaînement » l’a confirmé, sinon par le téléphone. Selfie de groupe : Déclencheur auto › Geste."),
+ "timer_shooting": ("Focusing and shooting…", "Mise au point et prise de vue…"),
+ "timer_camera_refused": ("The camera refused its self-timer: counting down on the phone", "Retardateur du boîtier refusé : décompte sur le téléphone"),
+ "timer_no_focus": (" · focus not found, shot taken anyway", " · point non trouvé, vue prise quand même"),
  "seq_self_timer_in": ("Shooting in %1$d s", "Déclenchement dans %1$d s"),
  "seq_photo_taken": ("Photo taken (%1$d ms)", "Photo prise (%1$d ms)"),
  "seq_timelapse": ("Time-lapse", "Timelapse"),
@@ -441,6 +447,7 @@ LABELLED = {"trigger_level", "trigger_view_lost", "viewer_stack_shot", "viewer_s
 
 # Pluriels Android : clé → ({"one", "other"} anglais, {"one", "other"} français). En français « one » couvre 0 et 1.
 P = {
+ "timer_done": ({"one": "%1$d shot taken", "other": "%1$d shots taken"}, {"one": "%1$d vue prise", "other": "%1$d vues prises"}),
  "seq_auto_done": ({"one": "%1$d shot triggered", "other": "%1$d shots triggered"}, {"one": "%1$d vue déclenchée", "other": "%1$d vues déclenchées"}),
  "nd_help": ({"one": "%1$d shot", "other": "%1$d shots in a row, averaged on the phone: water and clouds smooth out, passers-by vanish. Tripod advised."}, {"one": "%1$d vue", "other": "%1$d vues à la suite, moyennées sur le téléphone : l'eau et les nuages se lissent, les passants s'effacent. Trépied conseillé."}),
  "gallery_stack": ({"one": "%1$d shot", "other": "%1$d shots"}, {"one": "%1$d vue", "other": "%1$d vues"}),

@@ -71,9 +71,16 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
     val tiles = mutableListOf<MenuTile>()
     val none = stringResource(R.string.tool_none)
 
-    // Retardateur : un départ par durée
-    tiles += MenuTile("self", "exp", stringResource(R.string.self_timer), null, glyph = driveGlyph(Drive.TIMER_5), enabled = on, cycle = false,
-        options = listOf(2, 5, 10).map { s -> MenuOption("$s s", enabled = canStart, glyph = driveGlyph(Drive.TIMER_5)) { actions.startSelfTimer(s); onStarted() } })
+    // Retardateur (bloc 1) : délai, nombre de vues, départ
+    var timerDelay by rememberSaveable { mutableIntStateOf(dev.zremote.camera.SelfTimer.DEFAULT_DELAY) }
+    var timerShots by rememberSaveable { mutableIntStateOf(dev.zremote.camera.SelfTimer.DEFAULT_SHOTS) }
+    tiles += MenuTile("self", "exp", stringResource(R.string.self_timer), seconds(timerDelay), glyph = driveGlyph(Drive.TIMER_5), enabled = on, cycle = false,
+        hint = stringResource(R.string.timer_hint),
+        subs = listOf(
+            scale("self_delay", stringResource(R.string.timer_delay), dev.zremote.camera.SelfTimer.DELAYS, timerDelay, ::seconds) { timerDelay = it },
+            scale("self_shots", stringResource(R.string.shots), dev.zremote.camera.SelfTimer.SHOTS, timerShots, { "$it" }) { timerShots = it },
+        ),
+        start = MenuOption(stringResource(R.string.timer_start), enabled = canStart) { actions.startSelfTimer(timerDelay, timerShots); onStarted() })
 
     // Timelapse
     var interval by rememberSaveable { mutableIntStateOf(5) }

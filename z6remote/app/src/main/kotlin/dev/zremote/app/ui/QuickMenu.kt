@@ -89,7 +89,7 @@ import kotlin.math.roundToInt
 internal typealias Glyph = DrawScope.(Color) -> Unit
 
 /** Ce que fait le déclencheur : une vue, une rafale, ou un départ différé. */
-internal enum class Drive(val timer: Int = 0) { SINGLE, BURST, TIMER_2(2), TIMER_5(5), TIMER_10(10) }
+internal enum class Drive(val timer: Int = 0) { SINGLE, BURST, TIMER_3(3), TIMER_5(5), TIMER_10(10), TIMER_20(20) }
 
 /** Valeur proposée par une tuile du menu rapide. */
 internal class MenuOption(
@@ -262,7 +262,7 @@ internal fun menuTiles(
     val timer = stringResource(R.string.self_timer)
     val driveLabels = mapOf(
         Drive.SINGLE to stringResource(R.string.menu_drive_single), Drive.BURST to stringResource(R.string.seq_burst),
-        Drive.TIMER_2 to "$timer 2 s", Drive.TIMER_5 to "$timer 5 s", Drive.TIMER_10 to "$timer 10 s",
+        Drive.TIMER_3 to "$timer 3 s", Drive.TIMER_5 to "$timer 5 s", Drive.TIMER_10 to "$timer 10 s", Drive.TIMER_20 to "$timer 20 s",
     )
     tiles += MenuTile("drive", "exp", stringResource(R.string.menu_drive), driveLabels[drive], glyph = driveGlyph(drive), active = drive != Drive.SINGLE,
         hint = stringResource(R.string.menu_drive_hint),

@@ -160,8 +160,8 @@
     <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli.</string>
     <string name="probe_cycle">Mesurer l’enchaînement</string>
     <string name="probe_cycle_running">Mesure…</string>
-    <string name="probe_cycle_go">Prendre 3 vues</string>
-    <string name="probe_cycle_text">Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues. Elles restent sur la carte.</string>
+    <string name="probe_cycle_go">Prendre 4 vues</string>
+    <string name="probe_cycle_text">Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues, puis une au retardateur du boîtier (2 s) pour voir s’il décompte lui-même. Elles restent sur la carte.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Vidéo</string>
     <string name="last_shot">Dernière photo</string>
@@ -306,6 +306,12 @@
     <string name="act_setting">Réglage</string>
     <string name="seq_busy">Une séquence est déjà en cours</string>
     <string name="seq_self_timer">Retardateur</string>
+    <string name="timer_delay">Délai</string>
+    <string name="timer_start">Lancer le retardateur</string>
+    <string name="timer_hint">1 s entre les vues, mise au point sur la première. Décompte par le boîtier (voyant avant, bip) une fois que « Mesurer l’enchaînement » l’a confirmé, sinon par le téléphone. Selfie de groupe : Déclencheur auto › Geste.</string>
+    <string name="timer_shooting">Mise au point et prise de vue…</string>
+    <string name="timer_camera_refused">Retardateur du boîtier refusé : décompte sur le téléphone</string>
+    <string name="timer_no_focus">" · point non trouvé, vue prise quand même"</string>
     <string name="seq_self_timer_in">Déclenchement dans %1$d s</string>
     <string name="seq_photo_taken">Photo prise (%1$d ms)</string>
     <string name="seq_timelapse">Timelapse</string>
@@ -826,6 +832,11 @@
     <string name="lp_brush_stop_hint">Appui long : arrêter</string>
     <string name="lp_brush_result" tools:ignore="PluralsCandidate">Dernière répétition : %1$s du dessin couvert, écart moyen %2$s du cadre</string>
     <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">décalage moyen %1$s s</string>
+    <plurals name="timer_done">
+        <item quantity="one">%1$d vue prise</item>
+        <item quantity="many">%1$d vues prises</item>
+        <item quantity="other">%1$d vues prises</item>
+    </plurals>
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>

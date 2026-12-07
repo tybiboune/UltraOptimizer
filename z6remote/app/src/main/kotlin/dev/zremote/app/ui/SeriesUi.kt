@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.zremote.app.R
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.SequenceStatus
@@ -89,6 +90,17 @@ fun PreflightSheet(pf: dev.zremote.camera.Preflight, onLaunch: () -> Unit, onBac
             }
         }
     }
+
+/** Décompte du retardateur en miroir (bloc 1.1) : en grand au centre, la visée reste visible derrière. */
+@Composable
+fun TimerCountdown(ui: CameraUi) {
+    val left = ui.timerLeft ?: return
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Text("$left", color = Color.White.copy(alpha = 0.85f),
+            style = MaterialTheme.typography.displayLarge.copy(fontSize = 160.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+    }
+}
 
 /**
  * Voile noir des outils qui lisent la visée (bloc 0.8 : déclencheur auto, double exposition) : l'écran reste allumé

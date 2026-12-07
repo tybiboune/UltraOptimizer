@@ -80,6 +80,8 @@ data class Settings(
     val geotag: Boolean = false,
     /** Obturateur électronique réglé par l'appli à chaque connexion (bloc 0.13) ; sinon le boîtier garde le sien. */
     val electronicShutter: Boolean = true,
+    /** Décompte du retardateur par le boîtier, d'après l'essai (bloc 1.1) : null pas encore essayé, faux : par le téléphone. */
+    val cameraTimer: Boolean? = null,
 )
 
 /**
@@ -127,6 +129,7 @@ class CameraSession(private val app: Application) {
             phonePriority = prefs.getBoolean("phonePriority", true),
             geotag = prefs.getBoolean("geotag", false),
             electronicShutter = prefs.getBoolean("electronicShutter", true),
+            cameraTimer = prefs.getInt("cameraTimer", -1).takeIf { it >= 0 }?.let { it == 1 },
         ),
     )
 
@@ -142,6 +145,7 @@ class CameraSession(private val app: Application) {
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
             putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority); putBoolean("geotag", s.geotag); putBoolean("electronicShutter", s.electronicShutter)
+            putInt("cameraTimer", s.cameraTimer?.let { if (it) 1 else 0 } ?: -1)
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
             putString("look", s.looks.current); putBoolean("lookOriginal", s.looks.keepOriginal)
@@ -214,6 +218,17 @@ class CameraSession(private val app: Application) {
     val journalPrompt = MutableStateFlow<List<dev.zremote.camera.SettingsJournal.Entry>?>(null)
     /** Messages de la session pour l'interface (réglages rétablis à la reconnexion…). */
     val notes = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Seconde du décompte du retardateur sur le téléphone : bip ; les 3 dernières, bip double et vibration. */
+    fun timerTick(left: Int) {
+        val last = left <= 3
+        runCatching {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
+            tone.startTone(if (last) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_BEEP, 200)
+            scope.launch { delay(500); tone.release() }
+        }
+        if (last) runCatching { app.getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createOneShot(80L, android.os.VibrationEffect.DEFAULT_AMPLITUDE)) }
+    }
 
     /** Visée perdue (une longue vibration) ou retrouvée (une courte) : la série attend sans qu'on regarde l'écran. */
     fun nudge(back: Boolean) {
