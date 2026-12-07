@@ -64,7 +64,7 @@ class Phase2Test {
         val modes = mutableListOf<PtpValue?>()
         val r = ctl.bracket(BracketPlan(3, 1.0)) { _, _ -> modes += ctl.properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current }
         assertEquals(Prop.EXPOSURE_BIAS_COMPENSATION, r.code)
-        assertEquals(List(3) { n(3) }, modes)
+        assertEquals(List<PtpValue?>(3) { n(3) }, modes)
         assertEquals(n(4), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
         assertFalse(ctl.bracketNeedsDial())
     }
