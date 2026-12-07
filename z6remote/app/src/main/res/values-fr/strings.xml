@@ -584,14 +584,14 @@
     <string name="look_pick_done">Couleur gardée</string>
     <string name="merge_kind_fusion">Empilement</string>
     <string name="merge_kind_hdr">HDR</string>
-    <string name="merge_kind_nd">ND virtuel</string>
+    <string name="merge_kind_nd">Pose longue simulée</string>
     <string name="merge_kind_dexp">Double exposition</string>
     <string name="hdr_version">HDR</string>
-    <string name="nd_version">ND virtuel</string>
+    <string name="nd_version">Pose longue simulée</string>
     <string name="dexp_version">Double expo</string>
-    <string name="seq_nd">ND virtuel</string>
-    <string name="menu_nd">ND virtuel</string>
-    <string name="nd_title">Filtre ND virtuel (pose longue simulée)</string>
+    <string name="seq_nd">Pose longue simulée</string>
+    <string name="menu_nd">Pose simulée</string>
+    <string name="nd_title">Pose longue simulée</string>
     <string name="nd_start">Lancer la série</string>
     <string name="seq_auto">Déclencheur auto</string>
     <string name="menu_auto">Déclench. auto</string>
@@ -902,6 +902,22 @@
     <string name="long_iso_test">De nuit : test ISO</string>
     <string name="long_iso_head">Essai ISO %1$d · %2$s : %3$s. Durée à chaque ISO (même ouverture) :</string>
     <string name="iso_row">ISO %1$d · %2$s</string>
+    <string name="sim_help">Vues à la suite, fusionnées sur le téléphone comme une seule pose longue. Trépied conseillé ; l\'aperçu se lisse pendant la prise.</string>
+    <string name="sim_plan" tools:ignore="PluralsCandidate">%1$d vues de %2$s à ISO %3$d, %4$s (boîtier en M le temps de la série)</string>
+    <string name="sim_unread" tools:ignore="PluralsCandidate">Exposition illisible sur le boîtier : ses réglages sont gardés, %1$d vues</string>
+    <string name="sim_nd">Lumière forte : des trous entre les vues. Un vrai filtre %1$s (%2$d IL) rendrait l\'effet continu.</string>
+    <string name="sim_smooth_help">Lisser : moyenne de toutes les vues, l\'eau et les nuages deviennent soyeux.</string>
+    <string name="sim_erase_help" tools:ignore="PluralsCandidate">Effacer les passants : médiane de %1$d vues réparties sur la série, tout ce qui passe disparaît. Plus lent.</string>
+    <string name="sim_effect">Comme une pose de</string>
+    <string name="sim_render">Rendu</string>
+    <string name="sim_smooth">Lisser</string>
+    <string name="sim_erase">Effacer les passants</string>
+    <string name="sim_running">Vue %1$d/%2$d · comme %3$s</string>
+    <string name="sim_done" tools:ignore="PluralsCandidate">%1$d vues, comme une pose de %2$s</string>
+    <string name="median_version">Passants effacés</string>
+    <string name="merge_kind_median">Pose longue simulée (passants effacés)</string>
+    <string name="pf_adj_sim">ISO %1$d, %2$s, %3$s par vue</string>
+    <string name="pf_adj_jpeg">RAW + JPEG fin (fusion depuis les JPEG)</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>
@@ -911,11 +927,6 @@
         <item quantity="one">%1$d vue déclenchée</item>
         <item quantity="many">%1$d vues déclenchées</item>
         <item quantity="other">%1$d vues déclenchées</item>
-    </plurals>
-    <plurals name="nd_help">
-        <item quantity="one">%1$d vue</item>
-        <item quantity="many">%1$d vues à la suite, moyennées sur le téléphone : l\'eau et les nuages se lissent, les passants s\'effacent. Trépied conseillé.</item>
-        <item quantity="other">%1$d vues à la suite, moyennées sur le téléphone : l\'eau et les nuages se lissent, les passants s\'effacent. Trépied conseillé.</item>
     </plurals>
     <plurals name="gallery_stack">
         <item quantity="one">%1$d vue</item>

@@ -371,8 +371,8 @@ interface CameraActions {
     fun loadSky(ask: Boolean) {}
     /** [hdr] : vues fusionnées ensuite sur le téléphone. */
     fun startBracket(plan: BracketPlan, hdr: Boolean = false, deghost: Boolean = true) {}
-    /** Filtre ND virtuel : [shots] vues moyennées. */
-    fun startVirtualNd(shots: Int) {}
+    /** Pose longue simulée : comme une pose de [effectS] s ; [median] : « Effacer les passants », sinon « Lisser ». */
+    fun startSimulatedLong(effectS: Int, median: Boolean) {}
     /** Déclencheur automatique (mouvement, éclair, son, visages, geste) ; [maxShots] 0 : sans limite ; [people] : visages et geste. */
     fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int,
         people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule()) {}

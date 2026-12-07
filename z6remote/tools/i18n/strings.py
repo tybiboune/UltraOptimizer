@@ -457,7 +457,6 @@ LABELLED = {"trigger_level", "tl_video_saved", "tl_summary", "trigger_view_lost"
 P = {
  "timer_done": ({"one": "%1$d shot taken", "other": "%1$d shots taken"}, {"one": "%1$d vue prise", "other": "%1$d vues prises"}),
  "seq_auto_done": ({"one": "%1$d shot triggered", "other": "%1$d shots triggered"}, {"one": "%1$d vue déclenchée", "other": "%1$d vues déclenchées"}),
- "nd_help": ({"one": "%1$d shot", "other": "%1$d shots in a row, averaged on the phone: water and clouds smooth out, passers-by vanish. Tripod advised."}, {"one": "%1$d vue", "other": "%1$d vues à la suite, moyennées sur le téléphone : l'eau et les nuages se lissent, les passants s'effacent. Trépied conseillé."}),
  "gallery_stack": ({"one": "%1$d shot", "other": "%1$d shots"}, {"one": "%1$d vue", "other": "%1$d vues"}),
  "gallery_versions": ({"one": "%1$d look version", "other": "%1$d look versions"}, {"one": "%1$d version au look", "other": "%1$d versions au look"}),
  "studio_status": ({"one": "Studio “%1$s”: %2$d file", "other": "Studio “%1$s”: %2$d files"}, {"one": "Studio « %1$s » : %2$d fichier", "other": "Studio « %1$s » : %2$d fichiers"}),
@@ -646,14 +645,14 @@ S.update({
 S.update({
  "merge_kind_fusion": ("Focus stack", "Empilement"),
  "merge_kind_hdr": ("HDR", "HDR"),
- "merge_kind_nd": ("Virtual ND", "ND virtuel"),
+ "merge_kind_nd": ("Simulated long exposure", "Pose longue simulée"),
  "merge_kind_dexp": ("Double exposure", "Double exposition"),
  "hdr_version": ("HDR", "HDR"),
- "nd_version": ("Virtual ND", "ND virtuel"),
+ "nd_version": ("Simulated long exposure", "Pose longue simulée"),
  "dexp_version": ("Double exposure", "Double expo"),
- "seq_nd": ("Virtual ND", "ND virtuel"),
- "menu_nd": ("Virtual ND", "ND virtuel"),
- "nd_title": ("Virtual ND filter (simulated long exposure)", "Filtre ND virtuel (pose longue simulée)"),
+ "seq_nd": ("Simulated long exposure", "Pose longue simulée"),
+ "menu_nd": ("Simulated", "Pose simulée"),
+ "nd_title": ("Simulated long exposure", "Pose longue simulée"),
  "nd_start": ("Shoot the series", "Lancer la série"),
 })
 S.update({
@@ -1027,3 +1026,24 @@ S.update({
     "long_iso_head": ("Test ISO %1$d · %2$s: %3$s. Duration at each ISO (same aperture):", "Essai ISO %1$d · %2$s : %3$s. Durée à chaque ISO (même ouverture) :"),
     "iso_row": ("ISO %1$d · %2$s", "ISO %1$d · %2$s"),
 })
+
+# Bloc 5 : pose longue simulée, RAW + JPEG fin le temps des fusions
+S.update({
+    "sim_help": ("Shots in a row, merged on the phone into one long exposure. Tripod advised; the preview smooths out while shooting.", "Vues à la suite, fusionnées sur le téléphone comme une seule pose longue. Trépied conseillé ; l'aperçu se lisse pendant la prise."),
+    "sim_plan": ("%1$d shots of %2$s at ISO %3$d, %4$s (camera in M for the series)", "%1$d vues de %2$s à ISO %3$d, %4$s (boîtier en M le temps de la série)"),
+    "sim_unread": ("Exposure not readable on the camera: its settings are kept, %1$d shots", "Exposition illisible sur le boîtier : ses réglages sont gardés, %1$d vues"),
+    "sim_nd": ("Strong light: gaps between shots. A real %1$s filter (%2$d EV) would make the effect continuous.", "Lumière forte : des trous entre les vues. Un vrai filtre %1$s (%2$d IL) rendrait l'effet continu."),
+    "sim_smooth_help": ("Smooth: average of all shots, water and clouds turn silky.", "Lisser : moyenne de toutes les vues, l'eau et les nuages deviennent soyeux."),
+    "sim_erase_help": ("Remove passers-by: median of %1$d shots spread over the series, anything that moves disappears. Slower.", "Effacer les passants : médiane de %1$d vues réparties sur la série, tout ce qui passe disparaît. Plus lent."),
+    "sim_effect": ("Like an exposure of", "Comme une pose de"),
+    "sim_render": ("Rendering", "Rendu"),
+    "sim_smooth": ("Smooth", "Lisser"),
+    "sim_erase": ("Remove passers-by", "Effacer les passants"),
+    "sim_running": ("Shot %1$d/%2$d · like %3$s", "Vue %1$d/%2$d · comme %3$s"),
+    "sim_done": ("%1$d shots, like an exposure of %2$s", "%1$d vues, comme une pose de %2$s"),
+    "median_version": ("Passers-by removed", "Passants effacés"),
+    "merge_kind_median": ("Simulated long exposure (passers-by removed)", "Pose longue simulée (passants effacés)"),
+    "pf_adj_sim": ("ISO %1$d, %2$s, %3$s per shot", "ISO %1$d, %2$s, %3$s par vue"),
+    "pf_adj_jpeg": ("RAW + JPEG fine (merge from the JPEGs)", "RAW + JPEG fin (fusion depuis les JPEG)"),
+})
+LABELLED |= {"sim_plan", "sim_unread", "sim_erase_help", "sim_done"}

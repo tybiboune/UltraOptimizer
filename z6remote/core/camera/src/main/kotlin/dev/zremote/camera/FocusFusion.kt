@@ -358,3 +358,57 @@ class Averager(override val w: Int, override val h: Int) : ShotMerger {
         (0xFF shl 24) or ((r[i] + k / 2) / k shl 16) or ((g[i] + k / 2) / k shl 8) or ((b[i] + k / 2) / k)
     }
 }
+
+/**
+ * Pose longue simulée, « Effacer les passants » (bloc 5.3) : médiane par canal des vues alignées. Ce qui ne reste pas
+ * à la même place dans la moitié des vues disparaît entièrement (la moyenne n'en laisse qu'un fantôme). Chaque vue est
+ * gardée (3 octets par pixel) : peu de vues ([SimulatedLong.MEDIAN_FRAMES]), plus lent que la moyenne.
+ */
+class MedianStack(override val w: Int, override val h: Int) : ShotMerger {
+    private val n = w * h
+    private val aligner = Aligner(w, h, scaleSteps = 0)
+    private val frames = ArrayList<ByteArray>()
+    private val warped = IntArray(n)
+    override val count: Int get() = frames.size
+
+    override fun add(px: IntArray): ShotAlign {
+        require(px.size >= n)
+        val al = aligner.align(px)
+        val outside = aligner.warp(px, al, warped)
+        val first = frames.firstOrNull()
+        val rgb = ByteArray(n * 3)
+        for (i in 0 until n) {
+            val j = i * 3
+            if (outside?.get(i) == true && first != null) {   // hors champ après alignement : la première vue
+                rgb[j] = first[j]; rgb[j + 1] = first[j + 1]; rgb[j + 2] = first[j + 2]; continue
+            }
+            val c = warped[i]
+            rgb[j] = (c shr 16).toByte(); rgb[j + 1] = (c shr 8).toByte(); rgb[j + 2] = c.toByte()
+        }
+        frames += rgb
+        return al
+    }
+
+    override fun result(): IntArray {
+        val k = frames.size
+        require(k > 0)
+        val v = IntArray(k)
+        val out = IntArray(n)
+        for (i in 0 until n) {
+            var c = 0xFF shl 24
+            for (ch in 0 until 3) {
+                val j = i * 3 + ch
+                for (f in 0 until k) {   // tri par insertion : peu de vues
+                    val x = frames[f][j].toInt() and 0xFF
+                    var p = f
+                    while (p > 0 && v[p - 1] > x) { v[p] = v[p - 1]; p-- }
+                    v[p] = x
+                }
+                val m = if (k % 2 == 1) v[k / 2] else (v[k / 2 - 1] + v[k / 2] + 1) / 2
+                c = c or (m shl (16 - 8 * ch))
+            }
+            out[i] = c
+        }
+        return out
+    }
+}

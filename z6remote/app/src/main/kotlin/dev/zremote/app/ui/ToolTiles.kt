@@ -14,6 +14,7 @@ import dev.zremote.camera.BracketBase
 import dev.zremote.camera.BracketPlan
 import dev.zremote.camera.BracketSetup
 import dev.zremote.camera.LongExposure
+import dev.zremote.camera.SimulatedLong
 import dev.zremote.camera.PropFormat
 import dev.zremote.ptp.Prop
 import dev.zremote.ptp.PtpValue
@@ -45,7 +46,6 @@ private val START_MOMENTS: List<Pair<Int, (SunDay) -> java.time.ZonedDateTime?>>
     R.string.start_blue to { d -> d.blueEveningStart },
     R.string.start_dawn to { d -> d.blueMorningStart },
 )
-private val ND_SHOTS = listOf(4, 8, 12, 16, 24, 32, 48, 64)
 private val COOLDOWNS = listOf(0, 500, 1000, 2000, 3000, 5000, 10_000, 30_000, 60_000)
 private val AUTO_MAX = listOf(1, 5, 10, 25, 50, 100, 250, 0)
 private val AUTO_COUNTDOWNS = listOf(0, 2, 3, 5, 10)
@@ -288,12 +288,26 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             })
         if (askFree) FreeDurationDialog(LongExposure.clock(long.toLong())) { s -> if (s != null) { long = s; ndStops = 0 }; askFree = false }
 
-        // Filtre ND virtuel : une série moyennée sur le téléphone
-        var nd by rememberSaveable { mutableIntStateOf(16) }
-        tiles += MenuTile("nd", "exp", stringResource(R.string.menu_nd), "$nd", glyph = NdGlyph, enabled = on, cycle = false,
-            title = stringResource(R.string.nd_title), hint = pluralStringResource(R.plurals.nd_help, nd, nd),
-            subs = listOf(scale("nd_shots", stringResource(R.string.shots), ND_SHOTS, nd, { "$it" }) { nd = it }),
-            start = MenuOption(stringResource(R.string.nd_start), enabled = canStart) { actions.startVirtualNd(nd); onStarted() })
+        // Pose longue simulée (bloc 5) : réglée par l'effet voulu, vues fusionnées sur le téléphone (moyenne ou médiane)
+        var effect by rememberSaveable { mutableIntStateOf(10) }
+        var median by rememberSaveable { mutableStateOf(false) }
+        val sim = SimulatedLong.plan(effect, ui.properties)
+        val smooth = stringResource(R.string.sim_smooth); val erase = stringResource(R.string.sim_erase)
+        val hint = listOfNotNull(
+            stringResource(R.string.sim_help),
+            sim.shutterS?.let { s -> stringResource(R.string.sim_plan, sim.frames, PropFormat.shutter(s), sim.iso ?: 0,
+                sim.fNumber?.let { f -> PropFormat.format(dev.zremote.ptp.Prop.F_NUMBER, PtpValue.Num(kotlin.math.round(f * 100).toLong())) } ?: "–") }
+                ?: stringResource(R.string.sim_unread, sim.frames),
+            sim.nd?.let { stringResource(R.string.sim_nd, it, sim.ndStops) },
+            if (median) stringResource(R.string.sim_erase_help, SimulatedLong.MEDIAN_FRAMES) else stringResource(R.string.sim_smooth_help),
+        ).joinToString("\n")
+        tiles += MenuTile("nd", "exp", stringResource(R.string.menu_nd), LongExposure.text(effect), glyph = NdGlyph, enabled = on, cycle = false,
+            title = stringResource(R.string.nd_title), hint = hint,
+            subs = listOf(
+                scale("sim_effect", stringResource(R.string.sim_effect), SimulatedLong.EFFECTS, effect, LongExposure::text) { effect = it },
+                scale("sim_render", stringResource(R.string.sim_render), listOf(false, true), median, { if (it) erase else smooth }) { median = it },
+            ),
+            start = MenuOption(stringResource(R.string.nd_start), enabled = canStart) { actions.startSimulatedLong(effect, median); onStarted() })
     }
 
     run {

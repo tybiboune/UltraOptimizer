@@ -584,14 +584,14 @@
     <string name="look_pick_done">Colour kept</string>
     <string name="merge_kind_fusion">Focus stack</string>
     <string name="merge_kind_hdr">HDR</string>
-    <string name="merge_kind_nd">Virtual ND</string>
+    <string name="merge_kind_nd">Simulated long exposure</string>
     <string name="merge_kind_dexp">Double exposure</string>
     <string name="hdr_version">HDR</string>
-    <string name="nd_version">Virtual ND</string>
+    <string name="nd_version">Simulated long exposure</string>
     <string name="dexp_version">Double exposure</string>
-    <string name="seq_nd">Virtual ND</string>
-    <string name="menu_nd">Virtual ND</string>
-    <string name="nd_title">Virtual ND filter (simulated long exposure)</string>
+    <string name="seq_nd">Simulated long exposure</string>
+    <string name="menu_nd">Simulated</string>
+    <string name="nd_title">Simulated long exposure</string>
     <string name="nd_start">Shoot the series</string>
     <string name="seq_auto">Auto trigger</string>
     <string name="menu_auto">Auto trigger</string>
@@ -902,6 +902,22 @@
     <string name="long_iso_test">Night: ISO test</string>
     <string name="long_iso_head">Test ISO %1$d · %2$s: %3$s. Duration at each ISO (same aperture):</string>
     <string name="iso_row">ISO %1$d · %2$s</string>
+    <string name="sim_help">Shots in a row, merged on the phone into one long exposure. Tripod advised; the preview smooths out while shooting.</string>
+    <string name="sim_plan" tools:ignore="PluralsCandidate">%1$d shots of %2$s at ISO %3$d, %4$s (camera in M for the series)</string>
+    <string name="sim_unread" tools:ignore="PluralsCandidate">Exposure not readable on the camera: its settings are kept, %1$d shots</string>
+    <string name="sim_nd">Strong light: gaps between shots. A real %1$s filter (%2$d EV) would make the effect continuous.</string>
+    <string name="sim_smooth_help">Smooth: average of all shots, water and clouds turn silky.</string>
+    <string name="sim_erase_help" tools:ignore="PluralsCandidate">Remove passers-by: median of %1$d shots spread over the series, anything that moves disappears. Slower.</string>
+    <string name="sim_effect">Like an exposure of</string>
+    <string name="sim_render">Rendering</string>
+    <string name="sim_smooth">Smooth</string>
+    <string name="sim_erase">Remove passers-by</string>
+    <string name="sim_running">Shot %1$d/%2$d · like %3$s</string>
+    <string name="sim_done" tools:ignore="PluralsCandidate">%1$d shots, like an exposure of %2$s</string>
+    <string name="median_version">Passers-by removed</string>
+    <string name="merge_kind_median">Simulated long exposure (passers-by removed)</string>
+    <string name="pf_adj_sim">ISO %1$d, %2$s, %3$s per shot</string>
+    <string name="pf_adj_jpeg">RAW + JPEG fine (merge from the JPEGs)</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
@@ -909,10 +925,6 @@
     <plurals name="seq_auto_done">
         <item quantity="one">%1$d shot triggered</item>
         <item quantity="other">%1$d shots triggered</item>
-    </plurals>
-    <plurals name="nd_help">
-        <item quantity="one">%1$d shot</item>
-        <item quantity="other">%1$d shots in a row, averaged on the phone: water and clouds smooth out, passers-by vanish. Tripod advised.</item>
     </plurals>
     <plurals name="gallery_stack">
         <item quantity="one">%1$d shot</item>

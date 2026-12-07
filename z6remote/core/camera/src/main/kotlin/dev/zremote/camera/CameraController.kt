@@ -628,6 +628,22 @@ class CameraController(
         for ((code, v) in before.asReversed()) runCatching { setProperty(code, v) }
     }
 
+    /** Le boîtier enregistre en RAW seul (pas de JPEG à fusionner). */
+    fun rawOnly(): Boolean = (_properties.value[Prop.COMPRESSION_SETTING]?.current as? PtpValue.Num)?.value == RAW_ONLY
+
+    /**
+     * Bloc 5.4 : boîtier en RAW seul, RAW + JPEG fin le temps de [block] (la fusion part des JPEG, les NEF restent sur
+     * la carte), rétabli ensuite. Sans effet si le boîtier enregistre déjà un JPEG ou refuse.
+     */
+    suspend fun <T> withMergeJpeg(block: suspend () -> T): T {
+        val set = if (rawOnly()) forceSettings(listOf(Prop.COMPRESSION_SETTING to PtpValue.Num(RAW_JPEG_FINE))) else emptyList()
+        try {
+            return block()
+        } finally {
+            withContext(NonCancellable) { restoreSettings(set) }
+        }
+    }
+
     /**
      * Pose du pinceau lumineux, couvrant au moins [durationMs] : boîtier en **M** (sinon [ManualModeRequired]), vue par
      * vue, ISO auto coupé, sensibilité [iso] et ouverture [fNumber] (au plus proche permis ; null : inchangée), sans
@@ -973,6 +989,9 @@ class CameraController(
     }.buffer(Channel.CONFLATED)
 
     companion object {
+        /** Qualité d'image (0x5004) Nikon : RAW seul, RAW + JPEG fin. */
+        const val RAW_ONLY = 7L
+        const val RAW_JPEG_FINE = 0x0CL
         val SHUTTER_CODES = listOf(NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME)
         /**
          * Codes libgphoto2 des Z récents, lus pour le rapport (valeurs à relever sur Z6 III avant d'en faire des tuiles) :

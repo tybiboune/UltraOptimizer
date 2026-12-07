@@ -885,9 +885,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * Calcul en pleine définition : [block] reçoit la taille la plus grande permise (grand côté, en pixels) ; à court de
      * mémoire, il est repris plus petit.
      */
-    private suspend fun <T> fullRes(block: suspend (maxPx: Int) -> T): T {
+    private suspend fun <T> fullRes(cap: Int = Int.MAX_VALUE, block: suspend (maxPx: Int) -> T): T {
         var last: OutOfMemoryError? = null
-        for (px in FUSE_LADDER) {
+        for (px in FUSE_LADDER.filter { it <= cap }.ifEmpty { listOf(cap) }) {
             try { return block(px) } catch (e: OutOfMemoryError) { last = e; System.gc() }
         }
         throw last ?: OutOfMemoryError()
@@ -1248,44 +1248,94 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val adjusted = listOfNotNull(str(R.string.pf_adj_electronic).takeIf { electronic },
             modeDesc?.takeIf { toA }?.let { str(R.string.pf_adj_mode_a, dev.zremote.camera.PropFormat.format(dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE, it.current)) },
             str(R.string.pf_adj_iso_auto).takeIf { isoAuto }, str(R.string.pf_adj_bulb).takeIf { bulb }) + seriesAdjusted(focus = true)
-        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null), adjusted, dev.zremote.camera.BracketSetup.checks(needsDial)) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null), adjusted + jpegAdjusted(hdr), dev.zremote.camera.BracketSetup.checks(needsDial)) { update ->
             controller.setElectronicShutter(true)
             if (isoAuto) runCatching { controller.setProperty(dev.zremote.ptp.NikonProp.ISO_AUTO, PtpValue.Num(0)) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             val locked = controller.lockFocus()
             val (report, handles) = collectShots {
-                controller.bracket(plan, autofocusFirst = !locked) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
+                val shoot: suspend () -> dev.zremote.camera.BracketReport = {
+                    controller.bracket(plan, autofocusFirst = !locked) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
+                }
+                if (hdr) controller.withMergeJpeg { shoot() } else shoot()   // bloc 5.4
             }
             report.summary() + if (hdr && report.frames.size >= 2) mergeInBackground(handles, HDR, title, deghost) else ""
         }
     }
 
     /**
-     * Pose longue simulée (filtre ND virtuel) : [shots] vues à la suite, mise au point à la première seulement, puis
-     * moyennées sur le téléphone (bougé compensé) : l'eau et les nuages se lissent, les passants s'effacent.
+     * Pose longue simulée (bloc 5) : vues enchaînées réglées par l'effet voulu (« comme une pose de » [effectS] s) : en
+     * M, ISO puis ouverture ajustées pour que la vitesse couvre l'écart entre deux vues, jusqu'à ce que l'effet soit
+     * couvert ; mise au point verrouillée, réduction du bruit coupée, RAW + JPEG fin si le boîtier est en RAW seul.
+     * L'aperçu se lisse en direct ; puis fusion pleine définition : moyenne (« Lisser ») ou médiane ([median],
+     * « Effacer les passants »). « Arrêter » garde les vues prises et les fusionne. Exposition illisible : réglages du
+     * boîtier gardés.
      */
-    override fun startVirtualNd(shots: Int) {
+    override fun startSimulatedLong(effectS: Int, median: Boolean) {
         val title = str(R.string.seq_nd)
-        startChecked(title, dev.zremote.camera.SeriesPlan(shots, null), seriesAdjusted(focus = true)) { update ->
-            val locked = controller.lockFocus()
-            val (n, handles) = collectShots {
-                var n = 0
-                while (n < shots) {
-                    val k = n
-                    dev.zremote.camera.retryOnce(k, shots) { controller.capture(autofocus = !locked && k == 0) }   // bloc 0.3
-                    n++
-                    update(SequenceStatus.Running(title, str(R.string.seq_shot_n, n, shots), n, shots))
+        val p = dev.zremote.camera.SimulatedLong.plan(effectS, controller.properties.value)
+        val s = p.shutterS
+        val nr = s != null && longNr()
+        val adjusted = (if (s != null) longAdjusted(nrOff = nr) + listOfNotNull(p.iso?.let { iso ->
+                str(R.string.pf_adj_sim, iso, p.fNumber?.let { f -> dev.zremote.camera.PropFormat.format(dev.zremote.ptp.Prop.F_NUMBER, PtpValue.Num(kotlin.math.round(f * 100).toLong())) } ?: "–",
+                    dev.zremote.camera.PropFormat.shutter(s)) })
+            else seriesAdjusted(focus = true)) + jpegAdjusted(true)
+        val extra = if (s != null) dev.zremote.camera.LongExposure.checks(controller.manualNeedsDial()) else emptyList()
+        val durationMs = (((s ?: 0.5) + dev.zremote.camera.SimulatedLong.GAP_S) * p.frames * 1000).toLong()
+        startChecked(title, dev.zremote.camera.SeriesPlan(p.frames, durationMs), adjusted, extra) { update ->
+            cumStop.set(false)
+            val handles = java.util.Collections.synchronizedList(mutableListOf<Int>())
+            val watch = livePreview(handles) { w, h -> dev.zremote.camera.Averager(w, h) }
+            try {
+                val n = controller.withMergeJpeg {
+                    val step = { i: Int -> update(SequenceStatus.Running(title, str(R.string.sim_running, i + 1, p.frames, dev.zremote.camera.LongExposure.text(effectS)), i, p.frames)) }
+                    if (s != null) {
+                        controller.setElectronicShutter(true)
+                        if (nr) runCatching { controller.setProperty(dev.zremote.camera.CapabilityProbe.LONG_EXPOSURE_NR, PtpValue.Num(0)) }
+                            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                        controller.lockFocus()
+                        val t0 = System.currentTimeMillis()
+                        // Jusqu'à ce que l'effet soit couvert (le temps mort réel peut différer de l'estimation), deux vues au moins
+                        controller.lightPaintFrames(s, p.iso, p.fNumber, onOpen = { i, _ -> step(i) }) { next ->
+                            !cumStop.get() && next < dev.zremote.camera.SimulatedLong.MAX_FRAMES &&
+                                (next < 2 || System.currentTimeMillis() - t0 + s * 1000 <= effectS * 1000 + SIM_SLACK_MS)
+                        }
+                    } else {
+                        val locked = controller.lockFocus()
+                        var k = 0
+                        while (k < p.frames && !cumStop.get()) {
+                            val i = k
+                            step(i)
+                            dev.zremote.camera.retryOnce(i, p.frames) { controller.capture(autofocus = !locked && i == 0) }   // bloc 0.3
+                            k++
+                        }
+                        k
+                    }
                 }
-                n
+                delay(1_500)   // annonce de la dernière vue
+                val shots = handles.toList()
+                str(R.string.sim_done, n, dev.zremote.camera.LongExposure.text(effectS)) + if (n >= 2) mergeInBackground(shots, if (median) MEDIAN else ND, title) else ""
+            } finally {
+                watch.cancel()
+                local.update { it.copy(viewAsleep = false, stackPreview = null) }
             }
-            plural(R.plurals.seq_script_done, n, n) + if (n >= 2) mergeInBackground(handles, ND, title) else ""
         }
+    }
+
+    /** Ligne « RAW + JPEG fin le temps de la série » (bloc 5.4), si la série fusionne ([merge]) et que le boîtier est en RAW seul. */
+    private fun jpegAdjusted(merge: Boolean): List<String> = listOfNotNull(str(R.string.pf_adj_jpeg).takeIf { merge && controller.rawOnly() })
+
+    /** Grand côté le plus grand (px) pour une médiane de [frames] vues : 3 octets par pixel et par vue, la moitié du tas au plus. */
+    private fun medianMaxPx(frames: Int): Int {
+        val px = Runtime.getRuntime().maxMemory() * 0.5 / (3.0 * frames + 16)
+        return kotlin.math.sqrt(px * 1.5).toInt().coerceAtLeast(640)
     }
 
     private fun mergedName(look: String) = when (look) {
         FUSION -> str(R.string.stack_fusion_version)
         HDR -> str(R.string.hdr_version)
         ND -> str(R.string.nd_version)
+        MEDIAN -> str(R.string.median_version)
         TRAILS -> str(R.string.trails_version)
         DEXP -> str(R.string.dexp_version)
         LP -> str(R.string.lp_version)
@@ -2239,27 +2289,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         startChecked(title, dev.zremote.camera.SeriesPlan(count, count * (subS + 1) * 1_000L), longAdjusted(nrOff = nr),
             dev.zremote.camera.LongExposure.checks(controller.manualNeedsDial())) { update ->
             cumStop.set(false)
-            local.update { it.copy(viewAsleep = true, stackPreview = null) }
             val handles = java.util.Collections.synchronizedList(mutableListOf<Int>())
-            val lock = kotlinx.coroutines.sync.Mutex()
-            var merger: dev.zremote.camera.Lighten? = null
-            val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la première prise
-                controller.notices.collect { n ->
-                    if (n !is dev.zremote.camera.CameraNotice.ObjectAdded) return@collect
-                    handles += n.handle
-                    launch {
-                        val bmp = thumbnail(n.handle)?.asAndroidBitmap() ?: return@launch
-                        val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
-                        lock.withLock {
-                            val m = merger ?: dev.zremote.camera.Lighten(bmp.width, bmp.height).also { merger = it }
-                            if (m.w == bmp.width && m.h == bmp.height) {
-                                val out = withContext(Dispatchers.Default) { m.add(px); Bitmap.createBitmap(m.result(), m.w, m.h, Bitmap.Config.ARGB_8888) }
-                                local.update { it.copy(stackPreview = out.asImageBitmap()) }
-                            }
-                        }
-                    }
-                }
-            }
+            val watch = livePreview(handles) { w, h -> dev.zremote.camera.Lighten(w, h) }
             try {
                 controller.setElectronicShutter(true)
                 if (nr) runCatching { controller.setProperty(dev.zremote.camera.CapabilityProbe.LONG_EXPOSURE_NR, PtpValue.Num(0)) }
@@ -2276,6 +2307,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             } finally {
                 watch.cancel()
                 local.update { it.copy(viewAsleep = false, stackPreview = null) }
+            }
+        }
+    }
+
+    /**
+     * Aperçu d'une série qui se construit en direct (visée en veille) : chaque vue annoncée est notée dans [handles] et
+     * son aperçu du boîtier ajouté à un [make] (moyenne, éclaircir), montré à la place de la visée. À annuler à la fin.
+     */
+    private fun livePreview(handles: MutableList<Int>, make: (Int, Int) -> dev.zremote.camera.ShotMerger): kotlinx.coroutines.Job {
+        local.update { it.copy(viewAsleep = true, stackPreview = null) }
+        val lock = kotlinx.coroutines.sync.Mutex()
+        var merger: dev.zremote.camera.ShotMerger? = null
+        return viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la première prise
+            controller.notices.collect { n ->
+                if (n !is dev.zremote.camera.CameraNotice.ObjectAdded) return@collect
+                handles += n.handle
+                launch {
+                    val bmp = thumbnail(n.handle)?.asAndroidBitmap() ?: return@launch
+                    val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+                    lock.withLock {
+                        val m = merger ?: make(bmp.width, bmp.height).also { merger = it }
+                        if (m.w == bmp.width && m.h == bmp.height) {
+                            val out = withContext(Dispatchers.Default) { m.add(px); Bitmap.createBitmap(m.result(), m.w, m.h, Bitmap.Config.ARGB_8888) }
+                            local.update { it.copy(stackPreview = out.asImageBitmap()) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -2304,7 +2362,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         when {
             title == str(R.string.seq_burst) || title == str(R.string.seq_auto) -> burstStop.set(true)
             title == str(R.string.seq_long_exposure) && bulb != null && !bulb.isCompleted -> bulb.complete(Unit)   // photo gardée
-            title == str(R.string.seq_cumulative) && !cumStop.get() -> cumStop.set(true)                        // vues gardées
+            (title == str(R.string.seq_cumulative) || title == str(R.string.seq_nd)) && !cumStop.get() -> cumStop.set(true)   // vues gardées
             else -> session.runner.cancel()
         }
     }
@@ -2358,9 +2416,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun startFocusStack(plan: FocusStackPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val title = str(R.string.seq_focus_stack)
-        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null)) { update ->
+        startChecked(title, dev.zremote.camera.SeriesPlan(plan.frames, null), jpegAdjusted(true)) { update ->
             val (report, handles) = collectShots {
-                controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) }
+                controller.withMergeJpeg { controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) } }
             }
             report.summary() + if (report.frames >= 2) mergeInBackground(handles, FUSION, title) else ""
         }
@@ -2394,8 +2452,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val group = StackGroup(use.first().first, use.first().second.filename, use.map { it.first }, infos.map { it.first }, kind)
             stackGroups.update { l -> listOf(group) + l.filter { it.lead != group.lead } }
             withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+            // Médiane : chaque vue est gardée en mémoire, quelques-unes réparties sur la série
+            val fused = if (kind == MEDIAN) dev.zremote.camera.SimulatedLong.medianPick(use.size).map { use[it] } else use
+            val cap = if (kind == MEDIAN) medianMaxPx(fused.size) else Int.MAX_VALUE
             processing(kind, update) { up ->
-                val (w, h, px) = fullRes { fuse(use, kind, title, it, deghost, up) }
+                val (w, h, px) = fullRes(cap) { fuse(fused, kind, title, it, deghost, up) }
                 val bytes = withContext(Dispatchers.Default) {
                     val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                     java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, MERGED_QUALITY, it); bmp.recycle() }.toByteArray()
@@ -2422,6 +2483,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             val f = fusion ?: when (kind) { // dimensions de la première vue
                 HDR -> dev.zremote.camera.ExposureFusion(tw, th, deghost)   // première vue : la centrale (bloc 3.5)
                 ND -> dev.zremote.camera.Averager(tw, th)
+                MEDIAN -> dev.zremote.camera.MedianStack(tw, th)
                 TRAILS -> dev.zremote.camera.Lighten(tw, th)
                 else -> dev.zremote.camera.FocusFusion(tw, th)
             }.also { fusion = it }
@@ -2910,10 +2972,14 @@ private const val DAYNIGHT_MAX_ISO = 6400.0
 internal const val FUSION = "fusion"
 internal const val HDR = "hdr"
 internal const val ND = "nd"
+/** Pose longue simulée, « Effacer les passants » (médiane). */
+internal const val MEDIAN = "median"
 internal const val DEXP = "dexp"
 internal const val LP = "lp"
 internal const val TRAILS = "trails"
-internal val MERGED = setOf(FUSION, HDR, ND, DEXP, LP, TRAILS)
+internal val MERGED = setOf(FUSION, HDR, ND, MEDIAN, DEXP, LP, TRAILS)
+/** Pose longue simulée : marge (ms) au-delà de l'effet voulu pour lancer une vue de plus. */
+private const val SIM_SLACK_MS = 250L
 /** Pinceau lumineux enchaîné : recalage identité (les vues du boîtier sont dans le cadre du dessin). */
 private val LP_IDENTITY = listOf(1f, 0f, 0f, 0f, 1f, 0f)
 /** Vues sans lumière, pendant un trait, au-delà desquelles la lumière est perdue (poses enchaînées). */
