@@ -200,8 +200,7 @@ class CameraSession(private val app: Application) {
         try {
             val summary = series()
             val back = withContext(NonCancellable) { runCatching { controller.endSeries() }.getOrDefault(emptyList()) }
-            if (back.isEmpty()) summary else summary + "
-" + app.getString(R.string.series_restored, back.joinToString(", "))
+            if (back.isEmpty()) summary else summary + "\n" + app.getString(R.string.series_restored, back.joinToString(", "))
         } finally {
             withContext(NonCancellable) { runCatching { controller.endSeries() } }
             transfers.paused.value = false
