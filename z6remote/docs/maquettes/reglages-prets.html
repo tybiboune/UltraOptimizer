@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Réglages prêts et Réglages de l'appli</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;display:none;overflow:auto;padding:0 12px 20px}.scr.on{display:block}
+.top{display:flex;align-items:center;gap:10px;height:50px}.top b{flex:1;font-size:19px;font-weight:500}.top span{cursor:pointer}
+h4{margin:16px 0 6px;font-size:12px;font-weight:600;color:#fffa;letter-spacing:.04em;text-transform:uppercase}
+.list{background:#1e1e1e;border-radius:12px;overflow:hidden}
+.it{display:flex;align-items:center;gap:12px;padding:12px;border-top:1px solid #ffffff0c;cursor:pointer}.it:first-child{border-top:0}
+.it i{width:30px;height:30px;border-radius:8px;background:#f2c2302a;color:#f2c230;display:flex;align-items:center;justify-content:center;font-style:normal;flex:0 0 auto}
+.it i.u{background:#7fb3e62a;color:#9cc6f0}
+.it .t{flex:1}.it .t b{display:block;font-weight:500}.it .t span{font-size:12px;color:#999}
+.it .r{color:#666}.it.on{background:#f2c23012}.it.on .t b{color:#f2c230}
+.it.add .t b{color:#f2c230}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tiles div{background:#1e1e1e;border-radius:10px;padding:10px 4px;text-align:center;font-size:11px;color:#ccc}
+.tiles div i{display:block;font-style:normal;color:#f2c230;font-size:18px;margin-bottom:4px}
+.lab{font-size:12px;color:#fff9;margin:12px 0 5px}
+.ch{display:flex;gap:4px;flex-wrap:wrap}.ch a{flex:1 0 auto;text-align:center;padding:9px 5px;border-radius:7px;background:#ffffff12;cursor:pointer;font-size:12.5px}
+.ch a.on{background:#f2c2302e;outline:1px solid #f2c230;color:#f2c230}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}.note.o{color:#f2a530}
+.btn{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:12px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+.veil{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end;z-index:4}.veil.on{display:flex}
+.sheet{width:100%;background:#1b1b1b;border-radius:18px 18px 0 0;padding:16px 14px 18px;max-height:90%;overflow:auto}
+.sheet h3{margin:0 0 2px;font-weight:500;font-size:17px}.sheet .sub{font-size:12px;color:#999;margin-bottom:8px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #ffffff0c;font-size:13px}.kv span:first-child{color:#999}.kv span:last-child{text-align:right}
+.kv.ad span:last-child{color:#f2a530}
+.cb{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #ffffff0c;font-size:13px;cursor:pointer}.cb u{width:18px;height:18px;border-radius:5px;border:1.5px solid #888;text-decoration:none;display:flex;align-items:center;justify-content:center;font-size:12px}
+.cb.on u{background:#f2c230;border-color:#f2c230;color:#111}.cb span{flex:1}.cb em{font-style:normal;color:#888;font-size:12px}
+input[type=text]{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #ffffff30;background:#111;color:#eee;font-size:14px}
+.lv{position:relative;margin:0 -12px;height:267px;background:linear-gradient(180deg,#5d7da6,#c9a77a 58%,#3d5a30 59%,#26381e)}
+.pill{position:absolute;left:12px;top:12px;background:#000b;border:1px solid #f2c23088;color:#f2c230;border-radius:99px;padding:4px 10px;font-size:12px;display:none}
+.osd{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:#000a;padding:7px 0;font-size:13px}.osd span{cursor:pointer}
+.osd span.ch2{color:#f2c230}
+.sw{width:40px;height:22px;border-radius:11px;background:#444;position:relative;flex:0 0 auto}.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#ccc;transition:left .15s}
+.sw.on{background:#f2c230}.sw.on::after{left:21px;background:#111}
+.diff{font-size:13px}.diff .kv span:last-child b{color:#f2c230;font-weight:500}
+.dlg{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5}.dlg.on{display:flex}
+.dlg>div{width:330px;background:#1b1b1b;border:1px solid #fff2;border-radius:14px;padding:16px}.dlg h3{margin:0 0 6px;font-weight:500}
+.dlg p{margin:4px 0;font-size:13px;color:#bbb;line-height:1.45}
+.toast{position:absolute;left:12px;right:12px;bottom:18px;background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45;display:none;z-index:6}
+.gtab{display:flex;gap:4px;margin-bottom:10px}.gtab a{flex:1;text-align:center;padding:8px;border-radius:7px;background:#ffffff0d;font-size:13px}.gtab a.on{background:#f2c2302e;color:#f2c230}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:10px}.grid div{aspect-ratio:1;border-radius:4px;background:linear-gradient(160deg,#4a6a8a,#a08060)}
+</style></head><body>
+
+<div class="ctl">
+<h3>Réglages prêts · Réglages de l'appli</h3>
+<p>Maquette des blocs 10, 11 (restauration) et 12 du cahier des charges.</p>
+<h5>Boîtier simulé</h5>
+<a id="dM" onclick="setDial(false)">Mode réglable à distance</a><a id="dA" onclick="setDial(true)">Mode tenu en A par le sélecteur</a>
+<h5>Écrans</h5>
+<a onclick="show('tools')">Page Outils</a>
+<a onclick="show('tools');openScene('sport')">Détail d'une scène (Sport)</a>
+<a onclick="show('tools');saveSheet()">Enregistrer l'état actuel</a>
+<a onclick="applyScene('sport')">Pastille sur la visée</a>
+<a onclick="show('tools');restore()">Restaurer une sauvegarde (Pro)</a>
+<a onclick="show('settings')">Page Réglages de l'appli</a>
+<a onclick="show('gal')">Galerie : transfert automatique</a>
+<p>« Outils » : prise de vue et réglages prêts. « Réglages de l'appli » : niveau, géolocalisation, diagnostic, mise à jour, à propos. La priorité des commandes est devenue automatique : le réglage disparaît.</p>
+</div>
+
+<div class="phone">
+ <!-- Outils -->
+ <div class="scr on" id="tools">
+  <div class="top"><span>‹</span><b>Outils</b><span onclick="show('settings')" title="Réglages de l'appli">⚙</span></div>
+  <h4>Prise de vue</h4>
+  <div class="tiles"><div><i>⏲</i>Retardateur</div><div><i>◷</i>Pose longue</div><div><i>≈</i>Pose longue simulée</div><div><i>◐</i>Exposition multiple</div><div><i>✦</i>Pinceau lumineux</div><div><i>⚡</i>Déclencheur auto</div></div>
+  <h4>Séquences</h4>
+  <div class="tiles"><div><i>◔</i>Timelapse</div><div><i>±</i>Bracketing</div><div><i>≡</i>Empilement</div></div>
+  <h4>Réglages prêts</h4>
+  <div class="list" id="ready"></div>
+  <div id="pro"><h4>Pro</h4>
+   <div class="list"><div class="it"><i>▣</i><div class="t"><b>Studio</b><span>Séance, envoi FTP / SMB</span></div><span class="r">›</span></div>
+    <div class="it"><i>⧉</i><div class="t"><b>Plusieurs boîtiers</b><span>Découverte automatique sur le réseau</span></div><span class="r">›</span></div>
+    <div class="it" onclick="restore()"><i>⟲</i><div class="t"><b>Sauvegarde et restauration</b><span>Réglages du boîtier</span></div><span class="r">›</span></div></div></div>
+  <div class="toast"></div>
+ </div>
+
+ <!-- Visée -->
+ <div class="scr" id="cam">
+  <div class="top"><span onclick="show('tools')">‹</span><b>Visée</b></div>
+  <div class="lv"><span class="pill" id="pill"></span>
+   <div class="osd"><span id="oM">A</span><span id="oS" onclick="turn()">1/1000</span><span id="oF">f/2.8</span><span id="oI">ISO A</span></div></div>
+  <div class="note">La pastille montre le réglage prêt appliqué. Touchez la vitesse (comme une molette tournée) : la pastille s'efface, ce n'est plus « Sport ».</div>
+  <div class="toast"></div>
+ </div>
+
+ <!-- Réglages de l'appli -->
+ <div class="scr" id="settings">
+  <div class="top"><span onclick="show('tools')">‹</span><b>Réglages de l'appli</b></div>
+  <h4>Niveau</h4>
+  <div class="ch" id="lvl"></div>
+  <div class="note" id="lvlNote"></div>
+  <h4>Géolocalisation</h4>
+  <div class="list"><div class="it" onclick="geo=!geo;settings()"><div class="t"><b>Position du téléphone</b><span id="geoTxt"></span></div><span class="sw" id="geoSw"></span></div></div>
+  <h4>Assistance</h4>
+  <div class="list">
+   <div class="it" onclick="diag()"><i>⌁</i><div class="t"><b>Diagnostic</b><span>Liaison, journal, Bluetooth</span></div><span class="r">›</span></div>
+   <div class="it" onclick="toast('ZRemote est à jour')"><i>↻</i><div class="t"><b>Mise à jour</b><span>Version 0.16.0 · rechercher</span></div><span class="r">›</span></div>
+   <div class="it"><i>i</i><div class="t"><b>À propos</b><span>Licences, confidentialité</span></div><span class="r">›</span></div></div>
+  <div class="note">Transfert automatique : réglé dans la galerie (onglet Carte). Priorité des commandes : automatique, plus de réglage.</div>
+  <div class="toast"></div>
+ </div>
+
+ <!-- Galerie -->
+ <div class="scr" id="gal">
+  <div class="top"><span onclick="show('tools')">‹</span><b>Galerie</b></div>
+  <div class="gtab"><a class="on">Carte</a><a>Téléphone</a></div>
+  <div class="lab" style="margin-top:0">Transfert automatique vers le téléphone</div>
+  <div class="ch" id="trf"></div>
+  <div class="note" id="trfNote"></div>
+  <div class="grid">${'<div></div>'.repeat(9)}</div>
+  <div class="toast"></div>
+ </div>
+
+ <div class="veil" id="veil"><div class="sheet" id="sheet"></div></div>
+ <div class="dlg" id="dlg"><div id="dlgBox"></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let dialA=false, active=null, level='adv', geo=true, geoCam=true, trf='small';
+const SCENES={
+ auto:['Auto','Le boîtier décide',[['Mode','P'],['ISO','auto, jusqu\'à 6400'],['Mise au point','AF-C, détection auto'],['Rafale','vue par vue'],['Mesure','matricielle'],['Picture Control','Auto'],['Stabilisation','normale']]],
+ portrait:['Portrait','Fond flou, visage net',[['Mode','A · ouverture maxi'],['ISO','auto, jusqu\'à 3200 · vitesse mini 1/125'],['Mise au point','AF-S, détection des yeux'],['Rafale','vue par vue'],['Mesure','pondérée visage'],['Picture Control','Portrait'],['Stabilisation','normale']]],
+ landscape:['Paysage','Tout net, couleurs riches',[['Mode','A · f/8'],['ISO','ISO de base (100)'],['Mise au point','AF-S, point unique'],['Rafale','vue par vue'],['Mesure','matricielle'],['Picture Control','Paysage'],['Stabilisation','normale']]],
+ sport:['Sport','Figer le mouvement',[['Mode','S · 1/1000 s'],['ISO','auto · vitesse mini 1/1000'],['Mise au point','AF-C, zone large, détection auto'],['Rafale','continu H'],['Mesure','matricielle'],['Picture Control','Auto'],['Stabilisation','Sport']]],
+ animals:['Animaux','Yeux d\'animaux, rafale',[['Mode','S · 1/1000 s'],['ISO','auto · vitesse mini 1/1000'],['Mise au point','AF-C, détection animaux'],['Rafale','continu H'],['Mesure','matricielle'],['Picture Control','Auto'],['Stabilisation','Sport']]],
+ lowlight:['Faible lumière','Sans flash, sans flou',[['Mode','A · ouverture maxi'],['ISO','auto, jusqu\'à 12800 · vitesse mini 1/60'],['Mise au point','AF-S, détection auto'],['Rafale','vue par vue'],['Mesure','matricielle'],['Picture Control','Auto'],['Stabilisation','normale']]]};
+let USER=[['concert','Concert','Enregistré le 12 nov.',[['Mode','M · 1/250 · f/2.8'],['ISO','auto, jusqu\'à 12800'],['Mise au point','AF-C, détection des personnes'],['Rafale','continu L'],['Mesure','pondérée hautes lumières'],['Picture Control','Neutre'],['Qualité','RAW + JPEG fine'],['Stabilisation','normale']]]];
+const ICON={auto:'A',portrait:'☺',landscape:'⛰',sport:'⚑',animals:'🐾',lowlight:'☾'};
+
+function ready(){ let h=Object.entries(SCENES).map(([k,s])=>`<div class="it ${active===k?'on':''}" onclick="openScene('${k}')"><i>${ICON[k]}</i><div class="t"><b>${s[0]}</b><span>${s[1]}</span></div><span class="r">${active===k?'actif':'›'}</span></div>`).join('');
+  h+=USER.map(([k,n,d])=>`<div class="it ${active===k?'on':''}" onclick="openScene('${k}')"><i class="u">★</i><div class="t"><b>${n}</b><span>${d} · à vous</span></div><span class="r">${active===k?'actif':'›'}</span></div>`).join('');
+  h+=`<div class="it add" onclick="saveSheet()"><i>＋</i><div class="t"><b>Enregistrer l'état actuel</b><span>Garde les réglages du boîtier sous un nom</span></div></div>`;
+  $('ready').innerHTML=h; $('pro').style.display=level==='pro'?'block':'none' }
+function adapted(k,rows){ // 10.1 : la scène suit le mode tenu par le sélecteur
+  if(!dialA) return rows.map(r=>[r[0],r[1],false]);
+  return rows.map(([a,b])=>{ if(a!=='Mode') return [a,b,false];
+    if(b.startsWith('A')) return [a,b,false];
+    if(k==='sport'||k==='animals') return [a,'A · ouverture maxi (sélecteur sur A) · ISO auto, vitesse mini 1/1000',true];
+    if(b.startsWith('M')) return [a,'A · f/2.8 (sélecteur sur A) · ISO auto, vitesse mini 1/250',true];
+    return [a,'A (sélecteur sur A)',true] }) }
+function openScene(k){ const s=SCENES[k]||(()=>{const u=USER.find(x=>x[0]===k);return [u[1],u[2],u[3]]})();
+  const rows=adapted(k,s[2]);
+  sheet(`<h3>${s[0]}</h3><div class="sub">${s[1]}</div>${rows.map(([a,b,ad])=>`<div class="kv ${ad?'ad':''}"><span>${a}</span><span>${b}</span></div>`).join('')}
+   ${rows.some(r=>r[2])?'<div class="note o">Le sélecteur du boîtier tient le mode A : la scène s\'adapte en gardant son intention.</div>':''}
+   <div class="row"><button class="btn q" onclick="closeSheet()">Fermer</button><button class="btn" onclick="applyScene('${k}')">Appliquer</button></div>
+   ${SCENES[k]?'':`<div class="row"><button class="btn q" onclick="USER=USER.filter(u=>u[0]!=='${k}');closeSheet();ready()">Supprimer</button><button class="btn q" onclick="closeSheet();saveSheet('${k}')">Mettre à jour</button></div>`}`) }
+function applyScene(k){ closeSheet(); active=k; ready(); const s=SCENES[k]||USER.find(x=>x[0]===k).slice(1);
+  show('cam'); $('pill').textContent=(SCENES[k]?SCENES[k][0]:USER.find(x=>x[0]===k)[1])+' ✓'; $('pill').style.display='block';
+  $('oM').textContent=dialA?'A':(k==='sport'||k==='animals')?'S':'A'; $('oS').textContent='1/1000'; $('oS').className=''; toast('Réglage prêt appliqué.') }
+function turn(){ $('oS').textContent='1/500'; $('oS').className='ch2'; $('pill').style.display='none'; active=null; ready(); toast('Vitesse changée : la pastille s\'efface, le réglage prêt n\'est plus actif.') }
+const FIELDS=[['Exposition (mode, vitesse, ouverture, correction)',true],['ISO et ISO auto (limites)',true],['Balance des blancs',true],['Mise au point (mode, zone, détection du sujet)',true],['Rafale',true],['Mesure',true],['Picture Control',true],['Qualité d\'image',false],['Stabilisation (VR)',true]];
+function saveSheet(upd){ sheet(`<h3>${upd?'Mettre à jour':'Enregistrer l\'état actuel'}</h3><div class="sub">Réglages lus sur le boîtier maintenant</div>
+   <input type="text" id="pName" value="${upd?USER.find(u=>u[0]===upd)[1]:'Macro jardin'}">
+   <div class="lab">À inclure</div>${FIELDS.map(([f,on],i)=>`<div class="cb ${on?'on':''}" onclick="this.classList.toggle('on');this.querySelector('u').textContent=this.classList.contains('on')?'✓':''"><u>${on?'✓':''}</u><span>${f}</span></div>`).join('')}
+   <div class="note">Décochez ce que le réglage ne doit pas toucher (ex. la qualité d'image).</div>
+   <div class="row"><button class="btn q" onclick="closeSheet()">Annuler</button><button class="btn" onclick="savePreset('${upd||''}')">${upd?'Mettre à jour':'Enregistrer'}</button></div>`) }
+function savePreset(upd){ const n=$('pName').value||'Sans nom'; if(upd){ USER.find(u=>u[0]===upd)[1]=n } else USER.push(['u'+USER.length,n,'Enregistré aujourd\'hui',[['Mode','A · f/11'],['ISO','100'],['Mise au point','MF'],['Rafale','vue par vue'],['Mesure','matricielle'],['Picture Control','Neutre'],['Stabilisation','désactivée']]]);
+  closeSheet(); ready(); toast('« '+n+' » '+(upd?'mis à jour':'ajouté aux réglages prêts')+'.') }
+function restore(){ sheet(`<h3>Restaurer « Mariage juin » ?</h3><div class="sub">Sauvegarde du 14 juin · 9 réglages diffèrent du boîtier actuel</div>
+   <div class="diff">${[['Mode','A','M'],['Vitesse','1/1000','1/200'],['ISO auto','oui · 6400','non'],['Balance des blancs','Auto','5200 K'],['Zone AF','large','point unique'],['Détection du sujet','auto','personnes'],['Picture Control','Auto','Portrait'],['Qualité','RAW','RAW + JPEG fine'],['Rafale','continu H','continu L']]
+     .map(([a,b,c])=>`<div class="kv"><span>${a}</span><span>${b} → <b>${c}</b></span></div>`).join('')}</div>
+   <div class="note">Seuls ces réglages changent ; le reste du boîtier est déjà identique.</div>
+   <div class="row"><button class="btn q" onclick="closeSheet()">Annuler</button><button class="btn" onclick="closeSheet();toast('9 réglages restaurés.')">Restaurer</button></div>`) }
+function settings(){ $('lvl').innerHTML=''; [['simple','Simple'],['adv','Avancé'],['pro','Pro']].forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;if(v===level)a.className='on';a.onclick=()=>{level=v;settings();ready()};$('lvl').appendChild(a)});
+  $('lvlNote').textContent={simple:'L\'essentiel. Réglages prêts, double expo et pinceau compris.',adv:'Ajoute les réglages fins des outils (départ du timelapse au soleil, bracketing manuel…).',pro:'Ajoute Studio, plusieurs boîtiers, sauvegarde et restauration.'}[level];
+  $('geoSw').className='sw'+(geo?' on':''); $('geoTxt').textContent= !geo?'Non':geoCam?'Écrite dans les photos du téléphone et envoyée au boîtier (fichiers de la carte, NEF compris)':'Écrite dans les JPEG du téléphone (le boîtier ne l\'accepte pas par la liaison)' }
+function diag(){ dialog(`<h3>Diagnostic</h3><p>Liaison Wi-Fi : bonne · 38 ms</p><p>Journal : 214 lignes · Partager</p><p><b>Bluetooth</b> : appairage, réveil du boîtier (déplacé ici depuis la page Outils).</p><div class="row"><button class="btn q" onclick="closeDlg()">Fermer</button></div>`) }
+function trfUi(){ $('trf').innerHTML=''; [['off','Non'],['small','JPEG réduit'],['jpeg','JPEG'],['all','Tout']].forEach(([v,l])=>{const a=document.createElement('a');a.textContent=l;if(v===trf)a.className='on';a.onclick=()=>{trf=v;trfUi()};$('trf').appendChild(a)});
+  $('trfNote').textContent={off:'Rien n\'est copié tout seul ; touchez une photo pour la télécharger.',small:'Chaque nouvelle photo arrive en JPEG d\'environ 2 Mpx : rapide, idéal pour partager.',jpeg:'Chaque nouvelle photo arrive en JPEG pleine définition (celui du boîtier, ou extrait du NEF).',all:'Tous les fichiers, NEF compris : plus lent, prend de la place.'}[trf]+' En pause pendant les séries.' }
+function setDial(b){ dialA=b; $('dM').className=b?'':'on'; $('dA').className=b?'on':'' }
+function show(id){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id)); closeSheet(); closeDlg(); if(id==='settings') settings(); if(id==='gal') trfUi() }
+function sheet(h){ $('sheet').innerHTML=h; $('veil').className='veil on' }
+function closeSheet(){ $('veil').className='veil' }
+function toast(x){ const t=document.querySelector('.scr.on .toast'); t.textContent=x; t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none',3800) }
+function dialog(h){ $('dlgBox').innerHTML=h; $('dlg').className='dlg on' }
+function closeDlg(){ $('dlg').className='dlg' }
+document.querySelector('#gal .grid').innerHTML='<div></div>'.repeat(9);
+setDial(false); level='pro'; ready(); settings();
+</script></body></html>
