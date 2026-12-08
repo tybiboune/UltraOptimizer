@@ -155,6 +155,7 @@ private data class LocalUi(
     /** Déclencheur automatique en cours : jauge, seuil, zone, essai (bloc 7). */
     val auto: dev.zremote.app.ui.AutoUi? = null,
     val stackRange: dev.zremote.app.ui.StackRangeUi? = null,
+    val ready: String? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
     val timerLeft: Int? = null,
     val viewAsleep: Boolean = false,
@@ -277,7 +278,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange, readyBadge = l.ready,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -612,7 +613,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     override fun step(code: Int, delta: Int) = launchAction(str(R.string.act_setting)) { controller.step(code, delta) }
     override fun set(code: Int, value: PtpValue) = launchAction(str(R.string.act_setting)) { controller.setProperty(code, value) }
     override fun applyScene(scene: Scene) = launchAction(scene.name) {
-        _messages.tryEmit(controller.applyScene(scene).summary())
+        val report = controller.applyScene(scene)
+        _messages.tryEmit(report.summary())
+        if (report.outcomes.any { it is dev.zremote.camera.StepOutcome.Applied }) markReady(scene.name)
         // Bloc 0.13 : sujets rapides (déformation de l'obturateur électronique) en mécanique, signalé ; électronique sinon
         if (session.settings.value.electronicShutter) {
             val fast = scene.id == "sport" || scene.id == "animals"
@@ -2862,7 +2865,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             .onFailure { _messages.tryEmit(it.message ?: str(R.string.preset_save_failed)) }
     }
 
-    override fun applyPreset(preset: Preset) = launchAction(preset.name) { _messages.tryEmit(controller.applyPreset(preset).summary()) }
+    override fun applyPreset(preset: Preset) = launchAction(preset.name) {
+        val report = controller.applyPreset(preset)
+        _messages.tryEmit(report.summary())
+        if (report.outcomes.any { it is dev.zremote.camera.StepOutcome.Applied }) markReady(preset.name)
+    }
+
+    private var readyWatch: kotlinx.coroutines.Job? = null
+
+    /**
+     * Pastille du réglage prêt sur la visée (bloc 10.6) : posée après l'application, effacée au premier réglage qui
+     * change ensuite (ceux d'un préréglage, vitesse comprise), d'où qu'il vienne.
+     */
+    private fun markReady(name: String) {
+        readyWatch?.cancel()
+        local.update { it.copy(ready = name) }
+        readyWatch = viewModelScope.launch {
+            delay(READY_SETTLE_MS)   // relectures du boîtier qui suivent l'application
+            val codes = dev.zremote.camera.PresetCodec.CODES
+            val base = controller.properties.value.let { p -> codes.associateWith { p[it]?.current } }
+            controller.properties.first { p -> codes.any { p[it]?.current != base[it] } }
+            local.update { if (it.ready == name) it.copy(ready = null) else it }
+        }
+    }
     override fun deletePreset(name: String) = session.presets.delete(name)
     override fun importPresets() { fileRequests.tryEmit(FileRequest.Import(ImportKind.PRESETS)) }
     override fun exportPresets() { fileRequests.tryEmit(FileRequest.Export("zremote-presets.json", "application/json", session.presets.export())) }
@@ -3502,6 +3527,7 @@ private const val FLASH_MAX = 2_000
 private const val BEST_SETTLE_MS = 2_000L
 /** Empilement A–B : écart sans mesure possible (pas) ; temps laissé au moteur avant une image de mesure. */
 private const val STACK_GAP_FALLBACK = 150
+private const val READY_SETTLE_MS = 1_500L
 private const val STACK_PROBE_SETTLE_MS = 300L
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L

@@ -37,13 +37,10 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
     val tiles = toolTiles(ui, actions, onStarted)
     Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (advanced) ZSection(stringResource(R.string.wheel_scenes)) {
-            ZChoices(Scenes.all.map { sc -> MenuOption(sc.name, enabled = ui.connected, vector = ZIcons.scene(sc.id)) { actions.applyScene(sc) } }, columns = 3)
-        }
+        ReadySection(ui, actions)
         ZSection(stringResource(R.string.tool_sequences)) {
             tiles.forEach { TileDetail(it, columns = 4, veil = ZVeil, modifier = Modifier.padding(bottom = 6.dp)) }
         }
-        if (advanced) PresetSection(ui, actions)
         if (ui.level == UiLevel.PRO) ProTools(ui, actions, onStarted)
         ZSection(stringResource(R.string.control_priority)) {
             ZChoices(listOf(
@@ -94,14 +91,13 @@ fun formatDuration(ms: Long): String {
     }
 }
 
+/**
+ * « Réglages prêts » (bloc 10.5), à tous les niveaux : les scènes intégrées, puis les préréglages enregistrés, et
+ * « Enregistrer l'état actuel ».
+ */
 @Composable
-private fun PresetSection(ui: CameraUi, actions: CameraActions) = ZSection(stringResource(R.string.presets)) {
-    var name by rememberSaveable { mutableStateOf("") }
-    Row(horizontalArrangement = ZGap, verticalAlignment = Alignment.CenterVertically) {
-        ZField(stringResource(R.string.name), name, { name = it.take(40) }, Modifier.weight(1f))
-        ZButton(stringResource(R.string.save_settings), { actions.savePreset(name); name = "" }, enabled = ui.connected && name.isNotBlank(), primary = true)
-    }
-    if (ui.presets.isEmpty()) ZNote(stringResource(R.string.no_presets))
+private fun ReadySection(ui: CameraUi, actions: CameraActions) = ZSection(stringResource(R.string.ready_settings)) {
+    ZChoices(Scenes.all.map { sc -> MenuOption(sc.name, enabled = ui.connected, vector = ZIcons.scene(sc.id)) { actions.applyScene(sc) } }, columns = 3)
     ui.presets.forEach { p ->
         ZCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = ZGap) {
@@ -113,6 +109,11 @@ private fun PresetSection(ui: CameraUi, actions: CameraActions) = ZSection(strin
                 ZButton(stringResource(R.string.delete_short), { actions.deletePreset(p.name) }, danger = true)
             }
         }
+    }
+    var name by rememberSaveable { mutableStateOf("") }
+    Row(horizontalArrangement = ZGap, verticalAlignment = Alignment.CenterVertically) {
+        ZField(stringResource(R.string.name), name, { name = it.take(40) }, Modifier.weight(1f))
+        ZButton(stringResource(R.string.ready_save), { actions.savePreset(name); name = "" }, enabled = ui.connected && name.isNotBlank(), primary = true)
     }
     ZButtons {
         ZButton(stringResource(R.string.import_action), actions::importPresets, Modifier.weight(1f))

@@ -178,7 +178,6 @@
     <string name="review_loading">Loading preview…</string>
     <string name="review_failed">Preview unavailable</string>
     <string name="ui_level">Interface level</string>
-    <string name="wheel_scenes">Scenes</string>
     <string name="status_standby">Camera asleep</string>
     <string name="gallery">Gallery</string>
     <string name="shutter">Shutter</string>
@@ -254,10 +253,7 @@
     <string name="long_exposure">Long exposure (bulb)</string>
     <string name="expose">Expose</string>
     <string name="long_exposure_help">Camera in M mode. The original shutter speed is restored afterwards.</string>
-    <string name="presets">Presets</string>
     <string name="name">Name</string>
-    <string name="save_settings">Save</string>
-    <string name="no_presets">No saved preset</string>
     <string name="apply">Apply</string>
     <string name="delete_short">Delete</string>
     <string name="import_action">Import</string>
@@ -987,6 +983,8 @@
     <string name="stack_measuring">Measuring the gap on the live view…</string>
     <string name="stack_gap_measured" tools:ignore="PluralsCandidate">gap measured: %1$d steps</string>
     <string name="stack_gap_none" tools:ignore="PluralsCandidate">gap not measured (nothing sharp to follow): %1$d steps</string>
+    <string name="ready_settings">Ready settings</string>
+    <string name="ready_save">Save the current state</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

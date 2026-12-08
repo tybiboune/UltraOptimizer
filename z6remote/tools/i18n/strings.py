@@ -177,7 +177,6 @@ S = {
  "review_loading": ("Loading preview…", "Chargement de l'aperçu…"),
  "review_failed": ("Preview unavailable", "Aperçu indisponible"),
  "ui_level": ("Interface level", "Niveau d'interface"),
- "wheel_scenes": ("Scenes", "Scènes"),
  "status_standby": ("Camera asleep", "Boîtier en veille"),
  "gallery": ("Gallery", "Galerie"),
  "shutter": ("Shutter", "Déclencher"),
@@ -255,10 +254,7 @@ S.update({
  "long_exposure": ("Long exposure (bulb)", "Pose longue (pose B)"),
  "expose": ("Expose", "Exposer"),
  "long_exposure_help": ("Camera in M mode. The original shutter speed is restored afterwards.", "Boîtier en mode M. La vitesse d'origine est restaurée après la pose."),
- "presets": ("Presets", "Presets"),
  "name": ("Name", "Nom"),
- "save_settings": ("Save", "Mémoriser"),
- "no_presets": ("No saved preset", "Aucun preset enregistré"),
  "apply": ("Apply", "Appliquer"),
  "delete_short": ("Delete", "Suppr."),
  "import_action": ("Import", "Importer"),
@@ -1160,4 +1156,10 @@ S.update({
 LABELLED |= {"stack_gap_measured", "stack_gap_none"}
 P.update({
     "stack_range_steps": ({"one": "%1$d step from A", "other": "%1$d steps from A"}, {"one": "%1$d pas depuis A", "other": "%1$d pas depuis A"}),
+})
+
+# Bloc 10 : réglages prêts
+S.update({
+    "ready_settings": ("Ready settings", "Réglages prêts"),
+    "ready_save": ("Save the current state", "Enregistrer l'état actuel"),
 })

@@ -258,8 +258,10 @@ internal fun menuTiles(
     tools["shift"]?.let { tiles += it }
 
     // Exposition
-    tiles += MenuTile("scenes", "exp", stringResource(R.string.wheel_scenes), null, vector = ZIcons.SceneAuto, enabled = on, cycle = false,
-        options = Scenes.all.map { s -> MenuOption(s.name, vector = ZIcons.scene(s.id)) { actions.applyScene(s) } })
+    // Réglages prêts (bloc 10.5) : scènes intégrées puis préréglages enregistrés
+    tiles += MenuTile("scenes", "exp", stringResource(R.string.ready_settings), null, vector = ZIcons.SceneAuto, enabled = on, cycle = false,
+        options = Scenes.all.map { s -> MenuOption(s.name, vector = ZIcons.scene(s.id)) { actions.applyScene(s) } } +
+            ui.presets.map { p -> MenuOption(p.name, glyph = PresetGlyph) { actions.applyPreset(p) } })
     tiles += settings("exp")
     val timer = stringResource(R.string.self_timer)
     val driveLabels = mapOf(
@@ -790,6 +792,12 @@ private fun voiceGlyph(v: VoiceMode): Glyph = { c ->
 internal val BracketGlyph: Glyph = { c ->
     frame(c.copy(alpha = c.alpha * 0.3f), 3f, 8f, 5f, 8f, fill = true); frame(c.copy(alpha = c.alpha * 0.6f), 9.5f, 8f, 5f, 8f, fill = true)
     frame(c, 16f, 8f, 5f, 8f, fill = true)
+}
+
+/** Trois curseurs réglés : un préréglage enregistré (réglages prêts). */
+internal val PresetGlyph: Glyph = { c ->
+    seg(c, 4f, 7f, 20f, 7f); seg(c, 4f, 12f, 20f, 12f); seg(c, 4f, 17f, 20f, 17f)
+    dot(c, 8f, 7f, 2f); dot(c, 15f, 12f, 2f); dot(c, 10f, 17f, 2f)
 }
 
 /** Plans de netteté empilés en perspective, du proche (pâle) au plan net du moment (plein) : empilement de mise au point. */

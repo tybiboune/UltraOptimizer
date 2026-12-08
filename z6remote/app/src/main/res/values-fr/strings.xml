@@ -178,7 +178,6 @@
     <string name="review_loading">Chargement de l\'aperçu…</string>
     <string name="review_failed">Aperçu indisponible</string>
     <string name="ui_level">Niveau d\'interface</string>
-    <string name="wheel_scenes">Scènes</string>
     <string name="status_standby">Boîtier en veille</string>
     <string name="gallery">Galerie</string>
     <string name="shutter">Déclencher</string>
@@ -254,10 +253,7 @@
     <string name="long_exposure">Pose longue (pose B)</string>
     <string name="expose">Exposer</string>
     <string name="long_exposure_help">Boîtier en mode M. La vitesse d\'origine est restaurée après la pose.</string>
-    <string name="presets">Presets</string>
     <string name="name">Nom</string>
-    <string name="save_settings">Mémoriser</string>
-    <string name="no_presets">Aucun preset enregistré</string>
     <string name="apply">Appliquer</string>
     <string name="delete_short">Suppr.</string>
     <string name="import_action">Importer</string>
@@ -987,6 +983,8 @@
     <string name="stack_measuring">Mesure de l\'écart sur la visée…</string>
     <string name="stack_gap_measured" tools:ignore="PluralsCandidate">écart mesuré : %1$d pas</string>
     <string name="stack_gap_none" tools:ignore="PluralsCandidate">écart non mesuré (rien de net à suivre) : %1$d pas</string>
+    <string name="ready_settings">Réglages prêts</string>
+    <string name="ready_save">Enregistrer l\'état actuel</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

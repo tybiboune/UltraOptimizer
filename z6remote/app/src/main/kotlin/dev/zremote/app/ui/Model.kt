@@ -199,6 +199,8 @@ data class CameraUi(
     val auto: AutoUi? = null,
     /** Plage d'empilement en cours de définition (bloc 9.1), sinon null. */
     val stackRange: StackRangeUi? = null,
+    /** Réglage prêt appliqué en dernier (scène ou préréglage), effacé dès qu'un réglage change (bloc 10.6). */
+    val readyBadge: String? = null,
     val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,

@@ -149,6 +149,8 @@ class ScreensTest {
         override fun step(code: Int, delta: Int) { calls += "step 0x%04X $delta".format(code) }
         override fun set(code: Int, value: PtpValue) { calls += "set 0x%04X $value".format(code) }
         override fun applyScene(scene: Scene) { calls += "scene ${scene.id}" }
+        override fun applyPreset(preset: dev.zremote.camera.Preset) { calls += "preset ${preset.name}" }
+        override fun savePreset(name: String) { calls += "save $name" }
         override fun setLevel(level: UiLevel) { calls += "level $level" }
         override fun setHandling(handling: Handling) { calls += "handling ${handling.grid} ${handling.touch} ${handling.favorites?.last()}" }
         override fun toggleLiveView() { calls += "liveview" }
@@ -362,7 +364,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Zone AF", substring = true).assertDoesNotExist()   // réservé au niveau Avancé
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_simple.png")
         compose.onNodeWithContentDescription("Déclencher").performClick()
-        compose.onNodeWithContentDescription("Scènes").performClick()       // tuile du menu rapide : ses choix se déplient
+        compose.onNodeWithContentDescription("Réglages prêts").performClick()       // tuile du menu rapide : ses choix se déplient
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Portrait").performClick()
         compose.onNodeWithContentDescription("Outils").performClick()       // page Outils : le niveau d'interface y est
@@ -826,7 +828,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("AF-C").assertIsDisplayed()
         assertTrue(rec.calls.isEmpty())
         compose.onNodeWithContentDescription("Mode AF : AF-S").performClick()            // second toucher : valeur suivante
-        compose.onNodeWithContentDescription("Scènes").performClick()
+        compose.onNodeWithContentDescription("Réglages prêts").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Portrait").performClick()
         compose.onNodeWithContentDescription("Aides").performClick()
@@ -1088,6 +1090,27 @@ class ScreensTest {
         compose.onNodeWithTag("lp-ambient").performScrollTo().assertTextContains("Fond trop clair", substring = true)
         compose.onNodeWithText("Régler ISO 100, f/16").performScrollTo().performClick()
         assertEquals(listOf("lp scene 3.0", "lp exposure 100 16.0"), rec.calls)
+    }
+
+    /** Réglages prêts (bloc 10.5–10.6) : scènes puis préréglages dès le mode Simple, enregistrement ; pastille sur la visée. */
+    @Test
+    fun reglagesPrets() {
+        val rec = Recorder()
+        val preset = dev.zremote.camera.Preset("Concert", listOf(dev.zremote.camera.PresetValue(dev.zremote.ptp.Prop.F_NUMBER, 280)))
+        val ui = connected(UiLevel.SIMPLE).copy(presets = listOf(preset))
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithContentDescription("Portrait").performScrollTo().performClick()
+        compose.onNodeWithText("Concert").performScrollTo().assertExists()
+        compose.onAllNodesWithText("Appliquer")[0].performScrollTo().performClick()
+        compose.onNodeWithText("Nom").performScrollTo().performTextReplacement("Soirée")
+        compose.onNodeWithText("Enregistrer l'état actuel").performScrollTo().performClick()
+        assertEquals(listOf("scene portrait", "preset Concert", "save Soirée"), rec.calls)
+    }
+
+    @Test
+    fun pastilleReglagePret() {
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE).copy(frame = frame(), readyBadge = "Sport"), Recorder()) } }
+        compose.onNodeWithTag("ready-badge").assertTextContains("Sport")
     }
 
     /** Empilement par points A et B : A posé, mise au point avancée par les boutons (pas comptés, butée), B lance. */
