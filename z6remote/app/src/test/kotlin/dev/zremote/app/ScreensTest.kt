@@ -177,6 +177,7 @@ class ScreensTest {
         override fun stopStudio() { calls += "studio stop" }
         override fun addCamera(host: String) { calls += "add $host" }
         override fun captureAll() { calls += "all" }
+        override fun discoverCameras() { calls += "discover" }
         override fun setServo(servo: AfServo) { calls += "servo $servo" }
         override fun setAfArea(area: AfArea) { calls += "area $area" }
         override fun setSubject(subject: AfSubject) { calls += "subject $subject" }
@@ -268,6 +269,7 @@ class ScreensTest {
     private fun connected(level: UiLevel, focus: FocusMark? = null) = CameraUi(
         status = ControllerState.Connected(FakeCamera().deviceInfo(), 1), properties = props, shutterCode = NikonProp.SHUTTER_SPEED,
         frame = frame(), fps = 24.0, level = level, focus = focus, lastCaptureMs = 84,
+        foundCameras = emptyList(), // recherche des autres boîtiers déjà faite : pas d'appel en plus dans les essais
     )
 
     /** Boîtier connu, échec : carte de reconnexion, cause, aide dépliable, clé à corriger. */
@@ -667,6 +669,29 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Fausses coul. : Marche").performClick()    // tuile bascule
         assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
+    }
+
+    /** Plusieurs boîtiers (bloc 11.4) : recherche lancée d'office, boîtier trouvé ajouté d'un toucher, écart mesuré affiché. */
+    @Test
+    fun plusieursBoitiers() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(extras = listOf(ExtraCameraUi("192.168.1.42", "Z8", true)),
+            foundCameras = listOf(dev.zremote.app.ui.FoundCameraUi("Z7II_3012345", "192.168.1.50")), groupSkewMs = 3.2)
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Z7II_3012345").performScrollTo().assertExists()
+        compose.onNodeWithTag("found-camera").performScrollTo()
+        compose.onAllNodesWithText("Ajouter")[0].performScrollTo().performClick()
+        compose.onNodeWithText("Dernier déclenchement : écart mesuré 3.2 ms", substring = true).performScrollTo().assertExists()
+        assertEquals(listOf("add 192.168.1.50"), rec.calls)
+    }
+
+    /** Boîtiers pas encore cherchés : la recherche part d'elle-même à l'ouverture des outils Pro. */
+    @Test
+    fun rechercheBoitiersDOffice() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { ToolsContent(connected(UiLevel.PRO).copy(foundCameras = null), rec) {} } }
+        compose.waitForIdle()
+        assertTrue(rec.calls.toString(), "discover" in rec.calls)
     }
 
     /** Restauration : aperçu des réglages qui diffèrent (actuel → sauvegardé), puis « Restaurer » (bloc 11.6). */
@@ -1508,6 +1533,21 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Pinceau lumineux").performClick()
         compose.onNodeWithTag("creation-view").assertExists()
         compose.onNodeWithText("Enregistrée sur le téléphone, dans Images › ZRemote").assertExists()
+    }
+
+    /** Séances Studio dans l'onglet Téléphone (bloc 11.2) : nom et nombre de vues, l'ouverte marquée ; elle prime sur le transfert. */
+    @Test
+    fun seancesStudioTelephone() {
+        val g = FakeGallery(frame())
+        val sessions = listOf(dev.zremote.app.ui.StudioFolderUi("Catalogue", 12, open = true), dev.zremote.app.ui.StudioFolderUi("Mariage", 1))
+        compose.setContent { ZRemoteTheme { GalleryScreen(GalleryUi(handles = (20 downTo 9).toList(), studioSessions = sessions, studioOpen = "Catalogue"), g) } }
+        compose.onNodeWithTag("studio-takes-over").assertExists()
+        compose.onNodeWithText("Téléphone").performClick()
+        compose.onNodeWithText("Séances Studio (Téléchargements/ZRemote)").assertExists()
+        compose.onNodeWithText("Catalogue").assertExists()
+        compose.onNodeWithText("12 vues").assertExists()
+        compose.onNodeWithText("ouverte").assertExists()
+        compose.onNodeWithText("1 vue").assertExists()
     }
 
     /**

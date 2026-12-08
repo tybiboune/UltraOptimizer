@@ -310,6 +310,19 @@ class CameraSession(private val app: Application) {
 
     val extras = MutableStateFlow<List<ExtraCamera>>(emptyList())
 
+    /** Adresse du boîtier principal (la dernière jointe), écartée de la découverte. */
+    @Volatile private var mainHost: String? = null
+
+    /**
+     * Découverte automatique (bloc 11.4) : boîtiers PTP/IP annoncés en mDNS sur le Wi-Fi du téléphone, hors boîtier
+     * principal et boîtiers déjà ajoutés.
+     */
+    suspend fun discoverCameras(): List<dev.zremote.ptpip.Mdns.Service> {
+        val n = wifi.active() ?: return emptyList()
+        val known = extras.value.mapTo(HashSet()) { it.host } + listOfNotNull(mainHost, settings.value.host.trim().ifEmpty { null })
+        return wifi.discoverPtp(n).filter { sv -> sv.ip.let { it != null && it !in known } }.distinctBy { it.ip }
+    }
+
     fun addExtraCamera(host: String) {
         val h = host.trim()
         if (h.isEmpty() || extras.value.any { it.host == h }) return
@@ -447,6 +460,7 @@ class CameraSession(private val app: Application) {
                 }
             }
             if (host.isEmpty()) throw IOException(app.getString(R.string.err_no_host))
+            mainHost = host
             return (if (direct) n!!.socketFactory else SocketFactory.getDefault()) to (host to port)
         }
 

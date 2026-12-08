@@ -131,8 +131,14 @@ class Phase3Test {
                 val group = CameraGroup(ctls.mapIndexed { i, c -> "Boîtier ${i + 1}" to c })
                 val r = group.captureAll()
                 assertTrue(r.ok, r.summary())
-                assertTrue(r.skewMs < 50, r.summary())
+                assertTrue(r.skewMs < 200, r.summary()) // écart mesuré à l'accusé de chaque boîtier
                 assertEquals(listOf(1, 1, 1), sims.map { it.camera.captures })
+                // Réglages du principal copiés sur les autres avant de déclencher (bloc 11.4)
+                ctls[0].setProperty(Prop.F_NUMBER, n(800)); ctls[0].setProperty(Prop.WHITE_BALANCE, n(0x8010))
+                val missing = group.copyFromMain()
+                assertTrue(missing.isEmpty(), missing.toString())
+                assertEquals(List(3) { n(800) }, sims.map { it.camera.current(Prop.F_NUMBER) })
+                assertEquals(List(3) { n(0x8010) }, sims.map { it.camera.current(Prop.WHITE_BALANCE) })
                 assertTrue(group.setAll(Prop.EXPOSURE_INDEX, n(800)).values.all { it == null })
                 assertEquals(List(3) { n(800) }, sims.map { it.camera.current(Prop.EXPOSURE_INDEX) })
                 sims[1].close() // un boîtier perdu : les autres déclenchent quand même

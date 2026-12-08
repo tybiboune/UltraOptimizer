@@ -1157,8 +1157,17 @@ S.update({
     "restore_preview": ("Restore the %1$s backup?", "Restaurer la sauvegarde du %1$s ?"),
     "restore_same": ("The camera already has the settings of this backup.", "Le boîtier a déjà les réglages de cette sauvegarde."),
     "restore_line": ("%1$s: %2$s → %3$s", "%1$s : %2$s → %3$s"),
+    "studio_sessions": ("Studio sessions (Downloads/ZRemote)", "Séances Studio (Téléchargements/ZRemote)"),
+    "studio_open_badge": ("open", "ouverte"),
+    "cameras_search": ("Search the network for cameras", "Chercher les boîtiers sur le réseau"),
+    "cameras_searching": ("Searching…", "Recherche…"),
+    "cameras_none_found": ("No other camera announced on this network (enter its address below).", "Aucun autre boîtier annoncé sur ce réseau (saisissez son adresse ci-dessous)."),
+    "cameras_copy_note": ("Before firing, exposure and white balance of the main camera are copied to the others.", "Avant de déclencher, l'exposition et la balance des blancs du boîtier principal sont copiées sur les autres."),
+    "cameras_skew": ("Last firing: measured skew %1$s ms", "Dernier déclenchement : écart mesuré %1$s ms"),
+    "studio_takes_over": ("Session “%1$s” open: new shots go to the session, not to the phone gallery.", "Séance « %1$s » ouverte : les vues vont dans la séance, pas dans la galerie du téléphone."),
 })
 P.update({
     "restore_diffs": ({"one": "%1$d setting differs (current → saved):", "other": "%1$d settings differ (current → saved):"},
                       {"one": "%1$d réglage diffère (actuel → sauvegardé) :", "other": "%1$d réglages diffèrent (actuel → sauvegardé) :"}),
+    "studio_folder_files": ({"one": "%1$d shot", "other": "%1$d shots"}, {"one": "%1$d vue", "other": "%1$d vues"}),
 })

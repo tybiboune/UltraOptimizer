@@ -129,6 +129,7 @@ internal fun PhoneTab(
         if (ui.creations.isNotEmpty() || ui.processing != null) item(span = { GridItemSpan(maxLineSpan) }, key = "creations") {
             Creations(ui.creations, ui.processing, actions, onCreation)
         }
+        if (ui.studioSessions.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "studio") { StudioSessions(ui.studioSessions) }
         item(span = { GridItemSpan(maxLineSpan) }, key = "copies") {
             Column(Modifier.padding(top = 10.dp)) {
                 Text(stringResource(R.string.phone_copies), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
@@ -156,6 +157,20 @@ internal fun PhoneTab(
             run += f
         }
         flush()
+    }
+}
+
+/** Séances Studio (bloc 11.2) : dossier de Téléchargements/ZRemote et nombre de vues ; l'ouverte en tête, marquée. */
+@Composable
+private fun StudioSessions(sessions: List<StudioFolderUi>) = Column(Modifier.padding(top = 10.dp).testTag("studio-sessions")) {
+    Text(stringResource(R.string.studio_sessions), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
+    sessions.forEach { s ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (s.open) Text(stringResource(R.string.studio_open_badge), Modifier.padding(end = 8.dp), color = Amber, style = MaterialTheme.typography.labelSmall)
+            Text(pluralStringResource(R.plurals.studio_folder_files, s.files, s.files), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
