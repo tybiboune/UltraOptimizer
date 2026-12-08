@@ -57,7 +57,7 @@ class SettingsJournalTest {
     @Test
     fun `serie entouree - resume complete et fin toujours executee`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val log = mutableListOf<String>()
+        val log = java.util.Collections.synchronizedList(mutableListOf<String>())
         val guard = SeriesGuard { series ->
             log += "avant"
             try { series() + " + rétablis" } finally { log += "après" }
@@ -73,7 +73,9 @@ class SettingsJournalTest {
             delay(100)
             runner.cancel()
             withTimeout(5_000) { runner.status.first { it is SequenceStatus.Finished } }
-            assertEquals(listOf("avant", "après", "avant", "après"), log)
+            // La fin annoncée peut précéder d'un instant le « finally » de la série annulée
+            withTimeout(5_000) { while (log.size < 4) delay(10) }
+            assertEquals(listOf("avant", "après", "avant", "après"), log.toList())
         } finally {
             scope.cancel()
         }
