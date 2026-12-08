@@ -3156,7 +3156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun shareDiagnostic() {
         val probe = listOfNotNull(diagnostic.value.probe.results.values.joinToString("\n") { it.text() }.ifEmpty { null }, diagnostic.value.cycle?.let { "${it.label} : ${it.detail}" },
-            diagnostic.value.timer?.let { "${it.label} : ${it.detail}" }).joinToString("\n", "\n")
+            diagnostic.value.timer?.let { "${it.label} : ${it.detail}" }, finderText.ifEmpty { null }).joinToString("\n", "\n")
         fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + probe + connectLogText()))
     }
 
@@ -3191,6 +3191,88 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             }
         }
     }
+
+    // --- Recherche d'un réglage par comparaison ---
+
+    private var finderBase: Map<Int, dev.zremote.ptp.DevicePropDesc>? = null
+    private var finderNoise: Set<Int> = emptySet()
+    private var finderLast: Map<Int, dev.zremote.ptp.DevicePropDesc> = emptyMap()
+    private var finderFirst: List<dev.zremote.camera.SettingChange> = emptyList()
+    @Volatile private var finderText: String = ""
+
+    private fun finder(block: (dev.zremote.app.ui.FinderUi) -> dev.zremote.app.ui.FinderUi) =
+        diagnostic.update { d -> d.probe.finder?.let { d.copy(probe = d.probe.copy(finder = block(it))) } ?: d }
+
+    override fun openFinder(on: Boolean) {
+        if (diagnostic.value.probe.running) return
+        if (!on) { finderBase = null; finderLast = emptyMap(); finderFirst = emptyList() }
+        diagnostic.update { it.copy(probe = it.probe.copy(finder = if (on) dev.zremote.app.ui.FinderUi() else null)) }
+    }
+
+    override fun finderPick(target: String) {
+        finderBase = null; finderLast = emptyMap(); finderFirst = emptyList()
+        finder { it.copy(step = dev.zremote.app.ui.FinderStep.BEFORE, target = target, round = 1, total = 0, done = 0, changes = emptyList(), confirmed = emptyList(), noisy = 0, failed = false) }
+    }
+
+    /** Relevé du boîtier : tout le balayage, puis seconde lecture des réglages trouvés pour repérer ceux qui bougent seuls. */
+    override fun finderBefore() {
+        val f = diagnostic.value.probe.finder ?: return
+        if (f.reading) return
+        finder { it.copy(total = 1, done = 0, failed = false) }
+        launchAction(str(R.string.finder_open)) {
+            try {
+                val first = controller.snapshotProps { d, t -> finder { f2 -> f2.copy(done = d, total = t) } }
+                delay(1500)
+                val second = controller.snapshotProps(first.keys)
+                finderBase = first
+                finderNoise = dev.zremote.camera.SettingFinder.noisy(first, second)
+                finder { it.copy(step = dev.zremote.app.ui.FinderStep.CHANGE, total = 0, done = 0, noisy = finderNoise.size) }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                finder { it.copy(total = 0, done = 0, failed = true) }
+            }
+        }
+    }
+
+    /** Relevé après le changement fait sur le boîtier, puis comparaison ; au tour 2, seuls les candidats revenus sont gardés. */
+    override fun finderAfter() {
+        val f = diagnostic.value.probe.finder ?: return
+        val base = finderBase ?: return
+        if (f.step != dev.zremote.app.ui.FinderStep.CHANGE) return
+        finder { it.copy(step = dev.zremote.app.ui.FinderStep.AFTER, total = 1, done = 0, failed = false) }
+        launchAction(str(R.string.finder_open)) {
+            try {
+                val after = controller.snapshotProps { d, t -> finder { f2 -> f2.copy(done = d, total = t) } }
+                val changes = dev.zremote.camera.SettingFinder.diff(base, after, finderNoise)
+                if (f.round == 1) {
+                    finderFirst = changes; finderLast = after
+                    finderText = dev.zremote.camera.SettingFinder.text(changes, finderNoise.size)
+                    finder { it.copy(step = dev.zremote.app.ui.FinderStep.RESULT, total = 0, done = 0, changes = changes, confirmed = emptyList()) }
+                } else {
+                    // Tour 2 : la base était l'état « après » ; est confirmé ce qui revient à sa valeur d'origine
+                    val first = finderFirst.associateBy { it.code }
+                    val back = changes.filter { c -> first[c.code]?.let { it.before == c.after } == true }
+                    finderText = dev.zremote.camera.SettingFinder.text(finderFirst, finderNoise.size) +
+                        "Confirmés (retour à la première valeur) : " + back.joinToString { "%X".format(it.code) }.ifEmpty { "aucun" } + "\n"
+                    finder { it.copy(step = dev.zremote.app.ui.FinderStep.RESULT, total = 0, done = 0, confirmed = back) }
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                finder { it.copy(step = dev.zremote.app.ui.FinderStep.CHANGE, total = 0, done = 0, failed = true) }
+            }
+        }
+    }
+
+    override fun finderConfirm() {
+        val f = diagnostic.value.probe.finder ?: return
+        if (f.round != 1 || f.step != dev.zremote.app.ui.FinderStep.RESULT) return
+        finderBase = finderLast   // état « après » : le retour en arrière est comparé à lui
+        finder { it.copy(step = dev.zremote.app.ui.FinderStep.CHANGE, round = 2, failed = false) }
+    }
+
+    override fun finderRestart() { finder { dev.zremote.app.ui.FinderUi() } }
 
     override fun stopProbe() {
         if (!diagnostic.value.probe.running) return

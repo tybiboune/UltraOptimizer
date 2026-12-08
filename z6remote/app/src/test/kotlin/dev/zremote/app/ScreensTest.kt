@@ -147,6 +147,12 @@ class ScreensTest {
         override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
         override fun startBurst() { calls += "burst" }
         override fun restoreConfig() { calls += "restore pick" }
+        override fun openFinder(on: Boolean) { calls += "finder open $on" }
+        override fun finderPick(target: String) { calls += "finder pick $target" }
+        override fun finderBefore() { calls += "finder before" }
+        override fun finderAfter() { calls += "finder after" }
+        override fun finderConfirm() { calls += "finder confirm" }
+        override fun finderRestart() { calls += "finder restart" }
         override fun confirmRestore() { calls += "restore ok" }
         override fun startSelfTimer(seconds: Int, shots: Int) { calls += "timer $seconds" }
         var preview: ImageBitmap? = null
@@ -681,6 +687,63 @@ class ScreensTest {
         compose.onNodeWithTag("diag-ble").performScrollTo().performClick()
         compose.onNodeWithText("Rechercher les boîtiers Nikon").performScrollTo().assertExists()
         compose.onNodeWithText("Transfert automatique", substring = true).assertDoesNotExist()   // dans la galerie seulement (12.3)
+    }
+
+    /** Recherche d'un réglage par comparaison : consignes de chaque étape sur le boîtier, avancement, candidats, confirmation. */
+    @Test
+    fun rechercheDeReglage() {
+        val rec = Recorder()
+        var d by mutableStateOf(dev.zremote.app.ui.DiagnosticUi())
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Box(Modifier.verticalScroll(rememberScrollState())) {
+            dev.zremote.app.ui.ProbeContent(d, rec, connected = true)
+        } } } }
+        compose.onNodeWithTag("finder-open").performScrollTo().performClick()
+        assertEquals("finder open true", rec.calls.last())
+        fun finder(f: dev.zremote.app.ui.FinderUi) { d = dev.zremote.app.ui.DiagnosticUi(probe = dev.zremote.app.ui.ProbeUi(finder = f)); compose.waitForIdle() }
+        val step = dev.zremote.app.ui.FinderStep.entries
+        finder(dev.zremote.app.ui.FinderUi())
+        compose.onNodeWithText("Quel réglage cherchez-vous ?").assertExists()
+        compose.onNodeWithTag("finder-prerelease").performScrollTo().performClick()
+        assertEquals("finder pick prerelease", rec.calls.last())
+        // 1 : préparation du boîtier, puis premier relevé
+        finder(dev.zremote.app.ui.FinderUi(step = step[1], target = "prerelease"))
+        compose.onNodeWithText("Étape 1 sur 3", substring = true).assertExists()
+        compose.onNodeWithText("le mode de déclenchement C30", substring = true).assertExists()
+        compose.onNodeWithText("dure environ une minute", substring = true).assertExists()
+        compose.onNodeWithTag("finder-before").performScrollTo().performClick()
+        assertEquals("finder before", rec.calls.last())
+        finder(dev.zremote.app.ui.FinderUi(step = step[1], target = "prerelease", done = 650, total = 1300))
+        compose.onNodeWithTag("finder-progress").assertTextContains("50", substring = true)
+        // 2 : le changement à faire sur le boîtier
+        finder(dev.zremote.app.ui.FinderUi(step = step[2], target = "prerelease"))
+        compose.onNodeWithText("Étape 2 sur 3", substring = true).assertExists()
+        compose.onNodeWithText("Activez le pré-déclenchement", substring = true).assertExists()
+        compose.onNodeWithText("Changez UN seul réglage", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/recherche_reglage_changer.png")
+        compose.onNodeWithTag("finder-after").performScrollTo().performClick()
+        assertEquals("finder after", rec.calls.last())
+        // 3 : candidats (modifiables d'abord), confirmation
+        val c = listOf(
+            dev.zremote.camera.SettingChange(0xD1AA, "Réglage D1AA", dev.zremote.camera.ChangeKind.CHANGED, "0", "1", true, "[0,1]"),
+            dev.zremote.camera.SettingChange(0xD1B1, "Réglage D1B1", dev.zremote.camera.ChangeKind.APPEARED, null, "6", false, ""),
+        )
+        finder(dev.zremote.app.ui.FinderUi(step = step[4], target = "prerelease", changes = c, noisy = 2))
+        compose.onNodeWithTag("finder-found").assertTextContains("2 différence", substring = true)
+        compose.onNodeWithTag("finder-row-D1AA").assertExists()
+        compose.onNodeWithText("0 → 1").assertExists()
+        compose.onNodeWithText("2 réglage(s) qui bougent seuls", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/recherche_reglage_resultat.png")
+        compose.onNodeWithTag("finder-confirm").performScrollTo().performClick()
+        assertEquals("finder confirm", rec.calls.last())
+        finder(dev.zremote.app.ui.FinderUi(step = step[2], target = "prerelease", round = 2))
+        compose.onNodeWithText("Remettez le réglage comme avant", substring = true).assertExists()
+        finder(dev.zremote.app.ui.FinderUi(step = step[4], target = "prerelease", round = 2, changes = c, confirmed = c.take(1)))
+        compose.onNodeWithTag("finder-confirmed").assertExists()
+        compose.onNodeWithTag("finder-row-D1B1").assertDoesNotExist()
+        finder(dev.zremote.app.ui.FinderUi(step = step[4], target = "prerelease"))
+        compose.onNodeWithTag("finder-none").assertExists()
+        compose.onNodeWithTag("finder-again").performScrollTo().performClick()
+        assertEquals("finder restart", rec.calls.last())
     }
 
     /** Essai du boîtier (maquette sonde-boitier) : choix (photos confirmées d'abord), avancement avec arrêt, résultats par groupe. */

@@ -917,6 +917,12 @@ class CameraController(
             if (p.phase == ProbePhase.READ) onProgress(p.done, p.total)
         }
 
+    /** Relevé des réglages pour [SettingFinder] (rien n'est écrit sur le boîtier) ; [codes] : par défaut tout le balayage. */
+    suspend fun snapshotProps(codes: Collection<Int> = CapabilityProbe.SWEEP, onProgress: (Int, Int) -> Unit = { _, _ -> }): Map<Int, DevicePropDesc> {
+        val cam = cam()
+        return SettingFinder.snapshot(codes, onProgress) { cam.propDesc(it) }
+    }
+
     /**
      * Essai complet du boîtier ([CapabilityProbe]) selon [options] : réglages relus ensuite, priorité des commandes remise
      * comme avant ; les vues de test sont effacées de la carte par l'essai. [stop] : arrêt au pas suivant.

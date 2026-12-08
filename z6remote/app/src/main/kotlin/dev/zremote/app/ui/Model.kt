@@ -121,6 +121,28 @@ data class DiagnosticUi(
  * enregistrés sur le téléphone ou celui qui vient de finir ; [link] : liaison en cours ; [choosing] : choix des
  * essais montré malgré des résultats (« Refaire l'essai ») ; [offer] : essai proposé à la connexion.
  */
+/** Étapes de la recherche d'un réglage : choix, relevé avant, changement à faire sur le boîtier, relevé après, résultat. */
+enum class FinderStep { PICK, BEFORE, CHANGE, AFTER, RESULT }
+
+/**
+ * Recherche guidée d'un réglage ([dev.zremote.camera.SettingFinder]). [target] : clé du réglage cherché ; [round] 2 : le
+ * réglage a été remis comme avant, pour confirmer ; [done]/[total] : avancement d'un relevé ; [changes] : candidats ;
+ * [confirmed] : ceux revenus à leur première valeur au tour 2 ; [noisy] : réglages mouvants écartés.
+ */
+data class FinderUi(
+    val step: FinderStep = FinderStep.PICK,
+    val target: String? = null,
+    val round: Int = 1,
+    val done: Int = 0,
+    val total: Int = 0,
+    val changes: List<dev.zremote.camera.SettingChange> = emptyList(),
+    val confirmed: List<dev.zremote.camera.SettingChange> = emptyList(),
+    val noisy: Int = 0,
+    val failed: Boolean = false,
+) {
+    val reading: Boolean get() = step == FinderStep.BEFORE && total > 0 || step == FinderStep.AFTER
+}
+
 data class ProbeUi(
     val phases: List<dev.zremote.camera.ProbePhase> = emptyList(),
     val running: Boolean = false,
@@ -131,6 +153,8 @@ data class ProbeUi(
     val link: String = "WIFI",
     val choosing: Boolean = false,
     val offer: dev.zremote.camera.ProbeOffer? = null,
+    /** Recherche d'un réglage par comparaison, guidée (null : fermée). */
+    val finder: FinderUi? = null,
 ) {
     /** Avancement d'ensemble (0..1), phase par phase. */
     val fraction: Float get() {
@@ -536,6 +560,18 @@ interface CameraActions {
     fun stopProbe() {}
     /** Choix des essais montré ([on]) pour refaire l'essai, ou retour aux résultats. */
     fun chooseProbe(on: Boolean) {}
+    /** Recherche d'un réglage par comparaison : ouverte ([on]) ou fermée. */
+    fun openFinder(on: Boolean) {}
+    /** Réglage cherché choisi ([target] : prerelease, selftimer, raw12, focusshift, other) : passe à la préparation. */
+    fun finderPick(target: String) {}
+    /** Premier relevé du boîtier (état de départ). */
+    fun finderBefore() {}
+    /** Second relevé, après le changement fait sur le boîtier, puis comparaison. */
+    fun finderAfter() {}
+    /** Confirmation : le réglage est remis comme avant sur le boîtier, nouveau relevé et comparaison. */
+    fun finderConfirm() {}
+    /** Retour au choix du réglage cherché. */
+    fun finderRestart() {}
     /** Proposition d'essai écartée pour cette connexion (reproposée à la suivante). */
     fun probeLater() {}
     /** Ne plus proposer l'essai pour ce boîtier. */

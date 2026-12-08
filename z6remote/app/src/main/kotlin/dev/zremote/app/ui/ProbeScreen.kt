@@ -53,6 +53,7 @@ fun ProbeContent(d: DiagnosticUi, actions: CameraActions, connected: Boolean) {
     val p = d.probe
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         when {
+            p.finder != null -> FinderContent(p.finder, actions)
             p.running -> ProbeRunning(p, actions)
             p.results.isNotEmpty() && !p.choosing -> ProbeResults(d, actions)
             else -> ProbeChoices(actions, connected, hasResults = p.results.isNotEmpty())
@@ -85,6 +86,7 @@ private fun ProbeChoices(actions: CameraActions, connected: Boolean, hasResults:
     ZButton(stringResource(R.string.probe_start), { if (photos) ask = true else actions.probeCamera(options) }, Modifier.fillMaxWidth().testTag("probe-start"),
         enabled = connected, primary = true)
     if (!connected) ZNote(stringResource(R.string.probe_offline))
+    ZButton(stringResource(R.string.finder_open), { actions.openFinder(true) }, Modifier.fillMaxWidth().testTag("finder-open"), enabled = connected)
     if (hasResults) ZButton(stringResource(R.string.probe_back_results), { actions.chooseProbe(false) }, Modifier.fillMaxWidth(), quiet = true)
     if (ask) ZConfirm(stringResource(R.string.probe_opt_photos), stringResource(R.string.probe_photos_go),
         onConfirm = { ask = false; actions.probeCamera(options) }, onDismiss = { ask = false }, dismiss = stringResource(R.string.cancel_action)) {
@@ -178,6 +180,7 @@ private fun ProbeResults(d: DiagnosticUi, actions: CameraActions) {
     })
     if (shown == null) ProbeDiffView(ProbeComparison(wifi!!, usb!!))
     else ProbeRecordView(shown, extra = if (shown.link == p.link) listOfNotNull(d.cycle, d.timer) else emptyList())
+    ZButton(stringResource(R.string.finder_open), { actions.openFinder(true) }, Modifier.fillMaxWidth().testTag("finder-open"))
     ZButtons {
         ZButton(stringResource(R.string.probe_redo), { actions.chooseProbe(true) }, Modifier.weight(1f))
         ZButton(stringResource(R.string.probe_share), actions::shareDiagnostic, Modifier.weight(1f), primary = true)

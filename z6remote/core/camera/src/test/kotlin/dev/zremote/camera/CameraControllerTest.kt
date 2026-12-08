@@ -191,6 +191,18 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `recherche de reglage - le changement fait sur le boitier ressort de la comparaison`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        val before = ctl.snapshotProps()
+        val noisy = SettingFinder.noisy(before, ctl.snapshotProps(before.keys))
+        ctl.setProperty(Prop.F_NUMBER, PtpValue.Num(560))               // « changement à la main sur le boîtier »
+        val after = ctl.snapshotProps()
+        val changes = SettingFinder.diff(before, after, noisy)
+        assertTrue(changes.any { it.code == Prop.F_NUMBER && it.kind == ChangeKind.CHANGED }, changes.toString())
+        assertEquals(PtpValue.Num(560), sim.camera.current(Prop.F_NUMBER))
+    }
+
+    @Test
     fun `declenchement, latence et notifications`() = run { ctl, sim ->
         ctl.connect(); ctl.awaitConnected()
         val done = async { ctl.notices.filterIsInstance<CameraNotice.CaptureDone>().first() }
