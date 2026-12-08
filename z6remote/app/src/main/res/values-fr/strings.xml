@@ -976,6 +976,14 @@
     <string name="restore_preview">Restaurer la sauvegarde du %1$s ?</string>
     <string name="restore_same">Le boîtier a déjà les réglages de cette sauvegarde.</string>
     <string name="restore_line">%1$s : %2$s → %3$s</string>
+    <string name="studio_sessions">Séances Studio (Téléchargements/ZRemote)</string>
+    <string name="studio_open_badge">ouverte</string>
+    <string name="cameras_search">Chercher les boîtiers sur le réseau</string>
+    <string name="cameras_searching">Recherche…</string>
+    <string name="cameras_none_found">Aucun autre boîtier annoncé sur ce réseau (saisissez son adresse ci-dessous).</string>
+    <string name="cameras_copy_note">Avant de déclencher, l\'exposition et la balance des blancs du boîtier principal sont copiées sur les autres.</string>
+    <string name="cameras_skew">Dernier déclenchement : écart mesuré %1$s ms</string>
+    <string name="studio_takes_over">Séance « %1$s » ouverte : les vues vont dans la séance, pas dans la galerie du téléphone.</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>
@@ -1130,5 +1138,10 @@
         <item quantity="one">%1$d réglage diffère (actuel → sauvegardé) :</item>
         <item quantity="many">%1$d réglages diffèrent (actuel → sauvegardé) :</item>
         <item quantity="other">%1$d réglages diffèrent (actuel → sauvegardé) :</item>
+    </plurals>
+    <plurals name="studio_folder_files">
+        <item quantity="one">%1$d vue</item>
+        <item quantity="many">%1$d vues</item>
+        <item quantity="other">%1$d vues</item>
     </plurals>
 </resources>

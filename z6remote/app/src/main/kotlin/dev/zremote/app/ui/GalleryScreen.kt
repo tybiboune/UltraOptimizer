@@ -181,6 +181,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                 Text(stringResource(R.string.auto_transfer), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
+                ui.studioOpen?.let { StudioTakesOver(it) }
             }
             if (ui.transfers.isNotEmpty()) TransferList(ui.transfers, actions::clearFinished)
             if (ui.pickingDexp) PickBanner(actions::cancelPick)

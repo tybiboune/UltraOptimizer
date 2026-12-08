@@ -59,7 +59,10 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
             ))
             ZNote(stringResource(R.string.shutter_elec_help))
         }
-        ZSection(stringResource(R.string.auto_transfer_phone)) { AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer) }
+        ZSection(stringResource(R.string.auto_transfer_phone)) {
+            AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
+            ui.studio?.let { StudioTakesOver(it.session) }
+        }
         ZSection(stringResource(R.string.geotag)) {
             ZChoices(listOf(
                 MenuOption(stringResource(R.string.geotag_off), !ui.geotag) { actions.setGeotag(false) },
@@ -70,6 +73,10 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
         DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO })
     }
 }
+
+/** Séance Studio ouverte : elle reçoit les vues à la place du transfert automatique (bloc 11.2). */
+@Composable
+internal fun StudioTakesOver(session: String) = ZNote(stringResource(R.string.studio_takes_over, session), Modifier.testTag("studio-takes-over"), warn = true)
 
 @Composable
 fun AutoTransferSelector(mode: AutoTransfer, onChange: (AutoTransfer) -> Unit) = ZChoices(AutoTransfer.entries.map { m ->

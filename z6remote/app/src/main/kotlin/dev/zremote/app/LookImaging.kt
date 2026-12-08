@@ -227,7 +227,12 @@ interface PhotoAlbum {
     /** Flux du fichier complet (décodage en pleine définition par zones), ou null. */
     fun open(id: Long): java.io.InputStream? = null
     fun delete(id: Long): Boolean
+    /** Séances Studio rangées dans Téléchargements/ZRemote (bloc 11.2). */
+    fun studioSessions(): List<StudioFolder> = emptyList()
 }
+
+/** Dossier d'une séance Studio : nom (dossier) et nombre de vues (journal et fichiers XMP non comptés). */
+data class StudioFolder(val name: String, val files: Int)
 
 /** Fichier de l'album : identifiant, nom, date (ms, prise ou ajout ; 0 : inconnue), taille (octets). */
 data class AlbumFile(val id: Long, val name: String, val dateMs: Long = 0, val size: Long = 0)
@@ -253,6 +258,21 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
                 add(AlbumFile(c.getLong(0), c.getString(1).orEmpty(), taken.takeIf { it > 0 } ?: (c.getLong(3) * 1000), c.getLong(4)))
             }
         }
+    }
+
+    override fun studioSessions(): List<StudioFolder> {
+        val counts = LinkedHashMap<String, Int>()
+        val downloads = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        context.contentResolver.query(downloads, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$STUDIO_DIR/%"), null)?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(0).orEmpty().removePrefix("$STUDIO_DIR/").trimEnd('/')
+                if (name.isEmpty() || '/' in name) continue
+                val shot = c.getString(1).orEmpty().substringAfterLast('.', "").lowercase() !in SIDE_FILES
+                counts[name] = (counts[name] ?: 0) + if (shot) 1 else 0
+            }
+        }
+        return counts.map { StudioFolder(it.key, it.value) }.sortedBy { it.name.lowercase() }
     }
 
     override fun thumb(id: Long, max: Int): Bitmap? =
@@ -314,6 +334,9 @@ class MediaStoreAlbum(private val context: Context) : PhotoAlbum {
 
     companion object {
         private const val DIR = "Pictures/ZRemote"
+        /** Séances Studio ([CameraSession.startStudio]). */
+        private const val STUDIO_DIR = "Download/ZRemote"
+        private val SIDE_FILES = setOf("csv", "xmp")
 
         /** Plus grand sous-échantillonnage (puissance de 2) gardant le grand côté d'au moins [max] px. */
         fun sampleFor(w: Int, h: Int, max: Int): Int {

@@ -976,6 +976,14 @@
     <string name="restore_preview">Restore the %1$s backup?</string>
     <string name="restore_same">The camera already has the settings of this backup.</string>
     <string name="restore_line">%1$s: %2$s → %3$s</string>
+    <string name="studio_sessions">Studio sessions (Downloads/ZRemote)</string>
+    <string name="studio_open_badge">open</string>
+    <string name="cameras_search">Search the network for cameras</string>
+    <string name="cameras_searching">Searching…</string>
+    <string name="cameras_none_found">No other camera announced on this network (enter its address below).</string>
+    <string name="cameras_copy_note">Before firing, exposure and white balance of the main camera are copied to the others.</string>
+    <string name="cameras_skew">Last firing: measured skew %1$s ms</string>
+    <string name="studio_takes_over">Session “%1$s” open: new shots go to the session, not to the phone gallery.</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
@@ -1099,5 +1107,9 @@
     <plurals name="restore_diffs">
         <item quantity="one">%1$d setting differs (current → saved):</item>
         <item quantity="other">%1$d settings differ (current → saved):</item>
+    </plurals>
+    <plurals name="studio_folder_files">
+        <item quantity="one">%1$d shot</item>
+        <item quantity="other">%1$d shots</item>
     </plurals>
 </resources>

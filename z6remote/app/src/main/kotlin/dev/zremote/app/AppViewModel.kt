@@ -71,6 +71,7 @@ import dev.zremote.app.ui.BleUi
 import dev.zremote.app.ui.DiagnosticUi
 import dev.zremote.camera.NikonBle
 import dev.zremote.app.ui.StudioForm
+import dev.zremote.app.ui.StudioFolderUi
 import dev.zremote.app.ui.StudioUi
 import dev.zremote.app.ui.UploadKind
 import dev.zremote.camera.ConfigBackup
@@ -155,6 +156,9 @@ private data class LocalUi(
     val stackRange: dev.zremote.app.ui.StackRangeUi? = null,
     val ready: String? = null,
     val restore: dev.zremote.app.ui.RestorePreviewUi? = null,
+    val found: List<dev.zremote.app.ui.FoundCameraUi>? = null,
+    val searching: Boolean = false,
+    val groupSkewMs: Double? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
     val timerLeft: Int? = null,
     val viewAsleep: Boolean = false,
@@ -186,6 +190,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val albumFiles = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
     /** Tous les fichiers de l'album du téléphone (copies de la carte, versions, créations), avec date et taille. */
     private val phoneFiles = MutableStateFlow<List<AlbumFile>>(emptyList())
+    /** Séances Studio rangées sur le téléphone (bloc 11.2). */
+    private val studioFolders = MutableStateFlow<List<StudioFolder>>(emptyList())
     /** Empilements de mises au point, montrés comme une seule photo dans la galerie. */
     internal var stackStore = StackStore(java.io.File(app.filesDir, "stacks.json"))
     internal val stackGroups = MutableStateFlow<List<StackGroup>>(emptyList())
@@ -280,7 +286,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange, readyBadge = l.ready, restorePreview = l.restore,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
-            recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
+            recordingSince = p.recording, studio = p.studio, extras = p.cameras, foundCameras = l.found?.filter { f -> p.cameras.none { it.host == f.host } }, searchingCameras = l.searching, groupSkewMs = l.groupSkewMs, lutName = p.lutName,
             diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
             electronicShutter = s.electronicShutter, timerLeft = l.timerLeft, viewAsleep = l.viewAsleep,
             sceneEv = l.histogram?.let { dev.zremote.camera.BracketSetup.sceneEv(it) }, stackPreview = l.stackPreview, isoTest = l.isoTest,
@@ -333,6 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             types = v.infos.mapValues { FileKind.of(it.value.filename) }, onPhone = onPhone, phone = phone, flashes = v.flashes)
     }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.combine(galleryReading) { g, r -> g.copy(reading = r) }
         .combine(local.map { it.processing }.distinctUntilChanged()) { g, p -> g.copy(processing = p) }
+        .combine(combine(studioFolders, studioUi) { f, st -> f to st }) { g, (folders, st) -> g.copy(studioSessions = studioSessions(folders, st), studioOpen = st?.session) }
         .combine(galleryFocus) { g, f -> g.copy(focus = f) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, GalleryUi())
 
@@ -857,8 +864,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    /** Relit l'album du téléphone (versions au look). */
+    /** Séances de l'onglet Téléphone : l'ouverte en tête, avec son compte à jour (même avant d'être listée). */
+    private fun studioSessions(folders: List<StudioFolder>, st: StudioUi?): List<StudioFolderUi> {
+        val open = st?.let { NamePattern.sanitize(it.session) }
+        val list = folders.map { StudioFolderUi(it.name, if (it.name == open) maxOf(it.files, st?.files ?: 0) else it.files, it.name == open) }
+        return (if (open != null && list.none { it.open }) listOf(StudioFolderUi(open, st?.files ?: 0, true)) + list else list).sortedByDescending { it.open }
+    }
+
+    /** Relit l'album du téléphone (versions au look) et les séances Studio. */
     private suspend fun reloadAlbum() {
+        studioFolders.value = withContext(Dispatchers.IO) { runCatching { album.studioSessions() }.getOrDefault(emptyList()) }
         val all = withContext(Dispatchers.IO) { runCatching { album.files() }.getOrNull() } ?: return
         phoneFiles.value = all
         albumFiles.value = all.map { it.id to it.name }
@@ -3089,6 +3104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
         val files = session.studio.value?.session?.files?.value?.size ?: 0
         session.stopStudio()
+        reloadAlbum()
         _messages.tryEmit(plural(R.plurals.studio_closed, files, files) + if (n > 0) plural(R.plurals.studio_closed_recovered, n, n) else "")
     }
 
@@ -3117,7 +3133,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun addCamera(host: String) = session.addExtraCamera(host)
     override fun removeCamera(host: String) { viewModelScope.launch { session.removeExtraCamera(host) } }
-    override fun captureAll() = launchAction(str(R.string.act_group)) { _messages.tryEmit(session.group().captureAll().summary()) }
+    /** Réglages du principal copiés, puis déclenchement groupé ; l'écart mesuré reste affiché (bloc 11.4). */
+    override fun captureAll() = launchAction(str(R.string.act_group)) {
+        val group = session.group()
+        val missing = group.copyFromMain()
+        val r = group.captureAll().copy(copied = missing)
+        local.update { it.copy(groupSkewMs = r.skewMs) }
+        _messages.tryEmit(r.summary())
+    }
+
+    override fun discoverCameras() {
+        if (local.value.searching) return
+        local.update { it.copy(searching = true) }
+        viewModelScope.launch {
+            val found = runCatching { session.discoverCameras() }.getOrDefault(emptyList())
+            local.update { it.copy(searching = false, found = found.map { s -> dev.zremote.app.ui.FoundCameraUi(s.instance, s.ip!!) }) }
+        }
+    }
 
     // --- Diagnostic et Bluetooth ---
 

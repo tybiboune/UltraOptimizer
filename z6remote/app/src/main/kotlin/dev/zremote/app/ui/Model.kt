@@ -123,6 +123,9 @@ data class BleUi(val scanning: Boolean = false, val devices: List<BleDeviceUi>? 
 /** Boîtier supplémentaire (mode routeur). */
 data class ExtraCameraUi(val host: String, val status: String, val connected: Boolean)
 
+/** Boîtier trouvé sur le réseau (mDNS, bloc 11.4), pas encore ajouté. */
+data class FoundCameraUi(val name: String, val host: String)
+
 enum class UploadKind { NONE, FTP, SMB }
 
 /** Formulaire de séance studio (les mots de passe ne sont jamais enregistrés). */
@@ -208,6 +211,11 @@ data class CameraUi(
     val recordingSince: Long? = null,
     val studio: StudioUi? = null,
     val extras: List<ExtraCameraUi> = emptyList(),
+    /** Découverte des autres boîtiers : trouvés (null : pas encore cherché), recherche en cours. */
+    val foundCameras: List<FoundCameraUi>? = null,
+    val searchingCameras: Boolean = false,
+    /** Écart de synchronisation mesuré au dernier déclenchement groupé (ms). */
+    val groupSkewMs: Double? = null,
     val lutName: String? = null,
     val diagnostic: DiagnosticUi = DiagnosticUi(),
     val ble: BleUi = BleUi(),
@@ -283,7 +291,14 @@ data class GalleryUi(
     val phone: List<PhoneFile> = emptyList(),
     /** Vues de la carte marquées d'un éclair (bloc 7.6). */
     val flashes: Set<Int> = emptySet(),
+    /** Séances Studio sur le téléphone (bloc 11.2), l'ouverte en tête. */
+    val studioSessions: List<StudioFolderUi> = emptyList(),
+    /** Séance ouverte : elle reçoit les vues à la place du transfert automatique. */
+    val studioOpen: String? = null,
 )
+
+/** Séance Studio de l'onglet Téléphone : dossier, nombre de vues, ouverte ou non. */
+data class StudioFolderUi(val name: String, val files: Int, val open: Boolean = false)
 
 /** Type d'un fichier, pour les filtres et les pastilles de la galerie. */
 enum class FileKind { JPEG, RAW, HEIF, VIDEO, OTHER;
@@ -485,6 +500,7 @@ interface CameraActions {
     fun addCamera(host: String) {}
     fun removeCamera(host: String) {}
     fun captureAll() {}
+    fun discoverCameras() {}
     // Finition
     fun shareDiagnostic() {}
     fun clearDiagnostic() {}

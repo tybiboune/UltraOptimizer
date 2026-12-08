@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,8 +113,13 @@ private val StudioFormSaver = androidx.compose.runtime.saveable.listSaver<Studio
     restore = { l -> StudioForm(l[0], l[1], l[2], l[3], l[4], AutoTransfer.valueOf(l[5]), UploadKind.valueOf(l[6]), l[7], l[8], l[9], "", l[10]) },
 )
 
+/**
+ * Plusieurs boîtiers (bloc 11.4) : découverte automatique sur le réseau (adresse à la main en repli), réglages du boîtier
+ * principal copiés avant de déclencher, écart de synchronisation mesuré affiché.
+ */
 @Composable
 private fun MultiCameraSection(ui: CameraUi, actions: CameraActions) = ZSection(stringResource(R.string.multi_camera)) {
+    LaunchedEffect(ui.connected) { if (ui.connected && ui.foundCameras == null) actions.discoverCameras() }
     var host by rememberSaveable { mutableStateOf("") }
     ui.extras.forEach { c ->
         ZCard {
@@ -124,10 +130,26 @@ private fun MultiCameraSection(ui: CameraUi, actions: CameraActions) = ZSection(
             }
         }
     }
+    ui.foundCameras?.forEach { f ->
+        ZCard(Modifier.testTag("found-camera")) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = ZGap) {
+                Column(Modifier.weight(1f)) {
+                    Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                    ZNote(f.host)
+                }
+                ZButton(stringResource(R.string.add), { actions.addCamera(f.host) })
+            }
+        }
+    }
+    if (ui.foundCameras?.isEmpty() == true && !ui.searchingCameras) ZNote(stringResource(R.string.cameras_none_found))
+    ZButton(stringResource(if (ui.searchingCameras) R.string.cameras_searching else R.string.cameras_search), actions::discoverCameras,
+        Modifier.fillMaxWidth(), enabled = ui.connected && !ui.searchingCameras)
     Row(horizontalArrangement = ZGap, verticalAlignment = Alignment.CenterVertically) {
         ZField(stringResource(R.string.other_camera_ip), host, { host = it.trim() }, Modifier.weight(1f))
         ZButton(stringResource(R.string.add), { actions.addCamera(host); host = "" }, enabled = host.isNotBlank())
     }
+    ZNote(stringResource(R.string.cameras_copy_note))
     ZButton((1 + ui.extras.count { it.connected }).let { pluralStringResource(R.plurals.fire_all, it, it) }, actions::captureAll, Modifier.fillMaxWidth(),
         enabled = ui.connected && ui.extras.any { it.connected }, primary = true)
+    ui.groupSkewMs?.let { ZNote(stringResource(R.string.cameras_skew, String.format(java.util.Locale.ROOT, "%.1f", it)), Modifier.testTag("group-skew")) }
 }
