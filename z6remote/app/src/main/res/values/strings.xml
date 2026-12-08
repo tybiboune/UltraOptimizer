@@ -599,14 +599,14 @@
     <string name="trigger_motion">Motion</string>
     <string name="trigger_lightning">Lightning</string>
     <string name="trigger_sound">Sound</string>
-    <string name="auto_help_motion">Shoots when something moves in the frame (live view analysed on the phone). Camera on a tripod.</string>
+    <string name="auto_help_motion">Shoots when something moves in the detection zone (live view analysed on the phone). Camera on a tripod. At night, motion detection sees nothing: use sound.</string>
     <string name="auto_help_lightning">Shoots on a sudden flash. The Wi-Fi delay (about 0.2 to 0.5 s) catches long multi-stroke lightning; for the first stroke, prefer a timelapse of 1 to 4 s exposures.</string>
     <string name="auto_help_sound">Shoots on a sound louder than the ambient noise (phone microphone): clap, bird call, splash.</string>
     <string name="sensitivity">Sensitivity</string>
     <string name="cooldown">Pause after a shot</string>
     <string name="auto_max">Shots at most</string>
     <string name="auto_start">Watch</string>
-    <string name="trigger_level" tools:ignore="PluralsCandidate">%1$s · level %2$d %% · shots: %3$d</string>
+    <string name="trigger_level" tools:ignore="PluralsCandidate">%1$s · level %2$d · shots: %3$d</string>
     <string name="mic_failed">Microphone unavailable</string>
     <string name="mic_denied">Microphone access refused: the sound trigger needs it.</string>
     <string name="location_denied">Location refused: the sun calendar and geotagging need it.</string>
@@ -926,6 +926,15 @@
     <string name="dexp_retake">Retake the last image</string>
     <string name="dexp_why_person">person detected: the next image fills them (AI cut-out)</string>
     <string name="dexp_ai">AI cut-out</string>
+    <string name="auto_help_power">Trap lasting several hours: power the camera (USB-C or mains adapter).</string>
+    <string name="auto_try">Try</string>
+    <string name="auto_per_hit">Shots per detection</string>
+    <string name="auto_threshold">Threshold</string>
+    <string name="auto_gauge_desc">Level %1$d, threshold %2$d</string>
+    <string name="auto_zone_hint">Draw the zone with a finger · double tap: whole frame</string>
+    <string name="auto_test_banner">Test: detections shown, no photo</string>
+    <string name="auto_go_live">Start</string>
+    <string name="trigger_test" tools:ignore="PluralsCandidate">%1$s · test · level %2$d · detections: %3$d</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
@@ -1033,5 +1042,9 @@
     <plurals name="phone_only_count">
         <item quantity="one">%1$d only here</item>
         <item quantity="other">%1$d only here</item>
+    </plurals>
+    <plurals name="auto_test_done">
+        <item quantity="one">Test: %1$d detection</item>
+        <item quantity="other">Test: %1$d detections</item>
     </plurals>
 </resources>

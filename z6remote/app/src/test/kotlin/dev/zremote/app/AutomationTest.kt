@@ -59,6 +59,24 @@ class AutomationTest {
             vm.cancelSequence()
             until("arrêt") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
             (vm.cameraUi.value.sequence as SequenceStatus.Finished).let { assertTrue(it.summary, it.ok) }
+            assertTrue(vm.cameraUi.value.auto == null)
+            vm.dismissSequence()
+            // Essai (bloc 7.3) : seuil et zone réglés en direct, gardés pour le lancement suivant ; puis pour de vrai
+            vm.startAutoTrigger(TriggerKind.MOTION, 3, 0, 0, test = true)
+            until("essai") { vm.cameraUi.value.auto?.test == true }
+            vm.autoThreshold(70)
+            vm.autoZone(dev.zremote.camera.TriggerZone(left = 0.5f))
+            until("seuil et zone") { vm.cameraUi.value.auto?.let { it.threshold == 70 && it.zone.left == 0.5f } == true }
+            vm.autoGoLive()
+            until("pour de vrai") { vm.cameraUi.value.auto?.test == false }
+            vm.cancelSequence()
+            until("arrêt de l'essai") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
+            assertTrue(vm.cameraUi.value.auto == null)
+            vm.dismissSequence()
+            vm.startAutoTrigger(TriggerKind.MOTION, 3, 0, 0)
+            until("réglages retrouvés") { vm.cameraUi.value.auto?.let { it.threshold == 70 && !it.zone.full } == true }
+            vm.cancelSequence()
+            until("arrêt final") { vm.cameraUi.value.sequence is SequenceStatus.Finished }
         } finally {
             messages.cancel()
             vm.disconnect()

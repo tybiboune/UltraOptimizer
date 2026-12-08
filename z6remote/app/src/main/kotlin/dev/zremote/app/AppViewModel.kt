@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import dev.zremote.camera.AutoTrigger
+import dev.zremote.camera.TriggerZone
 import dev.zremote.camera.DexpLayer
 import dev.zremote.camera.DexpSettings
 import dev.zremote.camera.DoubleExposure
@@ -150,6 +151,8 @@ private data class LocalUi(
     val lookBusy: Int = 0,
     val dexp: DexpUi? = null,
     val lightPaint: dev.zremote.app.ui.LightPaintUi? = null,
+    /** Déclencheur automatique en cours : jauge, seuil, zone, essai (bloc 7). */
+    val auto: dev.zremote.app.ui.AutoUi? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
     val timerLeft: Int? = null,
     val viewAsleep: Boolean = false,
@@ -269,7 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -1375,12 +1378,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * Déclencheur automatique : la visée (mouvement, éclair ; visages, geste reconnus par le téléphone) ou le micro du
      * téléphone (son) est surveillé, et chaque détection déclenche une vue sans mise au point (réactivité), suivie d'une
      * pause [cooldownMs]. Après un geste, [people] peut demander un compte à rebours. Jusqu'à [maxShots] vues
-     * (0 : sans limite) ou l'arrêt demandé.
+     * (0 : sans limite) ou l'arrêt demandé. Mouvement, éclair, son : [perHit] vues par détection (bloc 7.4), seuil et
+     * zone réglés en direct ([autoThreshold], [autoZone]). [test] : détections montrées sans photo (bloc 7.3), jusqu'à
+     * [autoGoLive].
      */
-    override fun startAutoTrigger(kind: TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule) {
+    override fun startAutoTrigger(kind: TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule,
+                                  perHit: Int, test: Boolean) {
         if (kind == TriggerKind.SOUND && !granted(android.Manifest.permission.RECORD_AUDIO)) {
             fileRequests.tryEmit(FileRequest.Permissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { ok ->
-                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots, people) else _messages.tryEmit(str(R.string.mic_denied))
+                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots, people, perHit, test) else _messages.tryEmit(str(R.string.mic_denied))
             })
             return
         }
@@ -1390,19 +1396,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             TriggerKind.MOTION -> R.string.trigger_motion; TriggerKind.LIGHTNING -> R.string.trigger_lightning; TriggerKind.SOUND -> R.string.trigger_sound
             TriggerKind.FACE -> R.string.trigger_face; TriggerKind.GESTURE -> R.string.trigger_gesture
         })
-        val smartKind = kind == TriggerKind.FACE || kind == TriggerKind.GESTURE
+        val smartKind = !kind.gauge
+        autoTest = test
         startSequence(title) { update ->
+            local.update { it.copy(auto = dev.zremote.app.ui.AutoUi(kind, threshold = autoThresholds[kind] ?: AutoTrigger.DEFAULT_THRESHOLD,
+                zone = autoZones[kind] ?: TriggerZone.FULL, test = test)) }
+            try {
             var shots = 0
-            fun basic() = AutoTrigger(kind, sensitivity)
+            var hits = 0
+            fun basic() = AutoTrigger(kind, autoThresholds[kind] ?: AutoTrigger.DEFAULT_THRESHOLD, autoZones[kind] ?: TriggerZone.FULL).also { autoLive = it }
             var t = if (smartKind) null else basic()
             val smart = if (smartKind) dev.zremote.camera.SmartTrigger(kind, people, sensitivity) else null
             var shown = 0L
-            fun more() = !burstStop.get() && (maxShots == 0 || shots < maxShots)
+            var gauged = 0L
+            fun more() = !burstStop.get() && (autoTest || maxShots == 0 || shots < maxShots)
             fun status(force: Boolean = false) {
                 val now = System.currentTimeMillis()
+                // Jauge (bloc 7.2) : plus fluide que le texte
+                if (smart == null && now - gauged > AUTO_GAUGE_MS) {
+                    gauged = now
+                    val lv = t?.level ?: 0
+                    local.update { l -> if (l.auto == null || l.auto.level == lv) l else l.copy(auto = l.auto.copy(level = lv)) }
+                }
                 if (!force && now - shown <= 250) return
                 shown = now
                 val text = when {
+                    smart == null && autoTest -> str(R.string.trigger_test, what, t?.level ?: 0, hits)
                     smart == null -> str(R.string.trigger_level, what, t?.level ?: 0, shots)
                     kind == TriggerKind.FACE -> str(R.string.trigger_faces_ready, smart.ready, smart.faces, shots)
                     else -> str(R.string.trigger_gesture_wait, smart.level, shots)
@@ -1434,10 +1453,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 return b
             }
             suspend fun fire() {
-                controller.capture(autofocus = false)
-                shots++
-                status(true)
-                delay(cooldownMs)
+                if (autoTest) {
+                    // Essai : la détection est montrée (flash à l'écran, bip), sans photo
+                    hits++
+                    local.update { it.copy(auto = it.auto?.copy(hits = hits)) }
+                    status(true)
+                    delay(maxOf(cooldownMs, AUTO_TEST_PAUSE_MS))
+                } else {
+                    val n = if (smart == null) perHit.coerceIn(1, 5) else 1
+                    repeat(if (maxShots == 0) n else minOf(n, maxShots - shots)) { controller.capture(autofocus = false); shots++ }
+                    status(true)
+                    delay(cooldownMs)
+                }
                 if (smart != null) smart.reset() else t = basic() // nouvelle référence : la visée a pu changer pendant la prise
                 since = android.os.SystemClock.elapsedRealtime()   // la visée reprend après la prise
             }
@@ -1488,8 +1515,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     if (t!!.feed(img)) fire() else status()
                 }
             }
-            plural(R.plurals.seq_auto_done, shots, shots)
+            if (shots == 0 && hits > 0) plural(R.plurals.auto_test_done, hits, hits) else plural(R.plurals.seq_auto_done, shots, shots)
+            } finally {
+                autoLive = null
+                local.update { it.copy(auto = null) }
+            }
         }
+    }
+
+    /** Seuil (jauge) et zone de chaque déclencheur, retrouvés au lancement suivant (le temps de la séance). */
+    private val autoThresholds = java.util.concurrent.ConcurrentHashMap<TriggerKind, Int>()
+    private val autoZones = java.util.concurrent.ConcurrentHashMap<TriggerKind, TriggerZone>()
+    @Volatile private var autoLive: AutoTrigger? = null
+    @Volatile private var autoTest = false
+
+    override fun autoThreshold(value: Int) {
+        val a = local.value.auto ?: return
+        val v = value.coerceIn(1, 100)
+        autoThresholds[a.kind] = v
+        autoLive?.threshold = v
+        local.update { it.copy(auto = it.auto?.copy(threshold = v)) }
+    }
+
+    override fun autoZone(zone: TriggerZone) {
+        val a = local.value.auto ?: return
+        if (!a.kind.zoned) return
+        val z = zone.normalized()
+        autoZones[a.kind] = z
+        autoLive?.zone = z
+        local.update { it.copy(auto = it.auto?.copy(zone = z)) }
+    }
+
+    override fun autoGoLive() {
+        autoTest = false
+        local.update { it.copy(auto = it.auto?.copy(test = false)) }
     }
 
     /** Micro du téléphone, 16 kHz mono ; null sans permission ou s'il est occupé. */
@@ -3122,6 +3181,9 @@ private const val MERGED_QUALITY = 97
 private const val MIC_RATE = 16_000
 /** Déclencheur auto : sans image de visée depuis ce délai, la visée est perdue (pause). */
 private const val VIEW_LOST_MS = 3_000L
+/** Déclencheur auto : jauge rafraîchie (ms) ; pause après une détection d'essai, le temps de la voir. */
+private const val AUTO_GAUGE_MS = 100L
+private const val AUTO_TEST_PAUSE_MS = 1_000L
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
 /** Pinceau-téléphone, rythme libre : pose la plus longue (le dessin fini la referme avant). */

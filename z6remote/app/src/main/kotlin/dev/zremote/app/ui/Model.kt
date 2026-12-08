@@ -195,6 +195,8 @@ data class CameraUi(
     val dexp: DexpUi? = null,
     /** Pinceau lumineux ouvert (dessin ou guide), sinon null. */
     val lightPaint: LightPaintUi? = null,
+    /** Déclencheur automatique en cours (bloc 7), sinon null. */
+    val auto: AutoUi? = null,
     val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
@@ -373,9 +375,18 @@ interface CameraActions {
     fun startBracket(plan: BracketPlan, hdr: Boolean = false, deghost: Boolean = true) {}
     /** Pose longue simulée : comme une pose de [effectS] s ; [median] : « Effacer les passants », sinon « Lisser ». */
     fun startSimulatedLong(effectS: Int, median: Boolean) {}
-    /** Déclencheur automatique (mouvement, éclair, son, visages, geste) ; [maxShots] 0 : sans limite ; [people] : visages et geste. */
+    /**
+     * Déclencheur automatique (mouvement, éclair, son, visages, geste) ; [maxShots] 0 : sans limite ; [people] : visages
+     * et geste ; [perHit] vues par détection (mouvement, éclair, son) ; [test] : essai, détections montrées sans photo.
+     */
     fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int,
-        people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule()) {}
+        people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule(), perHit: Int = 1, test: Boolean = false) {}
+    /** Seuil du déclencheur en cours, sur sa jauge (1–100). */
+    fun autoThreshold(value: Int) {}
+    /** Zone de détection du déclencheur en cours (mouvement, éclair). */
+    fun autoZone(zone: dev.zremote.camera.TriggerZone) {}
+    /** Essai en cours : la surveillance continue, pour de vrai. */
+    fun autoGoLive() {}
     fun startLongExposure(seconds: Int, infinity: Boolean = false) {}
     fun startIsoTest() {}
     fun useIsoTest(iso: Int, seconds: Int) {}
@@ -548,6 +559,19 @@ data class DexpUi(
 ) {
     val ready get() = !loading && first != null
 }
+
+/**
+ * Déclencheur automatique en cours (bloc 7) : [level] mesure sur la jauge et [threshold] seuil (0–100, mouvement, éclair,
+ * son), [zone] regardée (mouvement, éclair), [test] essai sans photo et ses détections [hits].
+ */
+data class AutoUi(
+    val kind: dev.zremote.camera.TriggerKind,
+    val level: Int = 0,
+    val threshold: Int = dev.zremote.camera.AutoTrigger.DEFAULT_THRESHOLD,
+    val zone: dev.zremote.camera.TriggerZone = dev.zremote.camera.TriggerZone.FULL,
+    val test: Boolean = false,
+    val hits: Int = 0,
+)
 
 /**
  * Pinceau lumineux : le dessin, son rythme, la durée voulue du tracé (0 : automatique), le miroir (écran tourné vers le

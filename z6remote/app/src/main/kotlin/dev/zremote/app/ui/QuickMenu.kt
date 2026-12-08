@@ -112,6 +112,8 @@ internal class MenuTile(
     val subs: List<MenuSub> = emptyList(),
     /** Action de départ, sous les choix (lancer un timelapse, un bracketing…). */
     val start: MenuOption? = null,
+    /** Action d'essai, à côté de [start] (déclencheur automatique : « Essayer »). */
+    val trial: MenuOption? = null,
     /** Intitulé complet, dans le détail (la tuile garde [label], court). */
     val title: String? = null,
     val action: (() -> Unit)? = null,
@@ -485,20 +487,29 @@ internal fun TileDetail(t: MenuTile, columns: Int, veil: Color, modifier: Modifi
         }
         // Troisième niveau : ce qui précise la valeur choisie
         t.subs.forEach { sub -> key(sub.key) { SubScale(sub, veil, shape) } }
-        t.start?.let { o -> StartCell(o, t.enabled, veil, shape) }
+        t.start?.let { o ->
+            val trial = t.trial
+            if (trial == null) StartCell(o, t.enabled, veil, shape)
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+                Box(Modifier.weight(1f)) { StartCell(trial, t.enabled, veil, shape, quiet = true) }
+                Box(Modifier.weight(2f)) { StartCell(o, t.enabled, veil, shape) }
+            }
+        }
     }
 }
 
 /** Action de départ : pleine largeur, ambre quand elle est possible. */
 @Composable
-internal fun StartCell(o: MenuOption, tileEnabled: Boolean, veil: Color, shape: RoundedCornerShape) {
+internal fun StartCell(o: MenuOption, tileEnabled: Boolean, veil: Color, shape: RoundedCornerShape, quiet: Boolean = false) {
     val usable = o.enabled && tileEnabled
+    val lit = usable && !quiet
     Box(
-        Modifier.fillMaxWidth().height(46.dp).clip(shape).background(if (usable) Amber else veil)
+        Modifier.fillMaxWidth().height(46.dp).clip(shape).background(if (lit) Amber else veil)
+            .then(if (quiet && usable) Modifier.border(1.dp, Amber, shape) else Modifier)
             .clickable(enabled = usable, role = Role.Button, onClick = o.run).alpha(if (usable) 1f else 0.45f),
         contentAlignment = Alignment.Center,
     ) {
-        Text(o.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (usable) Color.Black else Color.White,
+        Text(o.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (lit) Color.Black else Color.White,
             style = CapsLabel.copy(fontSize = 13.sp, lineHeight = 15.sp, letterSpacing = 0.02.sp))
     }
 }

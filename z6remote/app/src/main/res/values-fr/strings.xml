@@ -599,14 +599,14 @@
     <string name="trigger_motion">Mouvement</string>
     <string name="trigger_lightning">Éclair</string>
     <string name="trigger_sound">Son</string>
-    <string name="auto_help_motion">Déclenche quand quelque chose bouge dans le cadre (visée analysée sur le téléphone). Boîtier sur trépied.</string>
+    <string name="auto_help_motion">Déclenche quand quelque chose bouge dans la zone de détection (visée analysée sur le téléphone). Boîtier sur trépied. De nuit, la détection de mouvement ne voit rien : préférez le son.</string>
     <string name="auto_help_lightning">Déclenche sur un éclair soudain. Le délai Wi-Fi (0,2 à 0,5 s environ) attrape les éclairs longs à plusieurs arcs ; pour le premier arc, préférez un timelapse en poses de 1 à 4 s.</string>
     <string name="auto_help_sound">Déclenche sur un bruit plus fort que l\'ambiance (micro du téléphone) : claquement, chant, éclaboussure.</string>
     <string name="sensitivity">Sensibilité</string>
     <string name="cooldown">Pause après une vue</string>
     <string name="auto_max">Vues au plus</string>
     <string name="auto_start">Surveiller</string>
-    <string name="trigger_level" tools:ignore="PluralsCandidate">%1$s · niveau %2$d %% · vues : %3$d</string>
+    <string name="trigger_level" tools:ignore="PluralsCandidate">%1$s · niveau %2$d · vues : %3$d</string>
     <string name="mic_failed">Micro indisponible</string>
     <string name="mic_denied">Accès au micro refusé : le déclencheur sonore en a besoin.</string>
     <string name="location_denied">Localisation refusée : le calendrier du soleil et la géolocalisation en ont besoin.</string>
@@ -926,6 +926,15 @@
     <string name="dexp_retake">Reprendre la dernière vue</string>
     <string name="dexp_why_person">personne détectée : la vue suivante la remplit (détourage IA)</string>
     <string name="dexp_ai">Détourage IA</string>
+    <string name="auto_help_power">Piège de plusieurs heures : alimentez le boîtier (USB-C ou adaptateur secteur).</string>
+    <string name="auto_try">Essayer</string>
+    <string name="auto_per_hit">Vues par détection</string>
+    <string name="auto_threshold">Seuil</string>
+    <string name="auto_gauge_desc">Niveau %1$d, seuil %2$d</string>
+    <string name="auto_zone_hint">Dessinez la zone au doigt · double appui : cadre entier</string>
+    <string name="auto_test_banner">Essai : détections montrées, sans photo</string>
+    <string name="auto_go_live">Lancer</string>
+    <string name="trigger_test" tools:ignore="PluralsCandidate">%1$s · essai · niveau %2$d · détections : %3$d</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>
@@ -1060,5 +1069,10 @@
         <item quantity="one">%1$d uniquement ici</item>
         <item quantity="many">%1$d uniquement ici</item>
         <item quantity="other">%1$d uniquement ici</item>
+    </plurals>
+    <plurals name="auto_test_done">
+        <item quantity="one">Essai : %1$d détection</item>
+        <item quantity="many">Essai : %1$d détections</item>
+        <item quantity="other">Essai : %1$d détections</item>
     </plurals>
 </resources>

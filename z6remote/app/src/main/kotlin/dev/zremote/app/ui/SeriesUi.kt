@@ -139,7 +139,8 @@ fun SeriesVeil(ui: CameraUi) {
     val autoTitle = stringResource(R.string.seq_auto)
     val dexpTitle = stringResource(R.string.dexp_title)
     val readsView = seq != null && ui.lightPaint == null && (seq.title == autoTitle || seq.title == dexpTitle)
-    if (!readsView) return
+    // Essai du déclencheur auto : l'écran reste allumé, on regarde les détections
+    if (!readsView || ui.auto?.test == true) return
     var dark by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var wake by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(wake) { dark = false; kotlinx.coroutines.delay(30_000); dark = true }

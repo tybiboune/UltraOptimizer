@@ -180,9 +180,14 @@ class ScreensTest {
         override fun pickAmbiance() { calls += "ambiance" }
         override fun setKeepOriginal(keep: Boolean) { calls += "keep $keep" }
         override fun saveShotWithLook(id: String) { calls += "shot look $id" }
-        override fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule) {
-            calls += "auto $kind $sensitivity ${people.smile} ${people.eyes} ${people.everyone} ${people.gesture} ${people.countdownMs}"
+        override fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule,
+                                      perHit: Int, test: Boolean) {
+            calls += if (kind.gauge) "auto $kind $perHit${if (test) " test" else ""}"
+                else "auto $kind $sensitivity ${people.smile} ${people.eyes} ${people.everyone} ${people.gesture} ${people.countdownMs}"
         }
+        override fun autoThreshold(value: Int) { calls += "auto threshold $value" }
+        override fun autoZone(zone: dev.zremote.camera.TriggerZone) { calls += "auto zone ${zone.full}" }
+        override fun autoGoLive() { calls += "auto live" }
         override fun openLightPainting() { calls += "lp open" }
         var drawn: dev.zremote.camera.LightDrawing? = null
         override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { drawn = drawing; calls += "lp draw ${drawing.strokes.size}" }
@@ -1005,6 +1010,37 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/declencheur_visage.png")
         compose.onNodeWithText("Surveiller").performScrollTo().performClick()
         assertEquals(listOf("auto FACE 3 true true true HAND_UP 3000"), rec.calls)
+    }
+
+    /** Déclencheur sur mouvement : vues par détection, aide d'office, « Essayer » à côté de « Surveiller » (bloc 7). */
+    @Test
+    fun declencheurMouvementEssai() {
+        val rec = Recorder()
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED), rec) {} } } }
+        compose.onNodeWithContentDescription("Vues par détection : 1").performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Sensibilité : 3").assertDoesNotExist()
+        compose.onNodeWithText("alimentez le boîtier", substring = true).assertExists()
+        compose.onNodeWithText("Essayer").performScrollTo().performClick()
+        compose.onNodeWithText("Surveiller").performScrollTo().performClick()
+        assertEquals(listOf("auto MOTION 1 test", "auto MOTION 1"), rec.calls)
+    }
+
+    /** Essai du déclencheur sur la visée : zone dessinée au doigt, jauge et seuil, « Lancer » (bloc 7.1 à 7.3). */
+    @Test
+    fun declencheurZoneEtJauge() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.ADVANCED).copy(frame = frame(),
+            auto = dev.zremote.app.ui.AutoUi(dev.zremote.camera.TriggerKind.MOTION, level = 62, threshold = 50,
+                zone = dev.zremote.camera.TriggerZone(0.1f, 0.2f, 0.6f, 0.8f), test = true, hits = 0))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithText("Essai : détections montrées, sans photo").assertExists()
+        compose.onNodeWithContentDescription("Niveau 62, seuil 50").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/declencheur_zone.png")
+        compose.onNodeWithTag("auto-zone").performTouchInput { swipe(Offset(width * 0.5f, height * 0.35f), Offset(width * 0.9f, height * 0.55f), 300) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("auto-gauge").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(70f) }
+        compose.onNodeWithTag("auto-go-live").performClick()
+        assertEquals(listOf("auto zone false", "auto threshold 70", "auto live"), rec.calls)
     }
 
     /** Pinceau lumineux : dessin sur la visée figée (trait ajouté au doigt), répétition, pose. */

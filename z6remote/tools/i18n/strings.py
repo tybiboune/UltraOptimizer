@@ -662,14 +662,14 @@ S.update({
  "trigger_motion": ("Motion", "Mouvement"),
  "trigger_lightning": ("Lightning", "Éclair"),
  "trigger_sound": ("Sound", "Son"),
- "auto_help_motion": ("Shoots when something moves in the frame (live view analysed on the phone). Camera on a tripod.", "Déclenche quand quelque chose bouge dans le cadre (visée analysée sur le téléphone). Boîtier sur trépied."),
+ "auto_help_motion": ("Shoots when something moves in the detection zone (live view analysed on the phone). Camera on a tripod. At night, motion detection sees nothing: use sound.", "Déclenche quand quelque chose bouge dans la zone de détection (visée analysée sur le téléphone). Boîtier sur trépied. De nuit, la détection de mouvement ne voit rien : préférez le son."),
  "auto_help_lightning": ("Shoots on a sudden flash. The Wi-Fi delay (about 0.2 to 0.5 s) catches long multi-stroke lightning; for the first stroke, prefer a timelapse of 1 to 4 s exposures.", "Déclenche sur un éclair soudain. Le délai Wi-Fi (0,2 à 0,5 s environ) attrape les éclairs longs à plusieurs arcs ; pour le premier arc, préférez un timelapse en poses de 1 à 4 s."),
  "auto_help_sound": ("Shoots on a sound louder than the ambient noise (phone microphone): clap, bird call, splash.", "Déclenche sur un bruit plus fort que l'ambiance (micro du téléphone) : claquement, chant, éclaboussure."),
  "sensitivity": ("Sensitivity", "Sensibilité"),
  "cooldown": ("Pause after a shot", "Pause après une vue"),
  "auto_max": ("Shots at most", "Vues au plus"),
  "auto_start": ("Watch", "Surveiller"),
- "trigger_level": ("%1$s · level %2$d %% · shots: %3$d", "%1$s · niveau %2$d %% · vues : %3$d"),
+ "trigger_level": ("%1$s · level %2$d · shots: %3$d", "%1$s · niveau %2$d · vues : %3$d"),
  "mic_failed": ("Microphone unavailable", "Micro indisponible"),
  "mic_denied": ("Microphone access refused: the sound trigger needs it.", "Accès au micro refusé : le déclencheur sonore en a besoin."),
 })
@@ -1060,3 +1060,20 @@ S.update({
     "dexp_ai": ("AI cut-out", "Détourage IA"),
 })
 LABELLED |= {"dexp_saved"}
+
+# Bloc 7 : déclencheur automatique
+S.update({
+    "auto_help_power": ("Trap lasting several hours: power the camera (USB-C or mains adapter).", "Piège de plusieurs heures : alimentez le boîtier (USB-C ou adaptateur secteur)."),
+    "auto_try": ("Try", "Essayer"),
+    "auto_per_hit": ("Shots per detection", "Vues par détection"),
+    "auto_threshold": ("Threshold", "Seuil"),
+    "auto_gauge_desc": ("Level %1$d, threshold %2$d", "Niveau %1$d, seuil %2$d"),
+    "auto_zone_hint": ("Draw the zone with a finger · double tap: whole frame", "Dessinez la zone au doigt · double appui : cadre entier"),
+    "auto_test_banner": ("Test: detections shown, no photo", "Essai : détections montrées, sans photo"),
+    "auto_go_live": ("Start", "Lancer"),
+    "trigger_test": ("%1$s · test · level %2$d · detections: %3$d", "%1$s · essai · niveau %2$d · détections : %3$d"),
+})
+LABELLED |= {"trigger_test"}
+P.update({
+    "auto_test_done": ({"one": "Test: %1$d detection", "other": "Test: %1$d detections"}, {"one": "Essai : %1$d détection", "other": "Essai : %1$d détections"}),
+})
