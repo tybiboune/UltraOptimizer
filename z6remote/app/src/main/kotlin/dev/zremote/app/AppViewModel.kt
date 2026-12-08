@@ -154,6 +154,7 @@ private data class LocalUi(
     val lightPaint: dev.zremote.app.ui.LightPaintUi? = null,
     /** Déclencheur automatique en cours : jauge, seuil, zone, essai (bloc 7). */
     val auto: dev.zremote.app.ui.AutoUi? = null,
+    val stackRange: dev.zremote.app.ui.StackRangeUi? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
     val timerLeft: Int? = null,
     val viewAsleep: Boolean = false,
@@ -276,7 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -566,6 +567,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun focusAt(nx: Float, ny: Float) {
+        if (local.value.stackRange?.atB == true) return   // A posé : la mise au point ne bouge plus que par les boutons (pas comptés)
         // Suivi en cours : toucher le sujet suivi l'arrête ; ailleurs, le suivi repart sur le nouveau point
         val f = local.value.focus
         val wasTracking = trackJob?.isActive == true
@@ -2889,6 +2891,67 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun importLut() { fileRequests.tryEmit(FileRequest.Import(ImportKind.LUT)) }
 
+    override fun openStackRange(gap: Int, settleMs: Int) {
+        local.update { it.copy(stackRange = dev.zremote.app.ui.StackRangeUi(gap = gap, settleMs = settleMs), liveViewOn = true) }
+    }
+
+    override fun stackRangeA() = local.update { l -> l.copy(stackRange = l.stackRange?.copy(atB = true, steps = 0, limit = false)) }
+
+    override fun stackRangeMove(steps: Int) = launchAction(str(R.string.act_focus)) {
+        val ok = controller.manualFocus(steps)
+        local.update { l ->
+            l.copy(stackRange = l.stackRange?.let { r -> r.copy(steps = if (ok && r.atB) r.steps + steps else r.steps, limit = !ok) })
+        }
+    }
+
+    override fun closeStackRange() = local.update { it.copy(stackRange = null) }
+
+    /**
+     * Empilement de B vers A (bloc 9) : obturateur électronique le temps de la série (9.4) ; écart mesuré sur la visée
+     * avant la première vue (9.2), à défaut [STACK_GAP_FALLBACK] ; les vues réparties également sur la plage.
+     * Le décalage de mise au point du boîtier n'est pas pilotable à distance (9.3) : vue par vue par l'appli.
+     */
+    override fun stackRangeGo() {
+        val r = local.value.stackRange ?: return
+        if (!r.atB || r.steps == 0) return
+        local.update { it.copy(stackRange = null) }
+        val dir = if (r.steps > 0) dev.zremote.camera.FocusDirection.TOWARD_NEAR else dev.zremote.camera.FocusDirection.TOWARD_INFINITY
+        val sign = if (dir == dev.zremote.camera.FocusDirection.TOWARD_INFINITY) 1 else -1
+        val range = kotlin.math.abs(r.steps)
+        val title = str(R.string.seq_focus_stack)
+        val electronic = (controller.properties.value[dev.zremote.ptp.NikonProp.SILENT_PHOTOGRAPHY]?.current as? PtpValue.Num)?.value?.let { it != 1L } ?: false
+        val adjusted = listOfNotNull(str(R.string.pf_adj_electronic).takeIf { electronic }) + jpegAdjusted(true)
+        val estimate = dev.zremote.camera.FocusGap.frames(range, if (r.gap > 0) r.gap else STACK_GAP_FALLBACK)
+        startChecked(title, dev.zremote.camera.SeriesPlan(estimate, null), adjusted) { update ->
+            controller.setElectronicShutter(true)
+            var note = ""
+            val gap = if (r.gap > 0) r.gap else {
+                update(SequenceStatus.Running(title, str(R.string.stack_measuring), 0, null))
+                val g = dev.zremote.camera.FocusGap(drive = { controller.manualFocus(it) }, cells = { lvCells() }, sign = sign).run()
+                if (g == null) { note = str(R.string.stack_gap_none, STACK_GAP_FALLBACK) + " · "; STACK_GAP_FALLBACK }
+                else { note = str(R.string.stack_gap_measured, g.stepPerShot) + " · "; g.stepPerShot }
+            }
+            val frames = dev.zremote.camera.FocusGap.frames(range, gap)
+            val even = ((range + frames - 2) / (frames - 1)).coerceIn(1, 10_000)
+            val plan = FocusStackPlan(frames, even, dir, r.settleMs.toLong())
+            val (report, handles) = collectShots {
+                controller.withMergeJpeg { controller.focusStack(plan) { i, n -> update(SequenceStatus.Running(title, str(R.string.seq_shot_n, i + 1, n), i, n)) } }
+            }
+            note + report.summary() + if (report.frames >= 2) mergeInBackground(handles, FUSION, title) else ""
+        }
+    }
+
+    /** Netteté par case d'une image de visée prise à part, après un temps de pose du moteur (écart auto, bloc 9.2). */
+    private suspend fun lvCells(): DoubleArray? = runCatching {
+        delay(STACK_PROBE_SETTLE_MS)
+        val jpeg = controller.liveViewSnapshot().jpeg
+        withContext(Dispatchers.Default) {
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.let { b ->
+                LookImaging.luma(b, 320)?.let { dev.zremote.camera.FocusGap.cells(it) }.also { b.recycle() }
+            }
+        }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+
     override fun startFocusStack(plan: FocusStackPlan) {
         plan.validate()?.let { _messages.tryEmit(it); return }
         val title = str(R.string.seq_focus_stack)
@@ -3437,6 +3500,9 @@ private const val SMART_BURST_MS = 1_000L
 private const val FLASH_MAX = 2_000
 /** Série à « meilleure photo » : attente des dernières vues annoncées avant l'analyse. */
 private const val BEST_SETTLE_MS = 2_000L
+/** Empilement A–B : écart sans mesure possible (pas) ; temps laissé au moteur avant une image de mesure. */
+private const val STACK_GAP_FALLBACK = 150
+private const val STACK_PROBE_SETTLE_MS = 300L
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
 /** Pinceau-téléphone, rythme libre : pose la plus longue (le dessin fini la referme avant). */

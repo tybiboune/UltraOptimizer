@@ -973,6 +973,20 @@
     <string name="lp_test_brighter" tools:ignore="PluralsCandidate">Trace trop sombre : réglé à ISO %1$d, f/%2$s.</string>
     <string name="lp_test_darker" tools:ignore="PluralsCandidate">Trace brûlée : réglé à ISO %1$d, f/%2$s.</string>
     <string name="lp_test_unread">Vue test non relue sur le boîtier.</string>
+    <string name="stack_range">Points A et B</string>
+    <string name="stack_range_open">Définir A et B</string>
+    <string name="stack_range_help_auto">Posez le point le plus proche (A), puis le plus loin (B), sur la visée. L\'appli mesure sur la visée de combien avance la zone nette, en déduit l\'écart et le nombre de vues, puis prend la série de B vers A à l\'obturateur électronique, fusionnée sur le téléphone.</string>
+    <string name="stack_range_help">Posez le point le plus proche (A), puis le plus loin (B), sur la visée. Vues de B vers A à l\'écart choisi, à l\'obturateur électronique, fusionnées sur le téléphone.</string>
+    <string name="stack_gap">Écart entre vues</string>
+    <string name="stack_gap_auto">Auto</string>
+    <string name="stack_range_a">A : touchez sur la visée le point le plus proche à rendre net (le boîtier y fait le point), puis « Point A ».</string>
+    <string name="stack_range_b">B : avancez la mise au point avec les boutons jusqu\'au point le plus loin à rendre net (loupe, peaking), puis « Point B ».</string>
+    <string name="stack_range_set_a">Point A</string>
+    <string name="stack_range_go">Point B, lancer</string>
+    <string name="stack_range_limit">butée atteinte</string>
+    <string name="stack_measuring">Mesure de l\'écart sur la visée…</string>
+    <string name="stack_gap_measured" tools:ignore="PluralsCandidate">écart mesuré : %1$d pas</string>
+    <string name="stack_gap_none" tools:ignore="PluralsCandidate">écart non mesuré (rien de net à suivre) : %1$d pas</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>
@@ -1117,5 +1131,10 @@
         <item quantity="one">La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l\'infini.</item>
         <item quantity="many">La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l\'infini.</item>
         <item quantity="other">La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l\'infini.</item>
+    </plurals>
+    <plurals name="stack_range_steps">
+        <item quantity="one">%1$d pas depuis A</item>
+        <item quantity="many">%1$d pas depuis A</item>
+        <item quantity="other">%1$d pas depuis A</item>
     </plurals>
 </resources>

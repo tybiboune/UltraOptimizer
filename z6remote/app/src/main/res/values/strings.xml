@@ -973,6 +973,20 @@
     <string name="lp_test_brighter" tools:ignore="PluralsCandidate">Trace too dark: set to ISO %1$d, f/%2$s.</string>
     <string name="lp_test_darker" tools:ignore="PluralsCandidate">Trace burnt: set to ISO %1$d, f/%2$s.</string>
     <string name="lp_test_unread">Test shot not read back from the camera.</string>
+    <string name="stack_range">Points A and B</string>
+    <string name="stack_range_open">Set A and B</string>
+    <string name="stack_range_help_auto">Set the nearest point (A), then the farthest (B), on the live view. The app measures on the live view how fast the sharp zone moves, deduces the gap and the number of shots, then shoots from B to A with the electronic shutter, merged on the phone.</string>
+    <string name="stack_range_help">Set the nearest point (A), then the farthest (B), on the live view. Shots from B to A at the chosen gap, with the electronic shutter, merged on the phone.</string>
+    <string name="stack_gap">Gap between shots</string>
+    <string name="stack_gap_auto">Auto</string>
+    <string name="stack_range_a">A: touch the nearest point to be sharp on the live view (the camera focuses there), then “Point A”.</string>
+    <string name="stack_range_b">B: move the focus with the buttons up to the farthest point to be sharp (magnify, peaking), then “Point B”.</string>
+    <string name="stack_range_set_a">Point A</string>
+    <string name="stack_range_go">Point B, start</string>
+    <string name="stack_range_limit">focus limit reached</string>
+    <string name="stack_measuring">Measuring the gap on the live view…</string>
+    <string name="stack_gap_measured" tools:ignore="PluralsCandidate">gap measured: %1$d steps</string>
+    <string name="stack_gap_none" tools:ignore="PluralsCandidate">gap not measured (nothing sharp to follow): %1$d steps</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
@@ -1088,5 +1102,9 @@
     <plurals name="auto_help_night">
         <item quantity="one">At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.</item>
         <item quantity="other">At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.</item>
+    </plurals>
+    <plurals name="stack_range_steps">
+        <item quantity="one">%1$d step from A</item>
+        <item quantity="other">%1$d steps from A</item>
     </plurals>
 </resources>

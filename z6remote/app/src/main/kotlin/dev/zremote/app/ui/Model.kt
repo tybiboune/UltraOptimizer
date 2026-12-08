@@ -197,6 +197,8 @@ data class CameraUi(
     val lightPaint: LightPaintUi? = null,
     /** Déclencheur automatique en cours (bloc 7), sinon null. */
     val auto: AutoUi? = null,
+    /** Plage d'empilement en cours de définition (bloc 9.1), sinon null. */
+    val stackRange: StackRangeUi? = null,
     val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
@@ -459,6 +461,15 @@ interface CameraActions {
     fun toggleRecording() {}
     fun importLut() {}
     fun startFocusStack(plan: FocusStackPlan) {}
+    /** Empilement par points A et B (bloc 9.1) : [gap] écart en pas, 0 = mesuré sur la visée (9.2). */
+    fun openStackRange(gap: Int, settleMs: Int) {}
+    /** Point A posé (là où est la mise au point) : les pas comptent dès lors. */
+    fun stackRangeA() {}
+    /** Mise au point déplacée de [steps] pas (positif : vers l'infini). */
+    fun stackRangeMove(steps: Int) {}
+    /** Point B posé : la série part de B vers A. */
+    fun stackRangeGo() {}
+    fun closeStackRange() {}
     fun startScript(script: Script) {}
     fun importScript() {}
     fun exportScript(script: Script) {}
@@ -577,6 +588,19 @@ data class DexpUi(
  * Déclencheur automatique en cours (bloc 7) : [level] mesure sur la jauge et [threshold] seuil (0–100, mouvement, éclair,
  * son), [zone] regardée (mouvement, éclair), [test] essai sans photo et ses détections [hits].
  */
+/**
+ * Plage d'empilement (bloc 9.1) : [atB] faux, on cherche A (toucher la visée fait la mise au point) ; vrai, A est posé et
+ * [steps] compte les pas faits depuis (positif : vers l'infini) ; [limit] : butée atteinte au dernier déplacement.
+ * [gap] : écart entre vues en pas (0 : mesuré), [settleMs] : pause avant chaque vue.
+ */
+data class StackRangeUi(
+    val atB: Boolean = false,
+    val steps: Int = 0,
+    val limit: Boolean = false,
+    val gap: Int = 0,
+    val settleMs: Int = 300,
+)
+
 data class AutoUi(
     val kind: dev.zremote.camera.TriggerKind,
     val level: Int = 0,

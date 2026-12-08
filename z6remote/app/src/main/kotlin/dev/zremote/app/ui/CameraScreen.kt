@@ -343,6 +343,7 @@ internal fun LiveViewPanel(
             }
             if (ui.dexp != null && dexpActions != null) DoubleExposureLayer(ui.dexp, dexpActions)
             if (ui.auto != null && dexpActions != null) AutoTriggerLayer(ui.auto, dexpActions)
+            if (ui.stackRange != null && dexpActions != null) StackRangeLayer(ui.stackRange, dexpActions)
         } else if (ui.status !is ControllerState.Reconnecting) {
             Text(stringResource(if (ui.liveViewOn) R.string.lv_starting else R.string.lv_paused),
                 Modifier.align(Alignment.Center), color = Color.Gray)

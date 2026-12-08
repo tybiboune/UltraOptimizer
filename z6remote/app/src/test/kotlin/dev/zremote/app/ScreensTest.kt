@@ -160,6 +160,11 @@ class ScreensTest {
         override fun cancelSequence() { calls += "cancel" }
         override fun toggleRecording() { calls += "rec" }
         override fun startFocusStack(plan: FocusStackPlan) { calls += "stack $plan" }
+        override fun openStackRange(gap: Int, settleMs: Int) { calls += "stack range $gap $settleMs" }
+        override fun stackRangeA() { calls += "stack A" }
+        override fun stackRangeMove(steps: Int) { calls += "stack move $steps" }
+        override fun stackRangeGo() { calls += "stack go" }
+        override fun closeStackRange() { calls += "stack close" }
         override fun dexpSettings(settings: dev.zremote.camera.DexpSettings) { calls += "dexp ${settings.mode} ${settings.invert}" }
         override fun cancelDoubleExposure() { calls += "dexp off" }
         override fun startDoubleExposure(fromHandle: Int?, total: Int) { calls += "dexp start $fromHandle" }
@@ -665,6 +670,8 @@ class ScreensTest {
         val rec = Recorder()
         val ui = connected(UiLevel.PRO).copy(extras = listOf(ExtraCameraUi("192.168.1.42", "Z8", true)))
         compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Définir A et B").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Vers l'infini").performScrollTo().performClick()
         compose.onNodeWithText("Lancer l'empilement").performScrollTo().performClick()
         compose.onAllNodesWithText("Lancer")[1].performScrollTo().performClick() // modèle « Orage »
         compose.onNodeWithText("Séance").performScrollTo().performTextReplacement("Catalogue")
@@ -673,10 +680,11 @@ class ScreensTest {
         compose.onNodeWithText("Mot de passe").performScrollTo().performTextReplacement("s3cret")
         compose.onNodeWithText("Ouvrir la séance").performScrollTo().performClick()
         compose.onNodeWithText("Déclencher les 2 boîtiers").performScrollTo().performClick()
-        assertEquals("stack ${FocusStackPlan(20, 150, settleMs = 300)}", rec.calls[0])
-        assertEquals("script Orage", rec.calls[1])
-        assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[2])
-        assertEquals("all", rec.calls[3])
+        assertEquals("stack range 0 300", rec.calls[0])
+        assertEquals("stack ${FocusStackPlan(20, 150, settleMs = 300)}", rec.calls[1])
+        assertEquals("script Orage", rec.calls[2])
+        assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[3])
+        assertEquals("all", rec.calls[4])
         compose.onNodeWithText("Empilement de mises au point", substring = true).performScrollTo()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_pro.png")
     }
@@ -1082,6 +1090,25 @@ class ScreensTest {
         assertEquals(listOf("lp scene 3.0", "lp exposure 100 16.0"), rec.calls)
     }
 
+    /** Empilement par points A et B : A posé, mise au point avancée par les boutons (pas comptés, butée), B lance. */
+    @Test
+    fun empilementPointsAEtB() {
+        val rec = Recorder()
+        var r by mutableStateOf(dev.zremote.app.ui.StackRangeUi())
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(frame = frame(), stackRange = r), rec) } }
+        compose.onNodeWithTag("stack-range-hint").assertTextContains("touchez sur la visée", substring = true)
+        compose.onNodeWithTag("stack-range-a").performClick()
+        r = r.copy(atB = true)
+        compose.onNodeWithTag("stack-range-go").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Vers l'infini 100").performClick()
+        compose.onNodeWithContentDescription("Vers le proche 10").performClick()
+        r = r.copy(steps = 230, limit = true)
+        compose.onNodeWithTag("stack-range-steps").assertTextContains("230 pas depuis A · butée atteinte")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/empilement_a_b.png")
+        compose.onNodeWithTag("stack-range-go").assertIsEnabled().performClick()
+        assertEquals(listOf("stack A", "stack move 100", "stack move -10", "stack go"), rec.calls)
+    }
+
     /** Pinceau lumineux : calage par la visée (torche repérée loin du départ, puis dessus), vue test expliquée puis lancée. */
     @Test
     fun pinceauLumineuxCalageEtVueTest() {
@@ -1273,6 +1300,7 @@ class ScreensTest {
     fun curseursEtDefilement() {
         val rec = Recorder()
         compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(connected(UiLevel.ADVANCED), rec) {} } } }
+        compose.onNodeWithContentDescription("Vers l'infini").performScrollTo().performClick()   // empilement réglé à la main
         val scale = compose.onNodeWithTag("scale_stack_frames", useUnmergedTree = true)
         fun value() = scale.onParent().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
         scale.performScrollTo()

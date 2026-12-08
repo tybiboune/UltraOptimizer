@@ -1137,3 +1137,27 @@ S.update({
     "lp_test_unread": ("Test shot not read back from the camera.", "Vue test non relue sur le boîtier."),
 })
 LABELLED |= {"lp_test_explain", "lp_test_brighter", "lp_test_darker"}
+
+# Bloc 9 : empilement par points A et B, écart mesuré
+S.update({
+    "stack_range": ("Points A and B", "Points A et B"),
+    "stack_range_open": ("Set A and B", "Définir A et B"),
+    "stack_range_help_auto": ("Set the nearest point (A), then the farthest (B), on the live view. The app measures on the live view how fast the sharp zone moves, deduces the gap and the number of shots, then shoots from B to A with the electronic shutter, merged on the phone.",
+                              "Posez le point le plus proche (A), puis le plus loin (B), sur la visée. L'appli mesure sur la visée de combien avance la zone nette, en déduit l'écart et le nombre de vues, puis prend la série de B vers A à l'obturateur électronique, fusionnée sur le téléphone."),
+    "stack_range_help": ("Set the nearest point (A), then the farthest (B), on the live view. Shots from B to A at the chosen gap, with the electronic shutter, merged on the phone.",
+                         "Posez le point le plus proche (A), puis le plus loin (B), sur la visée. Vues de B vers A à l'écart choisi, à l'obturateur électronique, fusionnées sur le téléphone."),
+    "stack_gap": ("Gap between shots", "Écart entre vues"),
+    "stack_gap_auto": ("Auto", "Auto"),
+    "stack_range_a": ("A: touch the nearest point to be sharp on the live view (the camera focuses there), then “Point A”.", "A : touchez sur la visée le point le plus proche à rendre net (le boîtier y fait le point), puis « Point A »."),
+    "stack_range_b": ("B: move the focus with the buttons up to the farthest point to be sharp (magnify, peaking), then “Point B”.", "B : avancez la mise au point avec les boutons jusqu'au point le plus loin à rendre net (loupe, peaking), puis « Point B »."),
+    "stack_range_set_a": ("Point A", "Point A"),
+    "stack_range_go": ("Point B, start", "Point B, lancer"),
+    "stack_range_limit": ("focus limit reached", "butée atteinte"),
+    "stack_measuring": ("Measuring the gap on the live view…", "Mesure de l'écart sur la visée…"),
+    "stack_gap_measured": ("gap measured: %1$d steps", "écart mesuré : %1$d pas"),
+    "stack_gap_none": ("gap not measured (nothing sharp to follow): %1$d steps", "écart non mesuré (rien de net à suivre) : %1$d pas"),
+})
+LABELLED |= {"stack_gap_measured", "stack_gap_none"}
+P.update({
+    "stack_range_steps": ({"one": "%1$d step from A", "other": "%1$d steps from A"}, {"one": "%1$d pas depuis A", "other": "%1$d pas depuis A"}),
+})

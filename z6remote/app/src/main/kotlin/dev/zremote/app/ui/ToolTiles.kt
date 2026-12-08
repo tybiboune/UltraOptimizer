@@ -401,20 +401,32 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         var step by rememberSaveable { mutableIntStateOf(150) }
         var settle by rememberSaveable { mutableIntStateOf(300) }
         var far by rememberSaveable { mutableStateOf(true) }
+        // Points A et B (bloc 9.1) : plage posée sur la visée, écart mesuré (9.2) ou choisi
+        var range by rememberSaveable { mutableStateOf(true) }
+        var gap by rememberSaveable { mutableIntStateOf(0) }
         val stack = FocusStackPlan(frames, step, if (far) FocusDirection.TOWARD_INFINITY else FocusDirection.TOWARD_NEAR, settle.toLong())
-        val stackError = stack.validate()
-        tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), "$frames", glyph = ShiftGlyph, enabled = on, cycle = false,
-            title = stringResource(R.string.focus_stack), hint = stackError ?: pluralStringResource(R.plurals.focus_stack_help, frames, frames),
+        val stackError = if (range) null else stack.validate()
+        val autoGap = stringResource(R.string.stack_gap_auto)
+        val settleScale = scale("stack_settle", stringResource(R.string.tool_pause), STACK_SETTLE, settle, { if (it == 0) none else String.format(Locale.ROOT, "%.1f s", it / 1000.0) }) { settle = it }
+        tiles += MenuTile("shift", "af", stringResource(R.string.menu_stack), if (range) "A–B" else "$frames", glyph = ShiftGlyph, enabled = on, cycle = false,
+            title = stringResource(R.string.focus_stack),
+            hint = stackError ?: if (range) stringResource(if (gap == 0) R.string.stack_range_help_auto else R.string.stack_range_help)
+                else pluralStringResource(R.plurals.focus_stack_help, frames, frames),
             options = listOf(
-                MenuOption(stringResource(R.string.toward_infinity), far, glyph = FarGlyph) { far = true },
-                MenuOption(stringResource(R.string.toward_near), !far, glyph = NearGlyph) { far = false },
+                MenuOption(stringResource(R.string.stack_range), range, glyph = ShiftGlyph) { range = true },
+                MenuOption(stringResource(R.string.toward_infinity), !range && far, glyph = FarGlyph) { range = false; far = true },
+                MenuOption(stringResource(R.string.toward_near), !range && !far, glyph = NearGlyph) { range = false; far = false },
             ),
-            subs = listOf(
+            subs = if (range) listOf(
+                scale("stack_gap", stringResource(R.string.stack_gap), listOf(0) + STACK_STEPS, gap, { if (it == 0) autoGap else "$it" }) { gap = it },
+                settleScale,
+            ) else listOf(
                 scale("stack_frames", stringResource(R.string.shots), STACK_FRAMES, frames, { "$it" }) { frames = it },
                 scale("stack_step", stringResource(R.string.motor_step), STACK_STEPS, step, { "$it" }) { step = it },
-                scale("stack_settle", stringResource(R.string.tool_pause), STACK_SETTLE, settle, { if (it == 0) none else String.format(Locale.ROOT, "%.1f s", it / 1000.0) }) { settle = it },
+                settleScale,
             ),
-            start = MenuOption(stringResource(R.string.focus_stack_start), enabled = canStart && stackError == null) { actions.startFocusStack(stack); onStarted() })
+            start = if (range) MenuOption(stringResource(R.string.stack_range_open), enabled = canStart) { actions.openStackRange(gap, settle); onStarted() }
+                else MenuOption(stringResource(R.string.focus_stack_start), enabled = canStart && stackError == null) { actions.startFocusStack(stack); onStarted() })
     }
     return tiles
 }

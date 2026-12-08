@@ -165,6 +165,8 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 9.2 **Écart auto mesuré** : avant la série, l'appli déplace un peu la mise au point et mesure sur la visée de combien la
   zone nette avance ; elle en déduit l'écart et le nombre de vues.
 - 9.3 **Décalage de mise au point intégré du boîtier si pilotable à distance**, sinon l'appli vue par vue.
+  *État (déc. 2026) : non pilotable d'ici. Aucune commande connue ne lance la prise de vue avec décalage de mise au
+  point (la sonde ne voit que le menu des prises de vue spéciales) : l'appli prend la série vue par vue, de B vers A.*
 - 9.4 **Obturateur électronique forcé** le temps de la série (exposition laissée telle quelle).
 
 ## 10. Scènes et préréglages
