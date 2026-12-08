@@ -2,6 +2,8 @@ package dev.zremote.app
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -33,7 +35,8 @@ import kotlin.math.min
  * une texture 3D flottante, seulement quand la recette change ; contrôlée contre [LookRenderer.color], calcul CPU si
  * elle s'en écarte ou si le GPU n'a pas de cible flottante), les flous (miniature, clarté, lueur, halo) lus dans les
  * mipmaps de l'image, fuite et voile dans des textures calculées une fois. Grain : même tirage entier que le calcul CPU.
- * Vignettes des looks : un atlas, un rendu par look, une seule relecture ([atlas]).
+ * Vignettes des looks : un atlas, un rendu par look, une seule relecture ([atlas]). Pleine définition : par tuiles
+ * ([renderTiles]), chacune lue avec une bordure qui couvre la portée des flous.
  *
  * Visée : l'image est dessinée **directement dans la surface d'affichage** ([attach], une TextureView), à la taille
  * de l'écran, avec le rideau avant · après et l'appui long ([view]) ; rien n'est relu, sauf une version de 320 px
@@ -115,6 +118,53 @@ object LookGpu {
         if (items.isEmpty() || !e.fits(w, h * items.size)) return@onGl null
         e.uploadSource(src, Engine.WORK)
         e.atlas(Engine.WORK, w, h, items, grainScale)
+    }
+
+    /** Côté utile maximal d'une tuile de pleine définition (multiple de [TILE_ALIGN]). */
+    private const val TILE = 2048
+    /** Alignement des tuiles et de leurs bordures : les mipmaps d'une tuile coïncident avec celles de l'image entière. */
+    private const val TILE_ALIGN = 256
+    /** Côté utile imposé (tests : plusieurs tuiles sur une petite image). */
+    @Volatile internal var tileOverride: Int? = null
+
+    /**
+     * Bordure lue autour d'une tuile : portée des flous de la recette (lueur jusqu'à 6 % du grand côté, halo, clarté,
+     * miniature), plus l'empreinte des niveaux de mipmap ; arrondie à [TILE_ALIGN].
+     */
+    private fun border(p: LookParams, w: Int, h: Int): Int {
+        val reach = maxOf(if (p.glow > 0f) .06f else 0f, if (p.halo > 0f) .025f else 0f, if (p.clar != 0f) .02f else 0f,
+            if (p.tilt > 0f) p.tilt * .045f else 0f)
+        val px = (reach * maxOf(w, h) * 1.5f).toInt() + 64
+        return (px + TILE_ALIGN - 1) / TILE_ALIGN * TILE_ALIGN
+    }
+
+    /**
+     * Pleine définition par tuiles : [out] ([w]×[h], modifiable) reçoit l'image au look. [source] rend une région de
+     * l'image d'origine (coordonnées de [out], bordure comprise) : la source n'est jamais lue dans [out], déjà écrite.
+     * Une tuile par passage sur le fil GL (la visée peut passer entre deux). false si le GPU ne peut pas.
+     */
+    fun renderTiles(out: Bitmap, source: (Rect) -> Bitmap?, r: LookRenderer, k: Float, grainScale: Float): Boolean {
+        val w = out.width; val h = out.height
+        val b = border(r.params, w, h)
+        val core = onGl { e -> e.tileCore(b) } ?: return false
+        val canvas = Canvas(out)
+        var cy = 0
+        while (cy < h) {
+            val ch = min(core, h - cy)
+            var cx = 0
+            while (cx < w) {
+                val cw = min(core, w - cx)
+                val reg = Rect(maxOf(0, cx - b), maxOf(0, cy - b), min(w, cx + cw + b), min(h, cy + ch + b))
+                val src = source(reg) ?: return false
+                val tile = try { onGl { e -> e.tile(src, reg, w, h, cx, cy, cw, ch, r, k, grainScale) } } finally { src.recycle() }
+                    ?: return false
+                canvas.drawBitmap(tile, cx.toFloat(), cy.toFloat(), null)
+                tile.recycle()
+                cx += cw
+            }
+            cy += ch
+        }
+        return true
     }
 
     /** Écart maximal entre la LUT cuite sur le GPU et celle du CPU (test sur appareil) ; null sans cuisson GPU. */
@@ -346,7 +396,8 @@ object LookGpu {
             GLES30.glUniform1f(u(program, "split"), split)
             GLES30.glUniform1f(u(program, "flipY"), if (flip) 1f else 0f)
             GLES30.glUniform1f(u(program, "frame1"), if (instant) 1f else 0f)
-            GLES30.glUniform1f(u(program, "y0"), 0f)
+            GLES30.glUniform1f(u(program, "y0"), 0f); GLES30.glUniform1f(u(program, "x0"), 0f)
+            GLES30.glUniform2f(u(program, "tsc"), 1f, 1f); GLES30.glUniform2f(u(program, "tof"), 0f, 0f)
             uniforms(r?.params ?: LookParams(), w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null, lite)
         }
 
@@ -373,17 +424,8 @@ object LookGpu {
             setup(slot, w, h, r, mode, cube, k, time, grainScale, -1f, flip = false, instant = false, lite = lite)
             // Cible : une bande de STRIP lignes au plus, réutilisée
             val sh = min(h, STRIP)
-            if (w != dstW || sh != dstH) {
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[4]); params2d(false)
-                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, sh, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
-                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
-                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[4], 0)
-                check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) { "FBO" }
-                dstW = w; dstH = sh
-                strip = ByteBuffer.allocateDirect(w * sh * 4).order(ByteOrder.nativeOrder())
-            }
+            val buf = target(w, sh)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
-            val buf = strip!!
             var y = 0
             while (y < h) {
                 val n = min(sh, h - y)
@@ -398,6 +440,49 @@ object LookGpu {
                 y += n
             }
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        }
+
+        /** Cible hors écran de [w]×[h] (texture et FBO réutilisés tant que la taille ne change pas) et son tampon de relecture. */
+        private fun target(w: Int, h: Int): ByteBuffer {
+            if (w != dstW || h != dstH) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[4]); params2d(false)
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[4], 0)
+                check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) { "FBO" }
+                dstW = w; dstH = h
+                strip = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+            }
+            return strip!!
+        }
+
+        /** Côté utile d'une tuile pour une bordure de [border] px : le plus grand que permet la taille de texture. */
+        fun tileCore(border: Int): Int? =
+            minOf(TILE, (maxTex - 2 * border) / TILE_ALIGN * TILE_ALIGN, tileOverride ?: Int.MAX_VALUE).takeIf { it >= TILE_ALIGN }
+
+        /**
+         * Une tuile de pleine définition : [src] est la région [reg] de l'image entière ([w]×[h]) ; rend sa partie
+         * utile ([cx], [cy], [cw]×[ch]) au look et la relit en image.
+         */
+        fun tile(src: Bitmap, reg: Rect, w: Int, h: Int, cx: Int, cy: Int, cw: Int, ch: Int, r: LookRenderer, k: Float, grainScale: Float): Bitmap {
+            uploadSource(src, WORK)
+            setup(WORK, w, h, r, LOOK, null, k, 0, grainScale, -1f, flip = false, instant = false)
+            // Niveaux de flou comptés dans l'image entière ; coordonnées ramenées à la région de la tuile
+            GLES30.glUniform2f(u(program, "tres"), w.toFloat(), h.toFloat())
+            GLES30.glUniform2f(u(program, "tsc"), w / reg.width().toFloat(), h / reg.height().toFloat())
+            GLES30.glUniform2f(u(program, "tof"), -reg.left / reg.width().toFloat(), -reg.top / reg.height().toFloat())
+            GLES30.glUniform1f(u(program, "x0"), cx.toFloat()); GLES30.glUniform1f(u(program, "y0"), cy.toFloat())
+            val buf = target(cw, ch)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
+            GLES30.glViewport(0, 0, cw, ch)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            buf.clear()
+            GLES30.glReadPixels(0, 0, cw, ch, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+            val err = GLES30.glGetError()
+            check(err == GLES30.GL_NO_ERROR) { "GL $err" }
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            buf.position(0)
+            return Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(buf) }
         }
 
         fun attach(st: SurfaceTexture, w: Int, h: Int) {
@@ -806,12 +891,14 @@ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Posit
      * Shader de la maquette, partie position (la partie couleur est dans la LUT). Coordonnées : uv.y compté depuis le
      * haut de l'image (rangée 0 du Bitmap), comme le calcul CPU ; [y0] : première ligne de la bande rendue ; [flipY] :
      * cible d'affichage (origine en bas) ; [res] : taille de la cible, [tres] : taille de l'image lue (niveaux de flou).
+     * Tuile de pleine définition : [x0], [y0] : origine de la partie rendue ; [tsc], [tof] : passage des coordonnées de
+     * l'image entière à celles de la texture de la tuile (sinon 1 et 0).
      * [split] : rideau (à gauche, l'original ; ≥ 1 : original entier) ; [frame1] : cadre instantané dessiné ici.
      */
     private const val FS = """#version 300 es
 precision highp float;precision highp int;precision highp sampler3D;
 uniform sampler2D img,leakM,motM;uniform sampler3D lut,cube;uniform int mode;uniform vec3 dmin,dmax;uniform float cubeN;
-uniform vec2 res,tres;uniform float y0,flipY,split,frame1,k,cell,grain,gsh,vig,vigR,halo,leak,mottle,clar,glow,glowT,tilt,tiltY,pcA,pcH,pcW,frame2,edge;
+uniform vec2 res,tres,tsc,tof;uniform float x0,y0,flipY,split,frame1,k,cell,grain,gsh,vig,vigR,halo,leak,mottle,clar,glow,glowT,tilt,tiltY,pcA,pcH,pcW,frame2,edge;
 uniform vec3 motT;uniform int seed;
 out vec4 frag;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
@@ -831,15 +918,17 @@ float ihash(int x,int y,int s){uint h=uint(x)*374761393u+uint(y)*668265263u+uint
 float gnoise(vec2 p){vec2 i=floor(p),f=p-i;ivec2 c=ivec2(i);f=f*f*(3.-2.*f);
  return mix(mix(ihash(c.x,c.y,seed),ihash(c.x+1,c.y,seed),f.x),mix(ihash(c.x,c.y+1,seed),ihash(c.x+1,c.y+1,seed),f.x),f.y);}
 /* Moyenne autour de uv sur deux anneaux de 8 points (rayon r en hauteur d'image), lue dans la pyramide de mipmaps */
-vec3 ring(vec2 uv,float r){float lod=max(0.,log2(r*tres.y*.4));vec3 s=textureLod(img,uv,lod).rgb;float ax=res.y/res.x;
+/* Coordonnée dans l'image entière -> coordonnée dans la texture (tuile de pleine définition ; sinon identité) */
+vec2 T(vec2 u){return u*tsc+tof;}
+vec3 ring(vec2 uv,float r){float lod=max(0.,log2(r*tres.y*.4));vec3 s=textureLod(img,T(uv),lod).rgb;float ax=res.y/res.x;
  for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a)*ax,sin(a));
-  s+=textureLod(img,uv+d*r,lod).rgb+textureLod(img,uv+d.yx*vec2(ax,1./ax)*r*.5,lod).rgb;}
+  s+=textureLod(img,T(uv+d*r),lod).rgb+textureLod(img,T(uv+d.yx*vec2(ax,1./ax)*r*.5),lod).rgb;}
  return s/17.;}
 void main(){
  vec2 fc=floor(gl_FragCoord.xy);
- vec2 px=vec2(fc.x,flipY>.5?res.y-1.-fc.y:y0+fc.y);
+ vec2 px=vec2(x0+fc.x,flipY>.5?res.y-1.-fc.y:y0+fc.y);
  vec2 uv=(px+.5)/res;
- vec3 o=texture(img,uv).rgb;
+ vec3 o=texture(img,T(uv)).rgb;
  // Sans look, rideau (l'original à gauche) ou appui long : l'image telle quelle
  if(mode<0||(split>=0.&&uv.x<split)){frag=vec4(o,1.);return;}
  if(mode==1){frag=vec4(falseColor(o),1.);return;}
@@ -848,7 +937,7 @@ void main(){
  vec2 suv=uv;float inF=1.;
  if(frame1>.5){vec2 lo=vec2(.045),hi=vec2(.955,.85);
   inF=step(lo.x,uv.x)*step(uv.x,hi.x)*step(lo.y,uv.y)*step(uv.y,hi.y);suv=clamp((uv-lo)/(hi-lo),0.,1.);}
- vec3 so=frame1>.5?texture(img,suv).rgb:o,src=so;
+ vec3 so=frame1>.5?texture(img,T(suv)).rgb:o,src=so;
  // Miniature : flou croissant au-dessus et au-dessous d'une bande nette
  if(tilt>0.){float r=tilt*.045*smoothstep(.05,.38,abs(suv.y-tiltY));if(r>.0004)src=ring(suv,r);}
  // Clarté négative : diffusion, l'image entière se mêle à sa version floue (flou artistique)
@@ -861,7 +950,7 @@ void main(){
  // Film périmé : voile irrégulier teinté, fixe sur l'image
  if(mottle>0.)c+=texture(motM,suv).r*mottle*.5*mix(vec3(1.),motT*2.,.7);
  if(halo>0.){float lod=max(0.,log2(.025*tres.y*.25));vec3 b=vec3(0.);
-  for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 d=vec2(cos(a)*res.y/res.x,sin(a))*.025;b+=max(textureLod(img,suv+d,lod).rgb-.7,0.);}
+  for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 d=vec2(cos(a)*res.y/res.x,sin(a))*.025;b+=max(textureLod(img,T(suv+d),lod).rgb-.7,0.);}
   c+=b/12.*halo*vec3(5.2,2.2,1.2);}
  if(leak>0.){vec3 L=clamp(texture(leakM,suv).rgb*leak,0.,1.);float m=max(L.r,max(L.g,L.b));
   c=1.-(1.-c)*(1.-L);c=mix(c,c*L/max(m,.001),m*.5);}  // la lumière parasite voile aussi les autres couches

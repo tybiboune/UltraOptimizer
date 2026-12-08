@@ -4,9 +4,12 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.provider.MediaStore
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -80,7 +83,7 @@ object LookImaging {
     }
 
     /** Taille du grain en pixels de l'image, pour un réglage 1 : celle d'une visée de 600 px de large. */
-    private fun grainScale(w: Int) = (w / 600f).coerceAtLeast(.25f)
+    internal fun grainScale(w: Int) = (w / 600f).coerceAtLeast(.25f)
 
     /** Version au look de [src] (laissée intacte), intensité [k] de 0 à 1 ; [time] renouvelle le grain. */
     fun render(src: Bitmap, p: LookParams, k: Float, time: Int = 0): Bitmap {
@@ -152,6 +155,7 @@ object LookImaging {
      * orientation). Le cadre instantané se calcule en demi-définition (deux images en mémoire).
      */
     fun renderJpeg(jpeg: ByteArray, p: LookParams, k: Float, quality: Int = 92): ByteArray {
+        if (LookGpu.available) runCatching { renderJpegTiles(jpeg, p, k, quality) }.getOrNull()?.let { return it }
         fun decode(sample: Int) = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inMutable = true; inSampleSize = sample })
         var bmp = (try { decode(if (p.frame == 1) 2 else 1) } catch (e: OutOfMemoryError) { decode(if (p.frame == 1) 4 else 2) })
             ?: throw IOException("JPEG")
@@ -191,6 +195,46 @@ object LookImaging {
         return JpegExif.segment(jpeg)?.let { JpegExif.insert(out, it) } ?: out
     }
 }
+
+/**
+ * Pleine définition sur le GPU par tuiles ([LookGpu.renderTiles]) : chaque tuile est décodée à part dans le JPEG
+ * (décodage par régions), le look est écrit dans une seule image de sortie ; jamais l'image entière en texture. Cadre
+ * instantané : demi-définition (deux images en mémoire). null si le GPU ou le décodage par régions refuse.
+ */
+private fun renderJpegTiles(jpeg: ByteArray, p: LookParams, k: Float, quality: Int): ByteArray? {
+    val dec = regionDecoder(jpeg) ?: return null
+    try {
+        val s = if (p.frame == 1) 2 else 1
+        val w = dec.width / s; val h = dec.height / s
+        if (w <= 0 || h <= 0) return null
+        // Ambiance d'une photo de référence : mesurée sur une version réduite (les flous sont lus dans chaque tuile)
+        val st = if (p.ref != null) {
+            var sample = 1
+            while (dec.width / (sample * 2) >= 640) sample *= 2
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?.let { b -> LookImaging.stats(b).also { b.recycle() } }
+        } else null
+        val r = LookImaging.renderer(p, st)
+        var out = try { createBitmap(w, h) } catch (e: OutOfMemoryError) { return null }
+        val opts = BitmapFactory.Options().apply { inSampleSize = s }
+        val ok = LookGpu.renderTiles(out, { reg ->
+            dec.decodeRegion(Rect(reg.left * s, reg.top * s, min(dec.width, reg.right * s), min(dec.height, reg.bottom * s)), opts)
+        }, r, k, LookImaging.grainScale(w))
+        if (!ok) { out.recycle(); return null }
+        if (p.frame == 1) out = LookImaging.instant(null, out, k).also { out.recycle() }
+        val bytes = ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, quality, it); out.recycle() }.toByteArray()
+        return JpegExif.segment(jpeg)?.let { JpegExif.insert(bytes, it) } ?: bytes
+    } finally {
+        dec.recycle()
+    }
+}
+
+/** Décodeur par régions d'un JPEG en mémoire ; null s'il est refusé. */
+@Suppress("DEPRECATION")
+private fun regionDecoder(jpeg: ByteArray): BitmapRegionDecoder? = runCatching {
+    if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size)
+    else BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false)
+}.getOrNull()
 
 /** Version au look d'une prise, trouvée dans l'album : identifiant, clé de l'original ([LookAlbum.key]), look. */
 data class AlbumVersion(val id: Long, val key: String, val look: String)

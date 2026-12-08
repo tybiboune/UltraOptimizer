@@ -83,4 +83,25 @@ class LookGpuTest {
             assertTrue("${Looks.BUILT_IN[i].id} : écart $worst sur 255", worst <= 1)
         }
     }
+
+    @Test
+    fun pleineDefinitionParTuilesEgaleImageEntiere() {
+        assumeTrue("pas de GPU", LookGpu.available)
+        // 1024 × 768 en tuiles de 256 : coutures et bordures (flous) mises à l'épreuve sur une petite image
+        val src = chart(1024, 768)
+        LookGpu.tileOverride = 256
+        try {
+            for (l in Looks.BUILT_IN) {
+                val r = LookRenderer(l.params.copy(frame = 0))
+                val whole = LookGpu.render(src, r, 1f, 0, 1f)!!
+                val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+                val ok = LookGpu.renderTiles(out, { reg -> Bitmap.createBitmap(src, reg.left, reg.top, reg.width(), reg.height()) }, r, 1f, 1f)
+                assertTrue("${l.id} : tuiles refusées", ok)
+                val worst = maxDiff(pixels(out), pixels(whole))
+                assertTrue("${l.id} : écart $worst sur 255", worst <= 2)
+            }
+        } finally {
+            LookGpu.tileOverride = null
+        }
+    }
 }
