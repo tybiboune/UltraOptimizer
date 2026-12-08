@@ -15,6 +15,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class CapabilityProbeTest {
+    @Test
+    fun `retardateur - D063 d'abord, sinon D06A (Z6 III)`() {
+        fun desc(c: Int) = DevicePropDesc(c, DataType.UINT8, true, PtpValue.Num(0), PtpValue.Num(0), PropForm.None)
+        val st = CapabilityProbe.SELF_TIMER; val alt = CapabilityProbe.SELF_TIMER_DELAY
+        assertEquals(alt, CapabilityProbe.selfTimerCode("self_timer", st, mapOf(alt to desc(alt))))
+        assertEquals(st, CapabilityProbe.selfTimerCode("self_timer", st, mapOf(st to desc(st), alt to desc(alt))))
+        assertEquals(st, CapabilityProbe.selfTimerCode("self_timer", st, emptyMap()))
+        assertEquals(Prop.STILL_CAPTURE_MODE, CapabilityProbe.selfTimerCode("drive", Prop.STILL_CAPTURE_MODE, mapOf(alt to desc(alt))))
+    }
+
     @BeforeTest fun fr() { Tr.override = "fr" }
     @AfterTest fun reset() { Tr.override = null }
 

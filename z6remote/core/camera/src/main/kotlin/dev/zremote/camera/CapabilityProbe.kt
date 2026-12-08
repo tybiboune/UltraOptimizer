@@ -137,7 +137,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
                 begin(ProbePhase.WRITES, WRITE_TESTS.size)
                 for ((key, code) in WRITE_TESTS) {
                     if (stop()) { stopped = true; break }
-                    writeTest(key, code, found)?.let { writes[key] = it }
+                    writeTest(key, selfTimerCode(key, code, found), found)?.let { writes[key] = it }
                     next()
                 }
             }
@@ -419,7 +419,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
             mode,
             priority,
             written("drive") { writable("drive", Prop.STILL_CAPTURE_MODE, STILL_CAPTURE_QUICK) },
-            written("self_timer") { writable("self_timer", SELF_TIMER, SELF_TIMER_SHOTS, SELF_TIMER_INTERVAL) },
+            written("self_timer") { writable("self_timer", selfTimerCode("self_timer", SELF_TIMER, found), SELF_TIMER_SHOTS, SELF_TIMER_INTERVAL) },
             if (photos.none { it.key.startsWith("burst") }) anyOf("continuous", SPEED_LOW, SPEED_HIGH) else null,
         ) + photos.filter { it.key.startsWith("burst") } + listOfNotNull(
             anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER),
@@ -449,6 +449,8 @@ class CapabilityProbe(private val target: ProbeTarget) {
     companion object {
         // Codes Nikon (libgphoto2, camlibs/ptp2/ptp.h)
         const val SELF_TIMER = 0xD063
+        /** Délai du retardateur (s : 0, 2, 5, 10, 20, 30) sur le Z6 III, où D063 est absent : candidat, à confirmer sur le boîtier. */
+        const val SELF_TIMER_DELAY = 0xD06A
         const val SELF_TIMER_SHOTS = 0xD0F5
         const val SELF_TIMER_INTERVAL = 0xD0FE
         const val STILL_CAPTURE_QUICK = 0xD0F6
@@ -471,6 +473,10 @@ class CapabilityProbe(private val target: ProbeTarget) {
 
         /** Laisse le boîtier enregistrer une vue avant de compter les fichiers. */
         const val SETTLE_MS = 1_500L
+
+        /** Réglage du retardateur : [SELF_TIMER], sinon [SELF_TIMER_DELAY] s'il est annoncé ; autres capacités inchangées. */
+        internal fun selfTimerCode(key: String, code: Int, found: Map<Int, DevicePropDesc>): Int =
+            if (key == "self_timer" && code !in found && SELF_TIMER_DELAY in found) SELF_TIMER_DELAY else code
 
         /** Écritures réversibles essayées : capacité et réglage. */
         val WRITE_TESTS: List<Pair<String, Int>> = listOf(
