@@ -724,7 +724,7 @@ class ScreensTest {
         compose.onNodeWithText("Réglages rétablis : 2 sur 2.").assertExists()
         compose.onNodeWithText("Vues de test : 12, toutes effacées de la carte.").assertExists()
         compose.onNodeWithTag("probe-saved").assertTextContains("enregistré sur le téléphone", substring = true)
-        compose.onNodeWithText("USB · pas encore essayé").assertExists()
+        compose.onNodeWithText("USB · pas encore essayé", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Pilotage").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_boitier_resultats.png")
         compose.onNodeWithText("Partager le rapport").performScrollTo().performClick()
