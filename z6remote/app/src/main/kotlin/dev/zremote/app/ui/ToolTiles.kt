@@ -345,6 +345,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         var perHit by rememberSaveable { mutableIntStateOf(1) }
         var night by rememberSaveable { mutableIntStateOf(0) }           // éclair de nuit : poses de 1 à 4 s (0 : visée)
         val nightOn = kind == TriggerKind.LIGHTNING && night > 0
+        val nightOff = stringResource(R.string.auto_night_off)
         val kinds = listOf(TriggerKind.MOTION to R.string.trigger_motion, TriggerKind.LIGHTNING to R.string.trigger_lightning, TriggerKind.SOUND to R.string.trigger_sound,
             TriggerKind.FACE to R.string.trigger_face, TriggerKind.GESTURE to R.string.trigger_gesture)
             .map { (k, r) -> k to stringResource(r) }
@@ -370,7 +371,7 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
             // Mouvement, éclair, son : seuil réglé sur la jauge, pendant la surveillance (bloc 7.2) ; éclair de nuit : poses enchaînées (7.6)
             else -> listOfNotNull(
                 if (kind == TriggerKind.LIGHTNING) scale("auto_night", stringResource(R.string.auto_night), listOf(0) + dev.zremote.camera.NightFlash.FRAMES_S, night,
-                    { if (it == 0) stringResource(R.string.auto_night_off) else "$it s" }) { night = it } else null,
+                    { if (it == 0) nightOff else "$it s" }) { night = it } else null,
                 if (nightOn) null else scale("auto_per_hit", stringResource(R.string.auto_per_hit), AUTO_PER_HIT, perHit, { "$it" }) { perHit = it },
             )
         }
