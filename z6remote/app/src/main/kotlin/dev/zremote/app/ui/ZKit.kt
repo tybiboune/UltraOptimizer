@@ -95,9 +95,9 @@ internal fun ZChoices(options: List<MenuOption>, columns: Int = options.size.coe
 
 /** Aide ou état, en petit ; [error] en rouge. */
 @Composable
-internal fun ZNote(text: String, modifier: Modifier = Modifier, error: Boolean = false) =
+internal fun ZNote(text: String, modifier: Modifier = Modifier, error: Boolean = false, warn: Boolean = false) =
     Text(text, modifier.padding(horizontal = 2.dp), style = MaterialTheme.typography.bodySmall,
-        color = if (error) ErrorRed else Color.White.copy(alpha = 0.6f))
+        color = when { error -> ErrorRed; warn -> Amber; else -> Color.White.copy(alpha = 0.6f) })
 
 /** Encadré voilé (carte d'un modèle de scénario, d'un boîtier…). */
 @Composable

@@ -699,7 +699,7 @@
     <string name="detector_failed">Reconnaissance des visages et des poses indisponible sur ce téléphone</string>
     <string name="menu_lp">Pinceau lumineux</string>
     <string name="lp_title">Pinceau lumineux synchronisé</string>
-    <string name="lp_help">Tracez la figure sur la visée figée, répétez, puis lancez : pendant la pose B, l\'écran tourné vers le modèle montre où porter la lumière et quand l\'allumer ou l\'éteindre. L\'appli passe le boîtier en M, vue par vue, ISO fixe et pose B, puis rétablit ses réglages.</string>
+    <string name="lp_help">Tracez ou choisissez une figure sur la visée figée. Le téléphone sert lui-même de pinceau (en main, écran vers l\'appareil), ou guide une autre lampe. Le panneau indique où vous placer et si le fond se verra. Répétez, puis lancez : l\'appli passe le boîtier en M (ISO, ouverture, pose B ou vitesse fixe, sans AF), puis rétablit ses réglages.</string>
     <string name="lp_open">Dessiner</string>
     <string name="lp_undo">Annuler</string>
     <string name="lp_clear">Effacer</string>
@@ -947,6 +947,13 @@
     <string name="delete_whole_series">Supprimer toute la série</string>
     <string name="delete_keep_favorite">Ne garder que la préférée</string>
     <string name="delete_series_text">Série : tout supprimer, ou ne garder que sa photo préférée (choisie par l\'IA ou par vous).</string>
+    <string name="lp_place">Placement</string>
+    <string name="lp_scene">Taille de la figure dans la scène</string>
+    <string name="lp_place_at">Placez-vous à environ %1$s m de l\'appareil (focale %2$s mm, figure de %3$s m).</string>
+    <string name="lp_place_no_focal">Focale inconnue : prenez d\'abord une photo, la distance s\'affichera ici.</string>
+    <string name="lp_ambient_ok">Fond assez sombre pour cette pose (mesuré sur la visée).</string>
+    <string name="lp_ambient_bright">Fond trop clair pour %1$s s : %2$s IL de trop. Fermez l\'ouverture ou baissez l\'ISO.</string>
+    <string name="lp_ambient_fix">Régler ISO %1$d, f/%2$s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

@@ -100,7 +100,7 @@ private val LP_PRESETS = listOf(
     LpPreset.WAVE to R.string.lp_wave, LpPreset.BOLT to R.string.lp_bolt, LpPreset.SMILEY to R.string.lp_smiley,
 )
 private val LP_ISOS = listOf(100, 200, 400, 800)
-private val LP_APERTURES = listOf(5.6, 8.0, 11.0, null)
+private val LP_APERTURES = listOf(5.6, 8.0, 11.0, 16.0, null)
 /** Durée de chaque vue des poses enchaînées (s). */
 private val LP_FRAMES = listOf(0.25f, 0.5f, 1f)
 
@@ -246,6 +246,7 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
                 MenuOption(stringResource(R.string.lp_light_other), !b.on) { actions.lpBrush(b.copy(on = false)) },
             ), columns = 1)
         }
+        LpPlaceSection(lp, actions)
         lp.brushResult?.takeIf { b.on }?.let { r ->
             ZNote(stringResource(R.string.lp_brush_result, "${(r.score.coverage * 100).roundToInt()} %", "${(r.score.meanCross * 100).roundToInt()} %") +
                 (r.score.meanLateMs?.let { " · " + stringResource(R.string.lp_brush_result_late, String.format(locale, "%.1f", it / 1000.0)) } ?: ""),
@@ -304,6 +305,7 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
                     else stringResource(R.string.lp_exposure_bulb, drawn))
             }
             ZNote(stringResource(R.string.lp_exposure_tips))
+            LpAmbient(lp, plan, actions)
         }
         if (!b.on || b.timed) ZSection(stringResource(R.string.lp_pace)) {
             ZChoices(listOf(
@@ -326,6 +328,49 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
         }
         ZButton(stringResource(R.string.lp_close), { actions.closeLightPainting() }, Modifier.fillMaxWidth(), quiet = true)
     }
+}
+
+/**
+ * Placement (bloc 8.1) : distance conseillée d'après la focale et la taille de la figure — celle du geste pour le
+ * pinceau-téléphone, choisie pour une autre lampe.
+ */
+@Composable
+private fun LpPlaceSection(lp: LightPaintUi, actions: CameraActions) {
+    val locale = LocalConfiguration.current.locales[0]
+    fun num(v: Double) = String.format(locale, if (v < 10) "%.1f" else "%.0f", v).removeSuffix(",0").removeSuffix(".0")
+    val sceneM = if (lp.brush.on) dev.zremote.camera.LpSetup.brushSceneM(lp.brush.spanDeg) else lp.sceneM
+    ZSection(stringResource(R.string.lp_place)) {
+        if (!lp.brush.on) {
+            ZNote(stringResource(R.string.lp_scene))
+            ZChoices(dev.zremote.camera.LpSetup.SCENE_SIZES.map { m -> MenuOption("${num(m)} m", m == lp.sceneM) { actions.lpScene(m) } }, columns = 4)
+        }
+        val dist = dev.zremote.camera.LpSetup.distanceM(lp.drawing, sceneM, lp.focal35)
+        ZNote(when {
+            lp.drawing.isEmpty -> stringResource(R.string.lp_draw_hint)
+            dist == null || lp.focal35 == null -> stringResource(R.string.lp_place_no_focal)
+            else -> stringResource(R.string.lp_place_at, num(dist), num(lp.focal35), num(sceneM))
+        }, Modifier.testTag("lp-place"))
+    }
+}
+
+/**
+ * Ambiance (bloc 8.3) : le fond prévu pendant la pose, d'après la visée mesurée à l'ouverture ; trop clair, en orange,
+ * avec le réglage plus sombre proposé (fermer, baisser l'ISO).
+ */
+@Composable
+private fun LpAmbient(lp: LightPaintUi, plan: LightPlan?, actions: CameraActions) {
+    val v = lp.lv ?: return
+    val poseS = if (lp.chain && !lp.brush.on) lp.frameS.toDouble() else plan?.let { it.totalMs / 1000.0 } ?: return
+    val f = lp.fNumber ?: v.f0
+    val level = dev.zremote.camera.LpSetup.background(v.mean, v.s0, v.iso0, v.f0, poseS, lp.iso.toDouble(), f)
+    val over = dev.zremote.camera.LpSetup.overEv(level)
+    val locale = LocalConfiguration.current.locales[0]
+    if (over < 0.3) { ZNote(stringResource(R.string.lp_ambient_ok), Modifier.testTag("lp-ambient")); return }
+    ZNote(stringResource(R.string.lp_ambient_bright, String.format(locale, "%.1f", poseS).removeSuffix(",0").removeSuffix(".0"),
+        String.format(locale, "%.1f", over)), Modifier.testTag("lp-ambient"), warn = true)
+    val (iso, fNumber) = dev.zremote.camera.LpSetup.darker(lp.iso, f, over, LP_ISOS, LP_APERTURES.filterNotNull())
+    if (iso != lp.iso || fNumber != f) ZButton(stringResource(R.string.lp_ambient_fix, iso, if (fNumber % 1.0 == 0.0) "${fNumber.toInt()}" else "$fNumber"),
+        { actions.lpExposure(iso, fNumber) }, Modifier.fillMaxWidth())
 }
 
 /**

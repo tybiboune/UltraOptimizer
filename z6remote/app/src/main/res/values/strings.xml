@@ -699,7 +699,7 @@
     <string name="detector_failed">Face and pose recognition unavailable on this phone</string>
     <string name="menu_lp">Light painting</string>
     <string name="lp_title">Synchronised light painting</string>
-    <string name="lp_help">Draw the figure on the frozen live view, rehearse, then shoot: during the bulb exposure the screen, turned toward the model, shows where to move the light and when to switch it on or off. The app sets the camera to M, single frame, fixed ISO and bulb, then restores its settings.</string>
+    <string name="lp_help">Draw or pick a figure on the frozen live view. The phone itself is the brush (held in hand, screen toward the camera), or it guides another lamp. The panel tells you where to stand and whether the background will show. Rehearse, then shoot: the app sets the camera to M (ISO, aperture, bulb or fixed speed, no AF), then restores its settings.</string>
     <string name="lp_open">Draw</string>
     <string name="lp_undo">Undo</string>
     <string name="lp_clear">Clear</string>
@@ -947,6 +947,13 @@
     <string name="delete_whole_series">Delete the whole series</string>
     <string name="delete_keep_favorite">Keep only the favourite</string>
     <string name="delete_series_text">Series: delete all of it, or keep only its favourite photo (chosen by the AI or by you).</string>
+    <string name="lp_place">Placement</string>
+    <string name="lp_scene">Figure size in the scene</string>
+    <string name="lp_place_at">Stand about %1$s m from the camera (focal length %2$s mm, figure %3$s m across).</string>
+    <string name="lp_place_no_focal">Focal length unknown: take a photo first, the distance will show here.</string>
+    <string name="lp_ambient_ok">Background dark enough for this exposure (measured on the live view).</string>
+    <string name="lp_ambient_bright">Background too bright for %1$s s: %2$s EV too much. Close the aperture or lower the ISO.</string>
+    <string name="lp_ambient_fix">Set ISO %1$d, f/%2$s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
@@ -193,6 +194,7 @@ class ScreensTest {
         override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) { drawn = drawing; calls += "lp draw ${drawing.strokes.size}" }
         override fun startLightPainting(rehearsal: Boolean) { calls += if (rehearsal) "lp rehearse" else "lp shoot" }
         override fun lpExposure(iso: Int, fNumber: Double?) { calls += "lp exposure $iso $fNumber" }
+        override fun lpScene(sceneM: Double) { calls += "lp scene $sceneM" }
         override fun lpFollow(on: Boolean, level: Int) { calls += "lp follow $on $level" }
         override fun lpFollowUnavailable() { calls += "lp follow unavailable" }
         override fun lpLiveBack(on: Boolean) { calls += "lp live $on" }
@@ -1061,6 +1063,21 @@ class ScreensTest {
         compose.onNodeWithTag("auto-gauge").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(70f) }
         compose.onNodeWithTag("auto-go-live").performClick()
         assertEquals(listOf("auto zone false", "auto threshold 70", "auto live"), rec.calls)
+    }
+
+    /** Pinceau lumineux, autre lampe : distance conseillée (focale, taille de la figure), fond trop clair et réglage proposé (bloc 8). */
+    @Test
+    fun pinceauLumineuxPlacementEtAmbiance() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 640f / 426)
+        val ui = connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = dev.zremote.app.ui.LightPaintUi(brush = dev.zremote.app.ui.LpBrush(on = false),
+            drawing = heart, frame = frame(), iso = 100, fNumber = 8.0, focal35 = 24.0, lv = dev.zremote.app.ui.LpLv(60.0, 1 / 60.0, 400.0, 4.0)))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("lp-place").performScrollTo().assertTextContains("Placez-vous à environ", substring = true)
+        compose.onNodeWithText("3 m").performScrollTo().performClick()
+        compose.onNodeWithTag("lp-ambient").performScrollTo().assertTextContains("Fond trop clair", substring = true)
+        compose.onNodeWithText("Régler ISO 100, f/16").performScrollTo().performClick()
+        assertEquals(listOf("lp scene 3.0", "lp exposure 100 16.0"), rec.calls)
     }
 
     /** Pinceau lumineux : dessin sur la visée figée (trait ajouté au doigt), répétition, pose. */

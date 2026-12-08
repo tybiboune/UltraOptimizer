@@ -772,7 +772,7 @@ S.update({
  "detector_failed": ("Face and pose recognition unavailable on this phone", "Reconnaissance des visages et des poses indisponible sur ce téléphone"),
  "menu_lp": ("Light painting", "Pinceau lumineux"),
  "lp_title": ("Synchronised light painting", "Pinceau lumineux synchronisé"),
- "lp_help": ("Draw the figure on the frozen live view, rehearse, then shoot: during the bulb exposure the screen, turned toward the model, shows where to move the light and when to switch it on or off. The app sets the camera to M, single frame, fixed ISO and bulb, then restores its settings.", "Tracez la figure sur la visée figée, répétez, puis lancez : pendant la pose B, l'écran tourné vers le modèle montre où porter la lumière et quand l'allumer ou l'éteindre. L'appli passe le boîtier en M, vue par vue, ISO fixe et pose B, puis rétablit ses réglages."),
+ "lp_help": ("Draw or pick a figure on the frozen live view. The phone itself is the brush (held in hand, screen toward the camera), or it guides another lamp. The panel tells you where to stand and whether the background will show. Rehearse, then shoot: the app sets the camera to M (ISO, aperture, bulb or fixed speed, no AF), then restores its settings.", "Tracez ou choisissez une figure sur la visée figée. Le téléphone sert lui-même de pinceau (en main, écran vers l'appareil), ou guide une autre lampe. Le panneau indique où vous placer et si le fond se verra. Répétez, puis lancez : l'appli passe le boîtier en M (ISO, ouverture, pose B ou vitesse fixe, sans AF), puis rétablit ses réglages."),
  "lp_open": ("Draw", "Dessiner"),
  "lp_undo": ("Undo", "Annuler"),
  "lp_clear": ("Clear", "Effacer"),
@@ -1101,4 +1101,15 @@ S.update({
     "delete_whole_series": ("Delete the whole series", "Supprimer toute la série"),
     "delete_keep_favorite": ("Keep only the favourite", "Ne garder que la préférée"),
     "delete_series_text": ("Series: delete all of it, or keep only its favourite photo (chosen by the AI or by you).", "Série : tout supprimer, ou ne garder que sa photo préférée (choisie par l'IA ou par vous)."),
+})
+
+# Bloc 8 : pinceau lumineux, placement et ambiance
+S.update({
+    "lp_place": ("Placement", "Placement"),
+    "lp_scene": ("Figure size in the scene", "Taille de la figure dans la scène"),
+    "lp_place_at": ("Stand about %1$s m from the camera (focal length %2$s mm, figure %3$s m across).", "Placez-vous à environ %1$s m de l'appareil (focale %2$s mm, figure de %3$s m)."),
+    "lp_place_no_focal": ("Focal length unknown: take a photo first, the distance will show here.", "Focale inconnue : prenez d'abord une photo, la distance s'affichera ici."),
+    "lp_ambient_ok": ("Background dark enough for this exposure (measured on the live view).", "Fond assez sombre pour cette pose (mesuré sur la visée)."),
+    "lp_ambient_bright": ("Background too bright for %1$s s: %2$s EV too much. Close the aperture or lower the ISO.", "Fond trop clair pour %1$s s : %2$s IL de trop. Fermez l'ouverture ou baissez l'ISO."),
+    "lp_ambient_fix": ("Set ISO %1$d, f/%2$s", "Régler ISO %1$d, f/%2$s"),
 })

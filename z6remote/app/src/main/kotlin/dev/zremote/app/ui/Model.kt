@@ -431,6 +431,8 @@ interface CameraActions {
     fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) {}
     /** Pose du pinceau lumineux : sensibilité et ouverture (null : celle du boîtier). */
     fun lpExposure(iso: Int, fNumber: Double?) {}
+    /** Autre lampe : taille de la figure dans la scène (m). */
+    fun lpScene(sceneM: Double) {}
     fun lpFollow(on: Boolean, level: Int) {}
     /** Pose en direct : la caméra frontale montre la lumière cumulée pendant la pose. */
     fun lpLiveBack(on: Boolean) {}
@@ -615,7 +617,16 @@ data class LightPaintUi(
     val brush: LpBrush = LpBrush(),
     /** Bilan de la dernière répétition au pinceau : trace relevée et score. */
     val brushResult: LpBrushResult? = null,
+    /** Autre lampe : taille de la figure dans la scène (m), pour la distance conseillée (bloc 8.1). */
+    val sceneM: Double = 2.0,
+    /** Focale (équivalent 24 × 36, mm) lue à l'ouverture, ou celle de la dernière photo ; null : inconnue. */
+    val focal35: Double? = null,
+    /** Visée mesurée à l'ouverture, pour prévoir le fond pendant la pose (bloc 8.3) ; null : pas de mesure. */
+    val lv: LpLv? = null,
 )
+
+/** Visée mesurée : niveau moyen (0–255) à [s0] s, ISO [iso0], f/[f0]. */
+data class LpLv(val mean: Double, val s0: Double, val iso0: Double, val f0: Double)
 
 /**
  * Réglages du pinceau-téléphone : [on] (le téléphone est la lumière), rythme [timed] (minuté : suivre le tempo du

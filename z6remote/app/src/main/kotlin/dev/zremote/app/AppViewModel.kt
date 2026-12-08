@@ -1706,8 +1706,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val l = local.value
         val aspect = l.frame?.let { it.width.toFloat() / it.height } ?: 1.5f
         val keep = lpKept.drawing.takeIf { kotlin.math.abs(it.aspect - aspect) < 0.01f } ?: dev.zremote.camera.LightDrawing(emptyList(), aspect)
-        local.update { it.copy(lightPaint = lpKept.copy(drawing = keep, frame = l.frame, run = null)) }
+        // Placement (bloc 8.1) : focale du boîtier ; ambiance (8.3) : la visée et les réglages qui l'ont donnée
+        val props = controller.properties.value
+        val focal = (props[dev.zremote.ptp.Prop.FOCAL_LENGTH]?.current as? PtpValue.Num)?.value?.takeIf { it > 0 }?.div(100.0)
+        local.update { it.copy(lightPaint = lpKept.copy(drawing = keep, frame = l.frame, run = null, focal35 = focal ?: lpKept.focal35, lv = null)) }
+        viewModelScope.launch {
+            if (focal == null) l.lastHandle?.let { h -> runCatching { controller.shotMeta(h) }.getOrNull() }
+                ?.let { m -> m.focal35?.toDouble() ?: m.focalMm }?.takeIf { it > 0 }?.let { f -> lpUpdate { it.copy(focal35 = f) } }
+            val s0 = controller.shutterCode?.let { c -> props[c]?.current?.let { dev.zremote.camera.PropFormat.physical(c, it) } }
+            val iso0 = props[dev.zremote.ptp.Prop.EXPOSURE_INDEX]?.current?.let { dev.zremote.camera.PropFormat.physical(dev.zremote.ptp.Prop.EXPOSURE_INDEX, it) }
+            val f0 = props[dev.zremote.ptp.Prop.F_NUMBER]?.current?.let { dev.zremote.camera.PropFormat.physical(dev.zremote.ptp.Prop.F_NUMBER, it) }
+            val b = lastLive
+            if (s0 != null && iso0 != null && f0 != null && b != null) {
+                val mean = withContext(Dispatchers.Default) { LookImaging.luma(b)?.px?.average() }
+                if (mean != null) lpUpdate { it.copy(lv = dev.zremote.app.ui.LpLv(mean, s0, iso0, f0)) }
+            }
+        }
     }
+
+    override fun lpScene(sceneM: Double) = lpUpdate { it.copy(sceneM = sceneM) }
 
     override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) = lpUpdate { it.copy(drawing = drawing) }
 
