@@ -68,10 +68,11 @@ class SettingsJournalTest {
             val ok = withTimeout(5_000) { runner.status.first { it is SequenceStatus.Finished } }
             assertIs<SequenceStatus.Finished>(ok)
             assertEquals("3 vues + rétablis", ok.summary)
+            // La fin est annoncée avant que la tâche de la série soit close : attendre qu'elle le soit
+            withTimeout(5_000) { while (runner.isRunning) delay(10) }
             runner.dismiss()
-            runner.start("T") { delay(60_000); "jamais" }
-            // Annuler seulement une fois la série démarrée (« avant » journalisé) : sur une machine chargée, une
-            // annulation trop précoce empêcherait la série de s'exécuter du tout
+            assertTrue(runner.start("T") { delay(60_000); "jamais" })
+            // Annuler seulement une fois la série démarrée (« avant » journalisé)
             withTimeout(5_000) { while (log.size < 3) delay(10) }
             runner.cancel()
             withTimeout(5_000) { runner.status.first { it is SequenceStatus.Finished } }
