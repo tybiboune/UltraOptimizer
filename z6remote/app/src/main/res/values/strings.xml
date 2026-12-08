@@ -940,6 +940,13 @@
     <string name="night_running" tools:ignore="PluralsCandidate">Exposure %1$d · lightning: %2$d</string>
     <string name="night_done" tools:ignore="PluralsCandidate">%1$d exposures, %2$d with lightning (marked in the gallery)</string>
     <string name="gallery_flash">lightning</string>
+    <string name="merge_kind_best">Series, best photo</string>
+    <string name="viewer_best">Best photo · series of %1$d</string>
+    <string name="viewer_favorite">Make it the favourite</string>
+    <string name="favorite_set">Favourite: %1$s</string>
+    <string name="delete_whole_series">Delete the whole series</string>
+    <string name="delete_keep_favorite">Keep only the favourite</string>
+    <string name="delete_series_text">Series: delete all of it, or keep only its favourite photo (chosen by the AI or by you).</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

@@ -248,7 +248,8 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
         PhotoViewer(cardShown?.takeIf { h in it } ?: ui.handles.orEmpty(), h, actions, viewerInfo, { viewerInfo = it }, viewerAf, { viewerAf = it },
             onDelete = { confirm = listOf(it) }, onClose = { selected = null },
             versions = ui.versions, looks = ui.looks, rendering = ui.rendering, preferred = viewerLook, onPreferred = { viewerLook = it },
-            onDeleteVersion = { dropVersion = it }, stacks = ui.stacks, stackKinds = ui.stackKinds)
+            onDeleteVersion = { dropVersion = it }, stacks = ui.stacks, stackKinds = ui.stackKinds,
+            onFavorite = { lead, h -> actions.seriesFavorite(lead, h); selected = null })
     }
     }
     phoneOpen?.let { id ->
@@ -272,9 +273,17 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
     confirm?.let { targets ->
         // Un empilement s'efface avec toutes ses vues : le compte les inclut
         val count = targets.sumOf { ui.stacks[it]?.size ?: 1 }
-        ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, count, count), stringResource(R.string.gallery_delete),
+        // Série à « meilleure photo » : toute la série, ou seulement la préférée gardée
+        val series = targets.any { ui.stackKinds[it] == dev.zremote.app.BEST && (ui.stacks[it]?.size ?: 0) > 1 }
+        ZConfirm(pluralStringResource(R.plurals.delete_confirm_title, count, count),
+            stringResource(if (series) R.string.delete_whole_series else R.string.gallery_delete),
             { actions.delete(targets); selection = emptyList(); confirm = null }, { confirm = null }, stringResource(R.string.cancel_action), danger = true) {
             ZNote(stringResource(R.string.delete_confirm_text))
+            if (series) {
+                ZNote(stringResource(R.string.delete_series_text))
+                ZButton(stringResource(R.string.delete_keep_favorite), { actions.deleteKeepingFavorites(targets); selection = emptyList(); confirm = null },
+                    Modifier.fillMaxWidth(), quiet = true)
+            }
         }
     }
 }

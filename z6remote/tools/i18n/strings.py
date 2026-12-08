@@ -1091,3 +1091,14 @@ P.update({
     "auto_help_night": ({"one": "At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.", "other": "At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity."},
                         {"one": "La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l'infini.", "other": "La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l'infini."}),
 })
+
+# Bloc 7 : séries à « meilleure photo »
+S.update({
+    "merge_kind_best": ("Series, best photo", "Série, meilleure photo"),
+    "viewer_best": ("Best photo · series of %1$d", "Meilleure photo · série de %1$d"),
+    "viewer_favorite": ("Make it the favourite", "En faire la préférée"),
+    "favorite_set": ("Favourite: %1$s", "Préférée : %1$s"),
+    "delete_whole_series": ("Delete the whole series", "Supprimer toute la série"),
+    "delete_keep_favorite": ("Keep only the favourite", "Ne garder que la préférée"),
+    "delete_series_text": ("Series: delete all of it, or keep only its favourite photo (chosen by the AI or by you).", "Série : tout supprimer, ou ne garder que sa photo préférée (choisie par l'IA ou par vous)."),
+})

@@ -210,6 +210,8 @@ class ScreensTest {
         override fun clearFinished() { calls += "clear" }
         override fun delete(handles: List<Int>) { calls += "delete $handles" }
         override fun keepOnCamera(handles: List<Int>) { calls += "keep $handles" }
+        override fun seriesFavorite(lead: Int, handle: Int) { calls += "favorite $lead $handle" }
+        override fun deleteKeepingFavorites(handles: List<Int>) { calls += "keep favorite $handles" }
         override fun doubleExposure(handle: Int) { calls += "dexp $handle" }
         override fun cancelPick() { calls += "cancel pick" }
         override suspend fun thumbnail(handle: Int) = thumb
@@ -1486,6 +1488,32 @@ class ScreensTest {
         compose.onAllNodesWithText("Supprimer").onLast().performClick()
         compose.onNodeWithText("Garder").performClick()
         assertEquals(listOf("delete [12, 14]", "keep [12, 14]"), g.calls)
+    }
+
+    /** Série à « meilleure photo » : la meilleure seule dans la galerie, la série dans la visionneuse, préférée, suppression. */
+    @Test
+    fun serieMeilleurePhoto() {
+        val g = FakeGallery(frame())
+        val ui = GalleryUi(handles = (20 downTo 9).toList(), stacks = mapOf(14 to listOf(12, 14, 16)), stackKinds = mapOf(14 to dev.zremote.app.BEST))
+        compose.setContent { ZRemoteTheme { GalleryScreen(ui, g) } }
+        compose.onNodeWithContentDescription("Photo 14", substring = true).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Meilleure photo · série de 3").assertExists()
+        // Une autre vue de la série devient la préférée
+        compose.onNode(hasText("3") and hasAnyAncestor(hasTestTag("stack-shots"))).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Série, meilleure photo · vue 3/3").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/serie_meilleure.png")
+        compose.onNodeWithContentDescription("En faire la préférée").performClick()
+        compose.waitForIdle()
+        // Suppression depuis la galerie : toute la série, ou la préférée seule
+        compose.onNodeWithContentDescription("Photo 14", substring = true).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Supprimer").performClick()
+        compose.onNodeWithText("Supprimer 3 fichiers ?").assertExists()
+        compose.onNodeWithText("Supprimer toute la série").assertExists()
+        compose.onNodeWithText("Ne garder que la préférée").performClick()
+        assertEquals(listOf("favorite 14 16", "keep favorite [14]"), g.calls)
     }
 
     /** Guide du pinceau lumineux, écran en paysage tourné vers le modèle : à 4 s, lumière allumée sur l'étoile. */

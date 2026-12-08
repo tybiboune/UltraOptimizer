@@ -940,6 +940,13 @@
     <string name="night_running" tools:ignore="PluralsCandidate">Pose %1$d · éclairs : %2$d</string>
     <string name="night_done" tools:ignore="PluralsCandidate">%1$d poses, %2$d avec un éclair (marquées dans la galerie)</string>
     <string name="gallery_flash">éclair</string>
+    <string name="merge_kind_best">Série, meilleure photo</string>
+    <string name="viewer_best">Meilleure photo · série de %1$d</string>
+    <string name="viewer_favorite">En faire la préférée</string>
+    <string name="favorite_set">Préférée : %1$s</string>
+    <string name="delete_whole_series">Supprimer toute la série</string>
+    <string name="delete_keep_favorite">Ne garder que la préférée</string>
+    <string name="delete_series_text">Série : tout supprimer, ou ne garder que sa photo préférée (choisie par l\'IA ou par vous).</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

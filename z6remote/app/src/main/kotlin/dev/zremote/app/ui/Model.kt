@@ -487,6 +487,10 @@ interface CameraActions {
 
 interface GalleryActions {
     fun back()
+    /** Série à « meilleure photo » : [handle] devient la vue montrée à la place de [lead]. */
+    fun seriesFavorite(lead: Int, handle: Int) {}
+    /** Suppression qui ne garde que la préférée de chaque série de [handles] (le reste s'efface comme d'habitude). */
+    fun deleteKeepingFavorites(handles: List<Int>) {}
     /** La création demandée ([GalleryUi.focus]) est ouverte. */
     fun focusShown() {}
     /** Garder sur la carte les photos effacées du téléphone (ne plus les proposer). */

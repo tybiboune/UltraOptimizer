@@ -1417,6 +1417,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             fun basic() = AutoTrigger(kind, autoThresholds[kind] ?: AutoTrigger.DEFAULT_THRESHOLD, autoZones[kind] ?: TriggerZone.FULL).also { autoLive = it }
             var t = if (smartKind) null else basic()
             val smart = if (smartKind) dev.zremote.camera.SmartTrigger(kind, people, sensitivity) else null
+            // Visages, geste : les vues de chaque rafale, pour la série à « meilleure photo »
+            var batch: MutableList<Int>? = null
+            if (smart != null) autoCollect = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) batch?.add(n.handle) }
+            }
             var shown = 0L
             var gauged = 0L
             fun more() = !burstStop.get() && (autoTest || maxShots == 0 || shots < maxShots)
@@ -1472,12 +1477,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 } else if (smart != null) {
                     // Visages, geste (bloc 7.7) : mise au point du boîtier (détection du sujet), puis rafale de 5 vues sur 1 s
                     val t0 = android.os.SystemClock.elapsedRealtime()
+                    val burst = java.util.Collections.synchronizedList(mutableListOf<Int>()).also { batch = it }
                     repeat(if (maxShots == 0) SMART_BURST else minOf(SMART_BURST, maxShots - shots)) { i ->
                         val wait = t0 + i * SMART_BURST_MS / SMART_BURST - android.os.SystemClock.elapsedRealtime()
                         if (wait > 0) delay(wait)
                         controller.capture(autofocus = i == 0)
                         shots++
                     }
+                    bestSeries(burst)
                     status(true)
                     delay(cooldownMs)
                 } else {
@@ -1539,6 +1546,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             if (shots == 0 && hits > 0) plural(R.plurals.auto_test_done, hits, hits) else plural(R.plurals.seq_auto_done, shots, shots)
             } finally {
                 autoLive = null
+                autoCollect?.cancel(); autoCollect = null
                 local.update { it.copy(auto = null) }
             }
         }
@@ -1588,6 +1596,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     private val autoThresholds = java.util.concurrent.ConcurrentHashMap<TriggerKind, Int>()
     private val autoZones = java.util.concurrent.ConcurrentHashMap<TriggerKind, TriggerZone>()
     @Volatile private var autoLive: AutoTrigger? = null
+    @Volatile private var autoCollect: kotlinx.coroutines.Job? = null
+
+    /**
+     * Série à « meilleure photo » (bloc 7) : les vues d'une rafale ([handles], annoncées pendant la prise) sont analysées
+     * sur leur aperçu (yeux ouverts, sourires, netteté) ; la galerie ne montre que la meilleure, avec la série derrière.
+     */
+    private fun bestSeries(handles: List<Int>) {
+        viewModelScope.launch {
+            delay(BEST_SETTLE_MS)   // dernières vues annoncées
+            val infos = synchronized(handles) { handles.toList() }.distinct().mapNotNull { h -> info(h)?.let { h to it } }
+            val jpegs = infos.filter { it.second.format == ObjectFormat.JPEG }
+            val use = jpegs.takeIf { it.size >= 2 } ?: infos.filter { ObjectFormat.extension(it.second.format, it.second.filename) in setOf("nef", "nrw") }
+            if (use.size < 2) return@launch
+            val detector = runCatching { PeopleDetector(getApplication(), TriggerKind.FACE, dev.zremote.camera.Gesture.HAND_UP) }.getOrNull()
+            val shots = try {
+                use.map { (h, _) ->
+                    val bmp = (preview(h) ?: thumbnail(h))?.asAndroidBitmap() ?: return@map dev.zremote.camera.BestShot.Shot(emptyList(), 0.0)
+                    val faces = detector?.let { d -> runCatching { d.faces(bmp) }.getOrNull() }.orEmpty()
+                    val sharp = withContext(Dispatchers.Default) { LookImaging.luma(bmp)?.let(dev.zremote.camera.BestShot::sharpness) ?: 0.0 }
+                    dev.zremote.camera.BestShot.Shot(faces, sharp)
+                }
+            } finally { detector?.close() }
+            val best = use[dev.zremote.camera.BestShot.pick(shots)]
+            val group = StackGroup(best.first, best.second.filename, use.map { it.first }, infos.map { it.first }, BEST)
+            stackGroups.update { l -> listOf(group) + l.filter { g -> g.lead !in group.all } }
+            withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+        }
+    }
+
+    /** Autre vue « préférée » d'une série : c'est elle que la galerie montre. */
+    override fun seriesFavorite(lead: Int, handle: Int) {
+        viewModelScope.launch {
+            val g = stackGroups.value.firstOrNull { it.lead == lead && it.kind == BEST } ?: return@launch
+            if (handle !in g.members || handle == lead) return@launch
+            val name = info(handle)?.filename ?: return@launch
+            stackGroups.update { l -> l.map { if (it.lead == lead && it.kind == BEST) it.copy(lead = handle, name = name) else it } }
+            withContext(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+            _messages.tryEmit(str(R.string.favorite_set, name))
+        }
+    }
+
+    /**
+     * Suppression qui garde la préférée de chaque série ([handles] : vues montrées par la galerie) : ses autres vues
+     * partent (avec leurs RAW), la préférée et son RAW restent, seuls. Le reste de [handles] s'efface comme d'habitude.
+     */
+    override fun deleteKeepingFavorites(handles: List<Int>) {
+        val present = galleryHandles.value.orEmpty().toSet()
+        val infos = galleryInfos.value
+        fun stem(name: String?) = name?.substringBeforeLast('.')?.uppercase(java.util.Locale.ROOT)
+        val drop = mutableListOf<Int>()
+        val series = stackGroups.value.filter { it.kind == BEST && it.lead in handles }
+        handles.forEach { h ->
+            val g = series.firstOrNull { it.lead == h }
+            if (g == null) drop += h
+            else g.all.filter { it in present && it != h && stem(infos[it]?.filename) != stem(g.name) }.forEach { drop += it }
+        }
+        stackGroups.update { l -> l.filter { it !in series } }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { stackStore.save(stackGroups.value) } }
+        delete(drop)
+    }
     @Volatile private var autoTest = false
 
     override fun autoThreshold(value: Int) {
@@ -3250,6 +3318,8 @@ private const val SMART_BURST = 5
 private const val SMART_BURST_MS = 1_000L
 /** Vues marquées d'un éclair gardées en mémoire. */
 private const val FLASH_MAX = 2_000
+/** Série à « meilleure photo » : attente des dernières vues annoncées avant l'analyse. */
+private const val BEST_SETTLE_MS = 2_000L
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
 /** Pinceau-téléphone, rythme libre : pose la plus longue (le dessin fini la referme avant). */
@@ -3278,6 +3348,8 @@ internal const val MEDIAN = "median"
 internal const val DEXP = "dexp"
 internal const val LP = "lp"
 internal const val TRAILS = "trails"
+/** Série à « meilleure photo » (visages, geste) : pas d'image calculée, la meilleure vue montrée. */
+internal const val BEST = "best"
 internal val MERGED = setOf(FUSION, HDR, ND, MEDIAN, DEXP, LP, TRAILS)
 /** Pose longue simulée : marge (ms) au-delà de l'effet voulu pour lancer une vue de plus. */
 private const val SIM_SLACK_MS = 250L

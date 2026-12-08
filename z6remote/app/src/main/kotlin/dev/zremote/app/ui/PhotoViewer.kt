@@ -130,6 +130,8 @@ internal fun PhotoViewer(
     preferred: String? = null, onPreferred: (String?) -> Unit = {}, onDeleteVersion: (LookVersion) -> Unit = {},
     stacks: Map<Int, List<Int>> = emptyMap(),
     stackKinds: Map<Int, String> = emptyMap(),
+    /** Série à « meilleure photo » : la vue montrée devient la préférée. */
+    onFavorite: (lead: Int, handle: Int) -> Unit = { _, _ -> },
 ) {
     var picking by remember { mutableStateOf(false) }
     BackHandler { if (picking) picking = false else onClose() }
@@ -167,6 +169,7 @@ internal fun PhotoViewer(
                         style = CapsLabel.copy(fontSize = 13.sp, letterSpacing = 0.sp))
                     Text(when {
                         members.isNotEmpty() && sub >= 0 -> stringResource(R.string.viewer_stack_shot, sub + 1, members.size, mergeKindLabel(stackKinds[lead]))
+                        members.isNotEmpty() && stackKinds[lead] == dev.zremote.app.BEST -> stringResource(R.string.viewer_best, members.size)
                         members.isNotEmpty() && shown?.look in MERGED -> stringResource(R.string.viewer_stack_merged, members.size, mergeKindLabel(stackKinds[lead]))
                         shown != null -> stringResource(R.string.viewer_photo_version, pager.currentPage + 1, handles.size, shown.name)
                         else -> stringResource(R.string.viewer_photo, pager.currentPage + 1, handles.size)
@@ -178,6 +181,9 @@ internal fun PhotoViewer(
                     info != 1) { onInfo((info + 1) % 3) }
                 // Une version est déjà sur le téléphone : seul l'original se rapatrie ; la corbeille vise ce qui est montré
                 if (shown == null) ViewerIcon(ZIcons.Download, stringResource(R.string.download)) { actions.download(handle) }
+                // Série à « meilleure photo » : une autre vue peut devenir la préférée
+                if (stackKinds[lead] == dev.zremote.app.BEST && sub >= 0 && handle != lead)
+                    ViewerIcon(ZIcons.Check, stringResource(R.string.viewer_favorite), tint = Amber) { onFavorite(lead, handle) }
                 if (actions.doubleExposureReady) ViewerIcon(ZIcons.Dexp, stringResource(R.string.viewer_dexp)) { actions.doubleExposure(handle) }
                 ViewerIcon(ZIcons.Delete, stringResource(R.string.gallery_delete), tint = ErrorRed) { if (shown != null) onDeleteVersion(shown) else onDelete(handle) }
             }
@@ -445,6 +451,7 @@ internal fun mergeKindLabel(kind: String?): String = stringResource(when (kind) 
     MEDIAN -> R.string.merge_kind_median
     TRAILS -> R.string.merge_kind_trails
     DEXP -> R.string.merge_kind_dexp
+    dev.zremote.app.BEST -> R.string.merge_kind_best
     else -> R.string.merge_kind_fusion
 })
 
