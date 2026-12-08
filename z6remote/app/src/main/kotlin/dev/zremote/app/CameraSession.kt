@@ -256,6 +256,8 @@ class CameraSession(private val app: Application) {
     }
     /** Copies faites dans la galerie du téléphone : pour proposer d'effacer du boîtier ce qui a été effacé du téléphone. */
     val transferLog = TransferLog(java.io.File(app.filesDir, "transfers.json"))
+    /** Essais du boîtier enregistrés, par boîtier et liaison (rechargés à la connexion). */
+    val probes = dev.zremote.camera.ProbeStore(java.io.File(app.filesDir, "probes"))
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { t ->
         t.auto = settings.value.autoTransfer
         t.shrink = JpegShrink(app.cacheDir)::shrink

@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
@@ -160,7 +161,9 @@ class ScreensTest {
         override fun setLevel(level: UiLevel) { calls += "level $level" }
         override fun probeCamera(options: dev.zremote.camera.ProbeOptions) { calls += "probe ${options.writes} ${options.priority} ${options.photos}" }
         override fun stopProbe() { calls += "probe stop" }
-        override fun clearProbe() { calls += "probe clear" }
+        override fun chooseProbe(on: Boolean) { calls += "probe choose $on" }
+        override fun probeLater() { calls += "probe later" }
+        override fun probeNever() { calls += "probe never" }
         override fun shareDiagnostic() { calls += "share" }
         override fun setHandling(handling: Handling) { calls += "handling ${handling.grid} ${handling.touch} ${handling.favorites?.last()}" }
         override fun toggleLiveView() { calls += "liveview" }
@@ -714,16 +717,46 @@ class ScreensTest {
             dev.zremote.camera.ProbeItem("focus_shift", dev.zremote.camera.Verdict.UNKNOWN, "aucune commande connue"),
             dev.zremote.camera.ProbeItem("storage", dev.zremote.camera.Verdict.YES, "SD : 32.0 Go libres sur 64.0"),
         )
-        val report = dev.zremote.camera.ProbeReport(items, emptyMap(), 1313, emptyList(), restored = listOf("Mode", "Déclenchement"), shots = 12)
-        d = dev.zremote.app.ui.DiagnosticUi(probe = dev.zremote.app.ui.ProbeUi(report = report, camera = "Z6_3 · firmware 1.10", at = "8 déc. 2026, 14:32"))
+        val wifi = dev.zremote.camera.ProbeRecord("Z6_3", "3001234", "1.10", "WIFI", 1_765_200_000_000, items,
+            mapOf(0xD0C0 to "= 0 [0,1] rw"), 1313, restored = listOf("Mode", "Déclenchement"), shots = 12)
+        d = dev.zremote.app.ui.DiagnosticUi(probe = dev.zremote.app.ui.ProbeUi(results = mapOf("WIFI" to wifi), link = "WIFI"))
         compose.waitForIdle()
         compose.onNodeWithText("Réglages rétablis : 2 sur 2.").assertExists()
         compose.onNodeWithText("Vues de test : 12, toutes effacées de la carte.").assertExists()
+        compose.onNodeWithTag("probe-saved").assertTextContains("enregistré sur le téléphone", substring = true)
+        compose.onNodeWithText("USB · pas encore essayé").assertExists()
         compose.onNodeWithText("Pilotage").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_boitier_resultats.png")
         compose.onNodeWithText("Partager le rapport").performScrollTo().performClick()
-        compose.onNodeWithText("Relancer").performScrollTo().performClick()
-        assertEquals(listOf("share", "probe clear"), rec.calls.takeLast(2))
+        compose.onNodeWithText("Refaire l’essai").performScrollTo().performClick()
+        assertEquals(listOf("share", "probe choose true"), rec.calls.takeLast(2))
+        // Wi-Fi et USB : onglet Différences d'abord, rafale H différente, réglage trouvé en USB seulement
+        val usb = wifi.copy(link = "USB", items = items.map { if (it.key == "burst_l") it.copy(count = 5, detail = "vues : 5 en 900 ms") else it },
+            found = wifi.found + (0x1D025 to "= 0 [0,1,2] rw"))
+        d = dev.zremote.app.ui.DiagnosticUi(probe = dev.zremote.app.ui.ProbeUi(results = mapOf("WIFI" to wifi, "USB" to usb), link = "USB"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Différences : 1 sur 5").assertExists()
+        compose.onNodeWithText("Seulement en USB : 1D025").performScrollTo().assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_boitier_wifi_usb.png")
+    }
+
+    /** Essai proposé à la connexion (sonde-memoire) : « Tester » confirmé lance l'essai complet ; plus tard ; ne plus proposer. */
+    @Test
+    fun essaiProposeALaConnexion() {
+        val rec = Recorder()
+        var tested = 0
+        compose.setContent { ZRemoteTheme { Box(Modifier.fillMaxSize()) {
+            dev.zremote.app.ui.ProbeOfferCard(dev.zremote.camera.ProbeOffer(dev.zremote.camera.ProbeOfferKind.OTHER_LINK, "Z6_3", "USB", "1.10", otherLink = "WIFI"),
+                onTest = { tested++ }, onLater = rec::probeLater, onNever = rec::probeNever, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+        } } }
+        compose.onNodeWithText("Z6_3 essayé en Wi-Fi, pas encore en USB").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_propose.png")
+        compose.onNodeWithText("Tester en USB").performClick()
+        compose.onNodeWithText("Lancer l’essai").performClick()                     // vues de test : une confirmation
+        assertEquals(1, tested)
+        compose.onNodeWithText("Plus tard").performClick()
+        compose.onNodeWithText("Ne plus proposer pour ce boîtier").performClick()
+        assertEquals(listOf("probe later", "probe never"), rec.calls)
     }
 
     /** Plusieurs boîtiers (bloc 11.4) : recherche lancée d'office, boîtier trouvé ajouté d'un toucher, écart mesuré affiché. */

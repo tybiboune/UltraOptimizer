@@ -116,8 +116,10 @@ data class DiagnosticUi(
 )
 
 /**
- * Essai du boîtier (docs/maquettes/sonde-boitier.html) : phases choisies, avancement et journal pendant l'essai,
- * [stopping] après « Arrêter », puis le rapport ; [camera] et [at] : en-tête des résultats.
+ * Essai du boîtier (docs/maquettes/sonde-boitier.html, sonde-memoire.html) : phases choisies, avancement et journal
+ * pendant l'essai, [stopping] après « Arrêter » ; [results] : essais de ce boîtier par liaison (« WIFI », « USB »),
+ * enregistrés sur le téléphone ou celui qui vient de finir ; [link] : liaison en cours ; [choosing] : choix des
+ * essais montré malgré des résultats (« Refaire l'essai ») ; [offer] : essai proposé à la connexion.
  */
 data class ProbeUi(
     val phases: List<dev.zremote.camera.ProbePhase> = emptyList(),
@@ -125,8 +127,10 @@ data class ProbeUi(
     val progress: dev.zremote.camera.ProbeProgress? = null,
     val log: List<String> = emptyList(),
     val stopping: Boolean = false,
-    val report: dev.zremote.camera.ProbeReport? = null,
-    val camera: String = "", val at: String = "",
+    val results: Map<String, dev.zremote.camera.ProbeRecord> = emptyMap(),
+    val link: String = "WIFI",
+    val choosing: Boolean = false,
+    val offer: dev.zremote.camera.ProbeOffer? = null,
 ) {
     /** Avancement d'ensemble (0..1), phase par phase. */
     val fraction: Float get() {
@@ -530,8 +534,12 @@ interface CameraActions {
     fun probeCamera(options: dev.zremote.camera.ProbeOptions) {}
     /** Arrêt de l'essai au pas suivant : réglages rétablis, vues effacées, résultats partiels. */
     fun stopProbe() {}
-    /** Résultats mis de côté : retour au choix des essais. */
-    fun clearProbe() {}
+    /** Choix des essais montré ([on]) pour refaire l'essai, ou retour aux résultats. */
+    fun chooseProbe(on: Boolean) {}
+    /** Proposition d'essai écartée pour cette connexion (reproposée à la suivante). */
+    fun probeLater() {}
+    /** Ne plus proposer l'essai pour ce boîtier. */
+    fun probeNever() {}
     /** Mesure de l'enchaînement : 3 vues et une au retardateur, effacées de la carte ensuite. */
     fun measureCycle() {}
     fun openUrl(url: String) {}

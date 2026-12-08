@@ -1015,9 +1015,33 @@
     <string name="probe_group_series">Séries</string>
     <string name="probe_group_image">Image</string>
     <string name="probe_group_card">Carte</string>
-    <string name="probe_again">Relancer</string>
     <string name="probe_share">Partager le rapport</string>
     <string name="probe_share_note" tools:ignore="PluralsCandidate">Le rapport partagé contient aussi les %1$d réglages trouvés (codes, valeurs permises).</string>
+    <string name="probe_saved">Essai %1$s du %2$s · enregistré sur le téléphone</string>
+    <string name="probe_unsaved">Essai %1$s du %2$s · arrêté, pas enregistré</string>
+    <string name="probe_not_tested">%1$s · pas encore essayé</string>
+    <string name="probe_diffs_tab">Différences</string>
+    <string name="probe_diffs_title" tools:ignore="PluralsCandidate">Différences : %1$d sur %2$d</string>
+    <string name="probe_same_title" tools:ignore="PluralsCandidate">Identiques : %1$d</string>
+    <string name="probe_same_text">Même résultat dans les deux liaisons : %1$s</string>
+    <string name="probe_both_dates">%1$s le %2$s · %3$s le %4$s. Même série d’essais.</string>
+    <string name="probe_found_title">Réglages trouvés</string>
+    <string name="probe_found_cmp" tools:ignore="PluralsCandidate">%1$s : %2$d · %3$s : %4$d</string>
+    <string name="probe_found_only">Seulement en %1$s : %2$s</string>
+    <string name="probe_found_rw">Modifiables par une seule liaison : %1$s</string>
+    <string name="probe_not_tried">pas essayé</string>
+    <string name="probe_redo">Refaire l’essai</string>
+    <string name="probe_back_results">Voir les résultats</string>
+    <string name="probe_offer_first_title">Premier branchement de ce %1$s en %2$s</string>
+    <string name="probe_offer_first_text">Tester ce que l’appli peut piloter sur ce boîtier ? 1 à 2 minutes, réglages remis comme avant, vues de test effacées. Résultat gardé sur le téléphone.</string>
+    <string name="probe_offer_other_title">%1$s essayé en %2$s, pas encore en %3$s</string>
+    <string name="probe_offer_other_text">Refaire le même essai en %1$s, pour voir si les réglages accessibles changent selon la liaison ?</string>
+    <string name="probe_offer_fw_title">Nouveau firmware : %1$s → %2$s</string>
+    <string name="probe_offer_fw_text">Le dernier essai de ce %1$s en %2$s date du firmware %3$s. Le refaire ? D’ici là, l’ancien résultat reste affiché.</string>
+    <string name="probe_later">Plus tard</string>
+    <string name="probe_test">Tester</string>
+    <string name="probe_test_on">Tester en %1$s</string>
+    <string name="probe_never">Ne plus proposer pour ce boîtier</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

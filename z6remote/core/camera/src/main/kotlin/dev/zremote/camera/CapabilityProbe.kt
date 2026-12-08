@@ -8,6 +8,7 @@ import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 
 /** Réponse d'un essai de capacité : oui, non, ou impossible à dire d'ici (aucune commande connue, à voir sur le boîtier). */
 enum class Verdict { YES, NO, UNKNOWN }
@@ -18,7 +19,9 @@ enum class ProbeGroup { PILOT, RELEASE, SERIES, IMAGE, CARD }
 /**
  * Une capacité essayée : [key] nomme le libellé (Tr « probe.<key> »), [detail] les valeurs relevées, [then] ce que l'appli
  * en fait, [count] un nombre de vues (rafales). [decisions] : blocs de docs/decisions-outils.md que le résultat tranche.
+ * Enregistré sur le téléphone avec l'essai ([ProbeRecord]).
  */
+@Serializable
 data class ProbeItem(val key: String, val verdict: Verdict, val detail: String, val then: String? = null, val count: Int? = null) {
     val label: String get() = Tr.t("probe.$key")
     val group: ProbeGroup get() = CapabilityProbe.GROUPS[key] ?: ProbeGroup.IMAGE
@@ -53,7 +56,12 @@ interface ProbeTarget {
  * réversibles des réglages de [CapabilityProbe.WRITE_TESTS]. [priority] : prise et rendu de la priorité des commandes.
  * [photos] : vues réelles (rafales, bracketing), toutes effacées de la carte ensuite.
  */
-data class ProbeOptions(val silent: Boolean = true, val writes: Boolean = true, val priority: Boolean = true, val photos: Boolean = false)
+data class ProbeOptions(val silent: Boolean = true, val writes: Boolean = true, val priority: Boolean = true, val photos: Boolean = false) {
+    companion object {
+        /** Essai complet, vues de test comprises : celui proposé à la connexion. */
+        val FULL = ProbeOptions(silent = true, writes = true, priority = true, photos = true)
+    }
+}
 
 enum class ProbePhase { READ, WRITES, PRIORITY, PHOTOS }
 

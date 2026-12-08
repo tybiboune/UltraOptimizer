@@ -227,6 +227,13 @@ Chaque point a son repli prévu ; l'essai du boîtier (Réglages de l'appli › 
   ni transfert automatique, ni version au look, ni galerie, ni vignette. Celles qui résistent à l'effacement sont
   nommées dans les résultats. Les vues de la mesure de l'enchaînement sont effacées de même.
 - Arrêt, erreur ou liaison perdue : tout réglage touché est rétabli, la liste des rétablis est affichée.
+- **Proposé à la connexion** (`maquettes/sonde-memoire.html`) quand ce boîtier (modèle et numéro de série) n'a
+  jamais été essayé sur cette liaison (première connexion, ou appli installée avant l'essai), ou que son firmware a
+  changé depuis : carte en verre sur la visée, « Tester » lance l'essai complet, vues de test comprises, après une
+  confirmation. « Plus tard » : reproposé à la connexion suivante ; « Ne plus proposer pour ce boîtier » : jamais.
+- **Enregistré sur le téléphone**, un essai par boîtier et liaison (Wi-Fi, USB), rechargé à la connexion suivante du
+  même boîtier par la même liaison ; un essai arrêté n'est pas gardé. La même série d'essais en Wi-Fi et en USB : la
+  page montre d'abord les différences (réponses, nombre de vues, réglages trouvés ou modifiables d'un seul côté).
 
 - Changement du mode P/S/A/M à distance (3.2, 4.1, 10.1) ; prise et rendu de la priorité des commandes (12.1).
 - Mode de déclenchement et délai du retardateur du boîtier (1.1).

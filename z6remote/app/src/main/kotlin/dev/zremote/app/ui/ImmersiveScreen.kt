@@ -94,6 +94,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
     val density = LocalDensity.current
     var review by rememberSaveable { mutableStateOf(false) }
     var tools by rememberSaveable { mutableStateOf(false) }
+    var toolsPage by rememberSaveable { mutableIntStateOf(0) }       // page ouverte avec les outils (2 : essai du boîtier)
     var menu by rememberSaveable { mutableStateOf(false) }
     var looksOpen by rememberSaveable { mutableStateOf(false) }      // panneau des looks
     var recipe by rememberSaveable { mutableStateOf(false) }         // recette du look en cours, à la place du panneau
@@ -257,7 +258,14 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                         ProShutter(ui, actions, video, modifier = Modifier.align(Alignment.CenterEnd), drive = drive)
                     }
                 }
-                if (tools) ToolsPage(ui, actions, onClose = { tools = false })
+                // Essai du boîtier proposé à la connexion (jamais essayé sur cette liaison, ou nouveau firmware)
+                val offer = ui.diagnostic.probe.offer
+                if (offer != null && !tools && ui.connected && !ui.sequenceRunning && !ui.diagnostic.probe.running) ProbeOfferCard(offer,
+                    onTest = { actions.probeCamera(dev.zremote.camera.ProbeOptions.FULL); toolsPage = 2; tools = true },
+                    onLater = actions::probeLater, onNever = actions::probeNever,
+                    modifier = Modifier.align(if (landscape) Alignment.BottomStart else Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = if (landscape) LandscapeRail + 12.dp else 12.dp, bottom = if (landscape) 12.dp else PortraitBar + 12.dp))
+                if (tools) ToolsPage(ui, actions, startPage = toolsPage, onClose = { tools = false; toolsPage = 0 })
                 if (review) ShotReview(ui, actions, onClose = { review = false })
             }
         }
@@ -270,9 +278,9 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
  * s'ouvre l'essai du boîtier ; retour : la flèche ou le geste système. Fermeture : la croix.
  */
 @Composable
-private fun ToolsPage(ui: CameraUi, actions: CameraActions, onClose: () -> Unit) {
+private fun ToolsPage(ui: CameraUi, actions: CameraActions, startPage: Int = 0, onClose: () -> Unit) {
     // 0 : outils, 1 : réglages de l'appli, 2 : essai du boîtier
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(startPage) }
     val settings = page > 0
     BackHandler { if (page > 0) page-- else onClose() }
     Surface(Modifier.fillMaxSize().testTag(when (page) { 1 -> "app-settings"; 2 -> "probe-page"; else -> "tools" }), color = Color.Black,

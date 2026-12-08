@@ -171,7 +171,7 @@ private fun ProbeBlock(d: DiagnosticUi, actions: CameraActions, connected: Boole
         ZButton(stringResource(if (d.measuring) R.string.probe_cycle_running else R.string.probe_cycle), { askCycle = true }, Modifier.weight(1f),
             enabled = connected && !d.measuring && !d.probe.running)
     }
-    if (!d.probe.running && d.probe.report == null) ZNote(stringResource(R.string.probe_help))
+    if (!d.probe.running && d.probe.results.isEmpty()) ZNote(stringResource(R.string.probe_help))
     listOfNotNull(d.cycle, d.timer).forEach { item ->
         val (mark, color) = when (item.verdict) {
             dev.zremote.camera.Verdict.YES -> "✓" to OkGreen

@@ -265,6 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     private val crash get() = getApplication<ZRemoteApp>().crashReporter
     private val diagnostic = MutableStateFlow(DiagnosticUi())
+    init { watchProbeOnConnect() }   // après [diagnostic] : le premier état peut arriver aussitôt
     private val ble = MutableStateFlow(BleUi())
     private val bleScanner by lazy { BleScanner(getApplication()) }
 
@@ -3154,13 +3155,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     // --- Diagnostic et Bluetooth ---
 
     override fun shareDiagnostic() {
-        val probe = listOfNotNull(probeReport?.text(), diagnostic.value.cycle?.let { "${it.label} : ${it.detail}" },
+        val probe = listOfNotNull(diagnostic.value.probe.results.values.joinToString("\n") { it.text() }.ifEmpty { null }, diagnostic.value.cycle?.let { "${it.label} : ${it.detail}" },
             diagnostic.value.timer?.let { "${it.label} : ${it.detail}" }).joinToString("\n", "\n")
         fileRequests.tryEmit(FileRequest.Share("ZRemote — diagnostic", crash.shareText() + "\n\n" + controller.report() + probe + connectLogText()))
     }
-
-    /** Dernier essai des capacités (rapport complet, balayage compris), joint au diagnostic partagé. */
-    private var probeReport: dev.zremote.camera.ProbeReport? = null
 
     /** Arrêt demandé pendant l'essai du boîtier. */
     @Volatile private var probeStop = false
@@ -3169,11 +3167,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         if (diagnostic.value.probe.running || diagnostic.value.measuring || session.runner.isRunning || local.value.capturing) return
         probeStop = false
         val info = (controller.state.value as? ControllerState.Connected)?.info
+        val link = session.link.value.name
         val phases = listOfNotNull(dev.zremote.camera.ProbePhase.READ, dev.zremote.camera.ProbePhase.WRITES.takeIf { options.writes },
             dev.zremote.camera.ProbePhase.PRIORITY.takeIf { options.priority }, dev.zremote.camera.ProbePhase.PHOTOS.takeIf { options.photos })
-        val at = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date())
-        diagnostic.update { it.copy(probe = dev.zremote.app.ui.ProbeUi(phases, running = true, at = at,
-            camera = listOfNotNull(info?.model, info?.deviceVersion?.takeIf { v -> v.isNotBlank() }?.let { v -> "firmware $v" }).joinToString(" · "))) }
+        diagnostic.update { it.copy(probe = it.probe.copy(phases = phases, running = true, progress = null, log = emptyList(), stopping = false,
+            choosing = false, offer = null, link = link)) }
         // Vues de test : le déclencheur de l'appli attend la fin de l'essai
         if (options.photos) local.update { it.copy(capturing = true) }
         launchAction(str(R.string.probe_run)) {
@@ -3181,8 +3179,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 val r = controller.probeCapabilities(options, stop = { probeStop }) { p ->
                     diagnostic.update { d -> d.copy(probe = d.probe.copy(progress = p, log = p.line?.let { l -> (d.probe.log + l).takeLast(40) } ?: d.probe.log)) }
                 }
-                probeReport = r
-                diagnostic.update { it.copy(probe = it.probe.copy(report = r)) }
+                // Essai allé au bout : enregistré pour ce boîtier et cette liaison, rechargé à la prochaine connexion
+                val rec = dev.zremote.camera.ProbeRecord.of(r, info?.model.orEmpty(), info?.serialNumber.orEmpty(), info?.deviceVersion.orEmpty(),
+                    link, System.currentTimeMillis())
+                if (link != Link.DEMO.name) withContext(Dispatchers.IO) { runCatching { session.probes.save(rec) } }
+                diagnostic.update { it.copy(probe = it.probe.copy(results = it.probe.results + (link to rec))) }
                 if (r.leftOnCard.isNotEmpty()) _messages.tryEmit(str(R.string.probe_left, r.leftOnCard.size))
             } finally {
                 if (options.photos) local.update { it.copy(capturing = false) }
@@ -3197,8 +3198,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         diagnostic.update { it.copy(probe = it.probe.copy(stopping = true)) }
     }
 
-    override fun clearProbe() {
-        if (!diagnostic.value.probe.running) diagnostic.update { it.copy(probe = dev.zremote.app.ui.ProbeUi()) }
+    override fun chooseProbe(on: Boolean) {
+        if (!diagnostic.value.probe.running) diagnostic.update { it.copy(probe = it.probe.copy(choosing = on)) }
+    }
+
+    override fun probeLater() { diagnostic.update { it.copy(probe = it.probe.copy(offer = null)) } }
+
+    override fun probeNever() {
+        val info = (controller.state.value as? ControllerState.Connected)?.info ?: return probeLater()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { session.probes.decline(info.model, info.serialNumber) } }
+        probeLater()
+    }
+
+    /**
+     * Connexion d'un boîtier (Wi-Fi ou USB) : ses essais enregistrés sont rechargés, et l'essai proposé s'il n'a jamais
+     * été fait sur cette liaison ou si le firmware a changé depuis. Une fois par boîtier et liaison tant que la
+     * liaison tient (une reconnexion ne repropose pas).
+     */
+    private fun watchProbeOnConnect() = viewModelScope.launch {
+        combine(controller.state, session.link) { st, l ->
+            when (st) {
+                is ControllerState.Connected -> Triple(st.info, l, true)
+                is ControllerState.Reconnecting, ControllerState.Connecting -> null
+                else -> Triple(null, l, false)
+            }
+        }.filterNotNull().distinctUntilChanged { a, b -> a.first?.serialNumber == b.first?.serialNumber && a.first?.model == b.first?.model && a.second == b.second && a.third == b.third }
+            .collect { (info, l, on) ->
+                if (!on || info == null || l == Link.DEMO) {
+                    if (!diagnostic.value.probe.running) diagnostic.update { it.copy(probe = dev.zremote.app.ui.ProbeUi()) }
+                    return@collect
+                }
+                val (records, declined) = withContext(Dispatchers.IO) {
+                    runCatching { session.probes.all(info.model, info.serialNumber) }.getOrDefault(emptyList()) to
+                        runCatching { session.probes.declined(info.model, info.serialNumber) }.getOrDefault(false)
+                }
+                val offer = dev.zremote.camera.ProbeOffer.decide(info.model, info.deviceVersion, l.name, records, declined)
+                diagnostic.update { it.copy(probe = it.probe.copy(results = records.associateBy { r -> r.link }, link = l.name, offer = offer, choosing = false)) }
+            }
     }
 
     override fun measureCycle() {

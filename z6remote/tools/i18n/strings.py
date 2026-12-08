@@ -1205,8 +1205,37 @@ S.update({
     "probe_group_series": ("Series", "Séries"),
     "probe_group_image": ("Image", "Image"),
     "probe_group_card": ("Card", "Carte"),
-    "probe_again": ("Run again", "Relancer"),
     "probe_share": ("Share the report", "Partager le rapport"),
     "probe_share_note": ("The shared report also lists the %1$d settings found (codes, allowed values).", "Le rapport partagé contient aussi les %1$d réglages trouvés (codes, valeurs permises)."),
 })
 LABELLED |= {"probe_touched", "probe_restored", "probe_shots_deleted", "probe_left", "probe_share_note"}
+
+# Essai du boîtier proposé à la connexion, enregistré, comparé Wi-Fi · USB (docs/maquettes/sonde-memoire.html)
+S.update({
+    "probe_saved": ("%1$s test of %2$s · saved on the phone", "Essai %1$s du %2$s · enregistré sur le téléphone"),
+    "probe_unsaved": ("%1$s test of %2$s · stopped, not saved", "Essai %1$s du %2$s · arrêté, pas enregistré"),
+    "probe_not_tested": ("%1$s · not tested yet", "%1$s · pas encore essayé"),
+    "probe_diffs_tab": ("Differences", "Différences"),
+    "probe_diffs_title": ("Differences: %1$d of %2$d", "Différences : %1$d sur %2$d"),
+    "probe_same_title": ("Identical: %1$d", "Identiques : %1$d"),
+    "probe_same_text": ("Same result on both links: %1$s", "Même résultat dans les deux liaisons : %1$s"),
+    "probe_both_dates": ("%1$s on %2$s · %3$s on %4$s. Same set of tests.", "%1$s le %2$s · %3$s le %4$s. Même série d’essais."),
+    "probe_found_title": ("Settings found", "Réglages trouvés"),
+    "probe_found_cmp": ("%1$s: %2$d · %3$s: %4$d", "%1$s : %2$d · %3$s : %4$d"),
+    "probe_found_only": ("Only over %1$s: %2$s", "Seulement en %1$s : %2$s"),
+    "probe_found_rw": ("Changeable over one link only: %1$s", "Modifiables par une seule liaison : %1$s"),
+    "probe_not_tried": ("not tested", "pas essayé"),
+    "probe_redo": ("Run the test again", "Refaire l’essai"),
+    "probe_back_results": ("Back to the results", "Voir les résultats"),
+    "probe_offer_first_title": ("First connection of this %1$s over %2$s", "Premier branchement de ce %1$s en %2$s"),
+    "probe_offer_first_text": ("Test what the app can control on this camera? 1 to 2 minutes, settings put back as they were, test shots deleted. Result kept on the phone.", "Tester ce que l’appli peut piloter sur ce boîtier ? 1 à 2 minutes, réglages remis comme avant, vues de test effacées. Résultat gardé sur le téléphone."),
+    "probe_offer_other_title": ("%1$s tested over %2$s, not yet over %3$s", "%1$s essayé en %2$s, pas encore en %3$s"),
+    "probe_offer_other_text": ("Run the same test over %1$s, to see whether the settings within reach depend on the link?", "Refaire le même essai en %1$s, pour voir si les réglages accessibles changent selon la liaison ?"),
+    "probe_offer_fw_title": ("New firmware: %1$s → %2$s", "Nouveau firmware : %1$s → %2$s"),
+    "probe_offer_fw_text": ("The last test of this %1$s over %2$s was on firmware %3$s. Run it again? Until then, the old result stays shown.", "Le dernier essai de ce %1$s en %2$s date du firmware %3$s. Le refaire ? D’ici là, l’ancien résultat reste affiché."),
+    "probe_later": ("Later", "Plus tard"),
+    "probe_test": ("Test", "Tester"),
+    "probe_test_on": ("Test over %1$s", "Tester en %1$s"),
+    "probe_never": ("Don’t offer again for this camera", "Ne plus proposer pour ce boîtier"),
+})
+LABELLED |= {"probe_diffs_title", "probe_same_title", "probe_found_cmp"}
