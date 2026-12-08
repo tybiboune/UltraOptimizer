@@ -6,6 +6,10 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -144,7 +148,6 @@ class ScreensTest {
         override fun restoreConfig() { calls += "restore pick" }
         override fun confirmRestore() { calls += "restore ok" }
         override fun startSelfTimer(seconds: Int, shots: Int) { calls += "timer $seconds" }
-        override fun setPhonePriority(on: Boolean) { calls += "priority $on" }
         var preview: ImageBitmap? = null
         override suspend fun lastShotPreview(): ImageBitmap? = preview
         override fun focusAndCapture(nx: Float, ny: Float) { calls += "focus+photo %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
@@ -371,7 +374,9 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Réglages prêts").performClick()       // tuile du menu rapide : ses choix se déplient
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Portrait").performClick()
-        compose.onNodeWithContentDescription("Outils").performClick()       // page Outils : le niveau d'interface y est
+        compose.onNodeWithContentDescription("Outils").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Réglages de l'appli").performClick()   // le niveau d'interface y est (bloc 12)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Avancé").performClick()   // niveaux en cellules, comme le menu
         assertEquals(listOf("capture", "scene portrait", "level ADVANCED"), rec.calls)
@@ -661,7 +666,7 @@ class ScreensTest {
     fun reglagesAppli() {
         val rec = Recorder()
         val ui = connected(UiLevel.PRO).copy(diagnostic = dev.zremote.app.ui.DiagnosticUi(version = "0.17.0"))
-        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { dev.zremote.app.ui.AppSettingsContent(ui, rec) } } }
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Box(Modifier.verticalScroll(rememberScrollState())) { dev.zremote.app.ui.AppSettingsContent(ui, rec) } } } }
         compose.onNodeWithText("Niveau d'interface").assertExists()
         compose.onNodeWithText("Géolocalisation des photos").assertExists()
         compose.onNodeWithText("Mise à jour").performScrollTo().assertExists()
