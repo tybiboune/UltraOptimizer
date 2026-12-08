@@ -70,7 +70,9 @@ class SettingsJournalTest {
             assertEquals("3 vues + rétablis", ok.summary)
             runner.dismiss()
             runner.start("T") { delay(60_000); "jamais" }
-            delay(100)
+            // Annuler seulement une fois la série démarrée (« avant » journalisé) : sur une machine chargée, une
+            // annulation trop précoce empêcherait la série de s'exécuter du tout
+            withTimeout(5_000) { while (log.size < 3) delay(10) }
             runner.cancel()
             withTimeout(5_000) { runner.status.first { it is SequenceStatus.Finished } }
             // La fin annoncée peut précéder d'un instant le « finally » de la série annulée
