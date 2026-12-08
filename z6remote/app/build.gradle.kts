@@ -23,6 +23,8 @@ android {
         versionName = "0.16.0"
         // Dépôt public dont les « Releases » portent les APK (vérification de mise à jour dans l'app)
         buildConfigField("String", "UPDATE_REPO", "\"tybiboune/UltraOptimizer\"")
+        // Tests sur appareil (GPU réel) : ./gradlew connectedDebugAndroidTest
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Signature de publication : uniquement par variables d'environnement (secrets de CI), jamais dans le dépôt
@@ -101,6 +103,10 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.glance.testing)
+
+    // Tests sur appareil : rendu GPU comparé au calcul CPU (la CI n'a pas de GPU : compilés seulement)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }
 
 /**

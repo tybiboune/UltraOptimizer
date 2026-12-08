@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import dev.zremote.app.LookGpu
 import dev.zremote.app.LookImaging
 import dev.zremote.app.R
 import dev.zremote.camera.LookParams
@@ -81,20 +82,20 @@ private val PanelShape = RoundedCornerShape(5.dp)
 private fun veil(docked: Boolean) = if (docked) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.55f)
 
 /**
- * Vignettes calculées sur l'image de visée (sans look), une par recette ; renouvelées au plus toutes les 1,5 s
- * pendant que la visée défile.
+ * Vignettes calculées sur l'image de visée (sans look), une par recette ; renouvelées pendant que la visée défile,
+ * environ 4 fois par seconde sur le GPU (un seul atlas pour toutes), toutes les 1,5 s sur le CPU.
  */
 @Composable
 internal fun rememberLookThumbs(source: ImageBitmap?, items: List<Triple<String, LookParams, Float>>, width: Int = 120): Map<String, ImageBitmap> {
     val src by rememberUpdatedState(source)
     var map by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
-    val tick = remember(source) { if (source == null) -1L else System.currentTimeMillis() / 1_500 }
+    val tick = remember(source) { if (source == null) -1L else System.currentTimeMillis() / (if (LookGpu.available) 250 else 1_500) }
     LaunchedEffect(items, tick) {
         val s = src ?: return@LaunchedEffect
         map = withContext(Dispatchers.Default) {
             runCatching {
-                val small = LookImaging.thumb(s.asAndroidBitmap(), LookParams(), 1f, width)
-                items.associate { (id, p, k) -> id to LookImaging.render(small, p, k).asImageBitmap() }
+                val outs = LookImaging.thumbs(s.asAndroidBitmap(), items.map { (_, p, k) -> p to k }, width)
+                items.mapIndexed { i, (id, _, _) -> id to outs[i].asImageBitmap() }.toMap()
             }.getOrDefault(emptyMap())
         }
     }

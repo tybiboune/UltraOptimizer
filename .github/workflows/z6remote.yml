@@ -27,7 +27,8 @@ jobs:
       - name: Plateforme Android 37.2
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
       - name: Compilation, tests, lint
-        run: ./gradlew build -Proborazzi.test.record=true
+        # Les tests sur appareil (GPU) sont compilés ici, exécutés sur téléphone : connectedDebugAndroidTest
+        run: ./gradlew build assembleDebugAndroidTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v7
         if: always()
         with:

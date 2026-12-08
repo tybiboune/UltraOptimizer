@@ -29,9 +29,11 @@ import kotlin.math.min
 
 /**
  * Rendu des looks et des aides de visée sur le GPU (OpenGL ES 3.0, un contexte sur un fil dédié) : le shader de la
- * maquette docs/maquettes/looks.html, la partie couleur lue dans la LUT 3D de [LookRenderer] (texture 3D, calculée
- * seulement quand la recette change), les flous (miniature, clarté, lueur, halo) lus dans les mipmaps de l'image,
- * fuite et voile dans des textures calculées une fois. Grain : même tirage entier que le calcul CPU.
+ * maquette docs/maquettes/looks.html, la partie couleur lue dans une LUT 3D cuite sur le GPU (33 tranches rendues dans
+ * une texture 3D flottante, seulement quand la recette change ; contrôlée contre [LookRenderer.color], calcul CPU si
+ * elle s'en écarte ou si le GPU n'a pas de cible flottante), les flous (miniature, clarté, lueur, halo) lus dans les
+ * mipmaps de l'image, fuite et voile dans des textures calculées une fois. Grain : même tirage entier que le calcul CPU.
+ * Vignettes des looks : un atlas, un rendu par look, une seule relecture ([atlas]).
  *
  * Visée : l'image est dessinée **directement dans la surface d'affichage** ([attach], une TextureView), à la taille
  * de l'écran, avec le rideau avant · après et l'appui long ([view]) ; rien n'est relu, sauf une version de 320 px
@@ -49,6 +51,19 @@ object LookGpu {
     /** Temps du dernier rendu GPU (ms), pour mesure. */
     @Volatile var lastMs = 0f
         private set
+
+    /** Budget d'une image de visée (30 i/s) : au-delà en moyenne, la visée passe en mode allégé. */
+    const val BUDGET_MS = 33f
+
+    /**
+     * Mode allégé de la visée : couleurs seules, sans effets de position (grain, halo, lueur, clarté, miniature, fuite,
+     * voile), quand le rendu dépasse [BUDGET_MS] en moyenne. Une nouvelle recette refait un essai complet.
+     */
+    @Volatile var lite = false
+        private set
+    private var liteOf: LookRenderer? = null
+    private var liveAvg = 0f
+    private var liveFrames = 0
 
     @Volatile private var disabled = Build.FINGERPRINT == "robolectric" || Build.FINGERPRINT.isNullOrEmpty()
     /** Disponibilité lue par l'interface (état Compose : la visée repasse en image ordinaire si le GPU tombe). */
@@ -91,6 +106,20 @@ object LookGpu {
         true
     } ?: false
 
+    /**
+     * Vignettes de plusieurs looks ([items] : rendu et intensité) sur la même image [src] : un seul envoi, un rendu par
+     * look dans un atlas, une seule relecture. null si le GPU ne peut pas.
+     */
+    fun atlas(src: Bitmap, items: List<Pair<LookRenderer, Float>>, grainScale: Float): List<Bitmap>? = onGl { e ->
+        val w = src.width; val h = src.height
+        if (items.isEmpty() || !e.fits(w, h * items.size)) return@onGl null
+        e.uploadSource(src, Engine.WORK)
+        e.atlas(Engine.WORK, w, h, items, grainScale)
+    }
+
+    /** Écart maximal entre la LUT cuite sur le GPU et celle du CPU (test sur appareil) ; null sans cuisson GPU. */
+    internal fun lutError(r: LookRenderer): Float? = onGl { e -> e.lutError(r) }
+
     /** Résultat d'une image de visée calculée sur le GPU. */
     class Live(
         /**
@@ -118,14 +147,17 @@ object LookGpu {
         if (!e.fits(w, h) || (cube != null && !e.cubeFits(cube))) return@onGl null
         e.uploadSource(src, Engine.LIVE)
         val ah = (h.toLong() * aw / w).toInt().coerceAtLeast(1)
-        e.scene = Engine.Scene(mode, look, cube, k, time, grainScale / w)
+        if (look !== liteOf) { liteOf = look; lite = false; liveAvg = 0f; liveFrames = 0 }
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        e.scene = Engine.Scene(mode, look, cube, k, time, grainScale / w, lite)
         val displayed = e.drawWindow()
         val frame = when {
             mode == NONE -> null
-            displayed -> e.readBitmap(Engine.LIVE, aw, ah, look, mode, cube, k, time, grainScale * aw / w)
-            else -> e.readBitmap(Engine.LIVE, w, h, look, mode, cube, k, time, grainScale)
+            displayed -> e.readBitmap(Engine.LIVE, aw, ah, look, mode, cube, k, time, grainScale * aw / w, lite)
+            else -> e.readBitmap(Engine.LIVE, w, h, look, mode, cube, k, time, grainScale, lite)
         }
         val (small, over) = e.analyze(Engine.LIVE, w, aw, ah, peaking, zebra)
+        if (mode == LOOK) measure((SystemClock.elapsedRealtimeNanos() - t0) / 1e6f)
         val px = IntArray(aw * ah)
         small.position(0)
         for (i in px.indices) {
@@ -134,6 +166,16 @@ object LookGpu {
         }
         val overlay = over?.let { o -> Bitmap.createBitmap(aw, ah, Bitmap.Config.ARGB_8888).also { o.position(0); it.copyPixelsFromBuffer(o) } }
         Live(frame, overlay, px, aw, ah, displayed)
+    }
+
+    /** Temps de rendu d'une image de visée au look : moyenne glissante, passage en mode allégé au-delà du budget. */
+    private fun measure(ms: Float) {
+        liveFrames++
+        liveAvg = if (liveFrames == 1) ms else liveAvg * .8f + ms * .2f
+        if (!lite && liveFrames >= 8 && liveAvg > BUDGET_MS) {
+            lite = true
+            Log.i(TAG, "Visée en mode allégé : ${liveAvg.toInt()} ms par image")
+        }
     }
 
     /** Surface d'affichage de la visée ([w]×[h] pixels) : la visée y est désormais dessinée. */
@@ -186,7 +228,7 @@ object LookGpu {
     /** État OpenGL, utilisé seulement sur le fil GL. */
     private class Engine {
         /** Dernière image de visée et réglages : redessinée telle quelle quand le rideau ou la surface change. */
-        class Scene(val mode: Int, val look: LookRenderer?, val cube: CubeLut?, val k: Float, val time: Int, val grainPerPx: Float)
+        class Scene(val mode: Int, val look: LookRenderer?, val cube: CubeLut?, val k: Float, val time: Int, val grainPerPx: Float, val lite: Boolean)
 
         private val display: EGLDisplay
         private val config: EGLConfig
@@ -199,17 +241,29 @@ object LookGpu {
         private val program: Int
         /** Passe réduite : image de l'histogramme et calque des aides (deux sorties). */
         private val analysis: Int
+        /** Cuisson de la LUT d'une recette, une tranche par passe. */
+        private val baker: Int
+        /** Cible flottante disponible (EXT_color_buffer_float) : la LUT peut être cuite sur le GPU. */
+        private val floatTarget: Boolean
+        /** Cuisson GPU en service : cible flottante, et cuisson restée conforme au calcul CPU. */
+        private var gpuBake: Boolean
         private val maxTex: Int
         private val max3d: Int
         private val loc = HashMap<String, Int>()
-        // image de travail, LUT du look, fuite, voile, cible, LUT .cube, réduite, calque, image de visée
-        private val tex = IntArray(9)
-        private val fbo = IntArray(2)
+        // image de travail, LUT vide (modes sans look), fuite, voile, cible, LUT .cube, réduite, calque, image de visée, atlas
+        private val tex = IntArray(10)
+        // bandes, analyse, cuisson de LUT, atlas
+        private val fbo = IntArray(4)
+        private var atW = 0; private var atH = 0
         private val srcW = IntArray(2); private val srcH = IntArray(2)
         private var dstW = 0; private var dstH = 0
         private var anW = 0; private var anH = 0
         private var anSmall: ByteBuffer? = null; private var anOver: ByteBuffer? = null
-        private var lutOf: LookRenderer? = null
+        /** LUT des dernières recettes (texture 3D par rendu) : vignettes et visée passent de l'une à l'autre sans recalcul. */
+        private val luts = object : LinkedHashMap<LookRenderer, Int>(16, .75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LookRenderer, Int>?): Boolean =
+                (size > LUT_CACHE).also { old -> if (old && eldest != null) GLES30.glDeleteTextures(1, intArrayOf(eldest.value), 0) }
+        }
         private var leakOf: FloatArray? = null
         private var motOf: FloatArray? = null
         private var cubeOf: CubeLut? = null
@@ -230,6 +284,9 @@ object LookGpu {
             check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent" }
             program = link(VS, FS)
             analysis = link(VS, FSA)
+            baker = link(VS, FSB)
+            floatTarget = (GLES30.glGetString(GLES30.GL_EXTENSIONS) ?: "").split(' ').contains("GL_EXT_color_buffer_float")
+            gpuBake = floatTarget
             maxTex = IntArray(1).also { GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
             max3d = IntArray(1).also { GLES30.glGetIntegerv(GLES30.GL_MAX_3D_TEXTURE_SIZE, it, 0) }[0]
             GLES30.glGenTextures(tex.size, tex, 0)
@@ -269,10 +326,11 @@ object LookGpu {
          * uniformes. [split] : rideau ; [flip] : cible d'affichage (origine en bas) ; [instant] : cadre instantané dessiné.
          */
         private fun setup(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
-                          split: Float, flip: Boolean, instant: Boolean) {
+                          split: Float, flip: Boolean, instant: Boolean, lite: Boolean = false) {
             GLES30.glUseProgram(program)
+            var lutTex = tex[1]
             val fx = if (mode == LOOK && r != null) {
-                uploadLut(r)
+                lutTex = lutOf(r)
                 r.effects(w, h)?.also { fx ->
                     fx.leak?.let { if (it !== leakOf) { upload2d(tex[2], it, fx.mw, fx.mh, 3); leakOf = it } }
                     fx.mottle?.let { if (it !== motOf) { upload2d(tex[3], it, fx.ow, fx.oh, 1); motOf = it } }
@@ -280,7 +338,7 @@ object LookGpu {
             } else null
             if (mode == CUBE && cube != null) uploadCube(cube)
             GLES30.glUseProgram(program)
-            bind(program, 0, GLES30.GL_TEXTURE_2D, texOf(slot), "img"); bind(program, 1, GLES30.GL_TEXTURE_3D, tex[1], "lut")
+            bind(program, 0, GLES30.GL_TEXTURE_2D, texOf(slot), "img"); bind(program, 1, GLES30.GL_TEXTURE_3D, lutTex, "lut")
             bind(program, 2, GLES30.GL_TEXTURE_2D, tex[2], "leakM"); bind(program, 3, GLES30.GL_TEXTURE_2D, tex[3], "motM")
             bind(program, 4, GLES30.GL_TEXTURE_3D, tex[5], "cube")
             GLES30.glUniform1i(u(program, "mode"), mode)
@@ -289,14 +347,15 @@ object LookGpu {
             GLES30.glUniform1f(u(program, "flipY"), if (flip) 1f else 0f)
             GLES30.glUniform1f(u(program, "frame1"), if (instant) 1f else 0f)
             GLES30.glUniform1f(u(program, "y0"), 0f)
-            uniforms(r?.params ?: LookParams(), w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null)
+            uniforms(r?.params ?: LookParams(), w, h, k, time, grainScale, fx?.leak != null, fx?.mottle != null, lite)
         }
 
         /** Rend l'image de [slot] à [w]×[h] et la relit en Bitmap. */
-        fun readBitmap(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float): Bitmap {
+        fun readBitmap(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
+                       lite: Boolean = false): Bitmap {
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            draw(slot, w, h, r, mode, cube, k, time, grainScale) { y, n, strip ->
+            draw(slot, w, h, r, mode, cube, k, time, grainScale, lite) { y, n, strip ->
                 strip.position(0); strip.limit(w * n * 4)
                 buf.position(y * w * 4); buf.put(strip)
             }
@@ -310,8 +369,8 @@ object LookGpu {
          * selon [mode] ; chaque bande lue est passée à [sink].
          */
         fun draw(slot: Int, w: Int, h: Int, r: LookRenderer?, mode: Int, cube: CubeLut?, k: Float, time: Int, grainScale: Float,
-                 sink: (y: Int, n: Int, strip: ByteBuffer) -> Unit) {
-            setup(slot, w, h, r, mode, cube, k, time, grainScale, -1f, flip = false, instant = false)
+                 lite: Boolean = false, sink: (y: Int, n: Int, strip: ByteBuffer) -> Unit) {
+            setup(slot, w, h, r, mode, cube, k, time, grainScale, -1f, flip = false, instant = false, lite = lite)
             // Cible : une bande de STRIP lignes au plus, réutilisée
             val sh = min(h, STRIP)
             if (w != dstW || sh != dstH) {
@@ -365,7 +424,7 @@ object LookGpu {
             try {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
                 setup(LIVE, winW, winH, s.look, s.mode, s.cube, s.k, s.time, s.grainPerPx * winW, split,
-                    flip = true, instant = s.mode == LOOK && s.look?.params?.frame == 1)
+                    flip = true, instant = s.mode == LOOK && s.look?.params?.frame == 1, lite = s.lite)
                 GLES30.glViewport(0, 0, winW, winH)
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
                 check(EGL14.eglSwapBuffers(display, window)) { "eglSwapBuffers" }
@@ -373,6 +432,147 @@ object LookGpu {
                 EGL14.eglMakeCurrent(display, surface, surface, context)
             }
             return true
+        }
+
+        /**
+         * Rend chaque look de [items] sur l'image de [slot] ([w]×[h]) dans un atlas (look i aux lignes i·h…), relu en
+         * une fois puis découpé en images.
+         */
+        fun atlas(slot: Int, w: Int, h: Int, items: List<Pair<LookRenderer, Float>>, grainScale: Float): List<Bitmap> {
+            val ah = h * items.size
+            if (w != atW || ah != atH) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[9]); params2d(false)
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, ah, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[3])
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[9], 0)
+                check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) { "FBO atlas" }
+                atW = w; atH = ah
+            }
+            items.forEachIndexed { i, (r, k) ->
+                setup(slot, w, h, r, LOOK, null, k, 0, grainScale, -1f, flip = false, instant = false)
+                // La cuisson d'une LUT change de cible : l'atlas est relié après
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[3])
+                GLES30.glViewport(0, i * h, w, h)
+                // Ligne de l'image = ligne de l'atlas − i·h
+                GLES30.glUniform1f(u(program, "y0"), (-i * h).toFloat())
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            }
+            val buf = ByteBuffer.allocateDirect(w * ah * 4).order(ByteOrder.nativeOrder())
+            GLES30.glReadPixels(0, 0, w, ah, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+            val err = GLES30.glGetError()
+            check(err == GLES30.GL_NO_ERROR) { "GL $err" }
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            return List(items.size) { i ->
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { buf.position(i * w * h * 4); it.copyPixelsFromBuffer(buf) }
+            }
+        }
+
+        /** Texture 3D de la LUT de [r] : cuite sur le GPU si possible, sinon calculée sur le CPU ; gardée pour les dernières recettes. */
+        private fun lutOf(r: LookRenderer): Int {
+            luts[r]?.let { return it }
+            val t = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
+            if (!(gpuBake && bake(r, t))) uploadLut(r, t)
+            luts[r] = t
+            return t
+        }
+
+        /**
+         * Cuit la LUT de [r] dans la texture 3D [t] (RGBA16F) : une passe par tranche de bleu. Contrôlée sur trois
+         * tranches contre le calcul CPU ; false (et cuisson CPU pour la suite de la séance) si elle s'en écarte.
+         */
+        private fun bake(r: LookRenderer, t: Int): Boolean {
+            val n = LookRenderer.LUT_SIZE
+            var ok = bakeInto(r, t, n)
+            if (ok) ok = (maxError(r, t, n, intArrayOf(0, n / 2, n - 1), 4) ?: 1f) <= LUT_TOLERANCE
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            val err = GLES30.glGetError()
+            check(err == GLES30.GL_NO_ERROR) { "GL $err" }
+            if (!ok) {
+                gpuBake = false
+                Log.w(TAG, "LUT cuite sur le GPU différente du calcul CPU : LUT calculée sur le CPU")
+            }
+            return ok
+        }
+
+        /** Rend les [n] tranches de la LUT de [r] dans [t] ; la cible de cuisson reste liée. false si elle est refusée. */
+        private fun bakeInto(r: LookRenderer, t: Int, n: Int): Boolean {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, t)
+            params3d()
+            GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, n, n, n, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
+            GLES30.glUseProgram(baker)
+            bakeUniforms(r, n)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[2])
+            GLES30.glViewport(0, 0, n, n)
+            for (z in 0 until n) {
+                GLES30.glFramebufferTextureLayer(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, t, 0, z)
+                if (z == 0 && GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) return false
+                GLES30.glUniform1f(u(baker, "slice"), z.toFloat())
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            }
+            return true
+        }
+
+        /**
+         * Écart maximal entre la LUT cuite dans [t] et [LookRenderer.color], sur les tranches [slices] (un point sur
+         * [step] dans chaque sens) ; la cible de cuisson doit être liée. null si une tranche ne peut pas être relue.
+         */
+        private fun maxError(r: LookRenderer, t: Int, n: Int, slices: IntArray, step: Int): Float? {
+            val buf = ByteBuffer.allocateDirect(n * n * 16).order(ByteOrder.nativeOrder())
+            val fb = buf.asFloatBuffer()
+            val out = FloatArray(3); val hsv = FloatArray(3)
+            var worst = 0f
+            for (z in slices) {
+                GLES30.glFramebufferTextureLayer(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, t, 0, z)
+                buf.clear()
+                GLES30.glReadPixels(0, 0, n, n, GLES30.GL_RGBA, GLES30.GL_FLOAT, buf)
+                if (GLES30.glGetError() != GLES30.GL_NO_ERROR) return null
+                for (y in 0 until n step step) for (x in 0 until n step step) {
+                    r.color(x / (n - 1f), y / (n - 1f), z / (n - 1f), out, hsv)
+                    val i = (y * n + x) * 4
+                    for (c in 0..2) worst = maxOf(worst, kotlin.math.abs(fb.get(i + c) - out[c]))
+                }
+            }
+            return worst
+        }
+
+        /** Cuisson complète de la LUT de [r] comparée point par point au calcul CPU ; null sans cible flottante. */
+        fun lutError(r: LookRenderer): Float? {
+            if (!floatTarget) return null
+            val n = LookRenderer.LUT_SIZE
+            val t = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
+            try {
+                if (!bakeInto(r, t, n)) return Float.MAX_VALUE
+                return maxError(r, t, n, IntArray(n) { it }, 1) ?: Float.MAX_VALUE
+            } finally {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                GLES30.glDeleteTextures(1, intArrayOf(t), 0)
+            }
+        }
+
+        /** Recette de [r] en uniformes du programme de cuisson. */
+        private fun bakeUniforms(r: LookRenderer, n: Int) {
+            val p = r.params
+            fun f(name: String, v: Float) = GLES30.glUniform1f(u(baker, name), v)
+            fun v3(name: String, a: Float, b: Float, c: Float) = GLES30.glUniform3f(u(baker, name), a, b, c)
+            fun rgb(name: String, c: dev.zremote.camera.Rgb) = v3(name, c.r, c.g, c.b)
+            f("N", n.toFloat())
+            val x = r.transfer
+            f("xferOn", if (x != null) 1f else 0f)
+            v3("xs", x?.get(0) ?: 1f, x?.get(1) ?: 1f, x?.get(2) ?: 1f)
+            v3("xo", x?.get(3) ?: 0f, x?.get(4) ?: 0f, x?.get(5) ?: 0f)
+            f("temp", p.temp); f("tint", p.tint)
+            val m = p.mix
+            f("mixOn", if (m != null) 1f else 0f)
+            if (m != null) { v3("mixR", m[0], m[1], m[2]); v3("mixG", m[3], m[4], m[5]); v3("mixB", m[6], m[7], m[8]) }
+            f("mono", p.mono); rgb("monoW", p.monoW)
+            rgb("lift", p.lift); rgb("gam", p.gam); rgb("gain", p.gain)
+            f("con", p.con); f("shoulder", p.shoulder); f("sat", p.sat); f("comp", p.comp)
+            f("hueOn", if (p.hueOn) 1f else 0f)
+            GLES30.glUniform1fv(u(baker, "hH"), 8, p.hH.toFloatArray(), 0)
+            GLES30.glUniform1fv(u(baker, "hS"), 8, p.hS.toFloatArray(), 0)
+            GLES30.glUniform1fv(u(baker, "hL"), 8, p.hL.toFloatArray(), 0)
+            f("dens", p.dens); f("densB", p.densB)
+            rgb("shT", p.shT); f("shA", p.shA); rgb("hiT", p.hiT); f("hiA", p.hiA); f("fade", p.fade)
         }
 
         /**
@@ -444,8 +644,8 @@ object LookGpu {
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, k, v)
         }
 
-        private fun uploadLut(r: LookRenderer) {
-            if (r === lutOf) return
+        /** LUT de [r] calculée sur le CPU, envoyée dans la texture 3D [t]. */
+        private fun uploadLut(r: LookRenderer, t: Int) {
             val n = LookRenderer.LUT_SIZE
             val d = r.lutData
             val bb = ByteBuffer.allocateDirect(n * n * n * 4 * 2).order(ByteOrder.nativeOrder())
@@ -454,10 +654,9 @@ object LookGpu {
                 sb.putHalf(d[i * 3]); sb.putHalf(d[i * 3 + 1]); sb.putHalf(d[i * 3 + 2]); sb.putHalf(1f)
             }
             bb.position(0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, tex[1])
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, t)
             params3d()
             GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, n, n, n, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, bb)
-            lutOf = r
         }
 
         /** Carte flottante ([ch] valeurs par point, rangées depuis le haut de l'image) en texture RGBA16F. */
@@ -485,14 +684,16 @@ object LookGpu {
 
         private fun u(prog: Int, name: String) = loc.getOrPut("$prog:$name") { GLES30.glGetUniformLocation(prog, name) }
 
-        private fun uniforms(p: LookParams, w: Int, h: Int, k: Float, time: Int, grainScale: Float, leak: Boolean, mottle: Boolean) {
+        /** Uniformes de la recette ; [lite] : mode allégé, effets de position coupés (couleurs, vignettage et cadre gardés). */
+        private fun uniforms(p: LookParams, w: Int, h: Int, k: Float, time: Int, grainScale: Float, leak: Boolean, mottle: Boolean, lite: Boolean) {
             fun f(n: String, v: Float) = GLES30.glUniform1f(u(program, n), v)
+            fun fx(n: String, v: Float) = f(n, if (lite) 0f else v)
             GLES30.glUniform2f(u(program, "res"), w.toFloat(), h.toFloat())
             f("k", k); f("cell", maxOf(.5f, p.gsize * grainScale)); GLES30.glUniform1i(u(program, "seed"), time * 7919)
-            f("grain", p.grain); f("gsh", p.gsh); f("vig", p.vig); f("vigR", p.vigR); f("halo", p.halo)
-            f("leak", if (leak) p.leak else 0f); f("mottle", if (mottle) p.mottle else 0f)
+            fx("grain", p.grain); f("gsh", p.gsh); f("vig", p.vig); f("vigR", p.vigR); fx("halo", p.halo)
+            fx("leak", if (leak) p.leak else 0f); fx("mottle", if (mottle) p.mottle else 0f)
             GLES30.glUniform3f(u(program, "motT"), p.motT.r, p.motT.g, p.motT.b)
-            f("clar", p.clar); f("glow", p.glow); f("glowT", p.glowT); f("tilt", p.tilt); f("tiltY", p.tiltY)
+            fx("clar", p.clar); fx("glow", p.glow); f("glowT", p.glowT); fx("tilt", p.tilt); f("tiltY", p.tiltY)
             f("pcA", p.pcA); f("pcH", p.pcH); f("pcW", p.pcW); f("frame2", if (p.frame == 2) 1f else 0f); f("edge", 585f / w)
         }
 
@@ -516,6 +717,10 @@ object LookGpu {
         companion object {
             /** Emplacements d'image source : travail (vignettes, pleine définition) et visée (redessinée à la demande). */
             const val WORK = 0; const val LIVE = 1
+            /** LUT gardées sur le GPU (≈ 290 ko chacune) : le carrousel entier et la recette en cours. */
+            const val LUT_CACHE = 32
+            /** Écart toléré entre LUT cuite sur le GPU et calcul CPU : 1,5 niveau sur 255. */
+            const val LUT_TOLERANCE = 1.5f / 255f
         }
     }
 
@@ -545,6 +750,52 @@ void main(){
   float gy=(L(p+ivec2(-1,1))+2.*L(p+ivec2(0,1))+L(p+ivec2(1,1)))-(L(p+ivec2(-1,-1))+2.*L(p+ivec2(0,-1))+L(p+ivec2(1,-1)));
   if(abs(gx)+abs(gy)>=peakT)o=vec4(1.,59./255.,48./255.,1.);}
  over=o;
+}"""
+
+    /**
+     * Cuisson de la LUT : partie couleur de la chaîne, portage ligne à ligne de [LookRenderer.color] (même ordre des
+     * opérations). La cible est la tranche [slice] (bleu) d'une texture 3D [N]³ : x = rouge, y = vert.
+     */
+    private const val FSB = """#version 300 es
+precision highp float;
+uniform float N,slice,xferOn,mixOn,hueOn,temp,tint,mono,con,shoulder,sat,comp,dens,densB,shA,hiA,fade;
+uniform vec3 xs,xo,mixR,mixG,mixB,monoW,lift,gam,gain,shT,hiT;
+uniform float hH[8],hS[8],hL[8];
+out vec4 frag;
+const float CEN[8]=float[8](0.,.0833,.1667,.3333,.5,.6111,.75,.8889);
+float hdist(float a,float b){float d=abs(a-b);return min(d,1.-d);}
+float mixf(float a,float b,float t){return a+(b-a)*t;}
+float pw(float x,float y){return x<=0.?(y<=0.?1.:0.):pow(x,y);}
+/* lift, gamma, gain, contraste, épaule d'une composante */
+float tone(float x,float lo,float hi,float gm){float v=lo+(hi-lo)*pw(x,gm);v+=con*(smoothstep(0.,1.,v)-v);return v*(1.+shoulder)/(1.+shoulder*v);}
+vec3 toHsv(vec3 c){float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b)),d=mx-mn,h;
+ if(d<=1e-6)h=0.;else if(mx==c.r){h=(c.g-c.b)/d;if(h<0.)h+=6.;}else if(mx==c.g)h=(c.b-c.r)/d+2.;else h=(c.r-c.g)/d+4.;
+ return vec3(h/6.,mx<=1e-6?0.:d/mx,mx);}
+vec3 toRgb(float h,float s,float v){vec3 k=clamp(abs(fract(h+vec3(1.,2./3.,1./3.))*6.-3.)-1.,0.,1.);return v*(1.+(k-1.)*s);}
+void main(){
+ vec2 fc=floor(gl_FragCoord.xy);
+ float r=fc.x/(N-1.),g=fc.y/(N-1.),b=slice/(N-1.);
+ if(xferOn>.5){float l=r*.299+g*.587+b*.114;float y=l*xs.x+xo.x,cb=(b-l)*.564*xs.y+xo.y,cr=(r-l)*.713*xs.z+xo.z;
+  r=y+1.403*cr;g=y-.344*cb-.714*cr;b=y+1.773*cb;}
+ r*=1.+temp*.12+tint*.03;g*=1.-tint*.06;b*=1.-temp*.12+tint*.03;
+ if(mixOn>.5){vec3 q=vec3(r,g,b);r=dot(mixR,q);g=dot(mixG,q);b=dot(mixB,q);}
+ if(mono>0.){float y=r*monoW.r+g*monoW.g+b*monoW.b;r=mixf(r,y,mono);g=mixf(g,y,mono);b=mixf(b,y,mono);}
+ vec3 c=clamp(vec3(r,g,b),0.,1.);
+ c=vec3(tone(c.r,lift.r,gain.r,gam.r),tone(c.g,lift.g,gain.g,gam.g),tone(c.b,lift.b,gain.b,gam.b));
+ float l=c.r*.299+c.g*.587+c.b*.114;
+ c=vec3(mixf(l,c.r,sat),mixf(l,c.g,sat),mixf(l,c.b,sat));
+ if(comp>0.){vec3 e=c-l;float s=sqrt(dot(e,e));float f=1./(1.+comp*s*2.5);c=l+e*f;}
+ if(hueOn>.5||dens>0.||densB>0.){
+  vec3 hsv=toHsv(clamp(c,0.,1.));float h=hsv.x,s=hsv.y,v=hsv.z;float amt=smoothstep(0.,.25,s);
+  if(hueOn>.5){float wt=0.,dh=0.,ds=0.,dl=0.;
+   for(int i=0;i<8;i++){float d=hdist(h,CEN[i])/.06;float w=exp(-d*d);wt+=w;dh+=w*hH[i];ds+=w*hS[i];dl+=w*hL[i];}
+   wt=max(wt,1e-3);h=fract(h+dh/wt*.08*amt);s=clamp(s*(1.+ds/wt*amt),0.,1.);v*=1.+dl/wt*.35*amt;}
+  float db=hdist(h,.61)/.07;
+  v*=1.-dens*.3*smoothstep(.25,.9,s)-densB*.3*exp(-db*db)*smoothstep(.1,.6,s);
+  c=toRgb(h,s,v);l=c.r*.299+c.g*.587+c.b*.114;}
+ float ws=1.-smoothstep(0.,.55,l),wh=smoothstep(.45,1.,l);
+ vec3 o=c+(shT-.5)*shA*ws*.7+(hiT-.5)*hiA*wh*.7;
+ frag=vec4(fade+(1.-fade)*clamp(o,0.,1.),1.);
 }"""
 
     /** Triangle couvrant toute la cible, sans attribut. */

@@ -344,20 +344,27 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
         }
     }
     private val hueOn = params.hueOn
-    /** Tampon de [color] : la LUT est calculée sur un seul fil. */
-    private val hsv = FloatArray(3)
+
+    /** Transfert d'ambiance (Y, Cb, Cr : trois échelles puis trois décalages), pour la cuisson de la LUT sur le GPU. */
+    val transfer: FloatArray? get() = xfer?.copyOf()
     private val n = LUT_SIZE
-    private val lut = FloatArray(n * n * n * 3).also { t ->
-        val out = FloatArray(3)
-        for (b in 0 until n) for (g in 0 until n) for (r in 0 until n) {
-            color(r / (n - 1f), g / (n - 1f), b / (n - 1f), out)
-            val i = ((b * n + g) * n + r) * 3
-            t[i] = out[0]; t[i + 1] = out[1]; t[i + 2] = out[2]
+    /**
+     * LUT calculée au premier besoin sur le CPU (calcul CPU, ou GPU sans cible flottante) : quand le GPU cuit la LUT
+     * lui-même, rien n'est calculé ici.
+     */
+    private val lut by lazy {
+        FloatArray(n * n * n * 3).also { t ->
+            val out = FloatArray(3); val hsv = FloatArray(3)
+            for (b in 0 until n) for (g in 0 until n) for (r in 0 until n) {
+                color(r / (n - 1f), g / (n - 1f), b / (n - 1f), out, hsv)
+                val i = ((b * n + g) * n + r) * 3
+                t[i] = out[0]; t[i + 1] = out[1]; t[i + 2] = out[2]
+            }
         }
     }
 
-    /** Partie couleur de la chaîne (fonction look() de la maquette). */
-    fun color(r0: Float, g0: Float, b0: Float, out: FloatArray) {
+    /** Partie couleur de la chaîne (fonction look() de la maquette) ; [hsv] : tampon de travail propre à l'appelant. */
+    fun color(r0: Float, g0: Float, b0: Float, out: FloatArray, hsv: FloatArray = FloatArray(3)) {
         val p = params
         var r = r0; var g = g0; var b = b0
         xfer?.let { t ->
@@ -414,10 +421,11 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
         }
     }
 
-    /** LUT 3D de la recette ([LUT_SIZE]³ couleurs r, g, b ; r varie le plus vite) : envoyée telle quelle au GPU. */
+    /** LUT 3D de la recette ([LUT_SIZE]³ couleurs r, g, b ; r varie le plus vite), calculée sur le CPU : secours du GPU. */
     val lutData: FloatArray get() = lut
 
     private fun lutAt(r: Float, g: Float, b: Float, out: FloatArray) {
+        val t = lut
         val m = n - 1
         val fr = r * m; val fg = g * m; val fb = b * m
         val ir = min(fr.toInt(), m - 1); val ig = min(fg.toInt(), m - 1); val ib = min(fb.toInt(), m - 1)
@@ -426,10 +434,10 @@ class LookRenderer(val params: LookParams, val current: LookStats? = null) {
         val sR = 3; val sG = n * 3; val sB = n * n * 3
         for (c in 0..2) {
             val i = i000 + c
-            val c00 = lut[i] + (lut[i + sR] - lut[i]) * dr
-            val c10 = lut[i + sG] + (lut[i + sG + sR] - lut[i + sG]) * dr
-            val c01 = lut[i + sB] + (lut[i + sB + sR] - lut[i + sB]) * dr
-            val c11 = lut[i + sB + sG] + (lut[i + sB + sG + sR] - lut[i + sB + sG]) * dr
+            val c00 = t[i] + (t[i + sR] - t[i]) * dr
+            val c10 = t[i + sG] + (t[i + sG + sR] - t[i + sG]) * dr
+            val c01 = t[i + sB] + (t[i + sB + sR] - t[i + sB]) * dr
+            val c11 = t[i + sB + sG] + (t[i + sB + sG + sR] - t[i + sB + sG]) * dr
             val c0 = c00 + (c10 - c00) * dg
             val c1 = c01 + (c11 - c01) * dg
             out[c] = c0 + (c1 - c0) * db

@@ -107,11 +107,27 @@ object LookImaging {
         return LookGpu.Live(instant(src, f, k).also { f.recycle() }, g.overlay, g.small, g.aw, g.ah, g.displayed)
     }
 
-    /** Vignette : [src] réduite à [width] px de large, puis rendue. */
-    fun thumb(src: Bitmap, p: LookParams, k: Float, width: Int = 120): Bitmap {
+    /**
+     * Vignettes de plusieurs looks ([items] : recette et intensité) : [src] réduite une fois à [width] px de large, puis
+     * tous les looks en un passage GPU (atlas) ; sinon un rendu CPU par look.
+     */
+    fun thumbs(src: Bitmap, items: List<Pair<LookParams, Float>>, width: Int = 120): List<Bitmap> {
         val w = min(width, src.width)
         val small = src.scale(w, (src.height * w / src.width).coerceAtLeast(1))
-        return render(small, p, k).also { if (small !== src) small.recycle() }
+        try {
+            if (LookGpu.available) {
+                val st = if (items.any { it.first.ref != null }) stats(small) else null
+                LookGpu.atlas(small, items.map { (p, k) -> renderer(p, if (p.ref != null) st else null) to k }, grainScale(w))?.let { outs ->
+                    return outs.mapIndexed { i, out ->
+                        val (p, k) = items[i]
+                        if (p.frame == 1) instant(small, out, k).also { out.recycle() } else out
+                    }
+                }
+            }
+            return items.map { (p, k) -> render(small, p, k) }
+        } finally {
+            if (small !== src) small.recycle()
+        }
     }
 
     /**
