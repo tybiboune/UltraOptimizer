@@ -1076,7 +1076,7 @@ class ScreensTest {
             drawing = heart, frame = frame(), iso = 100, fNumber = 8.0, focal35 = 24.0, lv = dev.zremote.app.ui.LpLv(60.0, 1 / 60.0, 400.0, 4.0)))
         compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
         compose.onNodeWithTag("lp-place").performScrollTo().assertTextContains("Placez-vous à environ", substring = true)
-        compose.onNodeWithText("3 m").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("3 m").performScrollTo().performClick()
         compose.onNodeWithTag("lp-ambient").performScrollTo().assertTextContains("Fond trop clair", substring = true)
         compose.onNodeWithText("Régler ISO 100, f/16").performScrollTo().performClick()
         assertEquals(listOf("lp scene 3.0", "lp exposure 100 16.0"), rec.calls)
