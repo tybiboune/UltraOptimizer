@@ -528,13 +528,25 @@ class CameraController(
     /** Applique une scène du mode Simple ; chaque étape impossible est expliquée dans le rapport. */
     suspend fun applyScene(scene: Scene): SceneReport {
         cam()
-        val outcomes = scene.steps.map { step ->
+        val forMode = scene.forMode
+        val preferred = scene.preferredMode
+        if (forMode == null || preferred == null) return SceneReport(scene, scene.steps.map { applyStep(it) })
+        // Bloc 10.1 : le mode voulu d'abord ; refusé (sélecteur du boîtier), la scène suit le mode en place
+        val modeOutcome = applyStep(Scenes.modeStep(preferred))
+        val now = (_properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current as? PtpValue.Num)?.value
+        val adapted = now?.takeIf { it != preferred }
+        val rest = forMode(now ?: preferred).map { applyStep(it) }
+        return SceneReport(scene, (if (adapted != null) emptyList() else listOf(modeOutcome)) + rest, adapted)
+    }
+
+    /** Une étape de scène : première propriété qui propose une valeur voulue, réglée si besoin. */
+    private suspend fun applyStep(step: SceneStep): StepOutcome = run {
             // Plusieurs codes possibles (zone AF : 0x501C ou 0xD05D) : le premier qui propose une valeur voulue
             val present = step.codes.filter { it in _properties.value }
-            if (present.isEmpty()) return@map StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
+            if (present.isEmpty()) return@run StepOutcome.Skipped(step.codes.firstOrNull(), Tr.t("skip.unavailable"))
             val code = present.firstOrNull { step.pick(_properties.value.getValue(it)) != null } ?: present.first()
             val d = _properties.value.getValue(code)
-            val target = step.pick(d) ?: return@map StepOutcome.Skipped(code, Tr.t("skip.no_value"))
+            val target = step.pick(d) ?: return@run StepOutcome.Skipped(code, Tr.t("skip.no_value"))
             when {
                 target == d.current -> StepOutcome.Applied(code, PropFormat.format(code, target))
                 !d.writable -> StepOutcome.Skipped(code, Tr.t("skip.on_camera"))
@@ -544,8 +556,6 @@ class CameraController(
                     StepOutcome.Skipped(code, Tr.t("skip.refused", PtpNames.resp(e.code)))
                 }
             }
-        }
-        return SceneReport(scene, outcomes)
     }
 
     /**

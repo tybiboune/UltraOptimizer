@@ -214,21 +214,53 @@ class CameraControllerTest {
         val sport = ctl.applyScene(Scenes.SPORT)
         assertTrue(sport.fullyApplied, sport.summary())
         assertEquals(PtpValue.Num((1L shl 16) or 1000), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        // Bloc 10.2–10.3 : ISO auto et vitesse mini, rafale, stabilisation Sport
+        assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.ISO_AUTO))
+        assertEquals(PtpValue.Num(6), sim.camera.current(NikonProp.ISO_AUTO_SHUTTER_TIME))   // 1/1000
+        assertEquals(PtpValue.Num(2), sim.camera.current(Prop.STILL_CAPTURE_MODE))           // continu H
+        assertEquals(PtpValue.Num(2), sim.camera.current(NikonProp.VIBRATION_REDUCTION))
         ctl.applyScene(Scenes.LANDSCAPE)
         assertEquals(PtpValue.Num(800), sim.camera.current(Prop.F_NUMBER))
         assertEquals(PtpValue.Num(100), sim.camera.current(Prop.EXPOSURE_INDEX))
+        assertEquals(PtpValue.Num(0), sim.camera.current(NikonProp.ISO_AUTO))                // ISO de base
+        assertEquals(PtpValue.Num(6), sim.camera.current(NikonProp.ACTIVE_PIC_CTRL))         // Picture Control Paysage
+        assertEquals(PtpValue.Num(1), sim.camera.current(Prop.STILL_CAPTURE_MODE))
+        assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.VIBRATION_REDUCTION))
+        ctl.applyScene(Scenes.PORTRAIT)
+        assertEquals(PtpValue.Num(5), sim.camera.current(NikonProp.ACTIVE_PIC_CTRL))
+        assertEquals(PtpValue.Num(2), sim.camera.current(Prop.EXPOSURE_METERING_MODE))       // pondérée centrale
     }
 
     @Test
     fun `scene avec mode fixe par la molette`() =
         run(sim = PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, sim ->
             ctl.connect(); ctl.awaitConnected()
+            // Sélecteur sur P : Basse lumière s'y adapte (bloc 10.1), ISO auto jusqu'à 12800, vitesse mini 1/60
             val r = ctl.applyScene(Scenes.LOW_LIGHT)
-            val skipped = r.outcomes.filterIsInstance<StepOutcome.Skipped>()
-            assertEquals(listOf(Prop.EXPOSURE_PROGRAM_MODE), skipped.map { it.code })
-            assertTrue("réglé sur le boîtier" in r.summary())
-            assertEquals(PtpValue.Num(3200), sim.camera.current(Prop.EXPOSURE_INDEX))
+            assertEquals(Scenes.MODE_P, r.adaptedMode)
+            assertTrue(r.fullyApplied, r.summary())
+            assertTrue("adapté au mode P" in r.summary(), r.summary())
+            assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.ISO_AUTO))
+            assertEquals(PtpValue.Num(20), sim.camera.current(NikonProp.ISO_AUTO_HI_LIMIT))
+            assertEquals(PtpValue.Num(18), sim.camera.current(NikonProp.ISO_AUTO_SHUTTER_TIME))
+            // Sport en P : pas de vitesse imposée, mais ISO auto avec 1/1000 au minimum, rafale
+            val sport = ctl.applyScene(Scenes.SPORT)
+            assertEquals(Scenes.MODE_P, sport.adaptedMode)
+            assertTrue(sport.fullyApplied, sport.summary())
+            assertEquals(PtpValue.Num(6), sim.camera.current(NikonProp.ISO_AUTO_SHUTTER_TIME))
+            assertEquals(PtpValue.Num(2), sim.camera.current(Prop.STILL_CAPTURE_MODE))
         }
+
+    @Test
+    fun `scene traduite selon le mode`() {
+        // En A, Sport : ouverture max + ISO auto, 1/1000 en vitesse mini ; en M : 1/1000 + ISO auto
+        val inA = Scenes.SPORT.forMode!!(Scenes.MODE_A).flatMap { it.codes }
+        assertTrue(Prop.F_NUMBER in inA && NikonProp.ISO_AUTO_SHUTTER_TIME in inA && NikonProp.SHUTTER_SPEED !in inA, "$inA")
+        val inM = Scenes.SPORT.forMode!!(Scenes.MODE_M).flatMap { it.codes }
+        assertTrue(NikonProp.SHUTTER_SPEED in inM && NikonProp.ISO_AUTO in inM, "$inM")
+        // Paysage reste à l'ISO de base quel que soit le mode
+        assertTrue(Scenes.LANDSCAPE.forMode!!(Scenes.MODE_M).any { Prop.EXPOSURE_INDEX in it.codes })
+    }
 
     @Test
     fun `deconnexion volontaire - session fermee, plus de reconnexion`() = run { ctl, sim ->

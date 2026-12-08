@@ -104,6 +104,19 @@ object CameraSettings {
         else -> "n° $v"
     }
 
+    /** Vitesse minimale de l'ISO auto, en secondes (index de table ou code 32 bits) ; null : « auto » ou inconnue. */
+    fun minShutterSeconds(v: Long): Double? = when {
+        v in minShutter.indices.map { it.toLong() } -> minShutter[v.toInt()].removeSuffix(" s").replace(',', '.').let { t ->
+            if (t.startsWith("1/")) t.drop(2).toDoubleOrNull()?.let { 1 / it } else t.toDoubleOrNull()
+        }
+        v == 0xFFFF_FFFFL -> null
+        v > 0xFFFF && (v and 0xFFFF) != 0L -> ((v ushr 16) and 0xFFFF).toDouble() / (v and 0xFFFF)
+        else -> null
+    }
+
+    /** Plafond de l'ISO auto, en ISO (index de table, ou l'ISO même) ; null si inconnu. */
+    fun isoAutoMax(v: Long): Long? = hiIso(v)
+
     val ISO_SHUTTER = SubSetting("isoShutter", NikonProp.ISO_AUTO_SHUTTER_TIME, Txt("Vitesse minimale", "Minimum shutter speed"),
         Txt("en dessous, le boîtier monte les ISO plutôt que de ralentir", "below it, the camera raises ISO rather than slowing down"),
         values = mapOf(0x34L to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal"),

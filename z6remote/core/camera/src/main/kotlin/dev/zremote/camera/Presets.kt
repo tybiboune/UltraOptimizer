@@ -39,10 +39,17 @@ object PresetCodec {
         return file.presets
     }
 
-    /** Réglages mémorisés dans un preset, mode d'exposition en premier (il conditionne les autres). */
+    /**
+     * Réglages mémorisés dans un preset, mode d'exposition en premier (il conditionne les autres), ISO auto avant ses
+     * limites. Bloc 10.4 : + ISO auto et limites, asservissement, zone AF, détection du sujet, cadence, mesure,
+     * Picture Control, qualité d'image, stabilisation.
+     */
     val CODES = listOf(
-        Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME, Prop.EXPOSURE_INDEX,
-        Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE,
+        Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME,
+        NikonProp.ISO_AUTO, Prop.EXPOSURE_INDEX, NikonProp.ISO_AUTO_HI_LIMIT, NikonProp.ISO_AUTO_SHUTTER_TIME,
+        Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, NikonProp.STILL_FOCUS_MODE,
+        NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE, NikonProp.AF_SUBJECT_DETECTION, Prop.STILL_CAPTURE_MODE,
+        Prop.EXPOSURE_METERING_MODE, NikonProp.ACTIVE_PIC_CTRL, Prop.COMPRESSION_SETTING, NikonProp.VIBRATION_REDUCTION,
     )
 }
 
