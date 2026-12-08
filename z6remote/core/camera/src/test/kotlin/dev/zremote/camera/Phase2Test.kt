@@ -231,6 +231,22 @@ class Phase2Test {
     }
 
     @Test
+    fun `transfert automatique JPEG reduit`() = run(PtpIpSimulator(FakeCamera(rawPlusJpeg = true, initialImages = 0))) { ctl, _, scope ->
+        val sink = MemorySink()
+        val tm = TransferManager(scope, ctl, sink).apply { auto = AutoTransfer.JPEG_SMALL; shrink = { "petit".toByteArray() } }
+        ctl.capture()
+        withTimeout(10_000) { tm.items.first { it.isNotEmpty() && it.all { i -> i.state == TransferState.DONE } } }
+        assertEquals(setOf("DSC_0001.JPG"), sink.files.keys)                  // NEF laissé sur la carte
+        assertContentEquals("petit".toByteArray(), sink.files["DSC_0001.JPG"])  // réduit
+        // Demandé à la main : entier
+        val jpeg = ctl.objectHandles().first { ctl.objectInfo(it).format == ObjectFormat.JPEG }
+        tm.clearFinished(); sink.files.clear()
+        tm.enqueue(jpeg)
+        withTimeout(10_000) { tm.items.first { it.isNotEmpty() && it.all { i -> i.state == TransferState.DONE } } }
+        assertTrue(sink.files.getValue("DSC_0001.JPG").size > 5)
+    }
+
+    @Test
     fun `transfert repris apres coupure en cours de fichier`() = run(PtpIpSimulator(FakeCamera(rawPlusJpeg = true, initialImages = 1))) { ctl, sim, scope ->
         var cut = false
         sim.camera.onPartialObject = { off -> if (off > 0 && !cut) { cut = true; sim.dropConnections() } }

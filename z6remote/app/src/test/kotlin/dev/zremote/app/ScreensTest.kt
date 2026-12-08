@@ -451,22 +451,6 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Pose B", substring = true).assertDoesNotExist()
     }
 
-    /** Priorité des commandes : téléphone par défaut ; le refus du boîtier est signalé ; retour au boîtier. */
-    @Test
-    fun prioriteDesCommandes() {
-        val rec = Recorder()
-        var ui by mutableStateOf(connected(UiLevel.SIMPLE).copy(control = true))
-        compose.setContent { ZRemoteTheme { ToolsContent(ui, rec) {} } }
-        compose.onNodeWithContentDescription("Téléphone").performScrollTo().assertIsSelected()
-        compose.onNodeWithText("Le mode d'exposition (P, S, A, M) peut rester fixé par la molette.", substring = true).assertExists()
-        ui = ui.copy(control = null)
-        compose.onNodeWithText("Le boîtier n'a pas cédé la priorité au téléphone", substring = true).performScrollTo().assertExists()
-        compose.onNodeWithContentDescription("Boîtier").performClick()
-        ui = ui.copy(phonePriority = false, control = false)
-        compose.onNodeWithText("Le boîtier garde ses commandes", substring = true).performScrollTo().assertExists()
-        assertEquals(listOf("priority false"), rec.calls)
-    }
-
     @Test
     fun galerie() {
         val g = FakeGallery(frame())
@@ -504,7 +488,8 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithTag("viewer").assertDoesNotExist()
         compose.onNodeWithContentDescription("Tout").performClick()
-        assertEquals(listOf("download 19", "auto ALL"), g.calls)
+        compose.onNodeWithContentDescription("JPEG réduit").performClick()   // ~2 Mpx (bloc 12.2)
+        assertEquals(listOf("download 19", "auto ALL", "auto JPEG_SMALL"), g.calls)
     }
 
     /** Photo et versions au look gardées sur le téléphone : pastille dans la grille, passage d'une version à l'autre, ajout, suppression. */
@@ -671,6 +656,21 @@ class ScreensTest {
         assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
     }
 
+    /** Réglages de l'appli (bloc 12.5) : niveau, géolocalisation, diagnostic avec le Bluetooth (Pro), mise à jour, à propos. */
+    @Test
+    fun reglagesAppli() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(diagnostic = dev.zremote.app.ui.DiagnosticUi(version = "0.17.0"))
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { dev.zremote.app.ui.AppSettingsContent(ui, rec) } } }
+        compose.onNodeWithText("Niveau d'interface").assertExists()
+        compose.onNodeWithText("Géolocalisation des photos").assertExists()
+        compose.onNodeWithText("Mise à jour").performScrollTo().assertExists()
+        compose.onNodeWithTag("about").performScrollTo().assertTextContains("ZRemote 0.17.0", substring = true)
+        compose.onNodeWithTag("diag-ble").performScrollTo().performClick()
+        compose.onNodeWithText("Rechercher les boîtiers Nikon").performScrollTo().assertExists()
+        compose.onNodeWithText("Transfert automatique", substring = true).assertDoesNotExist()   // dans la galerie seulement (12.3)
+    }
+
     /** Plusieurs boîtiers (bloc 11.4) : recherche lancée d'office, boîtier trouvé ajouté d'un toucher, écart mesuré affiché. */
     @Test
     fun plusieursBoitiers() {
@@ -727,11 +727,12 @@ class ScreensTest {
         assertEquals("stack ${FocusStackPlan(20, 150, settleMs = 300)}", rec.calls[1])
         assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[2])
         assertEquals("all", rec.calls[3])
-        // Plus de scénarios ; le Bluetooth n'est plus une section des outils, il se déplie dans le Diagnostic
+        // Plus de scénarios ; Bluetooth, diagnostic et niveau d'interface sont dans les réglages de l'appli (bloc 12.5)
         compose.onNodeWithText("Séquenceur").assertDoesNotExist()
         compose.onNodeWithText("Rechercher les boîtiers Nikon").assertDoesNotExist()
-        compose.onNodeWithTag("diag-ble").performScrollTo().performClick()
-        compose.onNodeWithText("Rechercher les boîtiers Nikon").performScrollTo().assertExists()
+        compose.onNodeWithTag("diag-ble").assertDoesNotExist()
+        compose.onNodeWithText("Niveau d'interface").assertDoesNotExist()
+        compose.onNodeWithText("Priorité des commandes").assertDoesNotExist()   // automatique (bloc 12.1)
         compose.onNodeWithText("Empilement de mises au point", substring = true).performScrollTo()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_pro.png")
     }
@@ -840,6 +841,14 @@ class ScreensTest {
         compose.onNodeWithTag("tools").assertIsDisplayed()
         compose.onNodeWithText("Retardateur · 10 s", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/plein_ecran_outils.png")
+        // Réglages de l'appli : page à part (bloc 12.5), retour aux outils
+        compose.onNodeWithContentDescription("Réglages de l'appli").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("app-settings").assertIsDisplayed()
+        compose.onNodeWithText("Niveau d'interface").assertExists()
+        compose.onNodeWithContentDescription("Retour").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("tools").assertIsDisplayed()
         compose.onNodeWithContentDescription("Fermer").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("tools").assertDoesNotExist()

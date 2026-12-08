@@ -179,8 +179,6 @@ data class CameraUi(
     val capturing: Boolean = false,
     val sequence: SequenceStatus = SequenceStatus.Idle,
     val presets: List<Preset> = emptyList(),
-    /** Priorité des commandes voulue (téléphone) et obtenue du boîtier (vrai : téléphone, faux : boîtier, null : pas de bascule). */
-    val phonePriority: Boolean = true,
     val geotag: Boolean = false,
     val electronicShutter: Boolean = true,
     /** Secondes restantes du retardateur (décompte en miroir), sinon null. */
@@ -427,7 +425,6 @@ interface CameraActions {
     fun exportPresets() {}
     fun setAutoTransfer(mode: AutoTransfer) {}
     /** Priorité des commandes : téléphone (vrai) ou boîtier. */
-    fun setPhonePriority(on: Boolean) {}
     /** Géolocalisation des photos par le téléphone. */
     fun setGeotag(on: Boolean) {}
     /** Obturateur électronique réglé par l'appli à chaque connexion (bloc 0.13). */

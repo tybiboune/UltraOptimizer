@@ -29,7 +29,7 @@ import java.util.Locale
 
 /**
  * Outils, présentés comme le menu rapide : les séquences sont les tuiles du menu dépliées (choix, crans, départ),
- * puis préréglages, transfert et diagnostic avec les mêmes cellules. Retardateur et timelapse pour tous ; bracketing,
+ * puis préréglages et outils Pro avec les mêmes cellules (réglages de l'appli : page à part, bloc 12.5). Retardateur et timelapse pour tous ; bracketing,
  * pose longue et préréglages en mode Avancé ; le reste en Pro.
  */
 @Composable
@@ -43,15 +43,6 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
             tiles.forEach { TileDetail(it, columns = 4, veil = ZVeil, modifier = Modifier.padding(bottom = 6.dp)) }
         }
         if (ui.level == UiLevel.PRO) ProTools(ui, actions)
-        ZSection(stringResource(R.string.control_priority)) {
-            ZChoices(listOf(
-                MenuOption(stringResource(R.string.control_phone), ui.phonePriority) { actions.setPhonePriority(true) },
-                MenuOption(stringResource(R.string.control_camera), !ui.phonePriority) { actions.setPhonePriority(false) },
-            ))
-            val refused = ui.connected && ui.phonePriority && ui.control == null
-            ZNote(stringResource(when { refused -> R.string.control_refused; ui.phonePriority -> R.string.control_phone_hint; else -> R.string.control_camera_hint }),
-                error = refused)
-        }
         ZSection(stringResource(R.string.shutter_type)) {
             ZChoices(listOf(
                 MenuOption(stringResource(R.string.shutter_elec), ui.electronicShutter) { actions.setElectronicShutter(true) },
@@ -59,18 +50,6 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
             ))
             ZNote(stringResource(R.string.shutter_elec_help))
         }
-        ZSection(stringResource(R.string.auto_transfer_phone)) {
-            AutoTransferSelector(ui.autoTransfer, actions::setAutoTransfer)
-            ui.studio?.let { StudioTakesOver(it.session) }
-        }
-        ZSection(stringResource(R.string.geotag)) {
-            ZChoices(listOf(
-                MenuOption(stringResource(R.string.geotag_off), !ui.geotag) { actions.setGeotag(false) },
-                MenuOption(stringResource(R.string.geotag_on), ui.geotag) { actions.setGeotag(true) },
-            ))
-            ZNote(stringResource(R.string.geotag_help))
-        }
-        DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO })
     }
 }
 
@@ -80,7 +59,7 @@ internal fun StudioTakesOver(session: String) = ZNote(stringResource(R.string.st
 
 @Composable
 fun AutoTransferSelector(mode: AutoTransfer, onChange: (AutoTransfer) -> Unit) = ZChoices(AutoTransfer.entries.map { m ->
-    MenuOption(stringResource(when (m) { AutoTransfer.OFF -> R.string.transfer_off; AutoTransfer.JPEG -> R.string.transfer_jpeg; AutoTransfer.ALL -> R.string.transfer_all }), m == mode) { onChange(m) }
+    MenuOption(stringResource(when (m) { AutoTransfer.OFF -> R.string.transfer_off; AutoTransfer.JPEG_SMALL -> R.string.transfer_jpeg_small; AutoTransfer.JPEG -> R.string.transfer_jpeg; AutoTransfer.ALL -> R.string.transfer_all }), m == mode) { onChange(m) }
 }, columns = 3)
 
 @Composable
@@ -129,10 +108,38 @@ private fun ReadySection(ui: CameraUi, actions: CameraActions) = ZSection(string
     }
 }
 
+/**
+ * Réglages de l'appli (bloc 12.5), page à part des Outils : niveau d'interface, géolocalisation, diagnostic (avec le
+ * Bluetooth en Pro), mise à jour, à propos.
+ */
+@Composable
+fun AppSettingsContent(ui: CameraUi, actions: CameraActions) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    ZSection(stringResource(R.string.ui_level)) {
+        ZChoices(UiLevel.entries.map { l -> MenuOption(stringResource(l.label), l == ui.level) { if (l != ui.level) actions.setLevel(l) } }, columns = 3)
+    }
+    ZSection(stringResource(R.string.geotag)) {
+        ZChoices(listOf(
+            MenuOption(stringResource(R.string.geotag_off), !ui.geotag) { actions.setGeotag(false) },
+            MenuOption(stringResource(R.string.geotag_on), ui.geotag) { actions.setGeotag(true) },
+        ))
+        ZNote(stringResource(R.string.geotag_help))
+    }
+    DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO })
+    val d = ui.diagnostic
+    ZSection(stringResource(R.string.update)) {
+        ZButtons {
+            ZButton(stringResource(if (d.checkingUpdate) R.string.update_checking else R.string.update_check), actions::checkUpdate, Modifier.weight(1f), enabled = !d.checkingUpdate)
+            d.updateUrl?.let { url -> ZButton(stringResource(R.string.update_download), { actions.openUrl(url) }, Modifier.weight(1f), primary = true) }
+        }
+        d.update?.let { ZNote(it) }
+    }
+    ZSection(stringResource(R.string.about)) { ZNote(stringResource(R.string.about_text, d.version), Modifier.testTag("about")) }
+}
+
 /** Diagnostic (tous niveaux) : taux de sessions sans plantage, rapports locaux, avis ; en Pro, l'outil Bluetooth (bloc 11.5). */
 @Composable
 fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolean = false, ble: BleUi? = null) = ZSection(stringResource(R.string.diagnostic)) {
-    ZNote(stringResource(R.string.diag_version, d.version))
     ZNote(stringResource(R.string.diag_stats, d.sessions, d.crashes, String.format(Locale.ROOT, "%.1f", d.crashFreeRate)))
     if (d.reports > 0) ZNote(pluralStringResource(R.plurals.diag_reports, d.reports, d.reports), error = true)
     ZButtons {
@@ -140,11 +147,6 @@ fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolea
         if (d.reports > 0) ZButton(stringResource(R.string.diag_clear), actions::clearDiagnostic, Modifier.weight(1f))
         ZButton(stringResource(R.string.feedback), actions::sendFeedback, Modifier.weight(1f))
     }
-    ZButtons {
-        ZButton(stringResource(if (d.checkingUpdate) R.string.update_checking else R.string.update_check), actions::checkUpdate, Modifier.weight(1f), enabled = !d.checkingUpdate)
-        d.updateUrl?.let { url -> ZButton(stringResource(R.string.update_download), { actions.openUrl(url) }, Modifier.weight(1f), primary = true) }
-    }
-    d.update?.let { ZNote(it) }
     ProbeBlock(d, actions, connected)
     if (ble != null) {
         var showBle by rememberSaveable { mutableStateOf(false) }

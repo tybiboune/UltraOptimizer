@@ -287,7 +287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, foundCameras = l.found?.filter { f -> p.cameras.none { it.host == f.host } }, searchingCameras = l.searching, groupSkewMs = l.groupSkewMs, lutName = p.lutName,
-            diagnostic = fin.first, ble = fin.second, phonePriority = s.phonePriority, control = fin.third, geotag = s.geotag,
+            diagnostic = fin.first, ble = fin.second, control = fin.third, geotag = s.geotag,
             electronicShutter = s.electronicShutter, timerLeft = l.timerLeft, viewAsleep = l.viewAsleep,
             sceneEv = l.histogram?.let { dev.zremote.camera.BracketSetup.sceneEv(it) }, stackPreview = l.stackPreview, isoTest = l.isoTest,
         )
@@ -415,13 +415,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         viewModelScope.launch {
             session.transfers.items.map { l -> l.count { it.state == TransferState.DONE } }.distinctUntilChanged().collect { if (it > 0) reloadAlbum() }
         }
-        // Priorité au téléphone demandée mais refusée (ou inconnue) du boîtier : le dire une fois par connexion
+        // Nouvelle connexion
         viewModelScope.launch {
             controller.state.filterIsInstance<ControllerState.Connected>().distinctUntilChanged { a, b -> a.session == b.session }.collect {
                 // Nouvelle connexion : les numéros d'objet peuvent avoir changé, la galerie est relue
                 galleryInfos.value = emptyMap(); sessionShots.value = emptyList(); sessionSince.clear()
                 if (screen.value == Screen.GALLERY) refresh()
-                if (session.settings.value.phonePriority && controller.control.value == null) _messages.tryEmit(str(R.string.control_refused))
             }
         }
         viewModelScope.launch {
@@ -3267,7 +3266,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun setAutoTransfer(mode: AutoTransfer) = session.updateSettings { it.copy(autoTransfer = mode) }
 
-    override fun setPhonePriority(on: Boolean) = session.updateSettings { it.copy(phonePriority = on) }
 
     override fun setGeotag(on: Boolean) {
         if (on && !PhoneLocation.granted(getApplication())) {

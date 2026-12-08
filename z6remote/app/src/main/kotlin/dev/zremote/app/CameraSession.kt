@@ -74,8 +74,6 @@ data class Settings(
     val routerMode: Boolean = false,
     val handling: Handling = Handling(),
     val looks: LookState = LookState(),
-    /** Priorité des commandes au téléphone (ChangeCameraMode) ; sinon le boîtier garde la main. */
-    val phonePriority: Boolean = true,
     /** Position du téléphone inscrite dans les JPEG enregistrés sur le téléphone. */
     val geotag: Boolean = false,
     /** Obturateur électronique réglé par l'appli à chaque connexion (bloc 0.13) ; sinon le boîtier garde le sien. */
@@ -126,7 +124,6 @@ class CameraSession(private val app: Application) {
                     e.split('=').takeIf { it.size == 2 }?.let { (id, h) -> h.toFloatOrNull()?.let { id to it } }
                 }?.toMap() ?: emptyMap(),
             ),
-            phonePriority = prefs.getBoolean("phonePriority", true),
             geotag = prefs.getBoolean("geotag", false),
             electronicShutter = prefs.getBoolean("electronicShutter", true),
             cameraTimer = prefs.getInt("cameraTimer", -1).takeIf { it >= 0 }?.let { it == 1 },
@@ -137,14 +134,12 @@ class CameraSession(private val app: Application) {
         prefs.getString(key, null)?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: def
 
     fun updateSettings(f: (Settings) -> Settings) {
-        val before = settings.value.phonePriority
         val s = settings.updateAndGet(f)
-        if (s.phonePriority != before) scope.launch { runCatching { controller.setHostControl(s.phonePriority) } }
         prefs.edit {
             putString("ssid", s.ssid); putString("host", s.host); putString("level", s.level.name)
             putString("autoTransfer", s.autoTransfer.name); putBoolean("histogram", s.histogram)
             putString("peaking", s.peaking?.name); putBoolean("zebra", s.zebra); putBoolean("falseColor", s.falseColor)
-            putBoolean("routerMode", s.routerMode); remove("immersive"); putBoolean("phonePriority", s.phonePriority); putBoolean("geotag", s.geotag); putBoolean("electronicShutter", s.electronicShutter)
+            putBoolean("routerMode", s.routerMode); remove("immersive"); remove("phonePriority"); putBoolean("geotag", s.geotag); putBoolean("electronicShutter", s.electronicShutter)
             putInt("cameraTimer", s.cameraTimer?.let { if (it) 1 else 0 } ?: -1)
             putString("grid", s.handling.grid.name); putString("touch", s.handling.touch.name); putString("voice", s.handling.voice.name)
             putString("favorites", s.handling.favorites?.joinToString(","))
@@ -194,7 +189,6 @@ class CameraSession(private val app: Application) {
     /** Réglages changés par la série en cours, ou laissés par une série interrompue (bloc 0.7). */
     val journal = dev.zremote.camera.SettingsJournal(java.io.File(app.filesDir, "series-journal.txt"))
     val controller = CameraController(scope, ::openClient, ReconnectPolicy(standbyDelayMs = 5_000)).also { c ->
-        c.hostControl = settings.value.phonePriority // avant toute connexion : pas de course avec la première session
         c.journal = journal
     }
     /**
@@ -264,6 +258,7 @@ class CameraSession(private val app: Application) {
     val transferLog = TransferLog(java.io.File(app.filesDir, "transfers.json"))
     val transfers = TransferManager(scope, controller, MediaStoreSink(app)).also { t ->
         t.auto = settings.value.autoTransfer
+        t.shrink = JpegShrink(app.cacheDir)::shrink
         t.onStored = { h, info, loc -> if (loc != null) transferLog.add(TransferLog.Entry(h, info.filename, info.compressedSize, loc)) }
     }
     val presets = PresetStore(app)

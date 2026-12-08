@@ -24,6 +24,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,10 +122,17 @@ class CameraController(
     @Volatile internal var stackLog: List<String> = emptyList()
 
     /**
-     * Priorité des commandes voulue : vrai, le téléphone pilote (le boîtier rend ses réglages modifiables à distance) ;
-     * faux, les commandes du boîtier gardent la main. Appliquée à chaque connexion ; [setHostControl] l'applique aussitôt.
+     * Priorité des commandes automatique (bloc 12.1) : le boîtier garde ses molettes ; l'appli prend la priorité quand
+     * elle impose un réglage (écriture, série) et la rend [controlLingerMs] après le dernier, hors série. Faux : le
+     * téléphone la garde tant qu'il est connecté. À régler avant la connexion.
      */
-    @Volatile var hostControl: Boolean = true
+    @Volatile var autoControl: Boolean = true
+    /** Délai avant de rendre la priorité au boîtier après le dernier réglage imposé (ms). */
+    @Volatile var controlLingerMs: Long = CONTROL_LINGER_MS
+    /** Réglages modifiables quand le téléphone a la priorité (relevés à la connexion) : montrés modifiables quand le boîtier l'a. */
+    @Volatile private var hostWritable: Set<Int> = emptySet()
+    private val controlLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var controlGen = 0L
     private val _control = MutableStateFlow<Boolean?>(null)
     /** Priorité obtenue du boîtier : vrai = téléphone, faux = boîtier, null = pas de bascule possible (opération absente ou refusée). */
     val control: StateFlow<Boolean?> = _control.asStateFlow()
@@ -143,7 +151,7 @@ class CameraController(
             appendLine("${i.manufacturer} ${i.model} ${i.deviceVersion} (ext ${i.vendorExtensionId}/${i.vendorExtensionVersion})")
             appendLine("Opérations : " + i.operationsSupported.sorted().joinToString(" ") { hex(it) })
         }
-        appendLine("Priorité : voulue ${if (hostControl) "téléphone" else "boîtier"}, obtenue ${_control.value ?: "aucune"}")
+        appendLine("Priorité : ${if (autoControl) "automatique" else "téléphone"}, actuelle ${_control.value ?: "aucune"}")
         val p = _properties.value
         (st as? ControllerState.Connected)?.let { c ->
             appendLine("Réglages annoncés : " + c.info.devicePropertiesSupported.sorted().joinToString(" ") { hex(it) })
@@ -168,17 +176,42 @@ class CameraController(
         lastSpace?.let { appendLine("Cadre AF : " + (lastHeader?.let(AfFrame::parse) ?: "-")) }
     }
 
-    /** Change la priorité des commandes ; connecté, elle s'applique aussitôt et les réglages sont relus (modifiables ou non). */
-    suspend fun setHostControl(on: Boolean) {
-        hostControl = on
-        val cam = camera ?: return
-        applyControl(cam)
-        loadProperties(cam)
+    /** Connexion : priorité prise pour lire les réglages tels que le téléphone peut les changer ; null si le boîtier refuse. */
+    private suspend fun applyControl(cam: NikonCamera) {
+        hostWritable = emptySet()
+        _control.value = if (runCatching { cam.changeCameraMode(true) }.getOrDefault(false)) true else null
     }
 
-    private suspend fun applyControl(cam: NikonCamera) {
-        _control.value = runCatching { cam.changeCameraMode(hostControl) }.getOrDefault(false).let { ok -> if (ok) hostControl else null }
+    /** Après la lecture des réglages à la connexion : en automatique, la priorité revient aussitôt au boîtier. */
+    private suspend fun settleControl(cam: NikonCamera) {
+        if (!autoControl || _control.value != true) return
+        hostWritable = _properties.value.filterValues { it.writable }.keys
+        if (runCatching { cam.changeCameraMode(false) }.getOrDefault(false)) _control.value = false
     }
+
+    /** Un réglage va être imposé : la priorité passe au téléphone (si le boîtier l'avait). */
+    private suspend fun takeControl(cam: NikonCamera) = controlLock.withLock {
+        controlGen++
+        if (_control.value == false && runCatching { cam.changeCameraMode(true) }.getOrDefault(false)) _control.value = true
+    }
+
+    /** Priorité rendue au boîtier [controlLingerMs] après le dernier réglage imposé, sauf série en cours ou réglage plus récent. */
+    private fun scheduleRelease() {
+        if (!autoControl || seriesActive || _control.value != true) return
+        val gen = controlGen
+        scope.launch {
+            delay(controlLingerMs)
+            controlLock.withLock {
+                val cam = camera ?: return@withLock
+                if (gen == controlGen && !seriesActive && _control.value == true &&
+                    runCatching { cam.changeCameraMode(false) }.getOrDefault(false)) _control.value = false
+            }
+        }
+    }
+
+    /** Réglage tel que montré : modifiable s'il l'est quand le téléphone a la priorité (elle sera prise à l'écriture). */
+    private fun shown(d: DevicePropDesc): DevicePropDesc =
+        if (!d.writable && autoControl && d.code in hostWritable) d.copy(writable = true) else d
 
     /** Code de la vitesse d'obturation : propriété Nikon si disponible, sinon standard. */
     val shutterCode: Int? get() = SHUTTER_CODES.firstOrNull { it in _properties.value }
@@ -221,6 +254,7 @@ class CameraController(
                 val info = cam.open()
                 applyControl(cam)
                 loadProperties(cam)
+                settleControl(cam)
                 camera = cam
                 everConnected = true
                 attempt = 0
@@ -317,7 +351,7 @@ class CameraController(
             (if (cam.supports(NikonOp.GET_VENDOR_CODES)) runCatching { cam.vendorCodes() }.getOrDefault(emptyList()) else emptyList())
         val refused = mutableMapOf<Int, String>()
         val loaded = propertyCodes.distinct()
-            .mapNotNull { code -> runCatching { cam.propDesc(code) }.onFailure { refused[code] = failure(it) }.getOrNull()?.let { code to (it to propClock.incrementAndGet()) } }
+            .mapNotNull { code -> runCatching { shown(cam.propDesc(code)) }.onFailure { refused[code] = failure(it) }.getOrNull()?.let { code to (it to propClock.incrementAndGet()) } }
             .toMap()
         // Un réglage relu après (écriture, événement) garde sa valeur plus récente
         synchronized(propGen) {
@@ -344,7 +378,7 @@ class CameraController(
     private val propGen = HashMap<Int, Long>()
 
     private suspend fun refresh(cam: NikonCamera, code: Int) {
-        val d = cam.propDesc(code)
+        val d = shown(cam.propDesc(code))
         val g = propClock.incrementAndGet()
         synchronized(propGen) {
             if (g > (propGen[code] ?: 0L)) { propGen[code] = g; _properties.update { it + (code to d) } }
@@ -365,7 +399,7 @@ class CameraController(
     fun beginSeries() { seriesActive = true }
 
     /** Fin d'une série : les réglages notés sont rétablis ([restoreJournal]) ; rend leurs libellés. */
-    suspend fun endSeries(): List<String> { seriesActive = false; return restoreJournal() }
+    suspend fun endSeries(): List<String> { seriesActive = false; return restoreJournal().also { scheduleRelease() } }
 
     /**
      * Rétablit les réglages du journal, du dernier changé au premier (le mode en dernier : il recharge tout). Ce qui
@@ -395,9 +429,14 @@ class CameraController(
         val cam = cam()
         val d = _properties.value[code] ?: cam.propDesc(code)
         if (seriesActive && d.current != value) journal?.record((_state.value as? ControllerState.Connected)?.info?.serialNumber.orEmpty(), code, d.current)
-        val applied = cam.setProp(code, d.dataType, value)
-        if (code == Prop.EXPOSURE_PROGRAM_MODE) loadProperties(cam) else refresh(cam, code)
-        return applied
+        takeControl(cam)
+        try {
+            val applied = cam.setProp(code, d.dataType, value)
+            if (code == Prop.EXPOSURE_PROGRAM_MODE) loadProperties(cam) else refresh(cam, code)
+            return applied
+        } finally {
+            scheduleRelease()
+        }
     }
 
     /** Avance d'un ou plusieurs crans ; null si en butée, en lecture seule ou non pas-à-pas. */
@@ -1003,6 +1042,8 @@ class CameraController(
         const val RAW_ONLY = 7L
         const val RAW_JPEG_FINE = 0x0CL
         val SHUTTER_CODES = listOf(NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME)
+        /** Priorité rendue au boîtier ce délai après le dernier réglage imposé (ms) : quelques réglages à la suite sans bascule. */
+        const val CONTROL_LINGER_MS = 8_000L
         /**
          * Codes libgphoto2 des Z récents, lus pour le rapport (valeurs à relever sur Z6 III avant d'en faire des tuiles) :
          * SilentMode 0x1D011, type d'obturateur 0xD20D, AF sans sujet détecté 0x1D014, zones larges C1/C2 0x1D046/7,

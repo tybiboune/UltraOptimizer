@@ -204,6 +204,9 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 12.3 Ce réglage **seulement dans la galerie** (onglet Carte).
 - 12.4 Géolocalisation : **position envoyée aussi au boîtier** si le Z6 III l'accepte par la liaison de l'appli (fichiers
   de la carte, NEF compris) ; sinon JPEG du téléphone seulement.
+  *État (déc. 2026) : repli. Aucune commande PTP connue (Nikon, libgphoto2) n'envoie de position au boîtier par la
+  liaison Wi-Fi ; Nikon la passe par SnapBridge en Bluetooth. La position est inscrite dans les JPEG enregistrés sur le
+  téléphone ; les fichiers de la carte ne sont pas modifiés.*
 - 12.5 **Pages séparées** : « Outils » = prise de vue et réglages prêts ; « Réglages de l'appli » = niveau,
   géolocalisation, diagnostic (avec le Bluetooth), mise à jour, à propos.
 

@@ -265,26 +265,30 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
 }
 
 /**
- * Outils, en page entière par-dessus la visée : séquences, préréglages, transfert, diagnostic, et le niveau
- * d'interface, qui filtre le contenu du menu rapide. Retour : la croix ou le geste système.
+ * Outils, en page entière par-dessus la visée : prise de vue et réglages prêts. La roue dentée ouvre la page des
+ * réglages de l'appli (niveau d'interface, géolocalisation, diagnostic, mise à jour, à propos : bloc 12.5) ; retour :
+ * la flèche ou le geste système. Fermeture : la croix.
  */
 @Composable
 private fun ToolsPage(ui: CameraUi, actions: CameraActions, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
-    Surface(Modifier.fillMaxSize().testTag("tools"), color = Color.Black, contentColor = MaterialTheme.colorScheme.onSurface) {
+    var settings by rememberSaveable { mutableStateOf(false) }
+    BackHandler { if (settings) settings = false else onClose() }
+    Surface(Modifier.fillMaxSize().testTag(if (settings) "app-settings" else "tools"), color = Color.Black, contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.tools), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    GlassIcon(ZIcons.Gallery, stringResource(R.string.gallery), actions::openGallery)
-                    GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
+                    if (settings) GlassIcon(ZIcons.Back, stringResource(R.string.back), { settings = false })
+                    Text(stringResource(if (settings) R.string.app_settings else R.string.tools), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (!settings) {
+                        GlassIcon(ZIcons.Gallery, stringResource(R.string.gallery), actions::openGallery)
+                        GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
+                        GlassIcon(ZIcons.Settings, stringResource(R.string.app_settings), { settings = true })
+                    }
                     GlassIcon(ZIcons.Close, stringResource(R.string.close), onClose)
                 }
-                ZSection(stringResource(R.string.ui_level), Modifier.padding(horizontal = 12.dp)) {
-                    ZChoices(UiLevel.entries.map { l -> MenuOption(stringResource(l.label), l == ui.level) { if (l != ui.level) actions.setLevel(l) } }, columns = 3)
-                }
-                ToolsContent(ui, actions, scroll = false, onStarted = onClose)
+                if (settings) AppSettingsContent(ui, actions)
+                else ToolsContent(ui, actions, scroll = false, onStarted = onClose)
                 Spacer(Modifier.height(32.dp))
             }
         }

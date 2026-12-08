@@ -237,8 +237,8 @@
     <string name="size_kb">%1$d Ko</string>
     <string name="size_b">%1$d o</string>
     <string name="self_timer">Retardateur</string>
-    <string name="auto_transfer_phone">Transfert automatique vers le téléphone</string>
     <string name="transfer_off">Non</string>
+    <string name="transfer_jpeg_small">JPEG réduit</string>
     <string name="transfer_jpeg">JPEG</string>
     <string name="transfer_all">Tout</string>
     <string name="timelapse">Timelapse (intervalomètre)</string>
@@ -373,7 +373,6 @@
     <string name="ble_device">%1$s · %2$d dBm</string>
     <string name="unknown_name">(sans nom)</string>
     <string name="diagnostic">Diagnostic</string>
-    <string name="diag_version">Version %1$s</string>
     <string name="diag_stats" tools:ignore="PluralsCandidate">Sessions : %1$d · plantages : %2$d · sans plantage : %3$s %%</string>
     <string name="diag_share">Partager le rapport</string>
     <string name="diag_clear">Effacer</string>
@@ -482,12 +481,6 @@
     <string name="look_review_hint">Changer de look après coup : l\'original est gardé, rien n\'est perdu.</string>
     <string name="look_review_save">Enregistrer cette version</string>
     <string name="viewer_original">Original</string>
-    <string name="control_priority">Priorité des commandes</string>
-    <string name="control_phone">Téléphone</string>
-    <string name="control_camera">Boîtier</string>
-    <string name="control_phone_hint">Les réglages se pilotent depuis le téléphone ; les commandes du boîtier peuvent être verrouillées pendant ce temps. Le mode d\'exposition (P, S, A, M) peut rester fixé par la molette.</string>
-    <string name="control_camera_hint">Le boîtier garde ses commandes ; certains réglages ne se changent alors que sur lui.</string>
-    <string name="control_refused">Le boîtier n\'a pas cédé la priorité au téléphone : les réglages tenus par ses molettes ne se changent que sur lui.</string>
     <string name="viewer_add_look">Ajouter un look</string>
     <string name="viewer_add_look_short">+ Look</string>
     <string name="viewer_photo_version">Photo %1$d sur %2$d · %3$s</string>
@@ -978,6 +971,11 @@
     <string name="restore_line">%1$s : %2$s → %3$s</string>
     <string name="studio_sessions">Séances Studio (Téléchargements/ZRemote)</string>
     <string name="studio_open_badge">ouverte</string>
+    <string name="app_settings">Réglages de l\'appli</string>
+    <string name="back">Retour</string>
+    <string name="update">Mise à jour</string>
+    <string name="about">À propos</string>
+    <string name="about_text">ZRemote %1$s — télécommande Wi-Fi du Nikon Z6 III.</string>
     <string name="cameras_search">Chercher les boîtiers sur le réseau</string>
     <string name="cameras_searching">Recherche…</string>
     <string name="cameras_none_found">Aucun autre boîtier annoncé sur ce réseau (saisissez son adresse ci-dessous).</string>

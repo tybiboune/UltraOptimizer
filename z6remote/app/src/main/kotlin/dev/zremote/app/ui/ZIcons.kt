@@ -65,6 +65,17 @@ object ZIcons {
         circle(9f, 7f, 2f); circle(15f, 12f, 2f); circle(8f, 17f, 2f)
     }
 
+    /** Réglages de l'appli : roue dentée (bloc 12.5). */
+    val Settings = icon("settings") {
+        circle(12f, 12f, 3f)
+        for (k in 0 until 8) {
+            val a = k * Math.PI / 4
+            val c = kotlin.math.cos(a).toFloat(); val s = kotlin.math.sin(a).toFloat()
+            moveTo(12f + 6f * c, 12f + 6f * s); lineTo(12f + 9f * c, 12f + 9f * s)
+        }
+        circle(12f, 12f, 6f)
+    }
+
     /** Télécharger : flèche vers un plateau. */
     val Download = icon("download") {
         moveTo(12f, 4f); lineTo(12f, 15f); moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f); moveTo(5f, 19.5f); lineTo(19f, 19.5f)

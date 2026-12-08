@@ -237,8 +237,8 @@
     <string name="size_kb">%1$d KB</string>
     <string name="size_b">%1$d B</string>
     <string name="self_timer">Self-timer</string>
-    <string name="auto_transfer_phone">Automatic transfer to the phone</string>
     <string name="transfer_off">No</string>
+    <string name="transfer_jpeg_small">Small JPEG</string>
     <string name="transfer_jpeg">JPEG</string>
     <string name="transfer_all">All</string>
     <string name="timelapse">Time-lapse (intervalometer)</string>
@@ -373,7 +373,6 @@
     <string name="ble_device">%1$s · %2$d dBm</string>
     <string name="unknown_name">(unnamed)</string>
     <string name="diagnostic">Diagnostics</string>
-    <string name="diag_version">Version %1$s</string>
     <string name="diag_stats" tools:ignore="PluralsCandidate">Sessions: %1$d · crashes: %2$d · crash-free: %3$s %%</string>
     <string name="diag_share">Share report</string>
     <string name="diag_clear">Clear</string>
@@ -482,12 +481,6 @@
     <string name="look_review_hint">Change the look afterwards: the original is kept, nothing is lost.</string>
     <string name="look_review_save">Save this version</string>
     <string name="viewer_original">Original</string>
-    <string name="control_priority">Control priority</string>
-    <string name="control_phone">Phone</string>
-    <string name="control_camera">Camera</string>
-    <string name="control_phone_hint">Settings are driven from the phone; the camera\'s own controls may be locked meanwhile. The exposure mode (P, S, A, M) can stay set by the mode dial.</string>
-    <string name="control_camera_hint">The camera keeps its controls; some settings can then only be changed on it.</string>
-    <string name="control_refused">The camera did not hand control over to the phone: settings held by its dials can only be changed on it.</string>
     <string name="viewer_add_look">Add a look</string>
     <string name="viewer_add_look_short">+ Look</string>
     <string name="viewer_photo_version">Photo %1$d of %2$d · %3$s</string>
@@ -978,6 +971,11 @@
     <string name="restore_line">%1$s: %2$s → %3$s</string>
     <string name="studio_sessions">Studio sessions (Downloads/ZRemote)</string>
     <string name="studio_open_badge">open</string>
+    <string name="app_settings">App settings</string>
+    <string name="back">Back</string>
+    <string name="update">Update</string>
+    <string name="about">About</string>
+    <string name="about_text">ZRemote %1$s — Wi-Fi remote for the Nikon Z6 III.</string>
     <string name="cameras_search">Search the network for cameras</string>
     <string name="cameras_searching">Searching…</string>
     <string name="cameras_none_found">No other camera announced on this network (enter its address below).</string>
