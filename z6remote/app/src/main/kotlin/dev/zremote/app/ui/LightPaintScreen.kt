@@ -414,9 +414,7 @@ private fun LpTestSection(lp: LightPaintUi, camera: CameraUi, actions: CameraAct
     if (asking) ZConfirm(stringResource(R.string.lp_test_title), stringResource(R.string.lp_test_go), { asking = false; actions.lpTestShot() },
         { asking = false }, stringResource(R.string.cancel_action)) {
         Text(stringResource(R.string.lp_test_explain, dev.zremote.camera.LightTrace.TEST_S) +
-            (if (lp.brush.on) "
-
-" + stringResource(R.string.lp_test_wave_phone) else ""), Modifier.testTag("lp-test-explain"))
+            (if (lp.brush.on) "\n\n" + stringResource(R.string.lp_test_wave_phone) else ""), Modifier.testTag("lp-test-explain"))
     }
 }
 
