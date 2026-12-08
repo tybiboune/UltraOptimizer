@@ -1726,6 +1726,105 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun lpScene(sceneM: Double) = lpUpdate { it.copy(sceneM = sceneM) }
 
+    private var lpPlaceJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Calage par la visée (bloc 8.1) : la torche du téléphone s'allume (dos vers l'appareil), et chaque image de visée
+     * la repère ; l'écran, tourné vers le peintre, montre où elle est par rapport au départ de la figure.
+     */
+    override fun lpPlacing(on: Boolean) {
+        lpPlaceJob?.cancel(); lpPlaceJob = null
+        torch(on)
+        lpUpdate { it.copy(placing = on, spot = null) }
+        if (!on) return
+        lpPlaceJob = viewModelScope.launch {
+            var src: Bitmap? = null
+            while (true) {
+                delay(80)
+                val b = lastLive ?: continue
+                if (b === src) continue
+                src = b
+                val spot = withContext(Dispatchers.Default) { LookImaging.luma(b)?.let(dev.zremote.camera.TorchSpot::find) }
+                lpUpdate { if (it.spot == spot) it else it.copy(spot = spot) }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        if (lpPlaceJob != null) torch(false)   // la torche ne reste pas allumée après l'appli
+        super.onCleared()
+    }
+
+    /** Torche du téléphone (flash du dos) ; sans flash ou occupée : rien. */
+    private fun torch(on: Boolean) {
+        runCatching {
+            val cm = getApplication<Application>().getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return
+            val id = cm.cameraIdList.firstOrNull { id ->
+                val c = cm.getCameraCharacteristics(id)
+                c.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    c.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+            } ?: return
+            cm.setTorchMode(id, on)
+        }
+    }
+
+    /**
+     * Vue test (bloc 8.2) : une pose de [dev.zremote.camera.LightTrace.TEST_S] s aux réglages du pinceau, un bip à
+     * l'ouverture ; la trace est mesurée sur l'aperçu de la photo, et l'ISO puis l'ouverture ajustées.
+     */
+    override fun lpTestShot() {
+        val lp = local.value.lightPaint ?: return
+        if (lp.run != null || lp.testing) return
+        val title = str(R.string.lp_test_title)
+        startSequence(title) { update ->
+            val handles = java.util.Collections.synchronizedList(mutableListOf<Int>())
+            val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la prise
+                controller.notices.collect { n -> if (n is dev.zremote.camera.CameraNotice.ObjectAdded) handles += n.handle }
+            }
+            lpUpdate { it.copy(testing = true, testNote = null) }
+            try {
+                update(SequenceStatus.Running(title, str(R.string.lp_test_running), 0, 1))
+                controller.lightPaintFrames(dev.zremote.camera.LightTrace.TEST_S.toDouble(), lp.iso, lp.fNumber, onOpen = { _, _ -> beep() }) { it < 1 }
+                delay(1_500)   // vue annoncée
+            } finally {
+                watch.cancel()
+                lpUpdate { it.copy(testing = false) }
+            }
+            val bmp = synchronized(handles) { handles.toList() }.firstNotNullOfOrNull { preview(it) }?.asAndroidBitmap()
+            val stats = bmp?.let { b -> withContext(Dispatchers.Default) { LookImaging.luma(b)?.let(dev.zremote.camera.LightTrace::measure) } }
+            val note = when {
+                bmp == null -> str(R.string.lp_test_unread)
+                stats == null -> str(R.string.lp_test_none)
+                else -> {
+                    val ev = dev.zremote.camera.LightTrace.correction(stats)
+                    // Ouverture « du boîtier » : seul l'ISO change
+                    val fRef = lp.fNumber ?: controller.properties.value[dev.zremote.ptp.Prop.F_NUMBER]?.current
+                        ?.let { dev.zremote.camera.PropFormat.physical(dev.zremote.ptp.Prop.F_NUMBER, it) } ?: 8.0
+                    val (iso, f) = dev.zremote.camera.LpSetup.nearest(lp.iso, fRef, ev, dev.zremote.camera.LpSetup.ISOS,
+                        if (lp.fNumber == null) listOf(fRef) else dev.zremote.camera.LpSetup.APERTURES)
+                    val fText = if (f % 1.0 == 0.0) "${f.toInt()}" else "$f"
+                    when {
+                        iso == lp.iso && (lp.fNumber == null || f == lp.fNumber) -> str(if (kotlin.math.abs(ev) < 0.3) R.string.lp_test_ok else R.string.lp_test_limit)
+                        else -> {
+                            lpExposure(iso, if (lp.fNumber == null) null else f)
+                            str(if (ev > 0) R.string.lp_test_brighter else R.string.lp_test_darker, iso, fText)
+                        }
+                    }
+                }
+            }
+            lpUpdate { it.copy(testNote = note) }
+            note
+        }
+    }
+
+    private fun beep() {
+        runCatching {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 200)
+            viewModelScope.launch { delay(400); tone.release() }
+        }
+    }
+
     override fun lpDraw(drawing: dev.zremote.camera.LightDrawing) = lpUpdate { it.copy(drawing = drawing) }
 
     override fun lpSettings(pace: dev.zremote.camera.LpPace, durationS: Int, mirror: Boolean) =
@@ -2136,6 +2235,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun closeLightPainting() {
+        if (local.value.lightPaint?.placing == true) lpPlacing(false)
         stopLightPainting()
         local.update { it.copy(lightPaint = null) }
     }

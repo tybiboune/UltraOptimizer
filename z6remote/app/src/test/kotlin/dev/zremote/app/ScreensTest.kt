@@ -195,6 +195,8 @@ class ScreensTest {
         override fun startLightPainting(rehearsal: Boolean) { calls += if (rehearsal) "lp rehearse" else "lp shoot" }
         override fun lpExposure(iso: Int, fNumber: Double?) { calls += "lp exposure $iso $fNumber" }
         override fun lpScene(sceneM: Double) { calls += "lp scene $sceneM" }
+        override fun lpPlacing(on: Boolean) { calls += "lp placing $on" }
+        override fun lpTestShot() { calls += "lp test" }
         override fun lpFollow(on: Boolean, level: Int) { calls += "lp follow $on $level" }
         override fun lpFollowUnavailable() { calls += "lp follow unavailable" }
         override fun lpLiveBack(on: Boolean) { calls += "lp live $on" }
@@ -1078,6 +1080,33 @@ class ScreensTest {
         compose.onNodeWithTag("lp-ambient").performScrollTo().assertTextContains("Fond trop clair", substring = true)
         compose.onNodeWithText("Régler ISO 100, f/16").performScrollTo().performClick()
         assertEquals(listOf("lp scene 3.0", "lp exposure 100 16.0"), rec.calls)
+    }
+
+    /** Pinceau lumineux : calage par la visée (torche repérée loin du départ, puis dessus), vue test expliquée puis lancée. */
+    @Test
+    fun pinceauLumineuxCalageEtVueTest() {
+        val rec = Recorder()
+        val heart = dev.zremote.camera.LightDrawing.preset(dev.zremote.camera.LpPreset.HEART, 640f / 426)
+        val base = dev.zremote.app.ui.LightPaintUi(brush = dev.zremote.app.ui.LpBrush(on = false), drawing = heart, frame = frame(), focal35 = 24.0)
+        var lp by mutableStateOf(base)
+        compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.ADVANCED).copy(frame = frame(), lightPaint = lp), rec) } }
+        compose.onNodeWithTag("lp-calibrate").performScrollTo().performClick()
+        compose.onNodeWithTag("lp-test").performScrollTo().performClick()
+        compose.onNodeWithTag("lp-test-explain").assertTextContains("Une pose de 4 s", substring = true)
+        compose.onNodeWithText("Lancer la vue test").performClick()
+        assertEquals(listOf("lp placing true", "lp test"), rec.calls)
+        // Calage : torche vue ailleurs, puis au départ de la figure
+        val start = heart.strokes.first().first()
+        lp = base.copy(placing = true, spot = 0.9f to 0.9f)
+        compose.onNodeWithTag("lp-placing-note").assertTextContains("Suivez les pointillés", substring = true)
+        lp = base.copy(placing = true, spot = start.x to start.y)
+        compose.onNodeWithTag("lp-placing-note").assertTextContains("Vous êtes au départ", substring = true)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/pinceau_calage.png")
+        compose.onNodeWithTag("lp-placing-done").performClick()
+        // Bilan de la vue test, sous le bouton
+        lp = base.copy(testNote = "Trace trop sombre : réglé à ISO 400, f/8.")
+        compose.onNodeWithTag("lp-test-note").performScrollTo().assertTextContains("ISO 400", substring = true)
+        assertEquals(listOf("lp placing true", "lp test", "lp placing false"), rec.calls)
     }
 
     /** Pinceau lumineux : dessin sur la visée figée (trait ajouté au doigt), répétition, pose. */

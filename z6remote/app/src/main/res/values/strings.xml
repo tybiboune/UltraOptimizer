@@ -954,6 +954,25 @@
     <string name="lp_ambient_ok">Background dark enough for this exposure (measured on the live view).</string>
     <string name="lp_ambient_bright">Background too bright for %1$s s: %2$s EV too much. Close the aperture or lower the ISO.</string>
     <string name="lp_ambient_fix">Set ISO %1$d, f/%2$s</string>
+    <string name="lp_place_calibrate">Find your spot (live view)</string>
+    <string name="lp_placing_title">Phone torch towards the camera (or your lamp lit): go to the orange circle, the start of the figure.</string>
+    <string name="lp_placing_unseen">Light not seen: point it at the camera.</string>
+    <string name="lp_placing_move">Follow the dotted line to the orange circle.</string>
+    <string name="lp_placing_there">You are at the start of the figure.</string>
+    <string name="lp_placing_no_live">No live view from the camera: the frozen view is shown.</string>
+    <string name="lp_placing_done">Done</string>
+    <string name="lp_test">Test shot</string>
+    <string name="lp_test_title">Test shot</string>
+    <string name="lp_test_go">Start the test shot</string>
+    <string name="lp_test_explain" tools:ignore="PluralsCandidate">A %1$d s exposure with these settings, started by a beep: draw a few lines with the light, at the usual distance and speed. The app measures the trace and adjusts ISO and aperture.</string>
+    <string name="lp_test_running">Test shot: draw a few lines with the light.</string>
+    <string name="lp_test_wave_phone">Screen towards the camera: draw a few lines with the phone.</string>
+    <string name="lp_test_none">No light trace found on the test shot.</string>
+    <string name="lp_test_ok">Test shot: the trace is well exposed, settings kept.</string>
+    <string name="lp_test_limit">Test shot: the trace needs another setting, out of the app\'s range: change the light\'s power or distance.</string>
+    <string name="lp_test_brighter" tools:ignore="PluralsCandidate">Trace too dark: set to ISO %1$d, f/%2$s.</string>
+    <string name="lp_test_darker" tools:ignore="PluralsCandidate">Trace burnt: set to ISO %1$d, f/%2$s.</string>
+    <string name="lp_test_unread">Test shot not read back from the camera.</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

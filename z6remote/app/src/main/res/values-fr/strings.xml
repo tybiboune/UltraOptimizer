@@ -954,6 +954,25 @@
     <string name="lp_ambient_ok">Fond assez sombre pour cette pose (mesuré sur la visée).</string>
     <string name="lp_ambient_bright">Fond trop clair pour %1$s s : %2$s IL de trop. Fermez l\'ouverture ou baissez l\'ISO.</string>
     <string name="lp_ambient_fix">Régler ISO %1$d, f/%2$s</string>
+    <string name="lp_place_calibrate">Se placer (visée en direct)</string>
+    <string name="lp_placing_title">Torche du téléphone vers l\'appareil (ou votre lampe allumée) : allez au cercle orange, le départ de la figure.</string>
+    <string name="lp_placing_unseen">Lumière non vue : tournez-la vers l\'appareil.</string>
+    <string name="lp_placing_move">Suivez les pointillés jusqu\'au cercle orange.</string>
+    <string name="lp_placing_there">Vous êtes au départ de la figure.</string>
+    <string name="lp_placing_no_live">Pas de visée en direct du boîtier : vue figée affichée.</string>
+    <string name="lp_placing_done">Terminé</string>
+    <string name="lp_test">Vue test</string>
+    <string name="lp_test_title">Vue test</string>
+    <string name="lp_test_go">Lancer la vue test</string>
+    <string name="lp_test_explain" tools:ignore="PluralsCandidate">Une pose de %1$d s à ces réglages, ouverte par un bip : tracez quelques traits avec la lumière, à la distance et à la vitesse habituelles. L\'appli mesure la trace et ajuste ISO et ouverture.</string>
+    <string name="lp_test_running">Vue test : tracez quelques traits avec la lumière.</string>
+    <string name="lp_test_wave_phone">Écran vers l\'appareil : tracez quelques traits avec le téléphone.</string>
+    <string name="lp_test_none">Aucune trace de lumière sur la vue test.</string>
+    <string name="lp_test_ok">Vue test : trace bien exposée, réglages gardés.</string>
+    <string name="lp_test_limit">Vue test : la trace demande un autre réglage, hors de portée : changez la puissance ou la distance de la lumière.</string>
+    <string name="lp_test_brighter" tools:ignore="PluralsCandidate">Trace trop sombre : réglé à ISO %1$d, f/%2$s.</string>
+    <string name="lp_test_darker" tools:ignore="PluralsCandidate">Trace brûlée : réglé à ISO %1$d, f/%2$s.</string>
+    <string name="lp_test_unread">Vue test non relue sur le boîtier.</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

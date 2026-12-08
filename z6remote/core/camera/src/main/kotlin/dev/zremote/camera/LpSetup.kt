@@ -17,6 +17,10 @@ object LpSetup {
     /** Rayon du geste du pinceau-téléphone (m) : de l'épaule à la main, bras tendu. */
     private const val ARM_M = 0.6
 
+    /** Réglages proposés pour la pose : ISO, ouvertures. */
+    val ISOS = listOf(100, 200, 400, 800)
+    val APERTURES = listOf(5.6, 8.0, 11.0, 16.0)
+
     /** Tailles de figure proposées pour une autre lampe (m, dans la scène). */
     val SCENE_SIZES = listOf(1.0, 2.0, 3.0, 5.0)
 
@@ -57,6 +61,17 @@ object LpSetup {
     }
 
     /**
+     * Réglage le plus proche d'un écart de [ev] IL (positif : plus clair) parmi [isos] et [apertures], au quart d'IL près ;
+     * à égalité, celui qui change le moins l'ouverture.
+     */
+    fun nearest(iso: Int, fNumber: Double, ev: Double, isos: List<Int>, apertures: List<Double>): Pair<Int, Double> {
+        fun e(i: Int, f: Double) = i / (f * f)
+        val target = e(iso, fNumber) * 2.0.pow(ev)
+        return isos.flatMap { i -> apertures.map { f -> i to f } }
+            .minWith(compareBy<Pair<Int, Double>> { Math.round(kotlin.math.abs(ln(e(it.first, it.second) / target) / ln(2.0)) * 4) }.thenBy { kotlin.math.abs(ln(it.second / fNumber)) })
+    }
+
+    /**
      * Réglage plus sombre de [ev] IL parmi [isos] et [apertures] : le plus clair qui suffit (fermer et baisser l'ISO se
      * valent), à égalité celui qui change le moins l'ouverture. Rien ne suffit : le plus sombre.
      */
@@ -67,5 +82,56 @@ object LpSetup {
         return all.filter { e(it.first, it.second) <= target }
             .maxWithOrNull(compareBy<Pair<Int, Double>> { e(it.first, it.second) }.thenBy { -kotlin.math.abs(ln(it.second / fNumber)) })
             ?: all.minBy { e(it.first, it.second) }
+    }
+}
+
+/**
+ * Calage du pinceau lumineux (bloc 8.1) : la torche du téléphone, tournée vers l'appareil, repérée dans la visée — le
+ * point le plus clair, petit et nettement au-dessus du reste de l'image.
+ */
+object TorchSpot {
+    /** Position (fractions du cadre) de la torche dans [img], ou null si rien ne la distingue. */
+    fun find(img: Luma): Pair<Float, Float>? {
+        val n = img.w * img.h
+        val hist = IntArray(256)
+        var top = 0
+        for (i in 0 until n) { val v = img.px[i].coerceIn(0, 255); hist[v]++; if (v > top) top = v }
+        var acc = 0; var median = 0
+        while (median < 255 && acc + hist[median] < n / 2) { acc += hist[median]; median++ }
+        if (top < 200 || top - median < 80) return null
+        val thr = top - 20
+        var sx = 0.0; var sy = 0.0; var count = 0
+        for (i in 0 until n) if (img.px[i] >= thr) { sx += i % img.w; sy += i / img.w; count++ }
+        if (count == 0 || count > n * 0.02) return null   // grande plage claire : une fenêtre, pas une torche
+        return ((sx / count + .5) / img.w).toFloat() to ((sy / count + .5) / img.h).toFloat()
+    }
+}
+
+/**
+ * Vue test du pinceau lumineux (bloc 8.2) : on agite la lumière quelques secondes, puis la trace est mesurée sur la
+ * photo — trop faible ou brûlée, l'écart (IL) à corriger par l'ISO et l'ouverture.
+ */
+object LightTrace {
+    /** Durée de la vue test (s). */
+    const val TEST_S = 4
+    /** [level] : niveau typique de la trace (90e centile, 0–255) ; [clipped] : part de la trace saturée. */
+    data class Stats(val level: Int, val clipped: Double)
+
+    /** Trace vue sur [img] (pixels nettement plus clairs que le fond), ou null s'il n'y en a pas. */
+    fun measure(img: Luma): Stats? {
+        val n = img.w * img.h
+        val sorted = img.px.copyOf(n).also { it.sort() }
+        val bg = sorted[n / 2]
+        val lit = sorted.filter { it > bg + 50 }
+        if (lit.size < maxOf(3, (n * 0.0005).toInt())) return null
+        return Stats(lit[(lit.size * 0.9).toInt().coerceAtMost(lit.size - 1)], lit.count { it >= 250 }.toDouble() / lit.size)
+    }
+
+    /** IL à ajouter (négatif : à retirer) pour une trace bien exposée. */
+    fun correction(s: Stats): Double = when {
+        s.clipped > 0.85 -> -2.0
+        s.clipped > 0.6 -> -1.0
+        s.level < 200 -> minOf(3.0, 2.2 * ln(220.0 / s.level.coerceAtLeast(1)) / ln(2.0))
+        else -> 0.0
     }
 }

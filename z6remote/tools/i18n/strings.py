@@ -1113,3 +1113,27 @@ S.update({
     "lp_ambient_bright": ("Background too bright for %1$s s: %2$s EV too much. Close the aperture or lower the ISO.", "Fond trop clair pour %1$s s : %2$s IL de trop. Fermez l'ouverture ou baissez l'ISO."),
     "lp_ambient_fix": ("Set ISO %1$d, f/%2$s", "Régler ISO %1$d, f/%2$s"),
 })
+
+# Bloc 8 : calage à la torche, vue test
+S.update({
+    "lp_place_calibrate": ("Find your spot (live view)", "Se placer (visée en direct)"),
+    "lp_placing_title": ("Phone torch towards the camera (or your lamp lit): go to the orange circle, the start of the figure.", "Torche du téléphone vers l'appareil (ou votre lampe allumée) : allez au cercle orange, le départ de la figure."),
+    "lp_placing_unseen": ("Light not seen: point it at the camera.", "Lumière non vue : tournez-la vers l'appareil."),
+    "lp_placing_move": ("Follow the dotted line to the orange circle.", "Suivez les pointillés jusqu'au cercle orange."),
+    "lp_placing_there": ("You are at the start of the figure.", "Vous êtes au départ de la figure."),
+    "lp_placing_no_live": ("No live view from the camera: the frozen view is shown.", "Pas de visée en direct du boîtier : vue figée affichée."),
+    "lp_placing_done": ("Done", "Terminé"),
+    "lp_test": ("Test shot", "Vue test"),
+    "lp_test_title": ("Test shot", "Vue test"),
+    "lp_test_go": ("Start the test shot", "Lancer la vue test"),
+    "lp_test_explain": ("A %1$d s exposure with these settings, started by a beep: draw a few lines with the light, at the usual distance and speed. The app measures the trace and adjusts ISO and aperture.", "Une pose de %1$d s à ces réglages, ouverte par un bip : tracez quelques traits avec la lumière, à la distance et à la vitesse habituelles. L'appli mesure la trace et ajuste ISO et ouverture."),
+    "lp_test_running": ("Test shot: draw a few lines with the light.", "Vue test : tracez quelques traits avec la lumière."),
+    "lp_test_wave_phone": ("Screen towards the camera: draw a few lines with the phone.", "Écran vers l'appareil : tracez quelques traits avec le téléphone."),
+    "lp_test_none": ("No light trace found on the test shot.", "Aucune trace de lumière sur la vue test."),
+    "lp_test_ok": ("Test shot: the trace is well exposed, settings kept.", "Vue test : trace bien exposée, réglages gardés."),
+    "lp_test_limit": ("Test shot: the trace needs another setting, out of the app's range: change the light's power or distance.", "Vue test : la trace demande un autre réglage, hors de portée : changez la puissance ou la distance de la lumière."),
+    "lp_test_brighter": ("Trace too dark: set to ISO %1$d, f/%2$s.", "Trace trop sombre : réglé à ISO %1$d, f/%2$s."),
+    "lp_test_darker": ("Trace burnt: set to ISO %1$d, f/%2$s.", "Trace brûlée : réglé à ISO %1$d, f/%2$s."),
+    "lp_test_unread": ("Test shot not read back from the camera.", "Vue test non relue sur le boîtier."),
+})
+LABELLED |= {"lp_test_explain", "lp_test_brighter", "lp_test_darker"}

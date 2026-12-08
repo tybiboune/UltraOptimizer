@@ -147,6 +147,8 @@ private fun LightDrawing.center(): Pair<Float, Float> = bounds()?.let { (it[0] +
 internal fun LightPaintLayer(lp: LightPaintUi, camera: CameraUi, actions: CameraActions) {
     val run = lp.run
     when {
+        lp.testing -> LpTestView(lp, actions)
+        run == null && lp.placing -> LpPlacingView(lp, camera.frame, actions)
         run == null -> LightPaintEditor(lp, camera, actions)
         run.brush -> BrushGuide(lp, run, actions)
         else -> LightPaintGuide(lp, run, camera.frame, actions)
@@ -306,6 +308,7 @@ private fun LpPanel(lp: LightPaintUi, camera: CameraUi, actions: CameraActions, 
             }
             ZNote(stringResource(R.string.lp_exposure_tips))
             LpAmbient(lp, plan, actions)
+            LpTestSection(lp, camera, actions)
         }
         if (!b.on || b.timed) ZSection(stringResource(R.string.lp_pace)) {
             ZChoices(listOf(
@@ -350,6 +353,85 @@ private fun LpPlaceSection(lp: LightPaintUi, actions: CameraActions) {
             dist == null || lp.focal35 == null -> stringResource(R.string.lp_place_no_focal)
             else -> stringResource(R.string.lp_place_at, num(dist), num(lp.focal35), num(sceneM))
         }, Modifier.testTag("lp-place"))
+        if (!lp.drawing.isEmpty) ZButton(stringResource(R.string.lp_place_calibrate), { actions.lpPlacing(true) }, Modifier.fillMaxWidth().testTag("lp-calibrate"))
+    }
+}
+
+/**
+ * Calage par la visée (bloc 8.1) : la visée du boîtier en direct, la figure en fantôme, son départ cerclé d'orange et
+ * la torche repérée ; l'écran, tourné vers le peintre, lui dit de quel côté aller (miroir comme le guide).
+ */
+@Composable
+private fun LpPlacingView(lp: LightPaintUi, liveFrame: ImageBitmap?, actions: CameraActions) {
+    BackHandler { actions.lpPlacing(false) }
+    KeepBright(true)
+    val d = lp.drawing
+    val start = d.strokes.firstOrNull()?.firstOrNull()
+    val spot = lp.spot
+    val there = spot != null && start != null && kotlin.math.hypot(spot.first - start.x, spot.second - start.y) < PLACE_NEAR
+    Box(Modifier.fillMaxSize().background(Color.Black).testTag("lp-placing")) {
+        Canvas(Modifier.fillMaxSize()) {
+            (liveFrame ?: lp.frame)?.let { drawBackdrop(it, d.aspect, lp.mirror, if (liveFrame != null) 0.85f else 0.35f) }
+            val fit = Fit(size, d.aspect, lp.mirror)
+            val round = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            d.strokes.forEach { s ->
+                drawPath(Path().apply { s.forEachIndexed { i, p -> val o = fit.at(p.x, p.y); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } },
+                    LightInk.copy(alpha = 0.45f), style = round)
+            }
+            val target = start?.let { fit.at(it.x, it.y) }
+            target?.let { drawCircle(MoveInk, 22.dp.toPx(), it, style = Stroke(3.dp.toPx())) }
+            spot?.let { (x, y) ->
+                val o = fit.at(x, y)
+                if (target != null && !there) drawLine(Color.White.copy(alpha = 0.6f), o, target, 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
+                drawCircle(if (there) LightInk else Color.White, 12.dp.toPx(), o, style = Stroke(3.dp.toPx()))
+            }
+        }
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.lp_placing_title), color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(stringResource(when { spot == null -> R.string.lp_placing_unseen; there -> R.string.lp_placing_there; else -> R.string.lp_placing_move }),
+                Modifier.padding(top = 6.dp).testTag("lp-placing-note"), color = if (there) LightInk else if (spot == null) Color.Gray else MoveInk,
+                style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            if (liveFrame == null) Text(stringResource(R.string.lp_placing_no_live), Modifier.padding(top = 6.dp), color = Color.Gray,
+                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+        ZButton(stringResource(R.string.lp_placing_done), { actions.lpPlacing(false) },
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).testTag("lp-placing-done"), primary = true)
+    }
+}
+
+/** Écart (fraction du cadre) sous lequel la torche est « au départ ». */
+private const val PLACE_NEAR = 0.06f
+
+/**
+ * Vue test (bloc 8.2) : expliquée avant d'être lancée ; son bilan (réglage changé ou non) reste affiché ensuite.
+ */
+@Composable
+private fun LpTestSection(lp: LightPaintUi, camera: CameraUi, actions: CameraActions) {
+    var asking by remember { mutableStateOf(false) }
+    ZButton(stringResource(R.string.lp_test), { asking = true }, Modifier.fillMaxWidth().testTag("lp-test"), enabled = camera.connected)
+    lp.testNote?.let { ZNote(it, Modifier.testTag("lp-test-note")) }
+    if (asking) ZConfirm(stringResource(R.string.lp_test_title), stringResource(R.string.lp_test_go), { asking = false; actions.lpTestShot() },
+        { asking = false }, stringResource(R.string.cancel_action)) {
+        Text(stringResource(R.string.lp_test_explain, dev.zremote.camera.LightTrace.TEST_S) +
+            (if (lp.brush.on) "
+
+" + stringResource(R.string.lp_test_wave_phone) else ""), Modifier.testTag("lp-test-explain"))
+    }
+}
+
+/**
+ * Pendant la vue test : pinceau-téléphone, l'écran éclaire (couleur du pinceau) ; autre lampe, noir. Un bouton arrête.
+ */
+@Composable
+private fun LpTestView(lp: LightPaintUi, actions: CameraActions) {
+    BackHandler { actions.cancelSequence() }
+    val light = lp.brush.on
+    KeepBright(light)
+    Box(Modifier.fillMaxSize().background(if (light) Color(0xFF000000.toInt() or lp.brush.color) else Color.Black).testTag("lp-testing")) {
+        Text(stringResource(if (light) R.string.lp_test_wave_phone else R.string.lp_test_running), Modifier.align(Alignment.Center).padding(24.dp),
+            color = if (light) Color.Black.copy(alpha = 0.5f) else Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        ZButton(stringResource(R.string.cancel_action), { actions.cancelSequence() }, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), quiet = true)
     }
 }
 

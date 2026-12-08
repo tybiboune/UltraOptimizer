@@ -433,6 +433,10 @@ interface CameraActions {
     fun lpExposure(iso: Int, fNumber: Double?) {}
     /** Autre lampe : taille de la figure dans la scène (m). */
     fun lpScene(sceneM: Double) {}
+    /** Calage par la visée (torche allumée, repérée) ouvert ou fermé. */
+    fun lpPlacing(on: Boolean) {}
+    /** Vue test : pose courte, trace mesurée, ISO et ouverture ajustées. */
+    fun lpTestShot() {}
     fun lpFollow(on: Boolean, level: Int) {}
     /** Pose en direct : la caméra frontale montre la lumière cumulée pendant la pose. */
     fun lpLiveBack(on: Boolean) {}
@@ -623,6 +627,12 @@ data class LightPaintUi(
     val focal35: Double? = null,
     /** Visée mesurée à l'ouverture, pour prévoir le fond pendant la pose (bloc 8.3) ; null : pas de mesure. */
     val lv: LpLv? = null,
+    /** Calage par la visée en cours (bloc 8.1) : torche allumée, [spot] sa position repérée (fractions du cadre). */
+    val placing: Boolean = false,
+    val spot: Pair<Float, Float>? = null,
+    /** Vue test en cours (bloc 8.2), et son bilan. */
+    val testing: Boolean = false,
+    val testNote: String? = null,
 )
 
 /** Visée mesurée : niveau moyen (0–255) à [s0] s, ISO [iso0], f/[f0]. */
