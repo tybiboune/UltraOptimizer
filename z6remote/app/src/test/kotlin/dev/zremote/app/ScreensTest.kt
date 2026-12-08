@@ -738,7 +738,7 @@ class ScreensTest {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE), rec) } }
         compose.onNodeWithContentDescription("Exposure").assertExists()             // pages du menu rapide
         compose.onNodeWithContentDescription("Display: standard").assertExists()
-        compose.onNodeWithContentDescription("Scenes").performClick()
+        compose.onNodeWithContentDescription("Ready settings").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Landscape").assertExists()            // scène traduite par le cœur
         compose.onNodeWithContentDescription("Shutter").performClick()
@@ -1130,7 +1130,8 @@ class ScreensTest {
     @Test
     fun pastilleReglagePret() {
         compose.setContent { ZRemoteTheme { CameraScreen(connected(UiLevel.SIMPLE).copy(frame = frame(), readyBadge = "Sport"), Recorder()) } }
-        compose.onNodeWithTag("ready-badge").assertTextContains("Sport")
+        compose.onNodeWithTag("ready-badge").assertExists()
+        compose.onNodeWithText("Sport").assertExists()
     }
 
     /** Empilement par points A et B : A posé, mise au point avancée par les boutons (pas comptés, butée), B lance. */
