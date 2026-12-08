@@ -74,7 +74,9 @@ suspend fun CameraController.applyPreset(preset: Preset): SceneReport {
         // Vitesse : toujours la propriété préférée du boîtier (Nikon d'abord), avec conversion si besoin
         val codes = if (pv.code in CameraController.SHUTTER_CODES) CameraController.SHUTTER_CODES else listOf(pv.code)
         SceneStep(codes) { d ->
-            val wanted = PtpValue.Num(if (d.code == pv.code) pv.value else convertShutter(pv.code, pv.value, d.code) ?: return@SceneStep null)
+            // Conversion entre propriétés de vitesse seulement (le descripteur ne garde que 16 bits du code : 0x1D005 → 0xD005)
+            val same = pv.code !in CameraController.SHUTTER_CODES || d.code == pv.code
+            val wanted = PtpValue.Num(if (same) pv.value else convertShutter(pv.code, pv.value, d.code) ?: return@SceneStep null)
             val allowed = d.allowedValues()
             when {
                 allowed == null || wanted in allowed -> wanted
