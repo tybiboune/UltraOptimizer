@@ -3,6 +3,7 @@ package dev.zremote.camera
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * Geste attendu pour déclencher. Les trois premiers se lisent sur la pose (poignets, épaules, nez, de loin) ; les
@@ -78,6 +79,16 @@ class SmartTrigger(val kind: TriggerKind, val rule: PeopleRule, sensitivity: Int
         private set
     private var since = -1L
 
+    /**
+     * Visages « tous » (bloc 7.8) : quand tout le monde n'est pas prêt au bout de [BEST_WAIT_MS], la vue part au meilleur
+     * moment, celui où la condition approche son meilleur niveau de l'attente (lequel s'efface peu à peu).
+     */
+    private var waitFrom = -1L
+    private var peak = 0f
+    /** La dernière détection est un « meilleur moment » (pas tout le monde prêt). */
+    var bestMoment = false
+        private set
+
     /** Visages de l'image de visée prise à [nowMs]. */
     fun feedFaces(all: List<FaceObs>, nowMs: Long): Boolean {
         require(kind == TriggerKind.FACE)
@@ -87,7 +98,16 @@ class SmartTrigger(val kind: TriggerKind, val rule: PeopleRule, sensitivity: Int
         ready = scores.count { it >= 1f }
         val score = when { scores.isEmpty() -> 0f; rule.everyone -> scores.min(); else -> scores.max() }
         level = (score * 100).toInt().coerceIn(0, 999)
-        return hold(score >= 1f, nowMs)
+        bestMoment = false
+        if (hold(score >= 1f, nowMs)) return true
+        if (!rule.everyone || main.isEmpty()) { waitFrom = -1L; return false }
+        if (waitFrom < 0) { waitFrom = nowMs; peak = 0f }
+        peak = max(peak, score)
+        val late = nowMs - waitFrom - BEST_WAIT_MS
+        if (late < 0 || score < BEST_MIN) return false
+        val bar = peak * BEST_DECAY.pow(late / 1000f) * BEST_TOLERANCE
+        bestMoment = score >= bar
+        return bestMoment
     }
 
     /** Pose de la personne cadrée (null : personne) et mains vues (gestes des doigts). */
@@ -99,7 +119,7 @@ class SmartTrigger(val kind: TriggerKind, val rule: PeopleRule, sensitivity: Int
     }
 
     /** Nouvelle attente (après une vue). */
-    fun reset() { since = -1L }
+    fun reset() { since = -1L; waitFrom = -1L; peak = 0f; bestMoment = false }
 
     private fun hold(ok: Boolean, now: Long): Boolean {
         if (!ok) { since = -1L; return false }
@@ -183,6 +203,13 @@ class SmartTrigger(val kind: TriggerKind, val rule: PeopleRule, sensitivity: Int
          * Visages principaux : assez grands par rapport au plus grand (au moins 40 % de sa largeur). Un passant au
          * loin ne bloque pas la photo de groupe.
          */
+        /** Attente avant le « meilleur moment » (bloc 7.8). */
+        const val BEST_WAIT_MS = 10_000L
+        /** Niveau le plus bas pris pour un meilleur moment ; marge sous le meilleur niveau ; effacement de celui-ci par seconde. */
+        private const val BEST_MIN = .3f
+        private const val BEST_TOLERANCE = .95f
+        private const val BEST_DECAY = .98f
+
         fun mainFaces(all: List<FaceObs>): List<FaceObs> {
             val big = all.maxOfOrNull { it.w } ?: return emptyList()
             return all.filter { it.w >= big * .4f }

@@ -343,13 +343,15 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
         var gesture by rememberSaveable { mutableStateOf(Gesture.HAND_UP) }
         var countdown by rememberSaveable { mutableIntStateOf(3) }
         var perHit by rememberSaveable { mutableIntStateOf(1) }
+        var night by rememberSaveable { mutableIntStateOf(0) }           // éclair de nuit : poses de 1 à 4 s (0 : visée)
+        val nightOn = kind == TriggerKind.LIGHTNING && night > 0
         val kinds = listOf(TriggerKind.MOTION to R.string.trigger_motion, TriggerKind.LIGHTNING to R.string.trigger_lightning, TriggerKind.SOUND to R.string.trigger_sound,
             TriggerKind.FACE to R.string.trigger_face, TriggerKind.GESTURE to R.string.trigger_gesture)
             .map { (k, r) -> k to stringResource(r) }
         val help = stringResource(when (kind) {
             TriggerKind.MOTION -> R.string.auto_help_motion; TriggerKind.LIGHTNING -> R.string.auto_help_lightning; TriggerKind.SOUND -> R.string.auto_help_sound
             TriggerKind.FACE -> R.string.auto_help_face; TriggerKind.GESTURE -> R.string.auto_help_gesture
-        }) + " " + stringResource(R.string.auto_help_power)
+        }).let { if (nightOn) pluralStringResource(R.plurals.auto_help_night, night, night) else it } + " " + stringResource(R.string.auto_help_power)
         val waits = listOf(stringResource(R.string.auto_wait_smile), stringResource(R.string.auto_wait_eyes), stringResource(R.string.auto_wait_both))
         val whoAll = stringResource(R.string.auto_faces_all); val whoOne = stringResource(R.string.auto_faces_one)
         val gestures = mapOf(Gesture.HAND_UP to stringResource(R.string.gesture_up), Gesture.BOTH_HANDS_UP to stringResource(R.string.gesture_both),
@@ -365,20 +367,24 @@ internal fun toolTiles(ui: CameraUi, actions: CameraActions, onStarted: () -> Un
                 scale("auto_gesture", stringResource(R.string.auto_gesture), Gesture.entries, gesture, { gestures.getValue(it) }) { gesture = it },
                 scale("auto_countdown", stringResource(R.string.auto_countdown), AUTO_COUNTDOWNS, countdown, { if (it == 0) none else "$it s" }) { countdown = it },
             )
-            // Mouvement, éclair, son : seuil réglé sur la jauge, pendant la surveillance (bloc 7.2)
-            else -> listOf(scale("auto_per_hit", stringResource(R.string.auto_per_hit), AUTO_PER_HIT, perHit, { "$it" }) { perHit = it })
+            // Mouvement, éclair, son : seuil réglé sur la jauge, pendant la surveillance (bloc 7.2) ; éclair de nuit : poses enchaînées (7.6)
+            else -> listOfNotNull(
+                if (kind == TriggerKind.LIGHTNING) scale("auto_night", stringResource(R.string.auto_night), listOf(0) + dev.zremote.camera.NightFlash.FRAMES_S, night,
+                    { if (it == 0) stringResource(R.string.auto_night_off) else "$it s" }) { night = it } else null,
+                if (nightOn) null else scale("auto_per_hit", stringResource(R.string.auto_per_hit), AUTO_PER_HIT, perHit, { "$it" }) { perHit = it },
+            )
         }
         tiles += MenuTile("auto", "exp", stringResource(R.string.menu_auto), kinds.first { it.first == kind }.second, glyph = AutoGlyph, enabled = on, cycle = false,
             title = stringResource(R.string.auto_title), hint = help,
             options = kinds.map { (k, label) -> MenuOption(label, k == kind, glyph = triggerGlyph(k)) { kind = k } },
             subs = specific + listOfNotNull(
                 if (kind.gauge) null else scale("auto_sens", stringResource(R.string.sensitivity), (1..5).toList(), sens, { "$it" }) { sens = it },
-                scale("auto_cool", stringResource(R.string.cooldown), COOLDOWNS, cool, { if (it == 0) none else String.format(Locale.ROOT, if (it < 1000) "%.1f s" else "%.0f s", it / 1000.0) }) { cool = it },
+                if (nightOn) null else scale("auto_cool", stringResource(R.string.cooldown), COOLDOWNS, cool, { if (it == 0) none else String.format(Locale.ROOT, if (it < 1000) "%.1f s" else "%.0f s", it / 1000.0) }) { cool = it },
                 scale("auto_max", stringResource(R.string.auto_max), AUTO_MAX, max, { if (it == 0) "∞" else "$it" }) { max = it },
             ),
-            start = MenuOption(stringResource(R.string.auto_start), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max, people, perHit); onStarted() },
+            start = MenuOption(stringResource(R.string.auto_start), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max, people, perHit, nightS = if (nightOn) night else 0); onStarted() },
             // Essai (bloc 7.3) : détections montrées sans photo, zone et seuil à régler
-            trial = MenuOption(stringResource(R.string.auto_try), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max, people, perHit, test = true); onStarted() })
+            trial = if (nightOn) null else MenuOption(stringResource(R.string.auto_try), enabled = canStart) { actions.startAutoTrigger(kind, sens, cool.toLong(), max, people, perHit, test = true); onStarted() })
     }
 
     run {

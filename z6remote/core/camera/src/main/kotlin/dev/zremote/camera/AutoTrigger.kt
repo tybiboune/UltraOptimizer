@@ -145,3 +145,21 @@ class AutoTrigger(val kind: TriggerKind, threshold: Int = DEFAULT_THRESHOLD, zon
         fun dbfs(rms: Double): Float = if (rms < 1.0) -90f else (20 * log10(rms / 32_768.0)).toFloat()
     }
 }
+
+/**
+ * Éclair de nuit (bloc 7.6) : la visée ne voit rien, on enchaîne des poses courtes ([FRAMES_S]) et tout est gardé. Une
+ * vue nettement plus claire que les précédentes sans éclair contient un éclair : elle est marquée dans la galerie.
+ */
+object NightFlash {
+    /** Durées de pose proposées (s). */
+    val FRAMES_S = listOf(1, 2, 3, 4)
+    /** Vues calmes prises pour la référence. */
+    private const val HISTORY = 5
+
+    /** [mean] : luminosité moyenne (0–255) d'une vue ; [calm] : celles des vues précédentes sans éclair. */
+    fun isFlash(mean: Double, calm: List<Double>): Boolean {
+        if (calm.isEmpty()) return false
+        val ref = calm.takeLast(HISTORY).sorted().let { it[it.size / 2] }
+        return mean > ref * 1.3 && mean - ref > 8
+    }
+}

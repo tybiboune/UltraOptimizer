@@ -181,8 +181,8 @@ class ScreensTest {
         override fun setKeepOriginal(keep: Boolean) { calls += "keep $keep" }
         override fun saveShotWithLook(id: String) { calls += "shot look $id" }
         override fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule,
-                                      perHit: Int, test: Boolean) {
-            calls += if (kind.gauge) "auto $kind $perHit${if (test) " test" else ""}"
+                                      perHit: Int, test: Boolean, nightS: Int) {
+            calls += if (kind.gauge) "auto $kind $perHit${if (test) " test" else ""}${if (nightS > 0) " night $nightS" else ""}"
                 else "auto $kind $sensitivity ${people.smile} ${people.eyes} ${people.everyone} ${people.gesture} ${people.countdownMs}"
         }
         override fun autoThreshold(value: Int) { calls += "auto threshold $value" }
@@ -1023,6 +1023,24 @@ class ScreensTest {
         compose.onNodeWithText("Essayer").performScrollTo().performClick()
         compose.onNodeWithText("Surveiller").performScrollTo().performClick()
         assertEquals(listOf("auto MOTION 1 test", "auto MOTION 1"), rec.calls)
+        // Éclair de nuit : poses de 2 s enchaînées, sans essai ni vues par détection
+        compose.onNodeWithContentDescription("Éclair").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Nuit : poses de : Non").performScrollTo().assertExists()
+        // Deux crans : 1 s, puis 2 s (actions d'accessibilité de l'échelle)
+        fun next(desc: String) {
+            val node = compose.onNodeWithContentDescription(desc).fetchSemanticsNode()
+            compose.runOnIdle { node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label.endsWith("cran suivant") }.action() }
+            compose.waitForIdle()
+        }
+        next("Nuit : poses de : Non")
+        next("Nuit : poses de : 1 s")
+        compose.onNodeWithContentDescription("Nuit : poses de : 2 s").assertExists()
+        compose.onNodeWithText("Essayer").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Vues par détection : 1").assertDoesNotExist()
+        compose.onNodeWithText("marquées", substring = true).assertExists()
+        compose.onNodeWithText("Surveiller").performScrollTo().performClick()
+        assertEquals("auto LIGHTNING 1 night 2", rec.calls.last())
     }
 
     /** Essai du déclencheur sur la visée : zone dessinée au doigt, jauge et seuil, « Lancer » (bloc 7.1 à 7.3). */

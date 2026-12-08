@@ -1077,3 +1077,17 @@ LABELLED |= {"trigger_test"}
 P.update({
     "auto_test_done": ({"one": "Test: %1$d detection", "other": "Test: %1$d detections"}, {"one": "Essai : %1$d détection", "other": "Essai : %1$d détections"}),
 })
+
+# Bloc 7.6 : éclair de nuit
+S.update({
+    "auto_night": ("Night: exposures of", "Nuit : poses de"),
+    "auto_night_off": ("No", "Non"),
+    "night_running": ("Exposure %1$d · lightning: %2$d", "Pose %1$d · éclairs : %2$d"),
+    "night_done": ("%1$d exposures, %2$d with lightning (marked in the gallery)", "%1$d poses, %2$d avec un éclair (marquées dans la galerie)"),
+    "gallery_flash": ("lightning", "éclair"),
+})
+LABELLED |= {"night_running", "night_done"}
+P.update({
+    "auto_help_night": ({"one": "At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.", "other": "At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity."},
+                        {"one": "La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l'infini.", "other": "La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l'infini."}),
+})

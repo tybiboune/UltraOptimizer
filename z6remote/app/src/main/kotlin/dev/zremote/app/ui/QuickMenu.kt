@@ -654,7 +654,7 @@ internal fun SubScale(sub: MenuSub, veil: Color, shape: RoundedCornerShape) {
 }
 
 @Composable
-private fun GlyphIcon(glyph: Glyph?, vector: ImageVector?, tint: Color, size: Dp) {
+internal fun GlyphIcon(glyph: Glyph?, vector: ImageVector?, tint: Color, size: Dp) {
     when {
         vector != null -> Icon(vector, null, Modifier.size(size), tint = tint)
         glyph != null -> Canvas(Modifier.size(size)) { glyph(tint) }

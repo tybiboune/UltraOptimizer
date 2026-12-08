@@ -109,6 +109,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
@@ -187,6 +188,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Empilements de mises au point, montrés comme une seule photo dans la galerie. */
     internal var stackStore = StackStore(java.io.File(app.filesDir, "stacks.json"))
     internal val stackGroups = MutableStateFlow<List<StackGroup>>(emptyList())
+    /** Vues marquées d'un éclair (bloc 7.6) : noms de fichier en capitales, gardés sur le téléphone, les plus récents à la fin. */
+    private val flashFile = java.io.File(app.filesDir, "flashes.txt")
+    internal val flashNames = MutableStateFlow<Set<String>>(emptySet())
     private val versionImages = LruCache<String, ImageBitmap>(24)
 
     // --- Câble USB : proposition de bascule quand un boîtier est branché ---
@@ -295,12 +299,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Création à ouvrir à l'arrivée dans la galerie (« Voir » de l'annonce de fin d'un calcul). */
     private val galleryFocus = MutableStateFlow<GalleryCreation?>(null)
 
-    private class GalleryView(val handles: List<Int>?, val stacks: Map<Int, List<Int>>, val kinds: Map<Int, String>, val days: List<GalleryDay>, val infos: Map<Int, ObjectInfo>)
+    private class GalleryView(val handles: List<Int>?, val stacks: Map<Int, List<Int>>, val kinds: Map<Int, String>, val days: List<GalleryDay>, val infos: Map<Int, ObjectInfo>,
+                              val flashes: Set<Int>)
 
-    private val groupedHandles = combine(galleryHandles, galleryInfos, sessionShots, stackGroups) { h, inf, rec, g ->
+    private val groupedHandles = combine(galleryHandles, galleryInfos, sessionShots, stackGroups, flashNames) { h, inf, rec, g, fl ->
         val (shown, stacks) = StackStore.group(h?.let { GalleryOrder.order(it, inf, rec) }, g)
         val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
-        GalleryView(shown, stacks, g.associate { it.lead to it.kind }, shown?.let { GalleryOrder.days(it, inf, rec.toSet(), today) }.orEmpty(), inf)
+        val flashes = if (fl.isEmpty()) emptySet() else inf.filterValues { it.filename.uppercase(java.util.Locale.ROOT) in fl }.keys
+        GalleryView(shown, stacks, g.associate { it.lead to it.kind }, shown?.let { GalleryOrder.days(it, inf, rec.toSet(), today) }.orEmpty(), inf, flashes)
     }
 
     val galleryUi: StateFlow<GalleryUi> = combine(groupedHandles, galleryError, session.transfers.items, session.settings, albumUi) { v, e, items, s, album ->
@@ -323,7 +329,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }.sortedWith(compareByDescending<PhoneFile> { it.dateMs }.thenByDescending { it.id })
         GalleryUi(h, e, items.reversed(), s.autoTransfer, versions, s.looks, busy, stacks, v.kinds.filterKeys { it in stacks },
             phoneDeleted = gone.filter { g -> h?.contains(g) == true || stacks.values.any { g in it } }, days = v.days, creations = creations,
-            types = v.infos.mapValues { FileKind.of(it.value.filename) }, onPhone = onPhone, phone = phone)
+            types = v.infos.mapValues { FileKind.of(it.value.filename) }, onPhone = onPhone, phone = phone, flashes = v.flashes)
     }.combine(dexpPicking) { g, p -> g.copy(pickingDexp = p) }.combine(galleryReading) { g, r -> g.copy(reading = r) }
         .combine(local.map { it.processing }.distinctUntilChanged()) { g, p -> g.copy(processing = p) }
         .combine(galleryFocus) { g, f -> g.copy(focus = f) }
@@ -390,6 +396,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 }
         }
         viewModelScope.launch(Dispatchers.IO) { stackGroups.value = stackStore.load() }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { if (flashFile.exists()) flashNames.value = flashFile.readLines().filter { it.isNotBlank() }.toCollection(LinkedHashSet()) }
+        }
         // Galerie ouverte : informations des fichiers lues au fil de l'eau (ordre de prise)
         viewModelScope.launch {
             combine(galleryHandles, screen) { h, sc -> h.takeIf { sc == Screen.GALLERY } }.collectLatest { h -> if (h != null) readGalleryInfos(h) else galleryReading.value = null }
@@ -1383,10 +1392,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
      * [autoGoLive].
      */
     override fun startAutoTrigger(kind: TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int, people: dev.zremote.camera.PeopleRule,
-                                  perHit: Int, test: Boolean) {
+                                  perHit: Int, test: Boolean, nightS: Int) {
         if (kind == TriggerKind.SOUND && !granted(android.Manifest.permission.RECORD_AUDIO)) {
             fileRequests.tryEmit(FileRequest.Permissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { ok ->
-                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots, people, perHit, test) else _messages.tryEmit(str(R.string.mic_denied))
+                if (ok) startAutoTrigger(kind, sensitivity, cooldownMs, maxShots, people, perHit, test, nightS) else _messages.tryEmit(str(R.string.mic_denied))
             })
             return
         }
@@ -1396,6 +1405,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             TriggerKind.MOTION -> R.string.trigger_motion; TriggerKind.LIGHTNING -> R.string.trigger_lightning; TriggerKind.SOUND -> R.string.trigger_sound
             TriggerKind.FACE -> R.string.trigger_face; TriggerKind.GESTURE -> R.string.trigger_gesture
         })
+        if (kind == TriggerKind.LIGHTNING && nightS > 0) { startNightLightning(title, nightS, maxShots); return }
         val smartKind = !kind.gauge
         autoTest = test
         startSequence(title) { update ->
@@ -1459,8 +1469,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     local.update { it.copy(auto = it.auto?.copy(hits = hits)) }
                     status(true)
                     delay(maxOf(cooldownMs, AUTO_TEST_PAUSE_MS))
+                } else if (smart != null) {
+                    // Visages, geste (bloc 7.7) : mise au point du boîtier (détection du sujet), puis rafale de 5 vues sur 1 s
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    repeat(if (maxShots == 0) SMART_BURST else minOf(SMART_BURST, maxShots - shots)) { i ->
+                        val wait = t0 + i * SMART_BURST_MS / SMART_BURST - android.os.SystemClock.elapsedRealtime()
+                        if (wait > 0) delay(wait)
+                        controller.capture(autofocus = i == 0)
+                        shots++
+                    }
+                    status(true)
+                    delay(cooldownMs)
                 } else {
-                    val n = if (smart == null) perHit.coerceIn(1, 5) else 1
+                    val n = perHit.coerceIn(1, 5)
                     repeat(if (maxShots == 0) n else minOf(n, maxShots - shots)) { controller.capture(autofocus = false); shots++ }
                     status(true)
                     delay(cooldownMs)
@@ -1521,6 +1542,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 local.update { it.copy(auto = null) }
             }
         }
+    }
+
+    /**
+     * Éclair de nuit (bloc 7.6) : poses de [frameS] s enchaînées (boîtier en M, vitesse fixe, sans AF) jusqu'à l'arrêt ou
+     * [maxShots] ; toutes gardées. Chaque vue annoncée est mesurée sur son aperçu : celles avec un éclair sont marquées.
+     */
+    private fun startNightLightning(title: String, frameS: Int, maxShots: Int) {
+        startSequence(title) { update ->
+            val calm = mutableListOf<Double>()
+            var flashes = 0
+            val lock = kotlinx.coroutines.sync.Mutex()
+            val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { // abonné avant la première prise
+                controller.notices.collect { n ->
+                    if (n !is dev.zremote.camera.CameraNotice.ObjectAdded) return@collect
+                    launch {
+                        val bmp = thumbnail(n.handle)?.asAndroidBitmap() ?: return@launch
+                        val mean = withContext(Dispatchers.Default) { LookImaging.luma(bmp)?.px?.average() } ?: return@launch
+                        val flash = lock.withLock {
+                            dev.zremote.camera.NightFlash.isFlash(mean, calm).also { if (it) flashes++ else calm += mean }
+                        }
+                        if (flash) markFlash(n.handle)
+                    }
+                }
+            }
+            try {
+                val n = controller.lightPaintFrames(frameS.toDouble(), null, null, onOpen = { i, _ ->
+                    update(SequenceStatus.Running(title, str(R.string.night_running, i + 1, flashes), i, maxShots.takeIf { it > 0 }))
+                }) { next -> !burstStop.get() && (maxShots == 0 || next < maxShots) }
+                delay(1_500)   // aperçu de la dernière vue
+                str(R.string.night_done, n, flashes)
+            } finally {
+                watch.cancel()
+            }
+        }
+    }
+
+    private suspend fun markFlash(handle: Int) {
+        val name = info(handle)?.filename?.uppercase(java.util.Locale.ROOT) ?: return
+        val all = flashNames.updateAndGet { (it + name).toList().takeLast(FLASH_MAX).toCollection(LinkedHashSet()) }
+        withContext(Dispatchers.IO) { runCatching { flashFile.writeText(all.joinToString("\n")) } }
     }
 
     /** Seuil (jauge) et zone de chaque déclencheur, retrouvés au lancement suivant (le temps de la séance). */
@@ -3184,6 +3245,11 @@ private const val VIEW_LOST_MS = 3_000L
 /** Déclencheur auto : jauge rafraîchie (ms) ; pause après une détection d'essai, le temps de la voir. */
 private const val AUTO_GAUGE_MS = 100L
 private const val AUTO_TEST_PAUSE_MS = 1_000L
+/** Visages, geste : vues par détection et leur durée (bloc 7.7). */
+private const val SMART_BURST = 5
+private const val SMART_BURST_MS = 1_000L
+/** Vues marquées d'un éclair gardées en mémoire. */
+private const val FLASH_MAX = 2_000
 /** Pinceau lumineux : temps pour se placer, lumière éteinte, avant le tracé. */
 private const val LP_LEAD_MS = 3_000L
 /** Pinceau-téléphone, rythme libre : pose la plus longue (le dessin fini la referme avant). */

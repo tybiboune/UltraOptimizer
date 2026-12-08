@@ -276,6 +276,8 @@ data class GalleryUi(
     val onPhone: Set<Int> = emptySet(),
     /** Fichiers rangés sur le téléphone par l'application (Images › ZRemote), le plus récent en tête. */
     val phone: List<PhoneFile> = emptyList(),
+    /** Vues de la carte marquées d'un éclair (bloc 7.6). */
+    val flashes: Set<Int> = emptySet(),
 )
 
 /** Type d'un fichier, pour les filtres et les pastilles de la galerie. */
@@ -377,10 +379,11 @@ interface CameraActions {
     fun startSimulatedLong(effectS: Int, median: Boolean) {}
     /**
      * Déclencheur automatique (mouvement, éclair, son, visages, geste) ; [maxShots] 0 : sans limite ; [people] : visages
-     * et geste ; [perHit] vues par détection (mouvement, éclair, son) ; [test] : essai, détections montrées sans photo.
+     * et geste ; [perHit] vues par détection (mouvement, éclair, son) ; [test] : essai, détections montrées sans photo ;
+     * [nightS] : éclair de nuit, poses de [nightS] s enchaînées (0 : détection sur la visée).
      */
     fun startAutoTrigger(kind: dev.zremote.camera.TriggerKind, sensitivity: Int, cooldownMs: Long, maxShots: Int,
-        people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule(), perHit: Int = 1, test: Boolean = false) {}
+        people: dev.zremote.camera.PeopleRule = dev.zremote.camera.PeopleRule(), perHit: Int = 1, test: Boolean = false, nightS: Int = 0) {}
     /** Seuil du déclencheur en cours, sur sa jauge (1–100). */
     fun autoThreshold(value: Int) {}
     /** Zone de détection du déclencheur en cours (mouvement, éclair). */

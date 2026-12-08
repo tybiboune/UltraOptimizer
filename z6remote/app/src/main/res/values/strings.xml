@@ -935,6 +935,11 @@
     <string name="auto_test_banner">Test: detections shown, no photo</string>
     <string name="auto_go_live">Start</string>
     <string name="trigger_test" tools:ignore="PluralsCandidate">%1$s · test · level %2$d · detections: %3$d</string>
+    <string name="auto_night">Night: exposures of</string>
+    <string name="auto_night_off">No</string>
+    <string name="night_running" tools:ignore="PluralsCandidate">Exposure %1$d · lightning: %2$d</string>
+    <string name="night_done" tools:ignore="PluralsCandidate">%1$d exposures, %2$d with lightning (marked in the gallery)</string>
+    <string name="gallery_flash">lightning</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
@@ -1046,5 +1051,9 @@
     <plurals name="auto_test_done">
         <item quantity="one">Test: %1$d detection</item>
         <item quantity="other">Test: %1$d detections</item>
+    </plurals>
+    <plurals name="auto_help_night">
+        <item quantity="one">At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.</item>
+        <item quantity="other">At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.</item>
     </plurals>
 </resources>

@@ -219,7 +219,7 @@ fun GalleryScreen(ui: GalleryUi, actions: GalleryActions, snackbar: SnackbarHost
                         }
                     }
                     fun tile(h: Int) = item(key = h) {
-                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, onPhone = h in ui.onPhone,
+                        Thumb(h, actions, h in chosen, tag = columns <= 5, versions = ui.versions, stack = ui.stacks[h]?.size ?: 0, onPhone = h in ui.onPhone, flash = h in ui.flashes,
                             modifier = Modifier.animateItem(), onLongClick = { toggle(h) }) {
                             when {
                                 ui.pickingDexp -> actions.doubleExposure(h)
@@ -353,7 +353,7 @@ private fun CreationView(v: LookVersion, actions: GalleryActions, onClose: () ->
 @OptIn(ExperimentalFoundationApi::class)
 private fun Thumb(
     handle: Int, actions: GalleryActions, checked: Boolean, tag: Boolean, versions: Map<String, List<LookVersion>>,
-    modifier: Modifier = Modifier, stack: Int = 0, onPhone: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit,
+    modifier: Modifier = Modifier, stack: Int = 0, onPhone: Boolean = false, flash: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
     val info by produceState<ObjectInfo?>(null, handle) { value = actions.info(handle) }
     // Une image calculée de cette vue (fusion, HDR, ND, double exposition) la montre à sa place
@@ -368,7 +368,8 @@ private fun Thumb(
     val copied = stringResource(R.string.gallery_on_phone)
     val photoDescription = stringResource(R.string.photo_description, handle) + (if (onPhone) ", $copied" else "") +
         (if (looked > 0) ", " + pluralStringResource(R.plurals.gallery_versions, looked, looked) else "") +
-        (if (stack > 0) ", " + stringResource(R.string.viewer_stack_shots) + " : " + pluralStringResource(R.plurals.gallery_stack, stack, stack) else "")
+        (if (stack > 0) ", " + stringResource(R.string.viewer_stack_shots) + " : " + pluralStringResource(R.plurals.gallery_stack, stack, stack) else "") +
+        (if (flash) ", " + stringResource(R.string.gallery_flash) else "")
     Box(
         modifier.aspectRatio(1.5f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(if (checked) Modifier.border(2.5.dp, Amber, MaterialTheme.shapes.small) else Modifier)
@@ -395,6 +396,9 @@ private fun Thumb(
             Icon(ZIcons.Look, null, Modifier.size(11.dp), tint = Amber)
             if (tag) Text("$looked", Modifier.padding(start = 3.dp), color = Amber, style = MaterialTheme.typography.labelSmall)
         }
+        // Éclair de nuit (bloc 7.6) : la vue contient un éclair
+        if (flash) Box(Modifier.align(Alignment.TopCenter).padding(5.dp).size(20.dp).background(Graphite.base.copy(alpha = 0.75f), CircleShape)
+            .testTag("flash-badge"), contentAlignment = Alignment.Center) { GlyphIcon(BoltGlyph, null, Amber, 14.dp) }
         // Empilement de mises au point : une seule photo (la fusion), ses vues dans la visionneuse
         if (stack > 0) Text(pluralStringResource(R.plurals.gallery_stack, stack, stack),
             Modifier.align(Alignment.BottomStart).padding(5.dp).background(Graphite.base.copy(alpha = 0.75f), RoundedCornerShape(4.dp))

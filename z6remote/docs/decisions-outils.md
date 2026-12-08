@@ -128,6 +128,9 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 7.4 Mouvement, éclair, son : **1, 3 ou 5 vues par détection**, 1 par défaut.
 - 7.5 **Capture avant déclenchement** du Z6 III (C30, JPEG) le temps de la série si elle est pilotable à distance ;
   rétabli à la fin. Mouvement, éclair, son, visages, geste.
+  *État (déc. 2026) : non pilotable d'ici. La valeur « C30 » du mode de déclenchement (0x5013) est inconnue pour le
+  Z6 III, et le tampon ne se remplit qu'au demi-appui, qu'aucune commande à distance ne tient. La sonde relève
+  0x1D025 / 0x1D026 (durées avant / après) : à revoir après un essai réel.*
 - 7.6 Éclair de nuit : **poses courtes enchaînées** (1 à 4 s), tout est gardé, **les vues avec un éclair sont marquées**
   dans la galerie.
 - 7.7 Visages et geste : **AF à chaque vue** (détection du sujet) + capture avant déclenchement (pas de retard) ;

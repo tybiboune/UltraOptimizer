@@ -935,6 +935,11 @@
     <string name="auto_test_banner">Essai : détections montrées, sans photo</string>
     <string name="auto_go_live">Lancer</string>
     <string name="trigger_test" tools:ignore="PluralsCandidate">%1$s · essai · niveau %2$d · détections : %3$d</string>
+    <string name="auto_night">Nuit : poses de</string>
+    <string name="auto_night_off">Non</string>
+    <string name="night_running" tools:ignore="PluralsCandidate">Pose %1$d · éclairs : %2$d</string>
+    <string name="night_done" tools:ignore="PluralsCandidate">%1$d poses, %2$d avec un éclair (marquées dans la galerie)</string>
+    <string name="gallery_flash">éclair</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>
@@ -1074,5 +1079,10 @@
         <item quantity="one">Essai : %1$d détection</item>
         <item quantity="many">Essai : %1$d détections</item>
         <item quantity="other">Essai : %1$d détections</item>
+    </plurals>
+    <plurals name="auto_help_night">
+        <item quantity="one">La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l\'infini.</item>
+        <item quantity="many">La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l\'infini.</item>
+        <item quantity="other">La nuit, la visée ne voit rien : poses de %1$d s enchaînées sans trou, toutes gardées ; celles avec un éclair sont marquées dans la galerie. Réglez ISO et ouverture pour cette pose, mise au point à l\'infini.</item>
     </plurals>
 </resources>

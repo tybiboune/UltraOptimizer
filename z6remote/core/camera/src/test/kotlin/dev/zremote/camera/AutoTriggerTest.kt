@@ -74,6 +74,15 @@ class AutoTriggerTest {
     }
 
     @Test
+    fun `eclair de nuit, vue nettement plus claire`() {
+        assertFalse(NightFlash.isFlash(80.0, emptyList()), "première vue : pas de référence")
+        val calm = listOf(20.0, 22.0, 21.0, 60.0, 19.0, 21.0)
+        assertTrue(NightFlash.isFlash(40.0, calm))
+        assertFalse(NightFlash.isFlash(25.0, calm), "bruit, voiture lointaine")
+        assertFalse(NightFlash.isFlash(3.0 * 1.4, listOf(3.0)), "nuit noire : écart trop faible")
+    }
+
+    @Test
     fun `zone remise dans l'ordre et jauge bornee`() {
         val z = TriggerZone(0.9f, 0.8f, 0.1f, 0.81f).normalized()
         assertEquals(0.1f, z.left); assertEquals(0.9f, z.right)

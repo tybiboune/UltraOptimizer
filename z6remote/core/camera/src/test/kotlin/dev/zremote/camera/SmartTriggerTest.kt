@@ -42,6 +42,28 @@ class SmartTriggerTest {
         strict.feedFaces(listOf(face(.6f, 1f)), 0); assertFalse(strict.feedFaces(listOf(face(.6f, 1f)), 1_000))
     }
 
+    @Test
+    fun `tous, meilleur moment apres 10 s`() {
+        val t = SmartTrigger(TriggerKind.FACE, PeopleRule(), 3)
+        // Quelqu'un garde les yeux mi-clos : pas de vue avant 10 s, même au meilleur niveau
+        assertFalse(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .4f)), 0))
+        assertFalse(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .55f)), 2_000))
+        for (ms in 2_500L..9_500L step 500) assertFalse(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .3f)), ms), "attente $ms")
+        // Après 10 s : un niveau bas ne suffit pas, le retour près du meilleur niveau déclenche
+        assertFalse(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .3f)), 10_500))
+        assertFalse(t.bestMoment)
+        assertTrue(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .58f)), 11_000))
+        assertTrue(t.bestMoment)
+        // Après la vue : nouvelle attente de 10 s
+        t.reset()
+        assertFalse(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .55f)), 12_000))
+        assertFalse(t.feedFaces(listOf(face(.9f, .95f), face(.9f, .55f)), 15_000))
+        // Au moins un : jamais de meilleur moment
+        val one = SmartTrigger(TriggerKind.FACE, PeopleRule(everyone = false), 3)
+        assertFalse(one.feedFaces(listOf(face(.5f, .5f)), 0))
+        assertFalse(one.feedFaces(listOf(face(.5f, .5f)), 20_000))
+    }
+
     private fun pose(lw: Pair<Float, Float>, rw: Pair<Float, Float>) = PoseObs(
         nose = Joint(.5f, .3f), leftShoulder = Joint(.4f, .45f), rightShoulder = Joint(.6f, .45f),
         leftWrist = Joint(lw.first, lw.second), rightWrist = Joint(rw.first, rw.second),
