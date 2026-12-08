@@ -398,6 +398,26 @@ class CameraController(
     /** Début d'une série : chaque réglage changé ensuite est noté au journal, pour être rétabli à la fin. */
     fun beginSeries() { seriesActive = true }
 
+    private val testDepth = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var testQuietUntil = 0L
+
+    /**
+     * Vues de test en cours (essai du boîtier, mesure de l'enchaînement), et 3 s après : les nouvelles vues ne sont ni
+     * transférées, ni développées au look, ni montrées ; celui qui les prend les efface de la carte ensuite.
+     */
+    val testShooting: Boolean get() = testDepth.get() > 0 || System.currentTimeMillis() < testQuietUntil
+
+    /** Exécute [block] en vues de test ([testShooting]). */
+    suspend fun <T> testShots(block: suspend () -> T): T {
+        testDepth.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            testQuietUntil = System.currentTimeMillis() + TEST_QUIET_MS
+            testDepth.decrementAndGet()
+        }
+    }
+
     /** Fin d'une série : les réglages notés sont rétablis ([restoreJournal]) ; rend leurs libellés. */
     suspend fun endSeries(): List<String> { seriesActive = false; return restoreJournal().also { scheduleRelease() } }
 
@@ -892,15 +912,42 @@ class CameraController(
      * Essai des capacités du boîtier ([CapabilityProbe]) : balayage des réglages, cartes, et (si [writeTest]) bascule
      * passagère de l'obturateur silencieux. Les réglages sont relus ensuite.
      */
-    suspend fun probeCapabilities(writeTest: Boolean = true, onProgress: (Int, Int) -> Unit = { _, _ -> }): ProbeReport {
+    suspend fun probeCapabilities(writeTest: Boolean = true, onProgress: (Int, Int) -> Unit = { _, _ -> }): ProbeReport =
+        probeCapabilities(ProbeOptions(silent = writeTest, writes = false, priority = false, photos = false)) { p ->
+            if (p.phase == ProbePhase.READ) onProgress(p.done, p.total)
+        }
+
+    /**
+     * Essai complet du boîtier ([CapabilityProbe]) selon [options] : réglages relus ensuite, priorité des commandes remise
+     * comme avant ; les vues de test sont effacées de la carte par l'essai. [stop] : arrêt au pas suivant.
+     */
+    suspend fun probeCapabilities(options: ProbeOptions, stop: () -> Boolean = { false }, onProgress: (ProbeProgress) -> Unit): ProbeReport {
         val cam = cam()
+        val hadControl = _control.value
         val target = object : ProbeTarget {
             override val operations: Set<Int> = cam.deviceInfo.operationsSupported.toSet()
             override suspend fun desc(code: Int) = cam.propDesc(code)
             override suspend fun set(code: Int, value: PtpValue) = cam.setProp(code, cam.propDesc(code).dataType, value)
             override suspend fun storage() = cam.storageIds().map { cam.storageInfo(it) }
+            override suspend fun priority(host: Boolean) = cam.changeCameraMode(host)
+            override suspend fun capture() { cam.capture(autofocus = false, waitMs = captureWaitMs(expectedExposureS())) }
+            override suspend fun files() = cam.storageIds().flatMap { id -> runCatching { cam.objectHandles(id) }.getOrDefault(emptyList()) }
+            override suspend fun fileName(handle: Int) = objectInfo(handle).filename
+            override suspend fun delete(handles: List<Int>): List<Int> =
+                if (handles.isEmpty()) emptyList() else deleteObjects(handles).failed.keys.toList()
         }
-        return try { CapabilityProbe(target).run(writeTest, onProgress) } finally { withContext(NonCancellable) { runCatching { loadProperties(cam) } } }
+        seriesActive = true
+        return try {
+            if (options.photos) testShots { CapabilityProbe(target).run(options, stop, onProgress) }
+            else CapabilityProbe(target).run(options, stop, onProgress)
+        } finally {
+            withContext(NonCancellable) {
+                seriesActive = false
+                // Priorité remise comme avant l'essai (automatique : au boîtier)
+                if (hadControl != null) runCatching { if (cam.changeCameraMode(hadControl == true)) _control.value = hadControl }
+                runCatching { loadProperties(cam) }
+            }
+        }
     }
 
     /**
@@ -1041,6 +1088,8 @@ class CameraController(
         /** Qualité d'image (0x5004) Nikon : RAW seul, RAW + JPEG fin. */
         const val RAW_ONLY = 7L
         const val RAW_JPEG_FINE = 0x0CL
+        /** Après des vues de test, leurs événements en retard sont encore ignorés ce délai (ms). */
+        const val TEST_QUIET_MS = 3_000L
         val SHUTTER_CODES = listOf(NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME)
         /** Priorité rendue au boîtier ce délai après le dernier réglage imposé (ms) : quelques réglages à la suite sans bascule. */
         const val CONTROL_LINGER_MS = 8_000L

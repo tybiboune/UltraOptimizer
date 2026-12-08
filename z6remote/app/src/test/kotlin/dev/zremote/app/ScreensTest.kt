@@ -158,6 +158,10 @@ class ScreensTest {
         override fun applyPreset(preset: dev.zremote.camera.Preset) { calls += "preset ${preset.name}" }
         override fun savePreset(name: String) { calls += "save $name" }
         override fun setLevel(level: UiLevel) { calls += "level $level" }
+        override fun probeCamera(options: dev.zremote.camera.ProbeOptions) { calls += "probe ${options.writes} ${options.priority} ${options.photos}" }
+        override fun stopProbe() { calls += "probe stop" }
+        override fun clearProbe() { calls += "probe clear" }
+        override fun shareDiagnostic() { calls += "share" }
         override fun setHandling(handling: Handling) { calls += "handling ${handling.grid} ${handling.touch} ${handling.favorites?.last()}" }
         override fun toggleLiveView() { calls += "liveview" }
         override fun disconnect() { calls += "disconnect" }
@@ -674,6 +678,52 @@ class ScreensTest {
         compose.onNodeWithTag("diag-ble").performScrollTo().performClick()
         compose.onNodeWithText("Rechercher les boîtiers Nikon").performScrollTo().assertExists()
         compose.onNodeWithText("Transfert automatique", substring = true).assertDoesNotExist()   // dans la galerie seulement (12.3)
+    }
+
+    /** Essai du boîtier (maquette sonde-boitier) : choix (photos confirmées d'abord), avancement avec arrêt, résultats par groupe. */
+    @Test
+    fun essaiDuBoitier() {
+        val rec = Recorder()
+        var d by mutableStateOf(dev.zremote.app.ui.DiagnosticUi())
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Box(Modifier.verticalScroll(rememberScrollState())) {
+            dev.zremote.app.ui.ProbeContent(d, rec, connected = true)
+        } } } }
+        compose.onNodeWithText("Lecture des réglages").assertExists()
+        compose.onNodeWithTag("probe-photos").performScrollTo().performClick()
+        compose.onNodeWithText("Posez le boîtier", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_boitier_choix.png")
+        compose.onNodeWithTag("probe-start").performScrollTo().performClick()
+        compose.onNodeWithText("Prendre les vues").performClick()                     // vues de test : confirmées d'abord
+        assertEquals(listOf("probe true true true"), rec.calls)
+        // En cours : phase, barre, journal, réglages touchés, arrêt
+        d = dev.zremote.app.ui.DiagnosticUi(probe = dev.zremote.app.ui.ProbeUi(
+            phases = dev.zremote.camera.ProbePhase.entries, running = true,
+            progress = dev.zremote.camera.ProbeProgress(dev.zremote.camera.ProbePhase.WRITES, 4, 6, touched = 4, restored = 4),
+            log = listOf("Mode P/S/A/M : A → S relu, rétabli", "Déclenchement : S → CL relu, rétabli")))
+        compose.waitForIdle()
+        compose.onNodeWithText("Écritures réversibles · 4 / 6").assertExists()
+        compose.onNodeWithText("Réglages touchés : 4 · rétablis : 4").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_boitier_en_cours.png")
+        compose.onNodeWithTag("probe-stop").performScrollTo().performClick()
+        assertEquals("probe stop", rec.calls.last())
+        // Résultats : décompte, réglages rétablis, vues effacées, groupes
+        val items = listOf(
+            dev.zremote.camera.ProbeItem("mode", dev.zremote.camera.Verdict.NO, "écriture refusée : molette du boîtier", "L'appli demandera de tourner la molette."),
+            dev.zremote.camera.ProbeItem("priority", dev.zremote.camera.Verdict.YES, "prise et rendue · réglages verrouillés quand le boîtier l'a"),
+            dev.zremote.camera.ProbeItem("burst_l", dev.zremote.camera.Verdict.YES, "vues : 3 en 1000 ms (fichiers : 6)", count = 3),
+            dev.zremote.camera.ProbeItem("focus_shift", dev.zremote.camera.Verdict.UNKNOWN, "aucune commande connue"),
+            dev.zremote.camera.ProbeItem("storage", dev.zremote.camera.Verdict.YES, "SD : 32.0 Go libres sur 64.0"),
+        )
+        val report = dev.zremote.camera.ProbeReport(items, emptyMap(), 1313, emptyList(), restored = listOf("Mode", "Déclenchement"), shots = 12)
+        d = dev.zremote.app.ui.DiagnosticUi(probe = dev.zremote.app.ui.ProbeUi(report = report, camera = "Z6_3 · firmware 1.10", at = "8 déc. 2026, 14:32"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Réglages rétablis : 2 sur 2.").assertExists()
+        compose.onNodeWithText("Vues de test : 12, toutes effacées de la carte.").assertExists()
+        compose.onNodeWithText("Pilotage").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_boitier_resultats.png")
+        compose.onNodeWithText("Partager le rapport").performScrollTo().performClick()
+        compose.onNodeWithText("Relancer").performScrollTo().performClick()
+        assertEquals(listOf("share", "probe clear"), rec.calls.takeLast(2))
     }
 
     /** Plusieurs boîtiers (bloc 11.4) : recherche lancée d'office, boîtier trouvé ajouté d'un toucher, écart mesuré affiché. */

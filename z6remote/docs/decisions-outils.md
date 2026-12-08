@@ -212,8 +212,21 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 
 ## À vérifier sur le Z6 III (conditionne plusieurs décisions)
 
-Chaque point a son repli prévu ; une sonde des capacités (propriétés présentes, modifiables, valeurs permises) les
-tranchera au premier essai réel.
+Chaque point a son repli prévu ; l'essai du boîtier (Réglages de l'appli › Diagnostic › Tester le boîtier, maquette
+`maquettes/sonde-boitier.html`) les tranche au premier essai réel :
+
+- **Lecture** (toujours) : ~1 300 codes de réglages essayés un à un ; rien ne change sur le boîtier.
+- **Écritures réversibles** : mode, déclenchement, retardateur, bracketing, qualité, réduction du bruit reçoivent une
+  autre valeur permise, relue, puis la valeur d'origine (relue elle aussi). « Oui » seulement si la valeur relue est
+  celle écrite. L'obturateur silencieux est basculé un instant (RAW et ISO relus).
+- **Priorité** : le téléphone prend la main, écrit la correction d'exposition, rend la main et réessaie : on sait si
+  le boîtier verrouille ses réglages quand il a la priorité. La priorité est remise comme avant à la fin.
+- **Avec photos** (décoché d'office, confirmé) : une vue simple (fichiers par vue), une commande en rafale L, une en
+  rafale H, un bracketing en rafale ; on compte les fichiers créés. **Toutes les vues de test sont effacées de la
+  carte** (repérées par différence avant / après) et jamais copiées sur le téléphone : pendant l'essai, et 3 s après,
+  ni transfert automatique, ni version au look, ni galerie, ni vignette. Celles qui résistent à l'effacement sont
+  nommées dans les résultats. Les vues de la mesure de l'enchaînement sont effacées de même.
+- Arrêt, erreur ou liaison perdue : tout réglage touché est rétabli, la liste des rétablis est affichée.
 
 - Changement du mode P/S/A/M à distance (3.2, 4.1, 10.1) ; prise et rendu de la priorité des commandes (12.1).
 - Mode de déclenchement et délai du retardateur du boîtier (1.1).

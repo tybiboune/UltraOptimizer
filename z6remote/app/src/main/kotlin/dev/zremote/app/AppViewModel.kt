@@ -432,7 +432,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                         forget(listOf(n.handle))
                         local.update { if (it.lastHandle == n.handle) it.copy(lastShot = null, lastHandle = null) else it }
                     }
-                    is CameraNotice.ObjectAdded -> {
+                    // Vues de test (essai du boîtier) : ni look, ni galerie, ni vignette ; effacées de la carte ensuite
+                    is CameraNotice.ObjectAdded -> if (controller.testShooting) Unit else {
                         dexpFromCamera(n.handle)
                         relistSoon()
                         local.update { it.copy(lastHandle = n.handle) }
@@ -3161,26 +3162,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     /** Dernier essai des capacités (rapport complet, balayage compris), joint au diagnostic partagé. */
     private var probeReport: dev.zremote.camera.ProbeReport? = null
 
-    override fun probeCamera() {
-        if (diagnostic.value.probing != null || session.runner.isRunning || local.value.capturing) return
-        diagnostic.update { it.copy(probing = 0f) }
+    /** Arrêt demandé pendant l'essai du boîtier. */
+    @Volatile private var probeStop = false
+
+    override fun probeCamera(options: dev.zremote.camera.ProbeOptions) {
+        if (diagnostic.value.probe.running || diagnostic.value.measuring || session.runner.isRunning || local.value.capturing) return
+        probeStop = false
+        val info = (controller.state.value as? ControllerState.Connected)?.info
+        val phases = listOfNotNull(dev.zremote.camera.ProbePhase.READ, dev.zremote.camera.ProbePhase.WRITES.takeIf { options.writes },
+            dev.zremote.camera.ProbePhase.PRIORITY.takeIf { options.priority }, dev.zremote.camera.ProbePhase.PHOTOS.takeIf { options.photos })
+        val at = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date())
+        diagnostic.update { it.copy(probe = dev.zremote.app.ui.ProbeUi(phases, running = true, at = at,
+            camera = listOfNotNull(info?.model, info?.deviceVersion?.takeIf { v -> v.isNotBlank() }?.let { v -> "firmware $v" }).joinToString(" · "))) }
+        // Vues de test : le déclencheur de l'appli attend la fin de l'essai
+        if (options.photos) local.update { it.copy(capturing = true) }
         launchAction(str(R.string.probe_run)) {
             try {
-                val r = controller.probeCapabilities { done, total -> diagnostic.update { it.copy(probing = done.toFloat() / total) } }
+                val r = controller.probeCapabilities(options, stop = { probeStop }) { p ->
+                    diagnostic.update { d -> d.copy(probe = d.probe.copy(progress = p, log = p.line?.let { l -> (d.probe.log + l).takeLast(40) } ?: d.probe.log)) }
+                }
                 probeReport = r
-                diagnostic.update { it.copy(probe = r.items) }
+                diagnostic.update { it.copy(probe = it.probe.copy(report = r)) }
+                if (r.leftOnCard.isNotEmpty()) _messages.tryEmit(str(R.string.probe_left, r.leftOnCard.size))
             } finally {
-                diagnostic.update { it.copy(probing = null) }
+                if (options.photos) local.update { it.copy(capturing = false) }
+                diagnostic.update { it.copy(probe = it.probe.copy(running = false, stopping = false)) }
             }
         }
     }
 
+    override fun stopProbe() {
+        if (!diagnostic.value.probe.running) return
+        probeStop = true
+        diagnostic.update { it.copy(probe = it.probe.copy(stopping = true)) }
+    }
+
+    override fun clearProbe() {
+        if (!diagnostic.value.probe.running) diagnostic.update { it.copy(probe = dev.zremote.app.ui.ProbeUi()) }
+    }
+
     override fun measureCycle() {
-        if (diagnostic.value.measuring || session.runner.isRunning || local.value.capturing) return
+        if (diagnostic.value.measuring || diagnostic.value.probe.running || session.runner.isRunning || local.value.capturing) return
         diagnostic.update { it.copy(measuring = true) }
         local.update { it.copy(capturing = true) }
         launchAction(str(R.string.probe_cycle)) {
-            try {
+            // Vues prises pour la mesure : relevées puis effacées de la carte (rien n'est gardé sur le téléphone)
+            val made = java.util.Collections.synchronizedList(mutableListOf<Int>())
+            val watch = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                controller.notices.collect { n -> if (n is CameraNotice.ObjectAdded) made += n.handle }
+            }
+            try { controller.testShots {
                 val took = ArrayList<Long>()
                 val item = dev.zremote.camera.CapabilityProbe.measureCycle(3, controller.expectedExposureS(), {
                     val t0 = System.nanoTime()
@@ -3193,7 +3224,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 val timer = dev.zremote.camera.SelfTimer.verdict(ms, took.average().toLong())
                 session.updateSettings { it.copy(cameraTimer = timer.verdict == dev.zremote.camera.Verdict.YES) }
                 diagnostic.update { it.copy(timer = timer) }
-            } finally {
+            } } finally {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    kotlinx.coroutines.delay(dev.zremote.camera.CapabilityProbe.SETTLE_MS)
+                    watch.cancel()
+                    val shots = made.toList().distinct()
+                    val failed = if (shots.isEmpty()) emptyList() else runCatching { controller.deleteObjects(shots).failed.keys.toList() }.getOrDefault(shots)
+                    if (failed.isNotEmpty()) _messages.tryEmit(str(R.string.probe_left, failed.size))
+                }
                 local.update { it.copy(capturing = false) }
                 diagnostic.update { it.copy(measuring = false) }
             }

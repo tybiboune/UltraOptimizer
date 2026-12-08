@@ -6,33 +6,76 @@ import dev.zremote.ptp.PropForm
 import dev.zremote.ptp.PtpValue
 import dev.zremote.ptpip.PtpResponseException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Réponse d'un essai de capacité : oui, non, ou impossible à dire d'ici (aucune commande connue, à voir sur le boîtier). */
 enum class Verdict { YES, NO, UNKNOWN }
 
-/** Une capacité essayée : [key] nomme le libellé (Tr « probe.<key> »), [detail] les valeurs relevées. */
-data class ProbeItem(val key: String, val verdict: Verdict, val detail: String) {
+/** Groupe d'affichage d'un résultat (écran d'essai du boîtier). */
+enum class ProbeGroup { PILOT, RELEASE, SERIES, IMAGE, CARD }
+
+/**
+ * Une capacité essayée : [key] nomme le libellé (Tr « probe.<key> »), [detail] les valeurs relevées, [then] ce que l'appli
+ * en fait, [count] un nombre de vues (rafales). [decisions] : blocs de docs/decisions-outils.md que le résultat tranche.
+ */
+data class ProbeItem(val key: String, val verdict: Verdict, val detail: String, val then: String? = null, val count: Int? = null) {
     val label: String get() = Tr.t("probe.$key")
+    val group: ProbeGroup get() = CapabilityProbe.GROUPS[key] ?: ProbeGroup.IMAGE
+    val decisions: String get() = CapabilityProbe.DECISIONS[key].orEmpty()
 }
 
 /** Espace d'une carte (GetStorageInfo) ; [freeImages] : vues restantes selon le boîtier (-1 : inconnu). */
 data class StorageSpace(val id: Int, val label: String, val maxBytes: Long, val freeBytes: Long, val freeImages: Long)
 
-/** Ce que l'essai demande au boîtier : opérations annoncées, lecture et écriture d'un réglage, cartes. */
+/** Ce que l'essai demande au boîtier : opérations annoncées, lecture et écriture d'un réglage, cartes, priorité, vues. */
 interface ProbeTarget {
     val operations: Set<Int>
     /** Description d'un réglage ; [PtpResponseException] si le boîtier ne le connaît pas. */
     suspend fun desc(code: Int): DevicePropDesc
     suspend fun set(code: Int, value: PtpValue): PtpValue
     suspend fun storage(): List<StorageSpace>
+    /** Priorité des commandes au téléphone ([host]) ou au boîtier ; false si refusée ou inconnue. */
+    suspend fun priority(host: Boolean): Boolean = false
+    /** Une vue, sans autofocus ; rend quand le boîtier est de nouveau prêt. */
+    suspend fun capture() { throw UnsupportedOperationException() }
+    /** Fichiers présents sur les cartes. */
+    suspend fun files(): List<Int> = emptyList()
+    suspend fun fileName(handle: Int): String = "#%X".format(handle)
+    /** Efface des fichiers de la carte ; rend ceux qui n'ont pas pu l'être. */
+    suspend fun delete(handles: List<Int>): List<Int> = handles
+    /** Attente (le boîtier finit d'enregistrer) ; instantanée en test. */
+    suspend fun pause(ms: Long) { delay(ms) }
 }
 
-/** Résultat complet : capacités, réglages trouvés par le balayage, cartes. [text] : pour le rapport partagé. */
-data class ProbeReport(val items: List<ProbeItem>, val found: Map<Int, DevicePropDesc>, val swept: Int, val storage: List<StorageSpace>) {
+/**
+ * Essais à faire. [silent] : bascule passagère de l'obturateur silencieux (RAW, ISO relus). [writes] : écritures
+ * réversibles des réglages de [CapabilityProbe.WRITE_TESTS]. [priority] : prise et rendu de la priorité des commandes.
+ * [photos] : vues réelles (rafales, bracketing), toutes effacées de la carte ensuite.
+ */
+data class ProbeOptions(val silent: Boolean = true, val writes: Boolean = true, val priority: Boolean = true, val photos: Boolean = false)
+
+enum class ProbePhase { READ, WRITES, PRIORITY, PHOTOS }
+
+/** Avancement : phase, pas faits sur le total de la phase, dernière ligne du journal, réglages touchés et rétablis. */
+data class ProbeProgress(val phase: ProbePhase, val done: Int, val total: Int, val line: String? = null, val touched: Int = 0, val restored: Int = 0)
+
+/**
+ * Résultat complet : capacités, réglages trouvés par le balayage, cartes ; réglages touchés puis rétablis ([restored])
+ * ou non ([unrestored]) ; vues de test prises ([shots]) et celles restées sur la carte faute d'effacement ([leftOnCard]) ;
+ * journal ; [stopped] : essai arrêté avant la fin. [text] : pour le rapport partagé.
+ */
+data class ProbeReport(
+    val items: List<ProbeItem>, val found: Map<Int, DevicePropDesc>, val swept: Int, val storage: List<StorageSpace>,
+    val restored: List<String> = emptyList(), val unrestored: List<String> = emptyList(), val shots: Int = 0,
+    val leftOnCard: List<String> = emptyList(), val log: List<String> = emptyList(), val stopped: Boolean = false,
+) {
     fun text(): String = buildString {
         appendLine("--- Capacités (essai) ---")
         items.forEach { appendLine("${it.label} : ${mark(it.verdict)} ${it.detail}") }
+        if (restored.isNotEmpty() || unrestored.isNotEmpty()) appendLine("Rétablis : ${restored.joinToString()} ; non rétablis : ${unrestored.joinToString()}")
+        if (shots > 0) appendLine("Vues de test : $shots ; restées sur la carte : ${leftOnCard.joinToString().ifEmpty { "aucune" }}")
+        log.forEach { appendLine("  $it") }
         appendLine("Balayage : ${found.size} réglages sur $swept codes")
         found.toSortedMap().forEach { (c, d) -> appendLine("%X %s".format(c, CapabilityProbe.describe(d))) }
     }
@@ -44,23 +87,265 @@ data class ProbeReport(val items: List<ProbeItem>, val found: Map<Int, DevicePro
  * Essai des capacités du boîtier, pour trancher ce que l'appli peut piloter (mode, retardateur, bracketing, pré-déclenchement,
  * obturateur électronique, réduction du bruit, qualité d'image, cartes…). Le Z6 III n'annonce pas ses réglages : chaque code
  * des plages Nikon est donc essayé ([SWEEP]). Codes nommés d'après libgphoto2 (camlibs/ptp2/ptp.h), à confirmer sur boîtier.
- * Seul [run] avec `writeTest` écrit : il bascule l'obturateur silencieux le temps de relire RAW et ISO, puis le rétablit.
+ * Tout réglage modifié est rétabli, même sur arrêt, erreur ou liaison coupée ; toute vue de test est effacée de la carte.
  */
 class CapabilityProbe(private val target: ProbeTarget) {
+    /** Réglages modifiés et pas encore rétablis : valeur d'origine. */
+    private val touched = linkedMapOf<Int, PtpValue>()
+    private val restoredLabels = mutableListOf<String>()
+    private val unrestored = mutableListOf<String>()
+    private val log = mutableListOf<String>()
+    private var touchedCount = 0
+    private var onProgress: (ProbeProgress) -> Unit = {}
+    private var phase = ProbePhase.READ
+    private var step = 0
+    private var steps = 0
 
-    suspend fun run(writeTest: Boolean = true, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): ProbeReport {
+    /** Lecture, et (si [writeTest]) bascule passagère de l'obturateur silencieux. */
+    suspend fun run(writeTest: Boolean = true, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): ProbeReport =
+        run(ProbeOptions(silent = writeTest, writes = false, priority = false, photos = false)) { p -> if (p.phase == ProbePhase.READ) onProgress(p.done, p.total) }
+
+    /** Essai complet selon [options] ; [stop] vrai : arrêt au pas suivant, réglages rétablis et vues effacées, résultats partiels. */
+    suspend fun run(options: ProbeOptions, stop: () -> Boolean = { false }, onProgress: (ProbeProgress) -> Unit): ProbeReport {
+        this.onProgress = onProgress
+        // Priorité au téléphone d'abord : réglages lus tels que l'appli peut les changer
+        if (options.writes || options.priority || options.photos) runCatchingIo { target.priority(true) }
         val found = linkedMapOf<Int, DevicePropDesc>()
         SWEEP.forEachIndexed { i, code ->
             try { found[code] = target.desc(code) } catch (_: PtpResponseException) { /* inconnu du boîtier */ }
-            if (i % 16 == 15 || i == SWEEP.lastIndex) onProgress(i + 1, SWEEP.size)
+            if (i % 16 == 15 || i == SWEEP.lastIndex) emit(ProbePhase.READ, i + 1, SWEEP.size)
         }
         val storage = runCatchingIo { target.storage() }
-        val silentTest = if (writeTest) silentWriteTest(found) else null
-        return ProbeReport(items(found, storage, silentTest), found, SWEEP.size, storage.orEmpty())
+        var silentTest: String? = null
+        val writes = linkedMapOf<String, ProbeItem>()
+        var priority: ProbeItem? = null
+        val photos = mutableListOf<ProbeItem>()
+        var shots = 0
+        var left = emptyList<String>()
+        var stopped = false
+        try {
+            if (options.silent && !stop()) silentTest = silentWriteTest(found)
+            if (options.writes) {
+                begin(ProbePhase.WRITES, WRITE_TESTS.size)
+                for ((key, code) in WRITE_TESTS) {
+                    if (stop()) { stopped = true; break }
+                    writeTest(key, code, found)?.let { writes[key] = it }
+                    next()
+                }
+            }
+            if (options.priority && !stopped && !stop()) {
+                begin(ProbePhase.PRIORITY, 1)
+                priority = priorityTest(found)
+                next()
+            }
+            if (options.photos && !stopped && !stop()) {
+                val r = photoTests(found, stop)
+                photos += r.items; shots = r.shots; left = r.left
+            }
+            if (stop()) stopped = true
+        } finally {
+            withContext(NonCancellable) { restoreAll() }
+        }
+        return ProbeReport(items(found, storage, silentTest, writes, priority, photos), found, SWEEP.size, storage.orEmpty(),
+            restoredLabels.toList(), unrestored.toList(), shots, left, log.toList(), stopped)
     }
+
+    private fun emit(phase: ProbePhase, done: Int, total: Int, line: String? = null) =
+        onProgress(ProbeProgress(phase, done, total, line, touchedCount, restoredLabels.size))
+
+    private fun begin(p: ProbePhase, total: Int) { phase = p; step = 0; steps = total; emit(p, 0, total) }
+    private fun next() { step++; emit(phase, step, steps) }
+    private fun line(text: String) { log += text; emit(phase, step, steps, text) }
 
     /** Erreur de protocole (refus) : null ; liaison perdue ou annulation : propagée. */
     private suspend fun <T> runCatchingIo(block: suspend () -> T): T? = try { block() } catch (_: PtpResponseException) { null } catch (_: UnsupportedOperationException) { null }
+
+    /** Valeur affichée : nom connu de la table des réglages, sinon format d'exposition, sinon le nombre. */
+    private fun fmt(code: Int, v: PtpValue?): String {
+        v ?: return "?"
+        CameraSettings.ALL.firstOrNull { it.code == code }?.takeIf { it.choice(v) != null }?.let { return it.label(v) }
+        return PropFormat.format(code, v)
+    }
+
+    /** Autre valeur permise que la valeur en place ; pour le mode, une des quatre P/S/A/M. */
+    private fun otherValue(code: Int, d: DevicePropDesc): PtpValue? {
+        val allowed = d.allowedValues(maxRange = 64).orEmpty().filter { it != d.current }
+        val preferred = PREFERRED[code].orEmpty().map { PtpValue.Num(it) as PtpValue }.firstOrNull { it in allowed }
+        return preferred ?: if (code == Prop.EXPOSURE_PROGRAM_MODE && allowed.isNotEmpty()) null else allowed.firstOrNull()
+    }
+
+    /** Écrit [value] dans [code] (valeur d'origine retenue pour la rétablir) ; motif du refus, ou null si accepté. */
+    private suspend fun setTouched(code: Int, value: PtpValue, original: PtpValue): String? {
+        val fresh = code !in touched
+        if (fresh) touched[code] = original
+        return try {
+            target.set(code, value)
+            if (fresh) touchedCount++
+            null
+        } catch (e: PtpResponseException) {
+            // Refusé : rien à rétablir si le réglage n'avait pas déjà été changé
+            if (fresh) touched.remove(code)
+            "%04X".format(e.code)
+        }
+    }
+
+    /** Rétablit [code] s'il a été touché, puis vérifie la valeur relue. */
+    private suspend fun restore(code: Int) {
+        val orig = touched.remove(code) ?: return
+        val ok = try {
+            target.set(code, orig)
+            runCatchingIo { target.desc(code) }?.current?.let { it == orig } ?: true
+        } catch (_: PtpResponseException) { false }
+        (if (ok) restoredLabels else unrestored) += PropFormat.label(code)
+    }
+
+    private suspend fun restoreAll() { touched.keys.toList().forEach { runCatching { restore(it) } } }
+
+    /**
+     * Écriture réversible : une autre valeur permise est écrite, relue, puis la valeur d'origine rétablie. Oui seulement
+     * si la valeur relue est celle écrite. null si le réglage est absent.
+     */
+    private suspend fun writeTest(key: String, code: Int, found: Map<Int, DevicePropDesc>): ProbeItem? {
+        val d = runCatchingIo { target.desc(code) } ?: found[code] ?: return null
+        val other = otherValue(code, d)
+            ?: return ProbeItem(key, if (d.writable) Verdict.YES else Verdict.NO, Tr.t("probe.single_value", fmt(code, d.current)), then(key, d.writable))
+        val from = fmt(code, d.current); val to = fmt(code, other)
+        val refused = setTouched(code, other, d.current)
+        val back = if (refused == null) runCatchingIo { target.desc(code) }?.current else null
+        if (refused == null) restore(code)
+        val ok = refused == null && back == other
+        val detail = when {
+            refused != null -> Tr.t("probe.write_refused", from, to, refused)
+            ok -> Tr.t("probe.write_ok", from, to)
+            else -> Tr.t("probe.write_ignored", from, to, fmt(code, back))
+        }
+        line("${Tr.t("probe.$key")} : $detail")
+        return ProbeItem(key, if (ok) Verdict.YES else Verdict.NO, detail, then(key, ok))
+    }
+
+    /** Une autre valeur écrite puis rétablie ; vrai si relue telle quelle, faux si refusée ou ignorée. */
+    private suspend fun writeAndRestore(code: Int): Boolean {
+        val d = runCatchingIo { target.desc(code) } ?: return false
+        val other = otherValue(code, d) ?: return false
+        val refused = setTouched(code, other, d.current)
+        if (refused != null) return false
+        val back = runCatchingIo { target.desc(code) }?.current
+        restore(code)
+        return back == other
+    }
+
+    /**
+     * Priorité des commandes (bloc 12.1) : le téléphone prend la main et écrit la correction d'exposition, la rend au
+     * boîtier et réessaie : on sait si le boîtier verrouille ses réglages quand il a la priorité. Le téléphone reprend
+     * la main ensuite (suite de l'essai) ; l'appli remet la priorité comme avant à la fin.
+     */
+    private suspend fun priorityTest(found: Map<Int, DevicePropDesc>): ProbeItem {
+        if (runCatchingIo { target.priority(true) } != true) return ProbeItem("priority", Verdict.NO, Tr.t("probe.priority_refused"), Tr.t("probe.then_priority_no"))
+        val code = Prop.EXPOSURE_BIAS_COMPENSATION
+        val hostWrite = if (code in found) writeAndRestore(code) else null
+        val released = runCatchingIo { target.priority(false) } == true
+        val cameraWrite = if (released && code in found) writeAndRestore(code) else null
+        runCatchingIo { target.priority(true) }
+        val detail = listOfNotNull(
+            Tr.t(if (released) "probe.priority_both" else "probe.priority_kept"),
+            when (hostWrite) { true -> Tr.t("probe.priority_host_ok"); false -> Tr.t("probe.priority_host_refused"); null -> null },
+            when (cameraWrite) { false -> Tr.t("probe.priority_locked"); true -> Tr.t("probe.priority_open"); null -> null },
+        ).joinToString(" · ")
+        line("${Tr.t("probe.priority")} : $detail")
+        val ok = hostWrite != false
+        return ProbeItem("priority", if (ok) Verdict.YES else Verdict.NO, detail,
+            Tr.t(when { !ok -> "probe.then_priority_no"; cameraWrite == true -> "probe.then_priority_open"; else -> "probe.then_priority_auto" }))
+    }
+
+    private class Photos(val items: List<ProbeItem>, val shots: Int, val left: List<String>)
+
+    /**
+     * Vues réelles : une vue simple (fichiers par vue), une commande en rafale L puis H, un bracketing en rafale ; on
+     * compte les fichiers créés. Cadence et bracketing rétablis ; **toutes les vues créées sont effacées de la carte**,
+     * même sur arrêt ou erreur (celles qui résistent sont nommées dans le rapport).
+     */
+    private suspend fun photoTests(found: Map<Int, DevicePropDesc>, stop: () -> Boolean): Photos {
+        val tests = 4
+        begin(ProbePhase.PHOTOS, tests)
+        val before = target.files().toSet()
+        val seen = HashSet<Int>()
+        val items = mutableListOf<ProbeItem>()
+        var shots = 0
+        var left = emptyList<String>()
+        suspend fun created(): List<Int> {
+            target.pause(SETTLE_MS)
+            return (target.files().toSet() - before - seen).toList().also { seen += it }
+        }
+        val drive = Prop.STILL_CAPTURE_MODE
+        suspend fun allowed(code: Int, v: Long) = runCatchingIo { target.desc(code) }?.allowedValues(maxRange = 64)?.contains(PtpValue.Num(v)) == true
+        suspend fun setDrive(v: Long): String? {
+            val d = runCatchingIo { target.desc(drive) } ?: return Tr.t("probe.absent")
+            if (d.current == PtpValue.Num(v)) return null
+            return setTouched(drive, PtpValue.Num(v), touched[drive] ?: d.current)
+        }
+        try {
+            // Vue simple : combien de fichiers par vue (NEF + JPEG : 2)
+            if (found[drive] != null && allowed(drive, 1)) setDrive(1)
+            target.capture()
+            val perShot = created().size.coerceAtLeast(1)
+            shots++
+            line(Tr.t("probe.single_shot", perShot))
+            next()
+            for ((key, v) in listOf("burst_l" to 0x8010L, "burst_h" to 2L)) {
+                if (stop()) break
+                if (found[drive] == null || !allowed(drive, v)) { items += ProbeItem(key, Verdict.UNKNOWN, Tr.t("probe.absent")); next(); continue }
+                val r = setDrive(v)
+                if (r != null) { items += ProbeItem(key, Verdict.NO, Tr.t("probe.refused") + " ($r)"); next(); continue }
+                val t0 = System.nanoTime()
+                target.capture()
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                val files = created().size
+                val frames = (files + perShot - 1) / perShot
+                shots += frames
+                val detail = Tr.t("probe.burst_detail", frames, ms, files)
+                line("${Tr.t("probe.$key")} : $detail")
+                items += ProbeItem(key, if (frames > 1) Verdict.YES else Verdict.NO, detail,
+                    Tr.t(if (frames > 1) "probe.then_burst_salvo" else "probe.then_burst_one"), count = frames)
+                next()
+            }
+            if (!stop()) {
+                val b = runCatchingIo { target.desc(BRACKETING) }
+                val on = b?.allowedValues(maxRange = 64)?.firstOrNull { it != b.current && (it as? PtpValue.Num)?.value != 0L }
+                if (b == null || on == null) items += ProbeItem("bracket_burst", Verdict.UNKNOWN, Tr.t("probe.absent"))
+                else {
+                    val refused = setTouched(BRACKETING, on, b.current)
+                    if (refused != null) items += ProbeItem("bracket_burst", Verdict.NO, Tr.t("probe.refused") + " ($refused)", Tr.t("probe.then_bracket_app"))
+                    else {
+                        if (allowed(drive, 0x8010)) setDrive(0x8010)
+                        target.capture()
+                        val frames = (created().size + perShot - 1) / perShot
+                        shots += frames
+                        val detail = Tr.t("probe.bracket_detail", frames)
+                        line("${Tr.t("probe.bracket_burst")} : $detail")
+                        items += ProbeItem("bracket_burst", if (frames >= 3) Verdict.YES else Verdict.NO, detail,
+                            Tr.t(if (frames >= 3) "probe.then_bracket_camera" else "probe.then_bracket_app"), count = frames)
+                    }
+                }
+                next()
+            }
+        } catch (e: PtpResponseException) {
+            // Déclenchement refusé (carte pleine, pas de mise au point…) : essais photo arrêtés, résultats gardés
+            line(Tr.t("probe.refused") + " (%04X)".format(e.code))
+        } catch (_: UnsupportedOperationException) {
+            line(Tr.t("probe.refused"))
+        } finally {
+            withContext(NonCancellable) {
+                restoreAll()
+                target.pause(SETTLE_MS)
+                val all = runCatching { target.files() }.getOrDefault(emptyList()).toSet()
+                val made = ((all - before) + seen.filter { it in all }).distinct()
+                val failed = runCatching { target.delete(made) }.getOrDefault(made)
+                left = failed.map { runCatching { target.fileName(it) }.getOrDefault("#%X".format(it)) }
+                line(Tr.t("probe.deleted", made.size - failed.size, made.size))
+            }
+        }
+        return Photos(items, shots, left)
+    }
 
     /**
      * Obturateur silencieux (électronique) basculé, RAW et ISO relus, puis rétabli : dit si le boîtier passe en RAW 12 bits
@@ -93,7 +378,14 @@ class CapabilityProbe(private val target: ProbeTarget) {
         return bits + (iso?.takeIf { it.isNotEmpty() }?.let { ", ISO ${it.min()}–${it.max()}" } ?: "")
     }
 
-    private fun items(found: Map<Int, DevicePropDesc>, storage: List<StorageSpace>?, silentTest: String?): List<ProbeItem> {
+    /** Ce que l'appli fait du résultat d'une écriture. */
+    private fun then(key: String, ok: Boolean): String? = when (key) {
+        "mode", "drive", "self_timer", "bracketing", "quality", "nr_long" -> Tr.t("probe.then_${key}_" + if (ok) "yes" else "no")
+        else -> null
+    }
+
+    private fun items(found: Map<Int, DevicePropDesc>, storage: List<StorageSpace>?, silentTest: String?,
+                      writes: Map<String, ProbeItem>, priority: ProbeItem?, photos: List<ProbeItem>): List<ProbeItem> {
         fun d(code: Int) = found[code]
         /** Oui si modifiable, non si en lecture seule, ? si absent. */
         fun writable(key: String, code: Int, vararg extra: Int, absent: String = Tr.t("probe.absent")): ProbeItem {
@@ -111,24 +403,29 @@ class CapabilityProbe(private val target: ProbeTarget) {
             val detail = present.joinToString(" · ") { c -> "%X %s".format(c, describe(found.getValue(c))) }
             return ProbeItem(key, if (present.any { found.getValue(it).writable }) Verdict.YES else Verdict.NO, detail)
         }
-        return listOf(
-            writable("mode", Prop.EXPOSURE_PROGRAM_MODE, absent = Tr.t("probe.absent")).let {
-                if (it.verdict == Verdict.NO) it.copy(detail = Tr.t("probe.mode_dial") + " · " + it.detail) else it
-            },
-            writable("drive", Prop.STILL_CAPTURE_MODE, STILL_CAPTURE_QUICK),
-            writable("self_timer", SELF_TIMER, SELF_TIMER_SHOTS, SELF_TIMER_INTERVAL),
-            anyOf("continuous", SPEED_LOW, SPEED_HIGH),
+        fun written(key: String, fallback: () -> ProbeItem) = writes[key] ?: fallback()
+        val mode = written("mode") {
+            writable("mode", Prop.EXPOSURE_PROGRAM_MODE).let { if (it.verdict == Verdict.NO) it.copy(detail = Tr.t("probe.mode_dial") + " · " + it.detail) else it }
+        }.let { if (it.verdict == Verdict.NO && writes["mode"] != null) it.copy(detail = it.detail + " · " + Tr.t("probe.mode_dial")) else it }
+        return listOfNotNull(
+            mode,
+            priority,
+            written("drive") { writable("drive", Prop.STILL_CAPTURE_MODE, STILL_CAPTURE_QUICK) },
+            written("self_timer") { writable("self_timer", SELF_TIMER, SELF_TIMER_SHOTS, SELF_TIMER_INTERVAL) },
+            if (photos.none { it.key.startsWith("burst") }) anyOf("continuous", SPEED_LOW, SPEED_HIGH) else null,
+        ) + photos.filter { it.key.startsWith("burst") } + listOfNotNull(
             anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER),
-            writable("bracketing", BRACKETING, BRACKET_STEP, BRACKET_PROGRAM, BRACKET_COUNT),
+            written("bracketing") { writable("bracketing", BRACKETING, BRACKET_STEP, BRACKET_PROGRAM, BRACKET_COUNT) },
+        ) + photos.filter { it.key == "bracket_burst" } + listOf(
+            d(SPECIAL_SHOOTING)?.let { ProbeItem("focus_shift", Verdict.UNKNOWN, Tr.t("probe.no_command") + " · %X %s".format(SPECIAL_SHOOTING, describe(it))) }
+                ?: ProbeItem("focus_shift", Verdict.UNKNOWN, Tr.t("probe.no_command")),
+            ProbeItem("interval", Verdict.UNKNOWN, Tr.t("probe.no_command")),
             anyOf("shutter", SILENT, SHUTTER_TYPE),
             (silentTest?.let { ProbeItem("raw_bits", if (RAW_BITS in found) Verdict.YES else Verdict.UNKNOWN, it) }
                 ?: writable("raw_bits", RAW_BITS)),
             anyOf("lv_apply", APPLY_LV_SETTING, VIEW_SHOW_EFFECTS),
-            writable("nr_long", LONG_EXPOSURE_NR),
-            writable("quality", Prop.COMPRESSION_SETTING, RAW_COMPRESSION),
-            d(SPECIAL_SHOOTING)?.let { ProbeItem("focus_shift", Verdict.UNKNOWN, Tr.t("probe.no_command") + " · %X %s".format(SPECIAL_SHOOTING, describe(it))) }
-                ?: ProbeItem("focus_shift", Verdict.UNKNOWN, Tr.t("probe.no_command")),
-            ProbeItem("interval", Verdict.UNKNOWN, Tr.t("probe.no_command")),
+            written("nr_long") { writable("nr_long", LONG_EXPOSURE_NR) },
+            written("quality") { writable("quality", Prop.COMPRESSION_SETTING, RAW_COMPRESSION) },
             ProbeItem("gps", Verdict.UNKNOWN, Tr.t("probe.no_command")),
             when {
                 storage == null -> ProbeItem("storage", Verdict.NO, Tr.t("probe.refused"))
@@ -163,6 +460,37 @@ class CapabilityProbe(private val target: ProbeTarget) {
         const val PRE_CAPTURE_BEFORE = 0x1D025
         const val PRE_CAPTURE_AFTER = 0x1D026
         const val VIEW_SHOW_EFFECTS = 0x1D036
+
+        /** Laisse le boîtier enregistrer une vue avant de compter les fichiers. */
+        const val SETTLE_MS = 1_500L
+
+        /** Écritures réversibles essayées : capacité et réglage. */
+        val WRITE_TESTS: List<Pair<String, Int>> = listOf(
+            "mode" to Prop.EXPOSURE_PROGRAM_MODE, "drive" to Prop.STILL_CAPTURE_MODE, "self_timer" to SELF_TIMER,
+            "bracketing" to BRACKETING, "quality" to Prop.COMPRESSION_SETTING, "nr_long" to LONG_EXPOSURE_NR,
+        )
+
+        /** Valeurs essayées en priorité : modes P/S/A/M (pas les scènes), vue par vue ou rafale L. */
+        private val PREFERRED: Map<Int, List<Long>> = mapOf(
+            Prop.EXPOSURE_PROGRAM_MODE to listOf(4L, 3L, 2L, 1L), Prop.STILL_CAPTURE_MODE to listOf(0x8010L, 1L),
+        )
+
+        /** Blocs de docs/decisions-outils.md tranchés par chaque capacité. */
+        val DECISIONS: Map<String, String> = mapOf(
+            "mode" to "3.2 · 4.1 · 10.1", "priority" to "12.1", "drive" to "0.1", "self_timer" to "1.1", "continuous" to "0.1",
+            "burst_l" to "0.1", "burst_h" to "0.1", "pre_release" to "7.5 · 7.7", "camera_timer" to "1.1", "cycle" to "2",
+            "bracketing" to "3.1", "bracket_burst" to "3.1", "focus_shift" to "9.3", "interval" to "0.6",
+            "shutter" to "0.13 · 2.8 · 9.4", "raw_bits" to "2.8", "lv_apply" to "6.1", "nr_long" to "4.4", "quality" to "5.4",
+            "gps" to "12.4", "storage" to "0.1",
+        )
+
+        /** Groupe d'affichage de chaque capacité. */
+        val GROUPS: Map<String, ProbeGroup> =
+            listOf("mode", "priority").associateWith { ProbeGroup.PILOT } +
+                listOf("drive", "self_timer", "continuous", "burst_l", "burst_h", "pre_release", "camera_timer", "cycle").associateWith { ProbeGroup.RELEASE } +
+                listOf("bracketing", "bracket_burst", "focus_shift", "interval").associateWith { ProbeGroup.SERIES } +
+                listOf("shutter", "raw_bits", "lv_apply", "nr_long", "quality", "gps").associateWith { ProbeGroup.IMAGE } +
+                mapOf("storage" to ProbeGroup.CARD)
 
         /** Codes essayés : standard (0x5000…), Nikon (0xD000…0xD3FF) et Nikon étendus (0x1D000…0x1D0FF). */
         val SWEEP: List<Int> = (0x5000..0x5020) + (0xD000..0xD3FF) + (0x1D000..0x1D0FF)

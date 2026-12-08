@@ -114,6 +114,143 @@ class CapabilityProbeTest {
         assertTrue("cycle 900 ms" in item.detail && "écart hors pose 400 ms" in item.detail && "commande 40 ms" in item.detail, item.detail)
     }
 
+    /**
+     * Boîtier simulé pour les essais complets : réglages verrouillés quand le boîtier a la priorité ([lockWhenCamera]),
+     * écritures refusées ([refuse]) ou ignorées ([ignore]) ; chaque vue crée NEF + JPEG, la cadence et le bracketing
+     * décident du nombre de vues par commande ; [stuck] : fichiers que l'effacement ne peut pas retirer.
+     */
+    private inner class Cam(
+        val lockWhenCamera: Boolean = true, val refuse: Set<Int> = emptySet(), val ignore: Set<Int> = emptySet(),
+        val stuck: Set<Int> = emptySet(), val failCaptureAt: Int = -1,
+    ) : ProbeTarget {
+        val props = mutableMapOf(
+            Prop.EXPOSURE_PROGRAM_MODE to pd(Prop.EXPOSURE_PROGRAM_MODE, 3, true, 1, 2, 3, 4),
+            Prop.STILL_CAPTURE_MODE to pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010),
+            Prop.EXPOSURE_BIAS_COMPENSATION to pd(Prop.EXPOSURE_BIAS_COMPENSATION, 0, true, 0, 1, 2),
+            CapabilityProbe.LONG_EXPOSURE_NR to pd(CapabilityProbe.LONG_EXPOSURE_NR, 0, true, 0, 1),
+            CapabilityProbe.BRACKETING to pd(CapabilityProbe.BRACKETING, 0, true, 0, 1),
+        )
+        val original = values()
+        var host = false
+        var captures = 0
+        val files = mutableListOf(0x100, 0x101)
+        private var next = 0x200
+        fun values() = props.mapValues { it.value.current }
+        private fun cur(code: Int) = (props.getValue(code).current as PtpValue.Num).value
+        override val operations = emptySet<Int>()
+        override suspend fun desc(code: Int) = props[code] ?: throw PtpResponseException(Resp.DEVICE_PROP_NOT_SUPPORTED, 0x1014)
+        override suspend fun set(code: Int, value: PtpValue): PtpValue {
+            if (code in refuse || (lockWhenCamera && !host)) throw PtpResponseException(0x2019, 0x1016)
+            if (code !in ignore) props[code] = props.getValue(code).copy(current = value)
+            return value
+        }
+        override suspend fun storage() = listOf(StorageSpace(1, "SD", 64_000_000_000, 32_000_000_000, 1234))
+        override suspend fun priority(host: Boolean): Boolean { this.host = host; return true }
+        override suspend fun capture() {
+            captures++
+            if (captures == failCaptureAt) throw PtpResponseException(0x2019, 0x100E)
+            val frames = if (cur(CapabilityProbe.BRACKETING) != 0L) 3 else when (cur(Prop.STILL_CAPTURE_MODE)) { 2L -> 5; 0x8010L -> 3; else -> 1 }
+            repeat(frames * 2) { files += next++ }
+        }
+        override suspend fun files() = files.toList()
+        override suspend fun fileName(handle: Int) = "DSC_%04d.NEF".format(handle)
+        override suspend fun delete(handles: List<Int>): List<Int> {
+            val failed = handles.filter { it in stuck }
+            files.removeAll((handles - failed.toSet()).toSet())
+            return failed
+        }
+        override suspend fun pause(ms: Long) {}
+    }
+
+    private val noPhotos = ProbeOptions(silent = false, writes = true, priority = true, photos = false)
+    private val photosOnly = ProbeOptions(silent = false, writes = false, priority = false, photos = true)
+
+    @Test
+    fun `ecritures reversibles - relues puis retablies`() = runBlocking {
+        val cam = Cam(refuse = setOf(CapabilityProbe.LONG_EXPOSURE_NR), ignore = setOf(Prop.STILL_CAPTURE_MODE))
+        val r = CapabilityProbe(cam).run(noPhotos.copy(priority = false)) {}
+        assertEquals(Verdict.YES, r.item("mode").verdict)
+        assertEquals(Verdict.YES, r.item("bracketing").verdict)
+        assertEquals(Verdict.NO, r.item("drive").verdict)             // écriture ignorée : relue inchangée
+        assertTrue("relu" in r.item("drive").detail, r.item("drive").detail)
+        assertEquals(Verdict.NO, r.item("nr_long").verdict)
+        assertTrue("refusé (2019)" in r.item("nr_long").detail, r.item("nr_long").detail)
+        assertEquals(cam.original, cam.values())                       // tout est revenu à l'origine
+        assertTrue(r.unrestored.isEmpty(), r.unrestored.toString())
+        assertTrue(r.restored.isNotEmpty())
+    }
+
+    @Test
+    fun `priorite - prise rendue et reglages verrouilles cote boitier`() = runBlocking {
+        val cam = Cam(lockWhenCamera = true)
+        val r = CapabilityProbe(cam).run(noPhotos.copy(writes = false)) {}
+        val p = r.item("priority")
+        assertEquals(Verdict.YES, p.verdict)
+        assertTrue("verrouillés" in p.detail && "prise et rendue" in p.detail, p.detail)
+        assertTrue("automatique" in p.then.orEmpty(), p.then)
+        assertTrue(cam.host)                                            // le téléphone a repris la main
+        assertEquals(cam.original, cam.values())
+    }
+
+    @Test
+    fun `priorite - reglages ouverts quand le boitier l'a`() = runBlocking {
+        val r = CapabilityProbe(Cam(lockWhenCamera = false)).run(noPhotos.copy(writes = false)) {}
+        assertTrue("modifiables" in r.item("priority").detail, r.item("priority").detail)
+    }
+
+    @Test
+    fun `essais photo - vues comptees puis toutes effacees de la carte`() = runBlocking {
+        val cam = Cam()
+        val r = CapabilityProbe(cam).run(photosOnly) {}
+        assertEquals(3, r.item("burst_l").count)
+        assertEquals(5, r.item("burst_h").count)
+        assertEquals(3, r.item("bracket_burst").count)
+        assertEquals(Verdict.YES, r.item("bracket_burst").verdict)
+        assertEquals(12, r.shots)
+        assertEquals(listOf(0x100, 0x101), cam.files)                   // seules les vues d'avant restent
+        assertTrue(r.leftOnCard.isEmpty())
+        assertTrue(r.log.any { "24 sur 24" in it }, r.log.toString())
+        assertEquals(cam.original, cam.values())                        // cadence et bracketing rétablis
+        assertTrue(r.items.none { it.key == "continuous" })
+    }
+
+    @Test
+    fun `vue impossible a effacer - nommee dans le rapport`() = runBlocking {
+        val cam = Cam(stuck = setOf(0x201))
+        val r = CapabilityProbe(cam).run(photosOnly) {}
+        assertEquals(listOf("DSC_0513.NEF"), r.leftOnCard)
+        assertEquals(listOf(0x100, 0x101, 0x201), cam.files)
+        assertTrue("DSC_0513.NEF" in r.text())
+    }
+
+    @Test
+    fun `arret - essais coupes mais vues effacees et reglages retablis`() = runBlocking {
+        val cam = Cam()
+        val r = CapabilityProbe(cam).run(photosOnly, stop = { cam.captures >= 1 }) {}
+        assertTrue(r.stopped)
+        assertEquals(1, cam.captures)
+        assertEquals(listOf(0x100, 0x101), cam.files)
+        assertEquals(cam.original, cam.values())
+    }
+
+    @Test
+    fun `declenchement refuse - vues deja prises effacees quand meme`() = runBlocking {
+        val cam = Cam(failCaptureAt = 2)                                // refus pendant la rafale L
+        val r = CapabilityProbe(cam).run(photosOnly) {}
+        assertEquals(listOf(0x100, 0x101), cam.files)
+        assertEquals(cam.original, cam.values())
+        assertTrue(r.log.any { "2019" in it }, r.log.toString())
+    }
+
+    @Test
+    fun `avancement - phases dans l'ordre et reglages rendus`() = runBlocking {
+        val seen = mutableListOf<ProbeProgress>()
+        CapabilityProbe(Cam()).run(ProbeOptions(silent = false, writes = true, priority = true, photos = true)) { seen += it }
+        assertEquals(listOf(ProbePhase.READ, ProbePhase.WRITES, ProbePhase.PRIORITY, ProbePhase.PHOTOS), seen.map { it.phase }.distinct())
+        val last = seen.last()
+        assertTrue(last.touched > 0 && last.restored == last.touched, last.toString())
+    }
+
     @Test
     fun `attente de fin de vue selon la pose`() {
         assertEquals(10_000L, captureWaitMs(null))

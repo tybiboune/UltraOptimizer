@@ -167,11 +167,11 @@
     <string name="veil_hint">Écran éteint pour la batterie · touchez pour revoir la visée</string>
     <string name="probe_run">Tester le boîtier</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Essai… %1$d %%</string>
-    <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier (une minute environ). L’obturateur silencieux est basculé un instant, puis rétabli.</string>
+    <string name="probe_help">Vérifie ce que l’appli peut piloter sur ce boîtier : réglages, priorité et, sur demande, rafales et bracketing (vues de test effacées ensuite).</string>
     <string name="probe_cycle">Mesurer l’enchaînement</string>
     <string name="probe_cycle_running">Mesure…</string>
     <string name="probe_cycle_go">Prendre 4 vues</string>
-    <string name="probe_cycle_text">Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues, puis une au retardateur du boîtier (2 s) pour voir s’il décompte lui-même. Elles restent sur la carte.</string>
+    <string name="probe_cycle_text">Prend 3 vues à la suite avec les réglages actuels, sans autofocus, pour mesurer l’écart entre deux vues, puis une au retardateur du boîtier (2 s) pour voir s’il décompte lui-même. Elles sont ensuite effacées de la carte.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Vidéo</string>
     <string name="last_shot">Dernière photo</string>
@@ -982,6 +982,42 @@
     <string name="cameras_copy_note">Avant de déclencher, l\'exposition et la balance des blancs du boîtier principal sont copiées sur les autres.</string>
     <string name="cameras_skew">Dernier déclenchement : écart mesuré %1$s ms</string>
     <string name="studio_takes_over">Séance « %1$s » ouverte : les vues vont dans la séance, pas dans la galerie du téléphone.</string>
+    <string name="probe_title">Essai du boîtier</string>
+    <string name="probe_intro">Vérifie ce que l’appli peut piloter sur ce boîtier. Les réglages changés pendant l’essai sont toujours remis comme avant.</string>
+    <string name="probe_tests">Essais</string>
+    <string name="probe_opt_read">Lecture des réglages</string>
+    <string name="probe_opt_read_text">Une minute environ. Rien ne change sur le boîtier.</string>
+    <string name="probe_opt_writes">Écritures réversibles</string>
+    <string name="probe_opt_writes_text">Mode, déclenchement, bracketing, qualité… changés un instant, relus, puis rétablis. Sans photo.</string>
+    <string name="probe_opt_priority">Priorité téléphone · boîtier</string>
+    <string name="probe_opt_priority_text">Qui peut changer les réglages, et quand. Sans photo.</string>
+    <string name="probe_opt_photos">Essais avec photos</string>
+    <string name="probe_opt_photos_text">Rafale L et H, bracketing en rafale : 10 à 20 vues, effacées de la carte ensuite.</string>
+    <string name="probe_photos_hint">Posez le boîtier, bouchon ôté ou non : les vues de l’essai ne servent qu’à compter.</string>
+    <string name="probe_start">Lancer l’essai</string>
+    <string name="probe_offline">Connectez le boîtier pour lancer l’essai.</string>
+    <string name="probe_photos_confirm">L’appli va prendre 10 à 20 vues : une vue simple, une commande en rafale L, une en rafale H, un bracketing de 3 vues. Elles sont effacées de la carte à la fin, et jamais copiées sur le téléphone. Le mode de déclenchement et le bracketing sont remis comme avant.</string>
+    <string name="probe_photos_go">Prendre les vues</string>
+    <string name="probe_touched" tools:ignore="PluralsCandidate">Réglages touchés : %1$d · rétablis : %2$d</string>
+    <string name="probe_stop">Arrêter l’essai</string>
+    <string name="probe_stopping">Arrêt, réglages en cours de rétablissement…</string>
+    <string name="probe_sum_yes">Possibles</string>
+    <string name="probe_sum_no">Impossibles</string>
+    <string name="probe_sum_unknown">À voir sur le boîtier</string>
+    <string name="probe_stopped">Essai arrêté : résultats partiels.</string>
+    <string name="probe_restored" tools:ignore="PluralsCandidate">Réglages rétablis : %1$d sur %2$d.</string>
+    <string name="probe_unrestored">Non rétablis, à remettre sur le boîtier : %1$s</string>
+    <string name="probe_shots_deleted" tools:ignore="PluralsCandidate">Vues de test : %1$d, toutes effacées de la carte.</string>
+    <string name="probe_left_names">Vues de test restées sur la carte, à effacer sur le boîtier : %1$s</string>
+    <string name="probe_left" tools:ignore="PluralsCandidate">Vues de test restées sur la carte : %1$d</string>
+    <string name="probe_group_pilot">Pilotage</string>
+    <string name="probe_group_release">Déclenchement</string>
+    <string name="probe_group_series">Séries</string>
+    <string name="probe_group_image">Image</string>
+    <string name="probe_group_card">Carte</string>
+    <string name="probe_again">Relancer</string>
+    <string name="probe_share">Partager le rapport</string>
+    <string name="probe_share_note" tools:ignore="PluralsCandidate">Le rapport partagé contient aussi les %1$d réglages trouvés (codes, valeurs permises).</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

@@ -266,29 +266,36 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
 
 /**
  * Outils, en page entière par-dessus la visée : prise de vue et réglages prêts. La roue dentée ouvre la page des
- * réglages de l'appli (niveau d'interface, géolocalisation, diagnostic, mise à jour, à propos : bloc 12.5) ; retour :
- * la flèche ou le geste système. Fermeture : la croix.
+ * réglages de l'appli (niveau d'interface, géolocalisation, diagnostic, mise à jour, à propos : bloc 12.5), d'où
+ * s'ouvre l'essai du boîtier ; retour : la flèche ou le geste système. Fermeture : la croix.
  */
 @Composable
 private fun ToolsPage(ui: CameraUi, actions: CameraActions, onClose: () -> Unit) {
-    var settings by rememberSaveable { mutableStateOf(false) }
-    BackHandler { if (settings) settings = false else onClose() }
-    Surface(Modifier.fillMaxSize().testTag(if (settings) "app-settings" else "tools"), color = Color.Black, contentColor = MaterialTheme.colorScheme.onSurface) {
+    // 0 : outils, 1 : réglages de l'appli, 2 : essai du boîtier
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val settings = page > 0
+    BackHandler { if (page > 0) page-- else onClose() }
+    Surface(Modifier.fillMaxSize().testTag(when (page) { 1 -> "app-settings"; 2 -> "probe-page"; else -> "tools" }), color = Color.Black,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (settings) GlassIcon(ZIcons.Back, stringResource(R.string.back), { settings = false })
-                    Text(stringResource(if (settings) R.string.app_settings else R.string.tools), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (settings) GlassIcon(ZIcons.Back, stringResource(R.string.back), { page-- })
+                    Text(stringResource(when (page) { 1 -> R.string.app_settings; 2 -> R.string.probe_title; else -> R.string.tools }), Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium)
                     if (!settings) {
                         GlassIcon(ZIcons.Gallery, stringResource(R.string.gallery), actions::openGallery)
                         GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
-                        GlassIcon(ZIcons.Settings, stringResource(R.string.app_settings), { settings = true })
+                        GlassIcon(ZIcons.Settings, stringResource(R.string.app_settings), { page = 1 })
                     }
                     GlassIcon(ZIcons.Close, stringResource(R.string.close), onClose)
                 }
-                if (settings) AppSettingsContent(ui, actions)
-                else ToolsContent(ui, actions, scroll = false, onStarted = onClose)
+                when (page) {
+                    1 -> AppSettingsContent(ui, actions, onProbe = { page = 2 })
+                    2 -> ProbeContent(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && (!ui.capturing || ui.diagnostic.probe.running))
+                    else -> ToolsContent(ui, actions, scroll = false, onStarted = onClose)
+                }
                 Spacer(Modifier.height(32.dp))
             }
         }

@@ -108,12 +108,34 @@ data class DiagnosticUi(
     val version: String = "", val sessions: Int = 0, val crashes: Int = 0, val crashFreeRate: Double = 100.0, val reports: Int = 0,
     /** Résultat de la dernière vérification de mise à jour (texte) et lien de l'APK si une version plus récente existe. */
     val update: String? = null, val updateUrl: String? = null, val checkingUpdate: Boolean = false,
-    /** Essai des capacités du boîtier : avancement (0..1) pendant l'essai, puis résultats ; [cycle] : enchaînement mesuré. */
-    val probing: Float? = null, val probe: List<dev.zremote.camera.ProbeItem>? = null, val cycle: dev.zremote.camera.ProbeItem? = null,
+    /** Essai du boîtier (page « Essai du boîtier ») ; [cycle] : enchaînement mesuré. */
+    val probe: ProbeUi = ProbeUi(), val cycle: dev.zremote.camera.ProbeItem? = null,
     /** Décompte du boîtier essayé après l'enchaînement (bloc 1.1). */
     val timer: dev.zremote.camera.ProbeItem? = null,
     val measuring: Boolean = false,
 )
+
+/**
+ * Essai du boîtier (docs/maquettes/sonde-boitier.html) : phases choisies, avancement et journal pendant l'essai,
+ * [stopping] après « Arrêter », puis le rapport ; [camera] et [at] : en-tête des résultats.
+ */
+data class ProbeUi(
+    val phases: List<dev.zremote.camera.ProbePhase> = emptyList(),
+    val running: Boolean = false,
+    val progress: dev.zremote.camera.ProbeProgress? = null,
+    val log: List<String> = emptyList(),
+    val stopping: Boolean = false,
+    val report: dev.zremote.camera.ProbeReport? = null,
+    val camera: String = "", val at: String = "",
+) {
+    /** Avancement d'ensemble (0..1), phase par phase. */
+    val fraction: Float get() {
+        val p = progress ?: return 0f
+        val i = phases.indexOf(p.phase).coerceAtLeast(0)
+        val inPhase = if (p.total > 0) p.done.toFloat() / p.total else 0f
+        return ((i + inPhase) / phases.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
+}
 
 /** Boîtier Nikon repéré en Bluetooth LE. */
 data class BleDeviceUi(val address: String, val name: String?, val rssi: Int, val payload: String?)
@@ -504,9 +526,13 @@ interface CameraActions {
     fun sendFeedback() {}
     fun scanBle() {}
     fun checkUpdate() {}
-    /** Essai des capacités du boîtier (balayage des réglages, cartes, obturateur silencieux basculé puis rétabli). */
-    fun probeCamera() {}
-    /** Mesure de l'enchaînement : 3 vues prises sur la carte. */
+    /** Essai du boîtier selon [options] : réglages toujours rétablis, vues de test effacées de la carte. */
+    fun probeCamera(options: dev.zremote.camera.ProbeOptions) {}
+    /** Arrêt de l'essai au pas suivant : réglages rétablis, vues effacées, résultats partiels. */
+    fun stopProbe() {}
+    /** Résultats mis de côté : retour au choix des essais. */
+    fun clearProbe() {}
+    /** Mesure de l'enchaînement : 3 vues et une au retardateur, effacées de la carte ensuite. */
     fun measureCycle() {}
     fun openUrl(url: String) {}
     fun exploreBle(address: String) {}

@@ -69,7 +69,8 @@ class TransferManager(
         scope.launch {
             controller.notices.filterIsInstance<CameraNotice.ObjectAdded>().collect { n ->
                 val mode = auto
-                if (mode == AutoTransfer.OFF) return@collect
+                // Vues de test (essai du boîtier) : effacées de la carte ensuite, jamais copiées sur le téléphone
+                if (mode == AutoTransfer.OFF || controller.testShooting) return@collect
                 val info = runCatching { controller.objectInfo(n.handle) }.getOrNull() ?: return@collect
                 if (accepts(mode, info)) {
                     if (mode == AutoTransfer.JPEG_SMALL) toShrink += n.handle

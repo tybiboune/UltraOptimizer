@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Essai du boîtier (sonde des capacités)</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;display:none;overflow:auto;padding:0 12px 20px}.scr.on{display:block}
+.top{display:flex;align-items:center;gap:10px;height:50px}.top b{flex:1;font-size:19px;font-weight:500}.top span{cursor:pointer;color:#ccc}
+h4{margin:16px 0 6px;font-size:12px;font-weight:600;color:#fffa;letter-spacing:.04em;text-transform:uppercase}
+.list{background:#1e1e1e;border-radius:12px;overflow:hidden}
+.it{display:flex;align-items:flex-start;gap:12px;padding:11px 12px;border-top:1px solid #ffffff0c}.it:first-child{border-top:0}
+.it .t{flex:1}.it .t b{display:block;font-weight:500}.it .t span{font-size:12px;color:#999;line-height:1.4}
+.ck{width:22px;height:22px;border-radius:6px;border:2px solid #f2c230;flex:0 0 auto;margin-top:1px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#111;font-weight:700}
+.ck.on{background:#f2c230}.ck.lock{border-color:#666;background:#666;cursor:default}
+.v{width:24px;height:24px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;margin-top:1px}
+.v.y{background:#3ec26a2a;color:#5ad27f}.v.n{background:#e5484d2a;color:#ff6b6f}.v.u{background:#ffffff14;color:#aaa}.v.w{background:#f2c2302a;color:#f2c230}
+.dec{display:inline-block;margin-top:5px;font-size:11px;color:#9cc6f0;background:#7fb3e61a;border-radius:5px;padding:2px 6px}
+.then{display:block;margin-top:4px;font-size:12px;color:#ddd}
+.sum{display:flex;gap:6px;margin-top:6px}.sum div{flex:1;background:#1e1e1e;border-radius:10px;padding:10px 6px;text-align:center}
+.sum b{display:block;font-size:22px;font-weight:600}.sum span{font-size:11px;color:#999}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}.note.o{color:#f2a530}
+.btn{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:12px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+.bar{height:6px;border-radius:3px;background:#ffffff14;overflow:hidden;margin:6px 0 2px}.bar i{display:block;height:100%;background:#f2c230;width:0}
+.ph{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid #ffffff0c}.ph:first-child{border-top:0}
+.ph .s{width:18px;text-align:center}.ph.done .s{color:#5ad27f}.ph.now .s{color:#f2c230}.ph.wait{color:#777}
+.log{font:12px ui-monospace,monospace;color:#bbb;background:#0d0d0d;border-radius:10px;padding:10px;margin-top:8px;line-height:1.55;max-height:170px;overflow:auto}
+.veil{position:absolute;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:4;padding:24px}.veil.on{display:flex}
+.dlg{background:#1f1f1f;border-radius:16px;padding:18px;width:100%}.dlg h3{margin:0 0 8px;font-weight:500}
+.dlg p{font-size:13px;color:#ccc;line-height:1.5;margin:6px 0}
+</style></head><body>
+
+<div class="ctl">
+  <h3>Essai du boîtier</h3>
+  <p>Ouvert depuis <b>Réglages de l'appli › Diagnostic › Tester le boîtier</b>. Une page entière : la sonde dure une
+    minute ou deux et ses résultats se lisent par décision.</p>
+  <h5>États</h5>
+  <a id="c-pre" onclick="show('pre')">1 · Choix des essais</a>
+  <a id="c-run" onclick="show('run')">2 · Essai en cours</a>
+  <a id="c-res" onclick="show('res')">3 · Résultats</a>
+  <a id="c-stop" onclick="show('run');stopDlg()">Arrêt en cours d'essai</a>
+  <h5>Ce qui est fait</h5>
+  <p><b>Lecture</b> (toujours) : ~1 300 codes de réglages essayés un à un ; rien ne change sur le boîtier.</p>
+  <p><b>Écritures réversibles</b> : chaque réglage modifiable reçoit une autre valeur permise, relue, puis la valeur
+    d'origine. « Oui » seulement si la valeur relue est celle écrite. Mode P/S/A/M, déclenchement, retardateur,
+    bracketing, qualité, réduction du bruit, obturateur silencieux.</p>
+  <p><b>Priorité</b> : l'appli prend la main (ChangeCameraMode), écrit un réglage, rend la main, puis réessaie
+    d'écrire : on sait si le boîtier verrouille vraiment ses réglages quand il a la priorité.</p>
+  <p><b>Avec photos</b> (décoché par défaut, confirmation) : une vue simple (fichiers par vue), une commande en rafale L,
+    une en rafale H, un bracketing de 3 vues en rafale. On compte les fichiers créés. ~10 à 20 vues, toutes effacées de la carte ensuite, jamais copiées sur le téléphone.</p>
+  <p>Arrêt, liaison perdue ou erreur : <b>tous les réglages touchés sont rétablis</b>, la liste des rétablis est affichée.</p>
+</div>
+
+<div class="phone">
+
+  <!-- 1 · Choix -->
+  <div class="scr" id="pre">
+    <div class="top"><span>‹</span><b>Essai du boîtier</b></div>
+    <div class="note">Vérifie ce que l'appli peut piloter sur ce boîtier. Les réglages changés pendant l'essai sont
+      toujours remis comme avant.</div>
+    <h4>Essais</h4>
+    <div class="list">
+      <div class="it"><div class="ck lock">✓</div><div class="t"><b>Lecture des réglages</b><span>Une minute environ. Rien ne change sur le boîtier.</span></div></div>
+      <div class="it"><div class="ck on" onclick="tog(this)">✓</div><div class="t"><b>Écritures réversibles</b><span>Mode, déclenchement, bracketing, qualité… changés un instant, relus, puis rétablis. Sans photo.</span></div></div>
+      <div class="it"><div class="ck on" onclick="tog(this)">✓</div><div class="t"><b>Priorité téléphone · boîtier</b><span>Qui peut changer les réglages, et quand. Sans photo.</span></div></div>
+      <div class="it"><div class="ck" onclick="tog(this)"></div><div class="t"><b>Essais avec photos</b><span>Rafale L et H, bracketing en rafale : 10 à 20 vues, effacées de la carte ensuite.</span></div></div>
+    </div>
+    <div class="note o">Posez le boîtier, bouchon ôté ou non : les vues de l'essai ne servent qu'à compter.</div>
+    <button class="btn" onclick="photos()?confirmDlg():show('run')">Lancer l'essai</button>
+  </div>
+
+  <!-- 2 · En cours -->
+  <div class="scr" id="run">
+    <div class="top"><b>Essai du boîtier</b></div>
+    <div class="list">
+      <div class="ph done"><span class="s">✓</span><div style="flex:1">Lecture des réglages<div style="font-size:12px;color:#999">214 réglages trouvés sur 1 313 codes</div></div></div>
+      <div class="ph now"><span class="s">●</span><div style="flex:1">Écritures réversibles · 4 / 7<div class="bar"><i style="width:57%"></i></div></div></div>
+      <div class="ph wait"><span class="s">○</span><div style="flex:1">Priorité téléphone · boîtier</div></div>
+      <div class="ph wait"><span class="s">○</span><div style="flex:1">Essais avec photos</div></div>
+    </div>
+    <div class="log">Mode P/S/A/M : A → S ✓ relu S · rétabli A ✓
+Déclenchement : S → CL ✓ relu CL · rétabli S ✓
+Retardateur : 10 s → 2 s ✓ relu 2 s · rétabli 10 s ✓
+Bracketing : refusé (2019 occupé) · inchangé
+<span style="color:#f2c230">Qualité : NEF+JPEG fine → JPEG fine…</span></div>
+    <div class="note">Réglages touchés : 4, tous rétablis.</div>
+    <button class="btn q" onclick="stopDlg()">Arrêter l'essai</button>
+  </div>
+
+  <!-- 3 · Résultats -->
+  <div class="scr" id="res">
+    <div class="top"><span onclick="show('pre')">‹</span><b>Essai du boîtier</b></div>
+    <div style="font-size:12px;color:#999">Z6_3 · firmware 1.10 · 8 déc. 2026, 14:32</div>
+    <div class="sum">
+      <div><b style="color:#5ad27f">11</b><span>possibles</span></div>
+      <div><b style="color:#ff6b6f">3</b><span>impossibles</span></div>
+      <div><b style="color:#aaa">3</b><span>à voir sur le boîtier</span></div>
+    </div>
+    <div class="note" style="color:#5ad27f">Réglages rétablis : 7 sur 7.</div>
+
+    <h4>Pilotage</h4>
+    <div class="list">
+      <div class="it"><div class="v n">✗</div><div class="t"><b>Mode P/S/A/M à distance</b><span>écriture refusée : molette du boîtier</span>
+        <span class="then">L'appli demandera de tourner la molette.</span><span class="dec">3.2 · 4.1 · 10.1</span></div></div>
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Priorité au téléphone</b><span>prise et rendue ; réglages verrouillés quand le boîtier l'a</span>
+        <span class="then">Priorité automatique gardée (rendue 8 s après le dernier réglage).</span><span class="dec">12.1</span></div></div>
+    </div>
+
+    <h4>Déclenchement</h4>
+    <div class="list">
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Mode de déclenchement</b><span>S → CL relu CL, rétabli</span><span class="dec">0.1</span></div></div>
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Retardateur du boîtier</b><span>10 s → 2 s relu 2 s, rétabli</span><span class="dec">1.1</span></div></div>
+      <div class="it"><div class="v w">3</div><div class="t"><b>Rafale L : une commande</b><span>3 vues en 1,0 s (NEF+JPEG : 6 fichiers)</span>
+        <span class="then">Une commande = une salve courte : l'appli déclenche vue par vue.</span><span class="dec">0.1</span></div></div>
+      <div class="it"><div class="v w">1</div><div class="t"><b>Rafale H : une commande</b><span>1 vue</span><span class="dec">0.1</span></div></div>
+      <div class="it"><div class="v u">?</div><div class="t"><b>Pré-déclenchement C30/C60/C120</b><span>réglage non trouvé</span><span class="dec">7.5 · 7.7</span></div></div>
+    </div>
+
+    <h4>Séries</h4>
+    <div class="list">
+      <div class="it"><div class="v n">✗</div><div class="t"><b>Bracketing du boîtier</b><span>écriture refusée (2019 occupé) · 1 commande en rafale : 1 vue</span>
+        <span class="then">L'appli fait le bracketing elle-même, vue par vue.</span><span class="dec">3.1</span></div></div>
+      <div class="it"><div class="v u">?</div><div class="t"><b>Décalage de mise au point</b><span>aucune commande connue</span><span class="dec">9.3</span></div></div>
+      <div class="it"><div class="v u">?</div><div class="t"><b>Intervallomètre du boîtier</b><span>aucune commande connue</span><span class="dec">0.6</span></div></div>
+    </div>
+
+    <h4>Image</h4>
+    <div class="list">
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Obturateur électronique</b><span>silencieux : RAW 14 bits → 12 bits, ISO 100–25600 → 100–25600</span><span class="dec">0.13 · 2.8 · 9.4</span></div></div>
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Qualité d'image</b><span>NEF+JPEG fine → JPEG fine relu, rétabli</span><span class="dec">5.4</span></div></div>
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Réduction du bruit des poses longues</b><span>non → oui relu, rétabli</span><span class="dec">4.4</span></div></div>
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Visée : appliquer les réglages</b><span>présent, modifiable</span><span class="dec">6.1</span></div></div>
+      <div class="it"><div class="v n">✗</div><div class="t"><b>Position GPS vers le boîtier</b><span>aucune commande connue</span><span class="dec">12.4</span></div></div>
+    </div>
+
+    <h4>Carte</h4>
+    <div class="list">
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Espace sur la carte</b><span>CFexpress : 112,4 Go libres sur 128,0 (2 140 vues)</span><span class="dec">0.1</span></div></div>
+    </div>
+
+    <div class="row"><button class="btn q" onclick="show('pre')">Relancer</button><button class="btn">Partager le rapport</button></div>
+    <div class="note">Le rapport partagé contient aussi les 214 réglages trouvés (codes, valeurs permises).</div>
+  </div>
+
+  <div class="veil" id="veil"><div class="dlg" id="dlg"></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id)
+function show(id){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));
+  document.querySelectorAll('.ctl a').forEach(a=>a.classList.toggle('on',a.id==='c-'+id)); closeDlg() }
+function tog(e){ e.classList.toggle('on'); e.textContent=e.classList.contains('on')?'✓':'' }
+function photos(){ return document.querySelectorAll('#pre .ck')[3].classList.contains('on') }
+function dlg(h){ $('dlg').innerHTML=h; $('veil').className='veil on' }
+function closeDlg(){ $('veil').className='veil' }
+function confirmDlg(){ dlg(`<h3>Essais avec photos</h3><p>L'appli va prendre 10 à 20 vues : une vue simple, une commande en rafale L, une en rafale H, un bracketing de 3 vues. Elles sont effacées de la carte à la fin, et jamais copiées sur le téléphone.</p><p>Le mode de déclenchement et le bracketing sont remis comme avant à la fin.</p><div class="row"><button class="btn q" onclick="closeDlg()">Annuler</button><button class="btn" onclick="show('run')">Prendre les vues</button></div>`) }
+function stopDlg(){ dlg(`<h3>Essai arrêté</h3><p>Réglages rétablis : 4 sur 4.</p><p style="color:#999">Mode P/S/A/M, déclenchement, retardateur, qualité.</p><div class="row"><button class="btn" onclick="show('res')">Voir les résultats partiels</button></div>`) }
+show('pre')
+</script>
+</body></html>

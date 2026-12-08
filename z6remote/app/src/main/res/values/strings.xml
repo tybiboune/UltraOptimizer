@@ -167,11 +167,11 @@
     <string name="veil_hint">Screen dimmed to save battery · touch to see the view</string>
     <string name="probe_run">Test the camera</string>
     <string name="probe_running" tools:ignore="PluralsCandidate">Testing… %1$d %%</string>
-    <string name="probe_help">Checks what the app can control on this camera (about a minute). Silent shutter is switched briefly, then restored.</string>
+    <string name="probe_help">Checks what the app can control on this camera: settings, priority and, on request, bursts and bracketing (test shots deleted afterwards).</string>
     <string name="probe_cycle">Measure shot gap</string>
     <string name="probe_cycle_running">Measuring…</string>
     <string name="probe_cycle_go">Take 4 shots</string>
-    <string name="probe_cycle_text">Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots, then one with the camera self-timer (2 s) to see whether the camera counts down itself. They stay on the card.</string>
+    <string name="probe_cycle_text">Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots, then one with the camera self-timer (2 s) to see whether the camera counts down itself. They are then deleted from the card.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Video</string>
     <string name="last_shot">Last shot</string>
@@ -982,6 +982,42 @@
     <string name="cameras_copy_note">Before firing, exposure and white balance of the main camera are copied to the others.</string>
     <string name="cameras_skew">Last firing: measured skew %1$s ms</string>
     <string name="studio_takes_over">Session “%1$s” open: new shots go to the session, not to the phone gallery.</string>
+    <string name="probe_title">Camera test</string>
+    <string name="probe_intro">Checks what the app can control on this camera. Settings changed during the test are always put back as they were.</string>
+    <string name="probe_tests">Tests</string>
+    <string name="probe_opt_read">Reading settings</string>
+    <string name="probe_opt_read_text">About a minute. Nothing changes on the camera.</string>
+    <string name="probe_opt_writes">Reversible writes</string>
+    <string name="probe_opt_writes_text">Mode, release mode, bracketing, quality… changed for a moment, read back, then restored. No shots.</string>
+    <string name="probe_opt_priority">Phone · camera priority</string>
+    <string name="probe_opt_priority_text">Who can change settings, and when. No shots.</string>
+    <string name="probe_opt_photos">Tests with shots</string>
+    <string name="probe_opt_photos_text">Burst L and H, bracketing in burst: 10 to 20 shots, deleted from the card afterwards.</string>
+    <string name="probe_photos_hint">Set the camera down, lens cap on or off: the test shots are only counted.</string>
+    <string name="probe_start">Start the test</string>
+    <string name="probe_offline">Connect the camera to start the test.</string>
+    <string name="probe_photos_confirm">The app will take 10 to 20 shots: one single shot, one burst L command, one burst H, a 3-shot bracketing. They are deleted from the card at the end and never copied to the phone. Release mode and bracketing are put back as they were.</string>
+    <string name="probe_photos_go">Take the shots</string>
+    <string name="probe_touched" tools:ignore="PluralsCandidate">Settings changed: %1$d · restored: %2$d</string>
+    <string name="probe_stop">Stop the test</string>
+    <string name="probe_stopping">Stopping, restoring settings…</string>
+    <string name="probe_sum_yes">Possible</string>
+    <string name="probe_sum_no">Not possible</string>
+    <string name="probe_sum_unknown">To check on the camera</string>
+    <string name="probe_stopped">Test stopped: partial results.</string>
+    <string name="probe_restored" tools:ignore="PluralsCandidate">Settings restored: %1$d of %2$d.</string>
+    <string name="probe_unrestored">Not restored, set them back on the camera: %1$s</string>
+    <string name="probe_shots_deleted" tools:ignore="PluralsCandidate">Test shots: %1$d, all deleted from the card.</string>
+    <string name="probe_left_names">Test shots left on the card, delete them on the camera: %1$s</string>
+    <string name="probe_left" tools:ignore="PluralsCandidate">Test shots left on the card: %1$d</string>
+    <string name="probe_group_pilot">Control</string>
+    <string name="probe_group_release">Release</string>
+    <string name="probe_group_series">Series</string>
+    <string name="probe_group_image">Image</string>
+    <string name="probe_group_card">Card</string>
+    <string name="probe_again">Run again</string>
+    <string name="probe_share">Share the report</string>
+    <string name="probe_share_note" tools:ignore="PluralsCandidate">The shared report also lists the %1$d settings found (codes, allowed values).</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

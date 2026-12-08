@@ -113,7 +113,7 @@ private fun ReadySection(ui: CameraUi, actions: CameraActions) = ZSection(string
  * Bluetooth en Pro), mise à jour, à propos.
  */
 @Composable
-fun AppSettingsContent(ui: CameraUi, actions: CameraActions) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+fun AppSettingsContent(ui: CameraUi, actions: CameraActions, onProbe: () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp)) {
     ZSection(stringResource(R.string.ui_level)) {
         ZChoices(UiLevel.entries.map { l -> MenuOption(stringResource(l.label), l == ui.level) { if (l != ui.level) actions.setLevel(l) } }, columns = 3)
@@ -125,7 +125,8 @@ fun AppSettingsContent(ui: CameraUi, actions: CameraActions) = Column(Modifier.f
         ))
         ZNote(stringResource(R.string.geotag_help))
     }
-    DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO })
+    DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO },
+        onProbe = onProbe)
     val d = ui.diagnostic
     ZSection(stringResource(R.string.update)) {
         ZButtons {
@@ -139,7 +140,7 @@ fun AppSettingsContent(ui: CameraUi, actions: CameraActions) = Column(Modifier.f
 
 /** Diagnostic (tous niveaux) : taux de sessions sans plantage, rapports locaux, avis ; en Pro, l'outil Bluetooth (bloc 11.5). */
 @Composable
-fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolean = false, ble: BleUi? = null) = ZSection(stringResource(R.string.diagnostic)) {
+fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolean = false, ble: BleUi? = null, onProbe: () -> Unit = {}) = ZSection(stringResource(R.string.diagnostic)) {
     ZNote(stringResource(R.string.diag_stats, d.sessions, d.crashes, String.format(Locale.ROOT, "%.1f", d.crashFreeRate)))
     if (d.reports > 0) ZNote(pluralStringResource(R.plurals.diag_reports, d.reports, d.reports), error = true)
     ZButtons {
@@ -147,7 +148,7 @@ fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolea
         if (d.reports > 0) ZButton(stringResource(R.string.diag_clear), actions::clearDiagnostic, Modifier.weight(1f))
         ZButton(stringResource(R.string.feedback), actions::sendFeedback, Modifier.weight(1f))
     }
-    ProbeBlock(d, actions, connected)
+    ProbeBlock(d, actions, connected, onProbe)
     if (ble != null) {
         var showBle by rememberSaveable { mutableStateOf(false) }
         ZButton(stringResource(R.string.ble_title), { showBle = !showBle }, Modifier.fillMaxWidth().testTag("diag-ble"), quiet = !showBle)
@@ -157,20 +158,21 @@ fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolea
 }
 
 /**
- * Essai des capacités du boîtier : ce que l'appli peut piloter (oui, non, ? à voir sur le boîtier), puis, sur demande, la
- * mesure de l'enchaînement (3 vues prises : confirmation d'abord). Les résultats partent aussi avec le diagnostic partagé.
+ * Essai du boîtier : bouton vers sa page ([onProbe] : choix des essais, avancement, résultats), puis, sur demande, la
+ * mesure de l'enchaînement (vues prises puis effacées : confirmation d'abord). Les résultats partent aussi avec le
+ * diagnostic partagé.
  */
 @Composable
-private fun ProbeBlock(d: DiagnosticUi, actions: CameraActions, connected: Boolean) {
+private fun ProbeBlock(d: DiagnosticUi, actions: CameraActions, connected: Boolean, onProbe: () -> Unit) {
     var askCycle by rememberSaveable { mutableStateOf(false) }
     ZButtons {
-        ZButton(d.probing?.let { stringResource(R.string.probe_running, (it * 100).toInt()) } ?: stringResource(R.string.probe_run),
-            actions::probeCamera, Modifier.weight(1f), enabled = connected && d.probing == null)
+        ZButton(if (d.probe.running) stringResource(R.string.probe_running, (d.probe.fraction * 100).toInt()) else stringResource(R.string.probe_run),
+            onProbe, Modifier.weight(1f).testTag("diag-probe"))
         ZButton(stringResource(if (d.measuring) R.string.probe_cycle_running else R.string.probe_cycle), { askCycle = true }, Modifier.weight(1f),
-            enabled = connected && !d.measuring && d.probing == null)
+            enabled = connected && !d.measuring && !d.probe.running)
     }
-    if (d.probing == null && d.probe == null) ZNote(stringResource(R.string.probe_help))
-    (d.probe.orEmpty() + listOfNotNull(d.cycle, d.timer)).forEach { item ->
+    if (!d.probe.running && d.probe.report == null) ZNote(stringResource(R.string.probe_help))
+    listOfNotNull(d.cycle, d.timer).forEach { item ->
         val (mark, color) = when (item.verdict) {
             dev.zremote.camera.Verdict.YES -> "✓" to OkGreen
             dev.zremote.camera.Verdict.NO -> "✗" to ErrorRed
