@@ -346,8 +346,8 @@ internal fun LiveViewPanel(
             if (ui.stackRange != null && dexpActions != null) StackRangeLayer(ui.stackRange, dexpActions)
             // Réglage prêt en place (bloc 10.6), tant qu'aucun réglage n'a changé
             ui.readyBadge?.let { name ->
-                Glass(Modifier.align(Alignment.TopCenter).padding(top = tagsTop).testTag("ready-badge"), shape = CircleShape, veil = 0.5f) {
-                    Text(name, Modifier.padding(horizontal = 10.dp, vertical = 3.dp), color = Amber, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Glass(Modifier.align(Alignment.TopCenter).padding(top = tagsTop), shape = CircleShape, veil = 0.5f) {
+                    Text(name, Modifier.padding(horizontal = 10.dp, vertical = 3.dp).testTag("ready-badge"), color = Amber, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         } else if (ui.status !is ControllerState.Reconnecting) {
