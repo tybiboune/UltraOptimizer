@@ -258,10 +258,6 @@
     <string name="delete_short">Delete</string>
     <string name="import_action">Import</string>
     <string name="export">Export</string>
-    <string name="tpl_trap">Camera trap</string>
-    <string name="tpl_storm">Storm</string>
-    <string name="tpl_sunset">Sunset</string>
-    <string name="tpl_macro">Focus-stacked macro ×3</string>
     <string name="camera_settings">Camera settings</string>
     <string name="backup">Back up</string>
     <string name="restore">Restore</string>
@@ -271,12 +267,6 @@
     <string name="toward_infinity">Toward infinity</string>
     <string name="toward_near">Toward near</string>
     <string name="focus_stack_start">Start stacking</string>
-    <string name="sequencer">Sequencer</string>
-    <string name="latitude">Latitude</string>
-    <string name="longitude">Longitude</string>
-    <string name="sequencer_coords_help">Coordinates for sun-based scripts (e.g. 48.8566 / 2.3522). Negative values: west and south.</string>
-    <string name="run">Run</string>
-    <string name="script_import">Import and run a script (JSON)</string>
     <string name="studio">Studio</string>
     <string name="studio_last">, last %1$s</string>
     <string name="studio_uploads" tools:ignore="PluralsCandidate">Upload to %1$s — done: %2$d, in progress: %3$d, failed: %4$d</string>
@@ -340,11 +330,9 @@
     <string name="lut_loaded">LUT “%1$s” loaded (%2$d³)</string>
     <string name="untitled">untitled</string>
     <string name="lut_unreadable">Unreadable LUT</string>
-    <string name="script_unreadable">Unreadable script</string>
     <string name="act_restore">Restore</string>
     <string name="act_video">Video</string>
     <string name="seq_focus_stack">Focus stack</string>
-    <string name="seq_script_step">Step %1$s · %2$s</string>
     <string name="studio_name_needed">Name the session</string>
     <string name="studio_server_needed">Enter the server</string>
     <string name="studio_opened">Session “%1$s” opened: Downloads/ZRemote/%2$s</string>
@@ -985,6 +973,9 @@
     <string name="stack_gap_none" tools:ignore="PluralsCandidate">gap not measured (nothing sharp to follow): %1$d steps</string>
     <string name="ready_settings">Ready settings</string>
     <string name="ready_save">Save the current state</string>
+    <string name="restore_preview">Restore the %1$s backup?</string>
+    <string name="restore_same">The camera already has the settings of this backup.</string>
+    <string name="restore_line">%1$s: %2$s → %3$s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>
@@ -1104,5 +1095,9 @@
     <plurals name="stack_range_steps">
         <item quantity="one">%1$d step from A</item>
         <item quantity="other">%1$d steps from A</item>
+    </plurals>
+    <plurals name="restore_diffs">
+        <item quantity="one">%1$d setting differs (current → saved):</item>
+        <item quantity="other">%1$d settings differ (current → saved):</item>
     </plurals>
 </resources>

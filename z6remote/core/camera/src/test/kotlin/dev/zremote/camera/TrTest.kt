@@ -28,11 +28,8 @@ class TrTest {
         Tr.override = "en"
         assertEquals("Aperture", PropFormat.label(Prop.F_NUMBER))
         assertEquals("Cloudy", PropFormat.format(Prop.WHITE_BALANCE, PtpValue.Num(0x8010)))
-        assertEquals("Landscape", Scenes.LANDSCAPE.name)
-        assertEquals("Shoot 3 times (every 0.5 s)", Step.Capture(3, 500).describe())
-        assertEquals("Repeat forever (2 step(s))", Step.Repeat(0, listOf(Step.Capture(), Step.Wait(1_000))).describe())
-        assertEquals("Minimum interval: 0.5 s", IntervalPlan(100, 5).validate())
-        assertEquals("Wait for motion (sensitivity 60 %)", Step.WaitMotion(0.6f).describe())
+        assertEquals("Landscape", Scenes.LANDSCAPE.name)
+        assertEquals("Minimum interval: 0.5 s", IntervalPlan(100, 5).validate())
         assertEquals("Operation 0x9207 not announced by the camera", Tr.t("ptp.unsupported_op", 0x9207))
         Tr.override = "fr"
         assertEquals("Paysage", Scenes.LANDSCAPE.name)

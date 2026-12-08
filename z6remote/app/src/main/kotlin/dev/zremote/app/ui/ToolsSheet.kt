@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,7 +42,7 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
         ZSection(stringResource(R.string.tool_sequences)) {
             tiles.forEach { TileDetail(it, columns = 4, veil = ZVeil, modifier = Modifier.padding(bottom = 6.dp)) }
         }
-        if (ui.level == UiLevel.PRO) ProTools(ui, actions, onStarted)
+        if (ui.level == UiLevel.PRO) ProTools(ui, actions)
         ZSection(stringResource(R.string.control_priority)) {
             ZChoices(listOf(
                 MenuOption(stringResource(R.string.control_phone), ui.phonePriority) { actions.setPhonePriority(true) },
@@ -66,7 +67,7 @@ fun ToolsContent(ui: CameraUi, actions: CameraActions, scroll: Boolean = true, o
             ))
             ZNote(stringResource(R.string.geotag_help))
         }
-        DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing)
+        DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO })
     }
 }
 
@@ -121,9 +122,9 @@ private fun ReadySection(ui: CameraUi, actions: CameraActions) = ZSection(string
     }
 }
 
-/** Diagnostic (tous niveaux) : taux de sessions sans plantage, rapports locaux, avis. */
+/** Diagnostic (tous niveaux) : taux de sessions sans plantage, rapports locaux, avis ; en Pro, l'outil Bluetooth (bloc 11.5). */
 @Composable
-fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolean = false) = ZSection(stringResource(R.string.diagnostic)) {
+fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolean = false, ble: BleUi? = null) = ZSection(stringResource(R.string.diagnostic)) {
     ZNote(stringResource(R.string.diag_version, d.version))
     ZNote(stringResource(R.string.diag_stats, d.sessions, d.crashes, String.format(Locale.ROOT, "%.1f", d.crashFreeRate)))
     if (d.reports > 0) ZNote(pluralStringResource(R.plurals.diag_reports, d.reports, d.reports), error = true)
@@ -138,6 +139,11 @@ fun DiagnosticSection(d: DiagnosticUi, actions: CameraActions, connected: Boolea
     }
     d.update?.let { ZNote(it) }
     ProbeBlock(d, actions, connected)
+    if (ble != null) {
+        var showBle by rememberSaveable { mutableStateOf(false) }
+        ZButton(stringResource(R.string.ble_title), { showBle = !showBle }, Modifier.fillMaxWidth().testTag("diag-ble"), quiet = !showBle)
+        if (showBle) BleBlock(ble, actions)
+    }
     ZNote(stringResource(R.string.diag_privacy))
 }
 
@@ -172,5 +178,27 @@ private fun ProbeBlock(d: DiagnosticUi, actions: CameraActions, connected: Boole
     if (askCycle) ZConfirm(stringResource(R.string.probe_cycle), stringResource(R.string.probe_cycle_go),
         onConfirm = { askCycle = false; actions.measureCycle() }, onDismiss = { askCycle = false }, dismiss = stringResource(R.string.cancel_action)) {
         Text(stringResource(R.string.probe_cycle_text), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+    }
+}
+
+/** Découverte Bluetooth LE des boîtiers Nikon et exploration GATT (outil de recherche, dans le Diagnostic). */
+@Composable
+private fun BleBlock(ble: BleUi, actions: CameraActions) {
+    ZNote(stringResource(R.string.ble_help))
+    ZButton(stringResource(if (ble.scanning) R.string.ble_scanning else R.string.ble_scan), actions::scanBle, Modifier.fillMaxWidth(), enabled = !ble.scanning)
+    when {
+        ble.devices == null -> Unit
+        ble.devices.isEmpty() -> ZNote(stringResource(R.string.ble_none))
+        else -> ble.devices.forEach { d ->
+            ZCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = ZGap) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ble_device, d.name ?: stringResource(R.string.unknown_name), d.rssi), style = MaterialTheme.typography.bodyMedium)
+                        ZNote(d.address + (d.payload?.let { " · $it" } ?: ""))
+                    }
+                    ZButton(stringResource(R.string.ble_explore), { actions.exploreBle(d.address) })
+                }
+            }
+        }
     }
 }

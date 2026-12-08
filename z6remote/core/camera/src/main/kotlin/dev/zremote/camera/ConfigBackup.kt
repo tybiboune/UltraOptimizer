@@ -38,6 +38,23 @@ suspend fun CameraController.backupConfig(): ConfigBackup {
     return ConfigBackup(model = cam.deviceInfo.model, firmware = cam.deviceInfo.deviceVersion, properties = saved)
 }
 
+/** Réglage que la restauration changerait (bloc 11.6) : libellé, valeur actuelle → valeur sauvegardée. */
+data class RestoreDiff(val code: Int, val label: String, val current: String, val saved: String)
+
+/**
+ * Aperçu d'une restauration : les réglages de la sauvegarde qui diffèrent du boîtier, mode d'exposition d'abord puis les
+ * réglages nommés. Absents ou en lecture seule exclus : la restauration ne les changera pas.
+ */
+suspend fun CameraController.restoreDiff(backup: ConfigBackup): List<RestoreDiff> {
+    val cam = cameraOrThrow()
+    return backup.properties.mapNotNull { sp ->
+        val d = runCatching { cam.propDesc(sp.code) }.getOrNull() ?: return@mapNotNull null
+        val v = PtpValue.Num(sp.value)
+        if (d.current == v || !d.writable) null
+        else RestoreDiff(sp.code, PropFormat.label(sp.code), PropFormat.format(sp.code, d.current), PropFormat.format(sp.code, v))
+    }.sortedBy { if (it.code == dev.zremote.ptp.Prop.EXPOSURE_PROGRAM_MODE) 0 else if (it.label != dev.zremote.ptp.PtpNames.prop(it.code)) 1 else 2 }
+}
+
 /**
  * Restaure une sauvegarde : mode d'exposition d'abord, puis le reste. Les propriétés refusées
  * ou absentes (autre boîtier, autre firmware) sont listées dans le rapport.

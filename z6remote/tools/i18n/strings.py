@@ -259,10 +259,6 @@ S.update({
  "delete_short": ("Delete", "Suppr."),
  "import_action": ("Import", "Importer"),
  "export": ("Export", "Exporter"),
- "tpl_trap": ("Camera trap", "Piège photo"),
- "tpl_storm": ("Storm", "Orage"),
- "tpl_sunset": ("Sunset", "Coucher de soleil"),
- "tpl_macro": ("Focus-stacked macro ×3", "Macro empilée ×3"),
  "camera_settings": ("Camera settings", "Réglages du boîtier"),
  "backup": ("Back up", "Sauvegarder"),
  "restore": ("Restore", "Restaurer"),
@@ -272,12 +268,6 @@ S.update({
  "toward_infinity": ("Toward infinity", "Vers l'infini"),
  "toward_near": ("Toward near", "Vers le proche"),
  "focus_stack_start": ("Start stacking", "Lancer l'empilement"),
- "sequencer": ("Sequencer", "Séquenceur"),
- "latitude": ("Latitude", "Latitude"),
- "longitude": ("Longitude", "Longitude"),
- "sequencer_coords_help": ("Coordinates for sun-based scripts (e.g. 48.8566 / 2.3522). Negative values: west and south.", "Coordonnées pour les scénarios solaires (ex. 48.8566 / 2.3522). Valeurs négatives : ouest et sud."),
- "run": ("Run", "Lancer"),
- "script_import": ("Import and run a script (JSON)", "Importer et lancer un scénario (JSON)"),
  "studio": ("Studio", "Studio"),
  "studio_last": (", last %1$s", ", dernier %1$s"),
  "studio_uploads": ("Upload to %1$s — done: %2$d, in progress: %3$d, failed: %4$d", "Envoi vers %1$s — faits : %2$d, en cours : %3$d, en échec : %4$d"),
@@ -343,11 +333,9 @@ S.update({
  "lut_loaded": ("LUT “%1$s” loaded (%2$d³)", "LUT « %1$s » chargée (%2$d³)"),
  "untitled": ("untitled", "sans titre"),
  "lut_unreadable": ("Unreadable LUT", "LUT illisible"),
- "script_unreadable": ("Unreadable script", "Scénario illisible"),
  "act_restore": ("Restore", "Restauration"),
  "act_video": ("Video", "Vidéo"),
  "seq_focus_stack": ("Focus stack", "Empilement"),
- "seq_script_step": ("Step %1$s · %2$s", "Étape %1$s · %2$s"),
  "studio_name_needed": ("Name the session", "Nommez la séance"),
  "studio_server_needed": ("Enter the server", "Indiquez le serveur"),
  "studio_opened": ("Session “%1$s” opened: Downloads/ZRemote/%2$s", "Séance « %1$s » ouverte : Téléchargements/ZRemote/%2$s"),
@@ -1162,4 +1150,15 @@ P.update({
 S.update({
     "ready_settings": ("Ready settings", "Réglages prêts"),
     "ready_save": ("Save the current state", "Enregistrer l'état actuel"),
+})
+
+# Bloc 11 : outils Pro
+S.update({
+    "restore_preview": ("Restore the %1$s backup?", "Restaurer la sauvegarde du %1$s ?"),
+    "restore_same": ("The camera already has the settings of this backup.", "Le boîtier a déjà les réglages de cette sauvegarde."),
+    "restore_line": ("%1$s: %2$s → %3$s", "%1$s : %2$s → %3$s"),
+})
+P.update({
+    "restore_diffs": ({"one": "%1$d setting differs (current → saved):", "other": "%1$d settings differ (current → saved):"},
+                      {"one": "%1$d réglage diffère (actuel → sauvegardé) :", "other": "%1$d réglages diffèrent (actuel → sauvegardé) :"}),
 })

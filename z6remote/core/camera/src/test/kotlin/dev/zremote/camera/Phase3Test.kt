@@ -107,7 +107,13 @@ class Phase3Test {
         assertTrue(backup.properties.any { it.code == NikonProp.SHUTTER_SPEED }) // propriétés Nikon incluses
         assertTrue(backup.properties.none { it.code == Prop.BATTERY_LEVEL })    // lecture seule exclue
         ctl.applyScene(Scenes.SPORT); ctl.setProperty(Prop.WHITE_BALANCE, n(4))
+        // Aperçu : la balance des blancs changée apparaît (actuel → sauvegardé), le mode en tête s'il diffère
+        val diff = ctl.restoreDiff(backup)
+        assertTrue(diff.any { it.code == Prop.WHITE_BALANCE && it.saved == PropFormat.format(Prop.WHITE_BALANCE, n(0x8010)) }, diff.toString())
+        assertTrue(diff.none { it.code == Prop.BATTERY_LEVEL })
+        diff.indexOfFirst { it.code == Prop.EXPOSURE_PROGRAM_MODE }.let { assertTrue(it <= 0, diff.toString()) }
         val report = ctl.restoreConfig(backup)
+        assertTrue(ctl.restoreDiff(backup).none { it.code == Prop.WHITE_BALANCE })
         assertTrue(report.fullyApplied, report.summary())
         assertEquals(n(800), sim.camera.current(Prop.F_NUMBER))
         assertEquals(n(0x8010), sim.camera.current(Prop.WHITE_BALANCE))

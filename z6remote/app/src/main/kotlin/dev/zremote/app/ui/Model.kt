@@ -18,7 +18,6 @@ import dev.zremote.camera.AfServo
 import dev.zremote.camera.AfSubject
 import dev.zremote.camera.FocusStackPlan
 import dev.zremote.camera.Preset
-import dev.zremote.camera.Script
 import dev.zremote.camera.Scene
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.TransferItem
@@ -201,6 +200,8 @@ data class CameraUi(
     val stackRange: StackRangeUi? = null,
     /** Réglage prêt appliqué en dernier (scène ou préréglage), effacé dès qu'un réglage change (bloc 10.6). */
     val readyBadge: String? = null,
+    /** Sauvegarde choisie, en attente de confirmation : réglages qui changeraient (bloc 11.6). */
+    val restorePreview: RestorePreviewUi? = null,
     val control: Boolean? = null,
     val autoTransfer: AutoTransfer = AutoTransfer.OFF,
     val pendingTransfers: Int = 0,
@@ -472,15 +473,15 @@ interface CameraActions {
     /** Point B posé : la série part de B vers A. */
     fun stackRangeGo() {}
     fun closeStackRange() {}
-    fun startScript(script: Script) {}
-    fun importScript() {}
-    fun exportScript(script: Script) {}
     fun startStudio(form: StudioForm) {}
     fun stopStudio() {}
     fun reconcileStudio() {}
     fun retryUploads() {}
     fun backupConfig() {}
     fun restoreConfig() {}
+    /** Aperçu accepté : la sauvegarde est appliquée. */
+    fun confirmRestore() {}
+    fun cancelRestore() {}
     fun addCamera(host: String) {}
     fun removeCamera(host: String) {}
     fun captureAll() {}
@@ -713,3 +714,6 @@ data class IsoTestUi(val iso: Int, val seconds: Double, val errEv: Double) {
     /** ISO et durée (s) de la pose à chaque ISO du tableau. */
     val rows: List<Pair<Int, Int>> get() = dev.zremote.camera.IsoTest.rows(iso, seconds, errEv)
 }
+
+/** Aperçu d'une restauration (bloc 11.6) : boîtier de la sauvegarde et réglages qui changeraient. */
+data class RestorePreviewUi(val model: String, val diffs: List<dev.zremote.camera.RestoreDiff>)

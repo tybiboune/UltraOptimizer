@@ -2,8 +2,11 @@ package dev.zremote.app.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,33 +17,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.zremote.app.R
 import dev.zremote.camera.AutoTransfer
-import dev.zremote.camera.Script
-import dev.zremote.camera.Step
-import dev.zremote.camera.SunEvent
 
-/** Modèles de scénarios prêts à l'emploi (modifiables par export / import JSON). */
-object ScriptTemplates {
-    @Composable
-    fun all(lat: Double?, lon: Double?): List<Script> = listOfNotNull(
-        Script(stringResource(R.string.tpl_trap), listOf(Step.Repeat(0, listOf(Step.WaitMotion(0.6f), Step.Capture(3, 300), Step.Wait(2_000))))),
-        Script(stringResource(R.string.tpl_storm), listOf(Step.Repeat(0, listOf(Step.WaitFlash(), Step.Capture())))),
-        if (lat != null && lon != null) Script(stringResource(R.string.tpl_sunset), listOf(Step.WaitSun(SunEvent.SUNSET, -45, lat, lon), Step.Repeat(180, listOf(Step.Capture(), Step.Wait(10_000))))) else null,
-        Script(stringResource(R.string.tpl_macro), listOf(Step.Repeat(3, listOf(Step.FocusStack(15, 150), Step.Wait(5_000))))),
-    )
-}
-
-/** Outils du niveau Pro : séquenceur, studio, plusieurs boîtiers, Bluetooth, sauvegarde (l'empilement est une séquence). */
+/** Outils du niveau Pro : studio, plusieurs boîtiers, sauvegarde (le Bluetooth est dans le Diagnostic). */
 @Composable
-fun ProTools(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
-    val canStart = ui.connected && !ui.sequenceRunning
-    SequencerSection(canStart, actions, onStarted)
+fun ProTools(ui: CameraUi, actions: CameraActions) {
     StudioSection(ui, actions)
     MultiCameraSection(ui, actions)
-    BleSection(ui.ble, actions)
     ZSection(stringResource(R.string.camera_settings)) {
         ZButtons {
             ZButton(stringResource(R.string.backup), actions::backupConfig, Modifier.weight(1f), enabled = ui.connected)
@@ -48,31 +36,23 @@ fun ProTools(ui: CameraUi, actions: CameraActions, onStarted: () -> Unit) {
         }
         ZNote(stringResource(R.string.backup_help))
     }
+    ui.restorePreview?.let { RestorePreview(it, actions) }
 }
 
+/** Aperçu de la restauration (bloc 11.6) : ce qui changerait, actuel → sauvegardé ; rien n'est appliqué avant « Restaurer ». */
 @Composable
-private fun SequencerSection(canStart: Boolean, actions: CameraActions, onStarted: () -> Unit) = ZSection(stringResource(R.string.sequencer)) {
-    var lat by rememberSaveable { mutableStateOf("") }
-    var lon by rememberSaveable { mutableStateOf("") }
-    Row(horizontalArrangement = ZGap) {
-        NumberField(stringResource(R.string.latitude), lat, { lat = it }, Modifier.weight(1f))
-        NumberField(stringResource(R.string.longitude), lon, { lon = it }, Modifier.weight(1f))
-    }
-    ZNote(stringResource(R.string.sequencer_coords_help))
-    ScriptTemplates.all(lat.seconds(), lon.seconds()).forEach { script ->
-        ZCard {
-            Text(script.name, style = MaterialTheme.typography.titleSmall)
-            script.steps.forEach { st ->
-                ZNote("• ${st.describe()}")
-                if (st is Step.Repeat) st.steps.forEach { ZNote("    – ${it.describe()}") }
-            }
-            ZButtons {
-                ZButton(stringResource(R.string.run), { actions.startScript(script); onStarted() }, Modifier.weight(1f), enabled = canStart, primary = true)
-                ZButton(stringResource(R.string.export), { actions.exportScript(script) }, Modifier.weight(1f))
-            }
+private fun RestorePreview(p: RestorePreviewUi, actions: CameraActions) = ZConfirm(
+    stringResource(R.string.restore_preview, p.model), stringResource(R.string.restore), actions::confirmRestore, actions::cancelRestore,
+    dismiss = stringResource(R.string.cancel_action),
+) {
+    Text(pluralStringResource(R.plurals.restore_diffs, p.diffs.size, p.diffs.size), style = MaterialTheme.typography.bodyMedium,
+        color = Color.White.copy(alpha = 0.8f))
+    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).testTag("restore-diffs")) {
+        p.diffs.forEach { d ->
+            Text(stringResource(R.string.restore_line, d.label, d.current, d.saved), style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.7f))
         }
     }
-    ZButton(stringResource(R.string.script_import), actions::importScript, Modifier.fillMaxWidth(), enabled = canStart)
 }
 
 @Composable
@@ -150,26 +130,4 @@ private fun MultiCameraSection(ui: CameraUi, actions: CameraActions) = ZSection(
     }
     ZButton((1 + ui.extras.count { it.connected }).let { pluralStringResource(R.plurals.fire_all, it, it) }, actions::captureAll, Modifier.fillMaxWidth(),
         enabled = ui.connected && ui.extras.any { it.connected }, primary = true)
-}
-
-/** Découverte Bluetooth LE des boîtiers Nikon et exploration GATT (outil de recherche). */
-@Composable
-private fun BleSection(ble: BleUi, actions: CameraActions) = ZSection(stringResource(R.string.ble_title)) {
-    ZNote(stringResource(R.string.ble_help))
-    ZButton(stringResource(if (ble.scanning) R.string.ble_scanning else R.string.ble_scan), actions::scanBle, Modifier.fillMaxWidth(), enabled = !ble.scanning)
-    when {
-        ble.devices == null -> Unit
-        ble.devices.isEmpty() -> ZNote(stringResource(R.string.ble_none))
-        else -> ble.devices.forEach { d ->
-            ZCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = ZGap) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ble_device, d.name ?: stringResource(R.string.unknown_name), d.rssi), style = MaterialTheme.typography.bodyMedium)
-                        ZNote(d.address + (d.payload?.let { " · $it" } ?: ""))
-                    }
-                    ZButton(stringResource(R.string.ble_explore), { actions.exploreBle(d.address) })
-                }
-            }
-        }
-    }
 }

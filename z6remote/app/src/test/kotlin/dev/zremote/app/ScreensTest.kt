@@ -27,6 +27,8 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.zremote.app.ui.DexpUi
+import dev.zremote.app.ui.RestorePreviewUi
+import dev.zremote.camera.RestoreDiff
 import dev.zremote.app.ui.CameraActions
 import dev.zremote.app.ui.CameraScreen
 import dev.zremote.app.ui.CameraUi
@@ -117,7 +119,6 @@ import dev.zremote.camera.AfServo
 import dev.zremote.camera.AfSubject
 import dev.zremote.camera.FalseColor
 import dev.zremote.camera.FocusStackPlan
-import dev.zremote.camera.Script
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -140,6 +141,8 @@ class ScreensTest {
         override fun capture() { calls += "capture" }
         override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
         override fun startBurst() { calls += "burst" }
+        override fun restoreConfig() { calls += "restore pick" }
+        override fun confirmRestore() { calls += "restore ok" }
         override fun startSelfTimer(seconds: Int, shots: Int) { calls += "timer $seconds" }
         override fun setPhonePriority(on: Boolean) { calls += "priority $on" }
         var preview: ImageBitmap? = null
@@ -170,7 +173,6 @@ class ScreensTest {
         override fun dexpSettings(settings: dev.zremote.camera.DexpSettings) { calls += "dexp ${settings.mode} ${settings.invert}" }
         override fun cancelDoubleExposure() { calls += "dexp off" }
         override fun startDoubleExposure(fromHandle: Int?, total: Int) { calls += "dexp start $fromHandle" }
-        override fun startScript(script: Script) { calls += "script ${script.name}" }
         override fun startStudio(form: StudioForm) { calls += "studio ${form.session} ${form.upload} ${form.host} ${form.password}" }
         override fun stopStudio() { calls += "studio stop" }
         override fun addCamera(host: String) { calls += "add $host" }
@@ -667,6 +669,21 @@ class ScreensTest {
         assertEquals(listOf("rec", "assists ${Assists()}"), rec.calls)
     }
 
+    /** Restauration : aperçu des réglages qui diffèrent (actuel → sauvegardé), puis « Restaurer » (bloc 11.6). */
+    @Test
+    fun apercuRestauration() {
+        val rec = Recorder()
+        val diffs = listOf(RestoreDiff(0x5005, "Balance des blancs", "Soleil", "Nuageux"), RestoreDiff(0x5007, "Ouverture", "f/2.8", "f/8"))
+        val ui = connected(UiLevel.PRO).copy(restorePreview = RestorePreviewUi("Z6_3", diffs))
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ToolsContent(ui, rec) {} } } }
+        compose.onNodeWithText("Restaurer la sauvegarde du Z6_3 ?").assertExists()
+        compose.onNodeWithText("2 réglages diffèrent (actuel → sauvegardé) :").assertExists()
+        compose.onNodeWithText("Balance des blancs : Soleil → Nuageux").assertExists()
+        compose.onNodeWithText("Ouverture : f/2.8 → f/8").assertExists()
+        compose.onAllNodesWithText("Restaurer")[1].performClick() // bouton de la fenêtre, après celui de la section
+        assertEquals(listOf("restore ok"), rec.calls)
+    }
+
     @Test
     fun outilsPro() {
         val rec = Recorder()
@@ -675,7 +692,6 @@ class ScreensTest {
         compose.onNodeWithText("Définir A et B").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Vers l'infini").performScrollTo().performClick()
         compose.onNodeWithText("Lancer l'empilement").performScrollTo().performClick()
-        compose.onAllNodesWithText("Lancer")[1].performScrollTo().performClick() // modèle « Orage »
         compose.onNodeWithText("Séance").performScrollTo().performTextReplacement("Catalogue")
         compose.onNodeWithContentDescription("FTP").performScrollTo().performClick()
         compose.onNodeWithText("Serveur").performScrollTo().performTextReplacement("nas.local")
@@ -684,9 +700,13 @@ class ScreensTest {
         compose.onNodeWithText("Déclencher les 2 boîtiers").performScrollTo().performClick()
         assertEquals("stack range 0 300", rec.calls[0])
         assertEquals("stack ${FocusStackPlan(20, 150, settleMs = 300)}", rec.calls[1])
-        assertEquals("script Orage", rec.calls[2])
-        assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[3])
-        assertEquals("all", rec.calls[4])
+        assertEquals("studio Catalogue FTP nas.local s3cret", rec.calls[2])
+        assertEquals("all", rec.calls[3])
+        // Plus de scénarios ; le Bluetooth n'est plus une section des outils, il se déplie dans le Diagnostic
+        compose.onNodeWithText("Séquenceur").assertDoesNotExist()
+        compose.onNodeWithText("Rechercher les boîtiers Nikon").assertDoesNotExist()
+        compose.onNodeWithTag("diag-ble").performScrollTo().performClick()
+        compose.onNodeWithText("Rechercher les boîtiers Nikon").performScrollTo().assertExists()
         compose.onNodeWithText("Empilement de mises au point", substring = true).performScrollTo()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/outils_pro.png")
     }

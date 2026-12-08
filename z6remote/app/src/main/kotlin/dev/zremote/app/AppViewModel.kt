@@ -74,12 +74,10 @@ import dev.zremote.app.ui.StudioForm
 import dev.zremote.app.ui.StudioUi
 import dev.zremote.app.ui.UploadKind
 import dev.zremote.camera.ConfigBackup
+import dev.zremote.camera.restoreDiff
 import dev.zremote.camera.CubeLut
 import dev.zremote.camera.FalseColor
 import dev.zremote.camera.FocusStackPlan
-import dev.zremote.camera.Script
-import dev.zremote.camera.ScriptCodec
-import dev.zremote.camera.ScriptRunner
 import dev.zremote.camera.backupConfig
 import dev.zremote.camera.focusStack
 import dev.zremote.camera.restoreConfig
@@ -156,6 +154,7 @@ private data class LocalUi(
     val auto: dev.zremote.app.ui.AutoUi? = null,
     val stackRange: dev.zremote.app.ui.StackRangeUi? = null,
     val ready: String? = null,
+    val restore: dev.zremote.app.ui.RestorePreviewUi? = null,
     val processing: dev.zremote.app.ui.ProcessingUi? = null,
     val timerLeft: Int? = null,
     val viewAsleep: Boolean = false,
@@ -278,7 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
             liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
-            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange, readyBadge = l.ready,
+            looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange, readyBadge = l.ready, restorePreview = l.restore,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
             recordingSince = p.recording, studio = p.studio, extras = p.cameras, lutName = p.lutName,
@@ -2900,10 +2899,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             ImportKind.LUT -> runCatching { CubeLut.parse(text) }
                 .onSuccess { session.lut.value = it; session.updateSettings { s -> s.copy(lutOn = true, falseColor = false) }; _messages.tryEmit(str(R.string.lut_loaded, it.title.ifBlank { str(R.string.untitled) }, it.size)) }
                 .onFailure { _messages.tryEmit(it.message ?: str(R.string.lut_unreadable)) }
-            ImportKind.SCRIPT -> runCatching { ScriptCodec.decode(text) }
-                .onSuccess { startScript(it) }.onFailure { _messages.tryEmit(it.message ?: str(R.string.script_unreadable)) }
             ImportKind.CONFIG -> launchAction(str(R.string.act_restore)) {
-                _messages.tryEmit(controller.restoreConfig(ConfigBackup.decode(text)).summary())
+                // Aperçu d'abord (bloc 11.6) : rien n'est appliqué avant « Restaurer »
+                val backup = ConfigBackup.decode(text)
+                val diffs = controller.restoreDiff(backup)
+                if (diffs.isEmpty()) _messages.tryEmit(str(R.string.restore_same))
+                else { pendingBackup = backup; local.update { it.copy(restore = dev.zremote.app.ui.RestorePreviewUi(backup.model, diffs)) } }
             }
         }
     }
@@ -3057,19 +3058,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         return Triple(f.w, f.h, f.result())
     }
 
-    override fun startScript(script: Script) = startSequence(script.name) { update ->
-        val shots = ScriptRunner(ScriptEnvironment(controller)).run(script) { p ->
-            update(SequenceStatus.Running(script.name, str(R.string.seq_script_step, p.path, p.description), p.shots, null))
-        }
-        plural(R.plurals.seq_script_done, shots, shots)
-    }
-
-    override fun importScript() { fileRequests.tryEmit(FileRequest.Import(ImportKind.SCRIPT)) }
-
-    override fun exportScript(script: Script) {
-        fileRequests.tryEmit(FileRequest.Export("${script.name.replace(Regex("[^\\w-]"), "_")}.json", "application/json", ScriptCodec.encode(script)))
-    }
-
     override fun startStudio(form: StudioForm) {
         NamePattern.validate(form.pattern)?.let { _messages.tryEmit(it); return }
         if (form.session.isBlank()) { _messages.tryEmit(str(R.string.studio_name_needed)); return }
@@ -3112,6 +3100,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
     }
 
     override fun restoreConfig() { fileRequests.tryEmit(FileRequest.Import(ImportKind.CONFIG)) }
+
+    /** Sauvegarde lue, en attente de l'accord donné sur l'aperçu. */
+    private var pendingBackup: ConfigBackup? = null
+
+    override fun confirmRestore() {
+        val backup = pendingBackup ?: return
+        cancelRestore()
+        launchAction(str(R.string.act_restore)) { _messages.tryEmit(controller.restoreConfig(backup).summary()) }
+    }
+
+    override fun cancelRestore() {
+        pendingBackup = null
+        local.update { it.copy(restore = null) }
+    }
 
     override fun addCamera(host: String) = session.addExtraCamera(host)
     override fun removeCamera(host: String) { viewModelScope.launch { session.removeExtraCamera(host) } }
@@ -3486,7 +3488,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 /** Plafond de la rafale (vues), garde-fou carte et batterie. */
 private const val BURST_MAX = 200
 
-enum class ImportKind { PRESETS, LUT, SCRIPT, CONFIG }
+enum class ImportKind { PRESETS, LUT, CONFIG }
 
 sealed interface FileRequest {
     /** Partage d'un texte (rapport de diagnostic, avis, exploration GATT). */

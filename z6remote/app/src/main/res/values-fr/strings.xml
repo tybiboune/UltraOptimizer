@@ -258,10 +258,6 @@
     <string name="delete_short">Suppr.</string>
     <string name="import_action">Importer</string>
     <string name="export">Exporter</string>
-    <string name="tpl_trap">Piège photo</string>
-    <string name="tpl_storm">Orage</string>
-    <string name="tpl_sunset">Coucher de soleil</string>
-    <string name="tpl_macro">Macro empilée ×3</string>
     <string name="camera_settings">Réglages du boîtier</string>
     <string name="backup">Sauvegarder</string>
     <string name="restore">Restaurer</string>
@@ -271,12 +267,6 @@
     <string name="toward_infinity">Vers l\'infini</string>
     <string name="toward_near">Vers le proche</string>
     <string name="focus_stack_start">Lancer l\'empilement</string>
-    <string name="sequencer">Séquenceur</string>
-    <string name="latitude">Latitude</string>
-    <string name="longitude">Longitude</string>
-    <string name="sequencer_coords_help">Coordonnées pour les scénarios solaires (ex. 48.8566 / 2.3522). Valeurs négatives : ouest et sud.</string>
-    <string name="run">Lancer</string>
-    <string name="script_import">Importer et lancer un scénario (JSON)</string>
     <string name="studio">Studio</string>
     <string name="studio_last">, dernier %1$s</string>
     <string name="studio_uploads" tools:ignore="PluralsCandidate">Envoi vers %1$s — faits : %2$d, en cours : %3$d, en échec : %4$d</string>
@@ -340,11 +330,9 @@
     <string name="lut_loaded">LUT « %1$s » chargée (%2$d³)</string>
     <string name="untitled">sans titre</string>
     <string name="lut_unreadable">LUT illisible</string>
-    <string name="script_unreadable">Scénario illisible</string>
     <string name="act_restore">Restauration</string>
     <string name="act_video">Vidéo</string>
     <string name="seq_focus_stack">Empilement</string>
-    <string name="seq_script_step">Étape %1$s · %2$s</string>
     <string name="studio_name_needed">Nommez la séance</string>
     <string name="studio_server_needed">Indiquez le serveur</string>
     <string name="studio_opened">Séance « %1$s » ouverte : Téléchargements/ZRemote/%2$s</string>
@@ -985,6 +973,9 @@
     <string name="stack_gap_none" tools:ignore="PluralsCandidate">écart non mesuré (rien de net à suivre) : %1$d pas</string>
     <string name="ready_settings">Réglages prêts</string>
     <string name="ready_save">Enregistrer l\'état actuel</string>
+    <string name="restore_preview">Restaurer la sauvegarde du %1$s ?</string>
+    <string name="restore_same">Le boîtier a déjà les réglages de cette sauvegarde.</string>
+    <string name="restore_line">%1$s : %2$s → %3$s</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>
@@ -1134,5 +1125,10 @@
         <item quantity="one">%1$d pas depuis A</item>
         <item quantity="many">%1$d pas depuis A</item>
         <item quantity="other">%1$d pas depuis A</item>
+    </plurals>
+    <plurals name="restore_diffs">
+        <item quantity="one">%1$d réglage diffère (actuel → sauvegardé) :</item>
+        <item quantity="many">%1$d réglages diffèrent (actuel → sauvegardé) :</item>
+        <item quantity="other">%1$d réglages diffèrent (actuel → sauvegardé) :</item>
     </plurals>
 </resources>
