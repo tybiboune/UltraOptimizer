@@ -869,7 +869,7 @@ class ScreensTest {
         compose.onNodeWithText("Ajoutés :", substring = true).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_mis_a_jour.png")
         compose.onNodeWithText("Ne plus proposer pour ce boîtier").assertExists()          // jusqu'à la version suivante
-        compose.onAllNodesWithText("Refaire", substring = true)[0].performClick()
+        compose.onNodeWithText("Refaire l’essai").performClick()                    // le bouton, pas le texte de la carte
         compose.onNodeWithText("Lancer l’essai").performClick()
         assertEquals(1, tested)
     }

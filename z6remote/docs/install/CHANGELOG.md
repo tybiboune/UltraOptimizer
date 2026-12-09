@@ -1,5 +1,14 @@
 # Version suivante (en cours)
 
+- **Essai du boîtier, nouveaux essais (version 2)** : capture haute vitesse+ et pré-déclenchement. Un mode C (C30
+  d'abord) est écrit et relu, puis le pré-déclenchement est réglé dans ce mode. Avec photos : en C30, 1 s de tampon et
+  1 s après l'appui, l'appli compte les vues d'une commande (la rafale part-elle, les vues d'avant l'appui sont-elles
+  là ?), puis essaie AfDrive en guise de **demi-appui** et recompte. Toutes ces vues sont effacées de la carte, tous les
+  réglages rétablis.
+- **Essais reproposés après une mise à jour** : chaque essai garde la version de la batterie d'essais. Quand l'appli
+  apporte des essais nouveaux ou modifiés, la connexion suivante propose de refaire **tout** l'essai, en nommant les
+  nouveautés, même si l'on avait choisi « Ne plus proposer » (qui ne vaut que jusqu'à la version suivante).
+
 - **Loupe de mise au point, à tout moment** : écarter deux doigts sur la visée agrandit autour du point AF, cran par
   cran (25, 50, 100, 200 %) ; deux touchers : 100 % à l'endroit touché. Zoom **du boîtier** (vrais pixels du capteur) ;
   à défaut, l'appli agrandit sa visée (« téléphone »). Un doigt déplace la zone agrandie, une **mini-carte** montre où
