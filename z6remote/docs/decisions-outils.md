@@ -128,9 +128,21 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 7.4 Mouvement, éclair, son : **1, 3 ou 5 vues par détection**, 1 par défaut.
 - 7.5 **Capture avant déclenchement** du Z6 III (C30, JPEG) le temps de la série si elle est pilotable à distance ;
   rétabli à la fin. Mouvement, éclair, son, visages, geste.
-  *État (déc. 2026) : non pilotable d'ici. La valeur « C30 » du mode de déclenchement (0x5013) est inconnue pour le
-  Z6 III, et le tampon ne se remplit qu'au demi-appui, qu'aucune commande à distance ne tient. La sonde relève
-  0x1D025 / 0x1D026 (durées avant / après) : à revoir après un essai réel.*
+  *État (déc. 2026) : codes trouvés, commande du tampon encore inconnue.*
+  - *Mode de déclenchement (0x5013) d'un Z6 III, relevé par gphoto2 : 1, 2, 0x8010, 0x8011, 0x8019, 0x811E, 0x813C,
+    0x8178. Ce sont 8 valeurs pour 8 modes (S, CH, CL, retardateur, CH étendu, C30, C60, C120). Les modes C valent
+    0x8100 + vues/s (0x1E = 30, 0x3C = 60, 0x78 = 120). Le Z5 II (C15, C30) annonce 0x810F et 0x811E.*
+  - *Durées (SDK Nikon, repris par libgphoto2, NINA et Ekrynox), en dixièmes de seconde :*
+    - *avant l'appui (0x1D025) : 0 (non), 3, 5, 10 ;*
+    - *après l'appui (0x1D026) : 10, 20, 30, 0xFFFFFFFF (max).*
+  - *Autres codes du SDK : état du tampon 0x1D05D (PreCaptureState), qualité des modes C 0x1D05C (ImageQualityHSFC).*
+  - *Reste à essayer sur le boîtier :*
+    - *qu'un mode C se règle par la liaison ;*
+    - *qu'InitiateCaptureRecInMedia (0x9207) y lance la rafale avec le tampon ;*
+    - *qu'il existe un équivalent du demi-appui, qui remplit le tampon. Le SDK cite « PreCaptureAsync », sans code PTP
+      publié.*
+  - *Sources : gphoto-devel « Nikon Z6III support » (juil. 2024), « Support for Nikon Z5II » (juin 2025) ;
+    libgphoto2 `camlibs/ptp2/ptp.h` ; NINA `NikonNativeEnums.cs` ; Ekrynox `nikon_enum.hpp`.*
 - 7.6 Éclair de nuit : **poses courtes enchaînées** (1 à 4 s), tout est gardé, **les vues avec un éclair sont marquées**
   dans la galerie.
 - 7.7 Visages et geste : **AF à chaque vue** (détection du sujet) + capture avant déclenchement (pas de retard) ;

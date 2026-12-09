@@ -36,7 +36,7 @@ class CapabilityProbeTest {
     private inner class Fake(val writableMode: Boolean = false, val refuseSilent: Boolean = false) : ProbeTarget {
         val props = mutableMapOf(
             Prop.EXPOSURE_PROGRAM_MODE to pd(Prop.EXPOSURE_PROGRAM_MODE, 1, writableMode, 1, 2, 3, 4),
-            Prop.STILL_CAPTURE_MODE to pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010),
+            Prop.STILL_CAPTURE_MODE to pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010, 0x8011, 0x8019, 0x811E, 0x813C, 0x8178),
             Prop.EXPOSURE_INDEX to pd(Prop.EXPOSURE_INDEX, 100, true, 100, 200, 51200),
             CapabilityProbe.SILENT to pd(CapabilityProbe.SILENT, 0, true, 0, 1),
             CapabilityProbe.RAW_BITS to pd(CapabilityProbe.RAW_BITS, 1, false, 0, 1),
@@ -72,6 +72,7 @@ class CapabilityProbeTest {
         assertEquals(Verdict.YES, r.item("drive").verdict)
         assertEquals(Verdict.YES, r.item("nr_long").verdict)
         assertEquals(Verdict.YES, r.item("pre_release").verdict)
+        assertTrue(r.item("pre_release").detail.startsWith("5013 C30/C60/C120"), r.item("pre_release").detail)   // modes C du Z6 III
         assertEquals(Verdict.UNKNOWN, r.item("bracketing").verdict)   // réglage absent
         assertEquals(Verdict.UNKNOWN, r.item("gps").verdict)
         assertEquals(Verdict.YES, r.item("storage").verdict)

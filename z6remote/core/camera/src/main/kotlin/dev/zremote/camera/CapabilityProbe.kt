@@ -412,6 +412,14 @@ class CapabilityProbe(private val target: ProbeTarget) {
             return ProbeItem(key, if (present.any { found.getValue(it).writable }) Verdict.YES else Verdict.NO, detail)
         }
         fun written(key: String, fallback: () -> ProbeItem) = writes[key] ?: fallback()
+        /** Modes C du mode de déclenchement (0x8100 + vues/s) : le pré-déclenchement n'existe que là. */
+        fun preRelease(item: ProbeItem): ProbeItem {
+            val fps = d(Prop.STILL_CAPTURE_MODE)?.allowedValues(maxRange = 64).orEmpty()
+                .mapNotNull { (it as? PtpValue.Num)?.value?.let(CameraSettings::highSpeedFps) }
+            if (fps.isEmpty()) return item
+            val modes = "5013 " + fps.joinToString("/") { "C$it" }
+            return item.copy(detail = if (item.verdict == Verdict.UNKNOWN) modes else "$modes · ${item.detail}")
+        }
         val mode = written("mode") {
             writable("mode", Prop.EXPOSURE_PROGRAM_MODE).let { if (it.verdict == Verdict.NO) it.copy(detail = Tr.t("probe.mode_dial") + " · " + it.detail) else it }
         }.let { if (it.verdict == Verdict.NO && writes["mode"] != null) it.copy(detail = it.detail + " · " + Tr.t("probe.mode_dial")) else it }
@@ -422,7 +430,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
             written("self_timer") { writable("self_timer", selfTimerCode("self_timer", SELF_TIMER, found), SELF_TIMER_SHOTS, SELF_TIMER_INTERVAL) },
             if (photos.none { it.key.startsWith("burst") }) anyOf("continuous", SPEED_LOW, SPEED_HIGH) else null,
         ) + photos.filter { it.key.startsWith("burst") } + listOfNotNull(
-            anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER),
+            preRelease(anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER, CameraSettings.PRE_CAPTURE_STATE)),
             written("bracketing") { writable("bracketing", BRACKETING, BRACKET_STEP, BRACKET_PROGRAM, BRACKET_COUNT) },
         ) + photos.filter { it.key == "bracket_burst" } + listOf(
             d(SPECIAL_SHOOTING)?.let { ProbeItem("focus_shift", Verdict.UNKNOWN, Tr.t("probe.no_command") + " · %X %s".format(SPECIAL_SHOOTING, describe(it))) }
