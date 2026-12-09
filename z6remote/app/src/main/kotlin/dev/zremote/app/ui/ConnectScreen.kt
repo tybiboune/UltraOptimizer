@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import dev.zremote.app.R
 
 /** Paramètres saisis pour la connexion Wi-Fi. */
@@ -100,7 +102,10 @@ fun ConnectScreen(
                     ApertureMark(40.dp, MaterialTheme.colorScheme.onPrimary)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+            // Marque du boîtier, dès le lancement : Nikon (cet écran) ou Sony RX10 IV (son propre écran)
+            CameraBrandSwitch(sony = false, onNikon = {}, onSony = onSony, enabled = !ui.connecting)
+            Spacer(Modifier.height(16.dp))
 
             // Bento : les trois façons de commencer ; le câble branché passe en tête
             val usbName = ui.usbCamera
@@ -130,13 +135,37 @@ fun ConnectScreen(
                 BentoTile(ZIcons.Play, stringResource(R.string.connect_demo), stringResource(R.string.connect_demo_sub), active = false,
                     onClick = onDemo.takeIf { !ui.connecting })
             }
-            ZButton(stringResource(R.string.connect_sony) + " · " + stringResource(R.string.connect_sony_sub), onSony, Modifier.padding(top = 10.dp).fillMaxWidth().testTag("connect-sony"),
-                enabled = !ui.connecting, quiet = true)
             Spacer(Modifier.height(20.dp))
 
             WifiPanel(ui, onConnect, onScan, onForget, passphrase, onShareLog, onRedoPairing)
             Text(stringResource(R.string.demo_hint), Modifier.padding(top = 16.dp, start = 8.dp, end = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Choix du boîtier en tête des écrans de connexion : Nikon (Wi-Fi direct, câble, démo) ou Sony RX10 IV (Camera
+ * Remote API, expérimental). Même sélecteur sur les deux écrans : on passe de l'un à l'autre d'un toucher.
+ */
+@Composable
+internal fun CameraBrandSwitch(sony: Boolean, onNikon: () -> Unit, onSony: () -> Unit, enabled: Boolean = true) {
+    Row(Modifier.fillMaxWidth().testTag("camera-brand"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BrandCell(stringResource(R.string.brand_nikon), stringResource(R.string.brand_nikon_sub), !sony, enabled, onNikon, "brand-nikon")
+        BrandCell(stringResource(R.string.connect_sony), stringResource(R.string.connect_sony_sub), sony, enabled, onSony, "brand-sony")
+    }
+}
+
+/** Case du choix du boîtier : contour ambre quand elle est choisie ; la toucher n'a d'effet que sur l'autre. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BrandCell(title: String, sub: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit, tag: String) {
+    Surface(onClick = { if (!chosen) onClick() }, enabled = enabled, modifier = Modifier.weight(1f).testTag(tag)
+        .semantics { selected = chosen }, shape = MaterialTheme.shapes.large,
+        color = if (chosen) Color(0xFF2B2410) else Graphite.mid, border = if (chosen) BorderStroke(2.dp, Amber) else null) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (chosen) Amber else MaterialTheme.colorScheme.onSurface)
+            Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

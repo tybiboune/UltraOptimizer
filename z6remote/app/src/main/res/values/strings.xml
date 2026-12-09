@@ -995,8 +995,10 @@
     <string name="sony_focus">Focus mode</string>
     <string name="sony_timer">Self-timer (s)</string>
     <string name="sony_shoot_mode">Shooting mode</string>
-    <string name="connect_sony">Sony camera</string>
-    <string name="connect_sony_sub">RX10 IV · experimental</string>
+    <string name="brand_nikon">Nikon</string>
+    <string name="brand_nikon_sub">Z6 III · Z series</string>
+    <string name="connect_sony">Sony RX10 IV</string>
+    <string name="connect_sony_sub">Experimental</string>
     <string name="update">Update</string>
     <string name="guide_title">Camera menu guide</string>
     <string name="guide_open">Open the guide</string>

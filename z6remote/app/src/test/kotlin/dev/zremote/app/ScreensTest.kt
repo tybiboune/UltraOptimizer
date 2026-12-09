@@ -310,6 +310,20 @@ class ScreensTest {
         assertEquals(listOf(WifiRequest("Z6III_1234567", "192.168.1.1", "", false)), sent) // clé vide : la clé retenue
     }
 
+    /** Dès le lancement : choix du boîtier en tête, Nikon par défaut, Sony RX10 IV d'un toucher. */
+    @Test
+    fun choixDuBoitierAuLancement() {
+        var sony = 0
+        compose.setContent { ZRemoteTheme { ConnectScreen(ConnectUi("", "192.168.1.1", false, null), { }, onSony = { sony++ }) } }
+        compose.onNodeWithTag("camera-brand").assertExists()
+        compose.onNodeWithTag("brand-nikon").assertIsSelected()
+        compose.onNodeWithText("Sony RX10 IV").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connexion_choix_boitier.png")
+        compose.onNodeWithTag("brand-nikon").performClick()                      // déjà choisi : rien
+        compose.onNodeWithTag("brand-sony").performClick()
+        assertEquals(1, sony)
+    }
+
     /** Boîtier connu, clé retenue : reconnexion d'un appui ; « Autre boîtier » relance l'assistant. */
     @Test
     fun connexionConnue() {

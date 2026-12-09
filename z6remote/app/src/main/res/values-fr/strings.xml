@@ -995,8 +995,10 @@
     <string name="sony_focus">Mode de mise au point</string>
     <string name="sony_timer">Retardateur (s)</string>
     <string name="sony_shoot_mode">Mode de prise de vue</string>
-    <string name="connect_sony">Appareil Sony</string>
-    <string name="connect_sony_sub">RX10 IV · expérimental</string>
+    <string name="brand_nikon">Nikon</string>
+    <string name="brand_nikon_sub">Z6 III · série Z</string>
+    <string name="connect_sony">Sony RX10 IV</string>
+    <string name="connect_sony_sub">Expérimental</string>
     <string name="update">Mise à jour</string>
     <string name="guide_title">Guide des menus du boîtier</string>
     <string name="guide_open">Ouvrir le guide</string>

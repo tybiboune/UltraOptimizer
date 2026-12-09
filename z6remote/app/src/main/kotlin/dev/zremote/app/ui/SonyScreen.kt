@@ -67,6 +67,8 @@ fun SonyScreen(ui: SonyUi, actions: SonyActions) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(stringResource(R.string.sony_title), style = MaterialTheme.typography.titleLarge)
+        // Retour au Nikon d'un toucher tant qu'aucun Sony n'est relié
+        if (ui.step != SonyStep.READY) CameraBrandSwitch(sony = true, onNikon = actions::back, onSony = {}, enabled = ui.step != SonyStep.CONNECTING)
         if (ui.step == SonyStep.READY) SonyControls(ui, actions) else SonyConnect(ui, actions)
         ui.error?.let { ZNote(it, Modifier.testTag("sony-error"), error = true) }
         ZButton(stringResource(R.string.sony_back), { if (ui.step == SonyStep.READY) actions.disconnect() else actions.back() }, Modifier.fillMaxWidth().testTag("sony-back"), quiet = true)

@@ -1,5 +1,8 @@
 # Version suivante (en cours)
 
+- **Choix du boîtier dès le lancement** : en tête de l'écran de connexion, « Nikon | Sony RX10 IV ». Un toucher sur
+  Sony ouvre son écran de connexion ; le même sélecteur y ramène au Nikon tant qu'aucun Sony n'est relié.
+
 - **Guide des menus du boîtier** (Réglages de l'appli › Guide des menus du boîtier) : tous les menus du Z6 III
   (firmware 2.00) parcourus comme sur le boîtier (onglets, liste, multi-sélecteur, recherche), chaque réglage expliqué
   pour débutant avec ses valeurs, un exemple concret, un conseil et ce qu'il faut éviter, en français ou en anglais.

@@ -1,11 +1,13 @@
 package dev.zremote.app
 
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -51,6 +53,16 @@ class SonyScreenTest {
         compose.onNodeWithTag("sony-connect").performScrollTo().assertIsEnabled().performClick()
         compose.onNodeWithTag("sony-back").performScrollTo().performClick()
         assertEquals(listOf("connect DIRECT-AB:DSC-RX10M4", "back"), rec.calls)
+    }
+
+    @Test
+    fun retourAuNikonDepuisLeChoixDuBoitier() {
+        val rec = Rec()
+        compose.setContent { ZRemoteTheme { SonyScreen(SonyUi(), rec) } }
+        compose.onNodeWithTag("brand-sony").assertIsSelected()
+        compose.onNodeWithText("Nikon").assertExists()
+        compose.onNodeWithTag("brand-nikon").performClick()
+        assertEquals(listOf("back"), rec.calls)
     }
 
     @Test
