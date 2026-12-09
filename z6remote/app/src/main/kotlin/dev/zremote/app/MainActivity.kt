@@ -36,6 +36,7 @@ import dev.zremote.camera.ControllerState
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    private val sony: SonyViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         handleUsbIntent(intent)
-        setContent { ZRemoteTheme { App(vm) } }
+        setContent { ZRemoteTheme { App(vm, sony) } }
     }
 
     override fun onResume() {
@@ -95,7 +96,14 @@ private fun permissionsFor(direct: Boolean): Array<String> = buildList {
 }.toTypedArray()
 
 @Composable
-private fun App(vm: AppViewModel) {
+private fun App(vm: AppViewModel, sony: SonyViewModel) {
+    val sonyOpen by sony.open.collectAsStateWithLifecycle()
+    if (sonyOpen) {
+        val sonyUi by sony.ui.collectAsStateWithLifecycle()
+        androidx.activity.compose.BackHandler { if (sonyUi.step == dev.zremote.app.ui.SonyStep.READY) sony.disconnect() else sony.back() }
+        dev.zremote.app.ui.SonyScreen(sonyUi, sony)
+        return
+    }
     val state by vm.controller.state.collectAsStateWithLifecycle()
     val screen by vm.screen.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -231,6 +239,7 @@ private fun App(vm: AppViewModel) {
         ConnectScreen(ui,
             onConnect = { r -> withPermissions(permissionsFor(!r.routerMode)) { vm.connect(r) } },
             onDemo = vm::startDemo,
+            onSony = { sony.show(true) },
             onUsb = vm::acceptUsb,
             onScan = {
                 withPermissions(wifiPermissionList.toTypedArray()) {

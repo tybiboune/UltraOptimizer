@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La Camera Remote API de Sony parle en HTTP clair, sur le réseau local de l'appareil (point d'accès Wi-Fi) seulement. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.122.1</domain>
+    </domain-config>
+</network-security-config>

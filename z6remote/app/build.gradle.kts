@@ -73,6 +73,7 @@ android {
 dependencies {
     implementation(project(":core:camera"))
     implementation(project(":core:studio"))
+    implementation(project(":core:sony"))
     implementation(project(":tools:simulator")) // mode démo : boîtier simulé dans l'application
     implementation(libs.coroutines.android)
     implementation(libs.core.ktx)

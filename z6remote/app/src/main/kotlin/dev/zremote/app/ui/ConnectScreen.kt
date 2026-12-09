@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,6 +77,7 @@ fun ConnectScreen(
     ui: ConnectUi,
     onConnect: (WifiRequest) -> Unit,
     onDemo: () -> Unit = {},
+    onSony: () -> Unit = {},
     onUsb: () -> Unit = {},
     onScan: () -> Unit = {},
     onForget: () -> Unit = {},
@@ -128,6 +130,8 @@ fun ConnectScreen(
                 BentoTile(ZIcons.Play, stringResource(R.string.connect_demo), stringResource(R.string.connect_demo_sub), active = false,
                     onClick = onDemo.takeIf { !ui.connecting })
             }
+            ZButton(stringResource(R.string.connect_sony) + " · " + stringResource(R.string.connect_sony_sub), onSony, Modifier.padding(top = 10.dp).fillMaxWidth().testTag("connect-sony"),
+                enabled = !ui.connecting, quiet = true)
             Spacer(Modifier.height(20.dp))
 
             WifiPanel(ui, onConnect, onScan, onForget, passphrase, onShareLog, onRedoPairing)
