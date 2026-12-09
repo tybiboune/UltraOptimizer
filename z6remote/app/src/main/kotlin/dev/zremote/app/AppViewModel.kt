@@ -3431,7 +3431,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }.filterNotNull().distinctUntilChanged { a, b -> a.first?.serialNumber == b.first?.serialNumber && a.first?.model == b.first?.model && a.second == b.second && a.third == b.third }
             .collect { (info, l, on) ->
                 if (!on || info == null || l == Link.DEMO) {
-                    if (!diagnostic.value.probe.running) diagnostic.update { it.copy(probe = dev.zremote.app.ui.ProbeUi()) }
+                    if (!diagnostic.value.probe.running) diagnostic.update { it.copy(camModel = "", camFirmware = "", probe = dev.zremote.app.ui.ProbeUi()) }
                     return@collect
                 }
                 val (records, declined) = withContext(Dispatchers.IO) {
@@ -3439,7 +3439,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                         runCatching { session.probes.declined(info.model, info.serialNumber) }.getOrDefault(false)
                 }
                 val offer = dev.zremote.camera.ProbeOffer.decide(info.model, info.deviceVersion, l.name, records, declined)
-                diagnostic.update { it.copy(probe = it.probe.copy(results = records.associateBy { r -> r.link }, link = l.name, offer = offer, choosing = false)) }
+                diagnostic.update { it.copy(camModel = info.model, camFirmware = info.deviceVersion, probe = it.probe.copy(results = records.associateBy { r -> r.link }, link = l.name, offer = offer, choosing = false)) }
+
             }
     }
 

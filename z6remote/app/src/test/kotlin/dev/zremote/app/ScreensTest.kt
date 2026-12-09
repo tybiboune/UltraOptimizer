@@ -694,6 +694,17 @@ class ScreensTest {
         compose.onNodeWithText("Transfert automatique", substring = true).assertDoesNotExist()   // dans la galerie seulement (12.3)
     }
 
+    /** Firmware du boîtier : version installée comparée à la dernière connue, bouton vers la page Nikon. */
+    @Test
+    fun firmwareDuBoitier() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO).copy(diagnostic = dev.zremote.app.ui.DiagnosticUi(camModel = "Z6_3", camFirmware = "V2.00"))
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Box(Modifier.verticalScroll(rememberScrollState())) { dev.zremote.app.ui.AppSettingsContent(ui, rec) } } } }
+        compose.onNodeWithTag("firmware-status").performScrollTo().assertTextContains("version 2.01 disponible", substring = true)
+        compose.onNodeWithTag("firmware-update").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Le boîtier ne reçoit aucun fichier", substring = true).assertExists()
+    }
+
     /** Recherche d'un réglage par comparaison : consignes de chaque étape sur le boîtier, avancement, candidats, confirmation. */
     @Test
     fun rechercheDeReglage() {

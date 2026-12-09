@@ -128,6 +128,7 @@ fun AppSettingsContent(ui: CameraUi, actions: CameraActions, onProbe: () -> Unit
     DiagnosticSection(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && !ui.capturing, ble = ui.ble.takeIf { ui.level == UiLevel.PRO },
         onProbe = onProbe)
     val d = ui.diagnostic
+    FirmwareSection(d, actions)
     ZSection(stringResource(R.string.update)) {
         ZButtons {
             ZButton(stringResource(if (d.checkingUpdate) R.string.update_checking else R.string.update_check), actions::checkUpdate, Modifier.weight(1f), enabled = !d.checkingUpdate)
@@ -212,4 +213,21 @@ private fun BleBlock(ble: BleUi, actions: CameraActions) {
             }
         }
     }
+}
+
+/** Firmware du boîtier : compare la version installée à la dernière connue et ouvre la page de téléchargement Nikon. */
+@Composable
+private fun FirmwareSection(d: DiagnosticUi, actions: CameraActions) = ZSection(stringResource(R.string.fw_title)) {
+    val release = dev.zremote.camera.NikonFirmware.latest(d.camModel)
+    val status = if (d.camModel.isBlank()) null else dev.zremote.camera.NikonFirmware.status(d.camModel, d.camFirmware)
+    ZButton(stringResource(R.string.fw_button), { release?.let { actions.openUrl(it.page) } }, Modifier.fillMaxWidth().testTag("firmware-update"),
+        enabled = release != null, primary = status == dev.zremote.camera.FirmwareStatus.AVAILABLE)
+    ZNote(when (status) {
+        null -> stringResource(R.string.fw_offline)
+        dev.zremote.camera.FirmwareStatus.UNKNOWN_MODEL -> stringResource(R.string.fw_unknown_model, d.camModel)
+        dev.zremote.camera.FirmwareStatus.UNKNOWN_VERSION -> stringResource(R.string.fw_unknown_version, release?.version.orEmpty())
+        dev.zremote.camera.FirmwareStatus.UP_TO_DATE -> stringResource(R.string.fw_up_to_date, d.camFirmware)
+        dev.zremote.camera.FirmwareStatus.AVAILABLE -> stringResource(R.string.fw_available, d.camFirmware, release?.version.orEmpty(), release?.date.orEmpty())
+    }, Modifier.testTag("firmware-status"))
+    if (status == dev.zremote.camera.FirmwareStatus.AVAILABLE) ZNote(stringResource(R.string.fw_steps))
 }

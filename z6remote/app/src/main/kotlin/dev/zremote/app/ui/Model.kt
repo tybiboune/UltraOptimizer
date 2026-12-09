@@ -113,6 +113,8 @@ data class DiagnosticUi(
     /** Décompte du boîtier essayé après l'enchaînement (bloc 1.1). */
     val timer: dev.zremote.camera.ProbeItem? = null,
     val measuring: Boolean = false,
+    /** Boîtier connecté : modèle et firmware installé (vide si aucun) pour la vérification du firmware. */
+    val camModel: String = "", val camFirmware: String = "",
 )
 
 /**

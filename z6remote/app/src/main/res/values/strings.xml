@@ -974,6 +974,14 @@
     <string name="app_settings">App settings</string>
     <string name="back">Back</string>
     <string name="update">Update</string>
+    <string name="fw_title">Camera firmware</string>
+    <string name="fw_button">Firmware update</string>
+    <string name="fw_offline">Connect the camera to compare its firmware with the latest one.</string>
+    <string name="fw_unknown_model">No firmware known for %1$s.</string>
+    <string name="fw_unknown_version">Installed version unreadable. Latest known: %1$s. Check it in SETUP MENU › Firmware version.</string>
+    <string name="fw_up_to_date">Firmware %1$s: up to date.</string>
+    <string name="fw_available">Installed %1$s, version %2$s available (%3$s). The button opens Nikon’s download page.</string>
+    <string name="fw_steps">The camera cannot receive files over Wi-Fi or USB: download the file on a computer, copy it to the card root, put the card back, then SETUP MENU › Firmware version › Update. Use a charged battery.</string>
     <string name="about">About</string>
     <string name="about_text">ZRemote %1$s — Wi-Fi remote for the Nikon Z6 III.</string>
     <string name="cameras_search">Search the network for cameras</string>
