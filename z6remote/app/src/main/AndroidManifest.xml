@@ -71,6 +71,11 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter" />
         </activity>
+        <!-- Guide des menus du boîtier (page HTML embarquée, hors ligne) -->
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity
             android:name=".CrashReportActivity"
             android:exported="false"

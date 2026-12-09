@@ -129,6 +129,7 @@ fun AppSettingsContent(ui: CameraUi, actions: CameraActions, onProbe: () -> Unit
         onProbe = onProbe)
     val d = ui.diagnostic
     FirmwareSection(d, actions)
+    GuideSection(actions)
     ZSection(stringResource(R.string.update)) {
         ZButtons {
             ZButton(stringResource(if (d.checkingUpdate) R.string.update_checking else R.string.update_check), actions::checkUpdate, Modifier.weight(1f), enabled = !d.checkingUpdate)
@@ -230,4 +231,14 @@ private fun FirmwareSection(d: DiagnosticUi, actions: CameraActions) = ZSection(
         dev.zremote.camera.FirmwareStatus.AVAILABLE -> stringResource(R.string.fw_available, d.camFirmware, release?.version.orEmpty(), release?.date.orEmpty())
     }, Modifier.testTag("firmware-status"))
     if (status == dev.zremote.camera.FirmwareStatus.AVAILABLE) ZNote(stringResource(R.string.fw_steps))
+}
+
+/** Guide des menus du Z6 III : page embarquée (hors ligne, même sur le Wi-Fi du boîtier) et sa version en ligne. */
+@Composable
+private fun GuideSection(actions: CameraActions) = ZSection(stringResource(R.string.guide_title)) {
+    ZButtons {
+        ZButton(stringResource(R.string.guide_open), { actions.openUrl(dev.zremote.app.GuideActivity.LOCAL_URL) }, Modifier.weight(1f).testTag("guide-open"), primary = true)
+        ZButton(stringResource(R.string.guide_online), { actions.openUrl(dev.zremote.app.GuideActivity.ONLINE_URL) }, Modifier.weight(1f).testTag("guide-online"))
+    }
+    ZNote(stringResource(R.string.guide_help))
 }

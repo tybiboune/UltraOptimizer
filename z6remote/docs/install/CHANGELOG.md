@@ -1,5 +1,11 @@
 # Version suivante (en cours)
 
+- **Guide des menus du boîtier** (Réglages de l'appli › Guide des menus du boîtier) : tous les menus du Z6 III
+  (firmware 2.00) parcourus comme sur le boîtier (onglets, liste, multi-sélecteur, recherche), chaque réglage expliqué
+  pour débutant avec ses valeurs, un exemple concret, un conseil et ce qu'il faut éviter, en français ou en anglais.
+  La page est **embarquée** : elle s'ouvre sans Internet, même quand le téléphone est sur le Wi-Fi du boîtier. Une
+  **version en ligne** (GitHub Pages) s'ouvre dans le navigateur. Guide non officiel, tiré du manuel Nikon.
+
 - **Essai du boîtier, nouveaux essais (version 2)** : capture haute vitesse+ et pré-déclenchement. Un mode C (C30
   d'abord) est écrit et relu, puis le pré-déclenchement est réglé dans ce mode. Avec photos : en C30, 1 s de tampon et
   1 s après l'appui, l'appli compte les vues d'une commande (la rafale part-elle, les vues d'avant l'appui sont-elles

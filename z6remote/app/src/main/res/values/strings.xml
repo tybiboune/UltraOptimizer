@@ -974,6 +974,10 @@
     <string name="app_settings">App settings</string>
     <string name="back">Back</string>
     <string name="update">Update</string>
+    <string name="guide_title">Camera menu guide</string>
+    <string name="guide_open">Open the guide</string>
+    <string name="guide_online">Online version</string>
+    <string name="guide_help">Every Z6 III menu (firmware 2.00) navigated as on the camera, each setting explained with an example and what to avoid. Works offline, even on the camera’s Wi-Fi. Unofficial guide.</string>
     <string name="fw_title">Camera firmware</string>
     <string name="fw_button">Firmware update</string>
     <string name="fw_offline">Connect the camera to compare its firmware with the latest one.</string>

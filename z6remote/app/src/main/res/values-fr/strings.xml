@@ -974,6 +974,10 @@
     <string name="app_settings">Réglages de l\'appli</string>
     <string name="back">Retour</string>
     <string name="update">Mise à jour</string>
+    <string name="guide_title">Guide des menus du boîtier</string>
+    <string name="guide_open">Ouvrir le guide</string>
+    <string name="guide_online">Version en ligne</string>
+    <string name="guide_help">Tous les menus du Z6 III (firmware 2.00), parcourus comme sur le boîtier, chaque réglage expliqué avec un exemple et ce qu’il faut éviter. Fonctionne hors ligne, même sur le Wi-Fi du boîtier. Guide non officiel.</string>
     <string name="fw_title">Firmware du boîtier</string>
     <string name="fw_button">Mise à jour du firmware</string>
     <string name="fw_offline">Connecte le boîtier pour comparer son firmware à la dernière version.</string>

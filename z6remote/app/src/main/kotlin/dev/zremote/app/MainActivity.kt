@@ -175,7 +175,9 @@ private fun App(vm: AppViewModel) {
                     shareTitle))
                 FileRequest.BlePermissions -> blePermissions.launch(blePermissionList)
                 is FileRequest.Permissions -> { pendingPerms.value = r.then; askPerms.launch(r.perms) }
-                is FileRequest.OpenUrl -> context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, r.url.toUri()))
+                is FileRequest.OpenUrl -> context.startActivity(
+                    if (r.url == GuideActivity.LOCAL_URL) android.content.Intent(context, GuideActivity::class.java)   // guide embarqué
+                    else android.content.Intent(android.content.Intent.ACTION_VIEW, r.url.toUri()))
             }
         }
     }

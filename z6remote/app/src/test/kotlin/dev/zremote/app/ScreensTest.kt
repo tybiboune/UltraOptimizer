@@ -171,6 +171,7 @@ class ScreensTest {
         override fun probeLater() { calls += "probe later" }
         override fun probeNever() { calls += "probe never" }
         override fun shareDiagnostic() { calls += "share" }
+        override fun openUrl(url: String) { calls += "url $url" }
         override fun setHandling(handling: Handling) { calls += "handling ${handling.grid} ${handling.touch} ${handling.favorites?.last()}" }
         override fun toggleLiveView() { calls += "liveview" }
         override fun disconnect() { calls += "disconnect" }
@@ -692,6 +693,18 @@ class ScreensTest {
         compose.onNodeWithTag("diag-ble").performScrollTo().performClick()
         compose.onNodeWithText("Rechercher les boîtiers Nikon").performScrollTo().assertExists()
         compose.onNodeWithText("Transfert automatique", substring = true).assertDoesNotExist()   // dans la galerie seulement (12.3)
+    }
+
+    /** Guide des menus : le bouton ouvre la page embarquée (hors ligne), l'autre sa version en ligne. */
+    @Test
+    fun guideDesMenus() {
+        val rec = Recorder()
+        val ui = connected(UiLevel.PRO)
+        compose.setContent { ZRemoteTheme { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Box(Modifier.verticalScroll(rememberScrollState())) { dev.zremote.app.ui.AppSettingsContent(ui, rec) } } } }
+        compose.onNodeWithTag("guide-open").performScrollTo().performClick()
+        compose.onNodeWithTag("guide-online").performScrollTo().performClick()
+        assertEquals(listOf("url ${dev.zremote.app.GuideActivity.LOCAL_URL}", "url ${dev.zremote.app.GuideActivity.ONLINE_URL}"), rec.calls)
+        compose.onNodeWithText("Fonctionne hors ligne", substring = true).assertExists()
     }
 
     /** Firmware du boîtier : version installée comparée à la dernière connue, bouton vers la page Nikon. */
