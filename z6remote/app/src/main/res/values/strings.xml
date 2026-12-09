@@ -1089,6 +1089,8 @@
     <string name="loupe_phone">phone</string>
     <string name="loupe_full">Full view</string>
     <string name="loupe_ring">Focus ring: slide to focus</string>
+    <string name="probe_offer_new_title">New camera tests in the app</string>
+    <string name="probe_offer_new_text">Added: %1$s. Run the full test of this %2$s over %3$s again? Until then, the previous result stays shown.</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

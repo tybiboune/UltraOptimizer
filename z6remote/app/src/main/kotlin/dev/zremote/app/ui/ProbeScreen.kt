@@ -301,6 +301,9 @@ fun ProbeOfferCard(offer: ProbeOffer, onTest: () -> Unit, onLater: () -> Unit, o
             stringResource(R.string.probe_offer_other_text, link), stringResource(R.string.probe_test_on, link))
         ProbeOfferKind.FIRMWARE -> Triple(stringResource(R.string.probe_offer_fw_title, offer.oldFirmware.orEmpty(), offer.firmware),
             stringResource(R.string.probe_offer_fw_text, offer.model, link, offer.oldFirmware.orEmpty()), stringResource(R.string.probe_redo))
+        // Essais mis à jour (codes ajoutés, modifiés, retirés) : toute la batterie reproposée, nouveautés nommées
+        ProbeOfferKind.UPDATED -> Triple(stringResource(R.string.probe_offer_new_title),
+            stringResource(R.string.probe_offer_new_text, offer.news, offer.model, link), stringResource(R.string.probe_redo))
     }
     Glass(modifier.widthIn(max = 420.dp).fillMaxWidth().testTag("probe-offer"), shape = RoundedCornerShape(14.dp), veil = 0.62f) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

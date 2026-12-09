@@ -1089,6 +1089,8 @@
     <string name="loupe_phone">téléphone</string>
     <string name="loupe_full">Vue entière</string>
     <string name="loupe_ring">Bague de mise au point : faire glisser pour régler la netteté</string>
+    <string name="probe_offer_new_title">Nouveaux essais du boîtier dans l’appli</string>
+    <string name="probe_offer_new_text">Ajoutés : %1$s. Refaire l’essai complet de ce %2$s en %3$s ? D’ici là, l’ancien résultat reste affiché.</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

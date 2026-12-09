@@ -151,6 +151,11 @@ class NikonCamera(val client: PtpTransport) {
     }
 
     /** Lance l'autofocus ; false si le boîtier signale l'échec de mise au point. */
+    /** Fin d'une mise au point lancée par [autofocus] (AfDriveCancel) ; rien si le boîtier ne l'a pas. */
+    suspend fun afDriveCancel() {
+        if (supports(NikonOp.AF_DRIVE_CANCEL)) client.call(NikonOp.AF_DRIVE_CANCEL)
+    }
+
     suspend fun autofocus(): Boolean {
         requireOp(NikonOp.AF_DRIVE)
         client.call(NikonOp.AF_DRIVE)

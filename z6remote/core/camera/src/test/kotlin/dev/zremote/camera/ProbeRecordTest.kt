@@ -12,12 +12,13 @@ class ProbeRecordTest {
     @BeforeTest fun fr() { Tr.override = "fr" }
     @AfterTest fun reset() { Tr.override = null }
 
-    private fun rec(link: String, firmware: String = "1.10", burstH: Int = 1, found: Map<Int, String> = mapOf(0xD0C0 to "= 0 [0,1] rw"), stopped: Boolean = false) =
+    private fun rec(link: String, firmware: String = "1.10", burstH: Int = 1, found: Map<Int, String> = mapOf(0xD0C0 to "= 0 [0,1] rw"), stopped: Boolean = false,
+                    version: Int = CapabilityProbe.VERSION) =
         ProbeRecord("Z6_3", "3001234", firmware, link, 1_765_000_000_000, listOf(
             ProbeItem("mode", Verdict.NO, "molette"),
             ProbeItem("burst_h", Verdict.YES, "vues : $burstH", count = burstH),
             ProbeItem("storage", Verdict.YES, "SD : ${if (link == "USB") "109.8" else "112.4"} Go"),
-        ), found, 1313, stopped = stopped)
+        ), found, 1313, stopped = stopped, version = version)
 
     @Test
     fun `enregistre puis recharge par boitier et liaison`() {
@@ -49,6 +50,31 @@ class ProbeRecordTest {
         assertEquals(ProbeOfferKind.FIRMWARE, fw?.kind)
         assertEquals("1.10", fw?.oldFirmware)
         assertNull(ProbeOffer.decide("Z6_3", "1.10", "WIFI", emptyList(), declined = true))
+    }
+
+    @Test
+    fun `essais mis a jour - toute la batterie reproposee, nouveautes nommees`() {
+        val old = ProbeOffer.decide("Z6_3", "1.10", "WIFI", listOf(rec("WIFI", version = 1)), declined = false)
+        assertEquals(ProbeOfferKind.UPDATED, old?.kind)
+        assertEquals(1, old?.oldVersion)
+        assertTrue("C30" in old!!.news, old.news)
+        assertNull(ProbeOffer.decide("Z6_3", "1.10", "WIFI", listOf(rec("WIFI")), declined = false))
+        // Enregistré, puis relu : la version suit l'essai ; un essai d'avant la version (champ absent) vaut 1
+        val store = ProbeStore(createTempDirectory("probe").toFile())
+        store.save(rec("USB"))
+        assertEquals(CapabilityProbe.VERSION, store.load("Z6_3", "3001234", "USB")?.version)
+        assertEquals(1, kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(ProbeRecord.serializer(),
+            """{"model":"Z6_3","serial":"1","firmware":"1.00","link":"WIFI","at":0,"items":[]}""").version)
+    }
+
+    @Test
+    fun `refus valable jusqu'a la version suivante des essais`() {
+        val store = ProbeStore(createTempDirectory("probe").toFile())
+        store.decline("Z6_3", "3001234", version = 1)                       // refusé avant la mise à jour des essais
+        assertEquals(1, store.declinedVersion("Z6_3", "3001234"))
+        assertTrue(!store.declined("Z6_3", "3001234"))                      // reproposé
+        store.decline("Z6_3", "3001234")
+        assertTrue(store.declined("Z6_3", "3001234"))
     }
 
     @Test

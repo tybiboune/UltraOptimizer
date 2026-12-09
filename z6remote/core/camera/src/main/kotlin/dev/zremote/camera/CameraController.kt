@@ -975,6 +975,12 @@ class CameraController(
             override suspend fun storage() = cam.storageIds().map { cam.storageInfo(it) }
             override suspend fun priority(host: Boolean) = cam.changeCameraMode(host)
             override suspend fun capture() { cam.capture(autofocus = false, waitMs = captureWaitMs(expectedExposureS())) }
+            // Candidat au demi-appui : AfDrive (accepté même sans netteté trouvée)
+            override suspend fun halfPress(): Boolean {
+                if (!cam.supports(NikonOp.AF_DRIVE)) return false
+                return try { cam.autofocus(); true } catch (e: PtpResponseException) { false }
+            }
+            override suspend fun halfRelease() { try { cam.afDriveCancel() } catch (e: PtpResponseException) { } }
             override suspend fun files() = cam.storageIds().flatMap { id -> runCatching { cam.objectHandles(id) }.getOrDefault(emptyList()) }
             override suspend fun fileName(handle: Int) = objectInfo(handle).filename
             override suspend fun delete(handles: List<Int>): List<Int> =

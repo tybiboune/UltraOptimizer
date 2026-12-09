@@ -263,6 +263,19 @@ Chaque point a son repli prévu ; l'essai du boîtier (Réglages de l'appli › 
 - **Enregistré sur le téléphone**, un essai par boîtier et liaison (Wi-Fi, USB), rechargé à la connexion suivante du
   même boîtier par la même liaison ; un essai arrêté n'est pas gardé. La même série d'essais en Wi-Fi et en USB : la
   page montre d'abord les différences (réponses, nombre de vues, réglages trouvés ou modifiables d'un seul côté).
+- **Essais versionnés** (`CapabilityProbe.VERSION`, à monter à chaque changement de la reconnaissance des codes :
+  essai ou code ajouté, modifié, retiré). Un essai enregistré avec une version plus ancienne fait reproposer **toute la
+  batterie** à la connexion suivante (« Nouveaux essais du boîtier dans l'appli », nouveautés nommées), même si le
+  boîtier avait été refusé : « Ne plus proposer » ne vaut que jusqu'à la version suivante.
+- **Capture haute vitesse+ et pré-déclenchement** (version 2, 7.5, 7.7) :
+  - écriture : un mode C (C30 d'abord) écrit et relu, puis le pré-déclenchement (0x1D025) écrit dans ce mode ; tout est
+    rétabli ;
+  - avec photos : en C30, 1 s de tampon et 1 s après l'appui, une commande de prise. On compte les vues : la rafale
+    part-elle d'ici, les vues d'avant l'appui sont-elles là ?
+  - puis AfDrive (0x90C1), tenu 1,5 s, en guise de demi-appui, et une commande de prise. Des vues en plus (au moins une
+    demi-seconde de tampon) disent qu'il remplit le tampon. L'état du tampon (0x1D05D) est relevé avant et après.
+    AfDriveCancel le relâche ;
+  - toutes ces vues (JPEG, ~30 et ~60) sont effacées de la carte comme les autres.
 
 - Changement du mode P/S/A/M à distance (3.2, 4.1, 10.1) ; prise et rendu de la priorité des commandes (12.1).
 - Mode de déclenchement et délai du retardateur du boîtier (1.1).

@@ -16,9 +16,11 @@ data class ProbeRecord(
     val items: List<ProbeItem>, val found: Map<Int, String> = emptyMap(), val swept: Int = 0,
     val restored: List<String> = emptyList(), val unrestored: List<String> = emptyList(),
     val shots: Int = 0, val leftOnCard: List<String> = emptyList(), val stopped: Boolean = false,
+    /** Version de la batterie d'essais ([CapabilityProbe.VERSION]) ; 1 pour les essais enregistrés avant qu'elle existe. */
+    val version: Int = 1,
 ) {
     fun text(): String = buildString {
-        appendLine("--- Essai du boîtier : $model $serial, firmware $firmware, $link${if (stopped) " (arrêté)" else ""} ---")
+        appendLine("--- Essai du boîtier : $model $serial, firmware $firmware, $link${if (stopped) " (arrêté)" else ""}, essais v$version ---")
         items.forEach { appendLine("${it.label} : ${mark(it.verdict)}${it.count?.let { n -> " ($n)" }.orEmpty()} ${it.detail}") }
         if (restored.isNotEmpty() || unrestored.isNotEmpty()) appendLine("Rétablis : ${restored.joinToString()} ; non rétablis : ${unrestored.joinToString()}")
         if (shots > 0) appendLine("Vues de test : $shots ; restées sur la carte : ${leftOnCard.joinToString().ifEmpty { "aucune" }}")
@@ -32,7 +34,7 @@ data class ProbeRecord(
         /** Essai qui vient de finir, mis en forme pour être enregistré. */
         fun of(r: ProbeReport, model: String, serial: String, firmware: String, link: String, at: Long) = ProbeRecord(
             model, serial, firmware, link, at, r.items, r.found.mapValues { CapabilityProbe.describe(it.value) }, r.swept,
-            r.restored, r.unrestored, r.shots, r.leftOnCard, r.stopped,
+            r.restored, r.unrestored, r.shots, r.leftOnCard, r.stopped, CapabilityProbe.VERSION,
         )
     }
 }
@@ -102,40 +104,62 @@ class ProbeStore(private val dir: File) {
         return tmp.renameTo(f) || run { f.delete(); tmp.renameTo(f) }
     }
 
+    /**
+     * Refusé pour cette version des essais ou une plus récente : un refus ne vaut que jusqu'à la prochaine mise à jour
+     * des essais ([CapabilityProbe.VERSION]), qui les repropose.
+     */
     @Synchronized
-    fun declined(model: String, serial: String): Boolean =
-        runCatching { declinedFile.readLines() }.getOrDefault(emptyList()).contains(camera(model, serial))
+    fun declined(model: String, serial: String, version: Int = CapabilityProbe.VERSION): Boolean =
+        (declinedVersion(model, serial) ?: 0) >= version
 
-    /** Ne plus proposer l'essai pour ce boîtier. */
+    /** Dernière version des essais refusée pour ce boîtier (ligne « boîtier » sans version : 1), ou null. */
     @Synchronized
-    fun decline(model: String, serial: String) {
-        if (declined(model, serial)) return
+    fun declinedVersion(model: String, serial: String): Int? {
+        val cam = camera(model, serial)
+        return runCatching { declinedFile.readLines() }.getOrDefault(emptyList())
+            .filter { it.substringBefore('\t') == cam }
+            .maxOfOrNull { it.substringAfter('\t', "1").toIntOrNull() ?: 1 }
+    }
+
+    /** Ne plus proposer l'essai pour ce boîtier, jusqu'à la prochaine version des essais. */
+    @Synchronized
+    fun decline(model: String, serial: String, version: Int = CapabilityProbe.VERSION) {
+        if (declined(model, serial, version)) return
         dir.mkdirs()
-        declinedFile.appendText(camera(model, serial) + "\n")
+        declinedFile.appendText(camera(model, serial) + "\t" + version + "\n")
     }
 }
 
 /** Pourquoi l'essai est proposé à la connexion. */
-enum class ProbeOfferKind { FIRST, OTHER_LINK, FIRMWARE }
+enum class ProbeOfferKind { FIRST, OTHER_LINK, FIRMWARE, UPDATED }
 
 /**
  * Proposition d'essai à la connexion de [model] par [link] : [FIRST] jamais essayé (ni par une autre liaison),
- * [OTHER_LINK] essayé seulement par [otherLink], [FIRMWARE] essayé sous [oldFirmware], boîtier passé en [firmware].
+ * [OTHER_LINK] essayé seulement par [otherLink], [FIRMWARE] essayé sous [oldFirmware], boîtier passé en [firmware],
+ * [UPDATED] essayé avec la version [oldVersion] des essais, mis à jour depuis.
  */
 data class ProbeOffer(val kind: ProbeOfferKind, val model: String, val link: String, val firmware: String,
-                      val otherLink: String? = null, val oldFirmware: String? = null) {
+                      val otherLink: String? = null, val oldFirmware: String? = null, val oldVersion: Int? = null) {
+    /** [UPDATED] : ce que les essais ont gagné depuis [oldVersion] (Tr « probe.news_<version> »). */
+    val news: String get() = oldVersion?.let { v ->
+        ((v + 1)..CapabilityProbe.VERSION).map { Tr.t("probe.news_$it") }.filter { !it.startsWith("probe.") }.joinToString(" ; ")
+    }.orEmpty()
+
     companion object {
         /**
          * Que proposer à la connexion : rien si l'essai de cette liaison est à jour ou si le boîtier a été refusé
          * ([declined]) ; [records] : essais enregistrés de ce boîtier, toutes liaisons.
          */
-        fun decide(model: String, firmware: String, link: String, records: List<ProbeRecord>, declined: Boolean): ProbeOffer? {
+        fun decide(model: String, firmware: String, link: String, records: List<ProbeRecord>, declined: Boolean,
+                   version: Int = CapabilityProbe.VERSION): ProbeOffer? {
             if (declined) return null
             val mine = records.firstOrNull { it.link == link }
             return when {
                 mine == null -> records.firstOrNull()?.let { ProbeOffer(ProbeOfferKind.OTHER_LINK, model, link, firmware, otherLink = it.link) }
                     ?: ProbeOffer(ProbeOfferKind.FIRST, model, link, firmware)
                 mine.firmware != firmware -> ProbeOffer(ProbeOfferKind.FIRMWARE, model, link, firmware, oldFirmware = mine.firmware)
+                // Essais mis à jour depuis (codes ajoutés, modifiés, retirés) : toute la batterie reproposée
+                mine.version < version -> ProbeOffer(ProbeOfferKind.UPDATED, model, link, firmware, oldVersion = mine.version)
                 else -> null
             }
         }

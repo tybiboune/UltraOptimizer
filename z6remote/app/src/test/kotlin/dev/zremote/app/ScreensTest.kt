@@ -856,6 +856,24 @@ class ScreensTest {
         assertEquals(listOf("probe later", "probe never"), rec.calls)
     }
 
+    /** Essais mis à jour depuis le dernier essai de ce boîtier : toute la batterie reproposée, nouveautés nommées. */
+    @Test
+    fun essaiReproposeApresMiseAJourDesEssais() {
+        val rec = Recorder()
+        var tested = 0
+        compose.setContent { ZRemoteTheme { Box(Modifier.fillMaxSize()) {
+            dev.zremote.app.ui.ProbeOfferCard(dev.zremote.camera.ProbeOffer(dev.zremote.camera.ProbeOfferKind.UPDATED, "Z6_3", "WIFI", "1.10", oldVersion = 1),
+                onTest = { tested++ }, onLater = rec::probeLater, onNever = rec::probeNever, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+        } } }
+        compose.onNodeWithText("Nouveaux essais du boîtier dans l’appli").assertExists()
+        compose.onNodeWithText("Ajoutés :", substring = true).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/essai_mis_a_jour.png")
+        compose.onNodeWithText("Ne plus proposer pour ce boîtier").assertExists()          // jusqu'à la version suivante
+        compose.onAllNodesWithText("Refaire", substring = true)[0].performClick()
+        compose.onNodeWithText("Lancer l’essai").performClick()
+        assertEquals(1, tested)
+    }
+
     /** Plusieurs boîtiers (bloc 11.4) : recherche lancée d'office, boîtier trouvé ajouté d'un toucher, écart mesuré affiché. */
     @Test
     fun plusieursBoitiers() {

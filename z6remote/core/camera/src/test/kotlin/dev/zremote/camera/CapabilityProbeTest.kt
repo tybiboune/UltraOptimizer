@@ -133,15 +133,25 @@ class CapabilityProbeTest {
     private inner class Cam(
         val lockWhenCamera: Boolean = true, val refuse: Set<Int> = emptySet(), val ignore: Set<Int> = emptySet(),
         val stuck: Set<Int> = emptySet(), val failCaptureAt: Int = -1,
+        /** Modes C (C30, C120) et pré-déclenchement ; [halfPressFills] : AfDrive remplit le tampon. */
+        val cModes: Boolean = false, val halfPressFills: Boolean = true,
     ) : ProbeTarget {
         val props = mutableMapOf(
             Prop.EXPOSURE_PROGRAM_MODE to pd(Prop.EXPOSURE_PROGRAM_MODE, 3, true, 1, 2, 3, 4),
-            Prop.STILL_CAPTURE_MODE to pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010),
+            Prop.STILL_CAPTURE_MODE to (if (cModes) pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010, 0x811E, 0x8178)
+                else pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010)),
             Prop.EXPOSURE_BIAS_COMPENSATION to pd(Prop.EXPOSURE_BIAS_COMPENSATION, 0, true, 0, 1, 2),
             CapabilityProbe.LONG_EXPOSURE_NR to pd(CapabilityProbe.LONG_EXPOSURE_NR, 0, true, 0, 1),
             CapabilityProbe.BRACKETING to pd(CapabilityProbe.BRACKETING, 0, true, 0, 1),
-        )
+        ).apply {
+            if (cModes) {
+                put(CapabilityProbe.PRE_CAPTURE_BEFORE, pd(CapabilityProbe.PRE_CAPTURE_BEFORE, 0, true, 0, 3, 5, 10))
+                put(CapabilityProbe.PRE_CAPTURE_AFTER, pd(CapabilityProbe.PRE_CAPTURE_AFTER, 30, true, 10, 20, 30))
+                put(CameraSettings.PRE_CAPTURE_STATE, pd(CameraSettings.PRE_CAPTURE_STATE, 0, false, 0, 1))
+            }
+        }
         val original = values()
+        private var half = false
         var host = false
         var captures = 0
         val files = mutableListOf(0x100, 0x101)
@@ -160,8 +170,24 @@ class CapabilityProbeTest {
         override suspend fun capture() {
             captures++
             if (captures == failCaptureAt) throw PtpResponseException(0x2019, 0x100E)
+            if (cur(Prop.STILL_CAPTURE_MODE) > 0x8100) {
+                // Mode C, 30 vues/s, JPEG seul : la durée après l'appui, plus le tampon s'il s'est rempli (demi-appui)
+                val tenths = cur(CapabilityProbe.PRE_CAPTURE_AFTER) + if (half) cur(CapabilityProbe.PRE_CAPTURE_BEFORE) else 0
+                repeat((30 * tenths / 10).toInt()) { files += next++ }
+                return
+            }
             val frames = if (cur(CapabilityProbe.BRACKETING) != 0L) 3 else when (cur(Prop.STILL_CAPTURE_MODE)) { 2L -> 5; 0x8010L -> 3; else -> 1 }
             repeat(frames * 2) { files += next++ }
+        }
+        override suspend fun halfPress(): Boolean {
+            if (!halfPressFills) return false
+            half = true
+            props[CameraSettings.PRE_CAPTURE_STATE] = props.getValue(CameraSettings.PRE_CAPTURE_STATE).copy(current = n(1))
+            return true
+        }
+        override suspend fun halfRelease() {
+            half = false
+            props[CameraSettings.PRE_CAPTURE_STATE]?.let { props[CameraSettings.PRE_CAPTURE_STATE] = it.copy(current = n(0)) }
         }
         override suspend fun files() = files.toList()
         override suspend fun fileName(handle: Int) = "DSC_%04d.NEF".format(handle)
@@ -223,6 +249,42 @@ class CapabilityProbeTest {
         assertTrue(r.log.any { "24 sur 24" in it }, r.log.toString())
         assertEquals(cam.original, cam.values())                        // cadence et bracketing rétablis
         assertTrue(r.items.none { it.key == "continuous" })
+    }
+
+    @Test
+    fun `modes C - ecrits, rafale et demi-appui, vues effacees et reglages retablis`() = runBlocking {
+        val cam = Cam(cModes = true)
+        val r = CapabilityProbe(cam).run(ProbeOptions.FULL) {}
+        assertEquals(Verdict.YES, r.item("c_mode").verdict)
+        assertTrue("C30" in r.item("c_mode").detail, r.item("c_mode").detail)
+        assertEquals(Verdict.YES, r.item("pre_release").verdict)           // écrit dans le mode C, relu, rétabli
+        assertTrue(r.item("pre_release").detail.startsWith("5013 C30/C120"), r.item("pre_release").detail)
+        assertEquals(30, r.item("c_burst").count)                          // 1 s après l'appui, tampon vide
+        assertEquals(Verdict.YES, r.item("c_burst").verdict)
+        assertEquals(60, r.item("half_press").count)                       // + 1 s de tampon rempli par AfDrive
+        assertEquals(Verdict.YES, r.item("half_press").verdict)
+        assertTrue("0 → 1" in r.item("half_press").detail, r.item("half_press").detail)
+        assertEquals(listOf(0x100, 0x101), cam.files)                     // rafales C effacées comme les autres vues
+        assertEquals(cam.original, cam.values())                          // mode, durées avant et après rétablis
+        assertTrue(r.unrestored.isEmpty(), r.unrestored.toString())
+    }
+
+    @Test
+    fun `demi-appui refuse - pas de tampon, verdict non`() = runBlocking {
+        val cam = Cam(cModes = true, halfPressFills = false)
+        val r = CapabilityProbe(cam).run(photosOnly) {}
+        assertEquals(Verdict.NO, r.item("half_press").verdict)
+        assertEquals(30, r.item("half_press").count)
+        assertEquals(listOf(0x100, 0x101), cam.files)
+        assertEquals(cam.original, cam.values())
+    }
+
+    @Test
+    fun `boitier sans mode C - essais C inconnus, pas de vue en plus`() = runBlocking {
+        val r = CapabilityProbe(Cam()).run(photosOnly) {}
+        assertEquals(Verdict.UNKNOWN, r.item("c_burst").verdict)
+        assertEquals(Verdict.UNKNOWN, r.item("half_press").verdict)
+        assertEquals(12, r.shots)
     }
 
     @Test

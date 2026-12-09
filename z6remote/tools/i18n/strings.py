@@ -1290,3 +1290,9 @@ S.update({
     "loupe_full": ("Full view", "Vue entière"),
     "loupe_ring": ("Focus ring: slide to focus", "Bague de mise au point : faire glisser pour régler la netteté"),
 })
+
+# Essai du boîtier : essais mis à jour (version de la batterie)
+S.update({
+    "probe_offer_new_title": ("New camera tests in the app", "Nouveaux essais du boîtier dans l’appli"),
+    "probe_offer_new_text": ("Added: %1$s. Run the full test of this %2$s over %3$s again? Until then, the previous result stays shown.", "Ajoutés : %1$s. Refaire l’essai complet de ce %2$s en %3$s ? D’ici là, l’ancien résultat reste affiché."),
+})

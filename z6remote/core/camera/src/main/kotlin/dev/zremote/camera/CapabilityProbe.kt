@@ -47,6 +47,10 @@ interface ProbeTarget {
     suspend fun fileName(handle: Int): String = "#%X".format(handle)
     /** Efface des fichiers de la carte ; rend ceux qui n'ont pas pu l'être. */
     suspend fun delete(handles: List<Int>): List<Int> = handles
+    /** Équivalent possible du demi-appui : mise au point lancée (AfDrive 0x90C1) ; false si refusé ou absent. */
+    suspend fun halfPress(): Boolean = false
+    /** Fin du demi-appui (AfDriveCancel 0x9206). */
+    suspend fun halfRelease() {}
     /** Attente (le boîtier finit d'enregistrer) ; instantanée en test. */
     suspend fun pause(ms: Long) { delay(ms) }
 }
@@ -134,10 +138,14 @@ class CapabilityProbe(private val target: ProbeTarget) {
         try {
             if (options.silent && !stop()) silentTest = silentWriteTest(found)
             if (options.writes) {
-                begin(ProbePhase.WRITES, WRITE_TESTS.size)
+                begin(ProbePhase.WRITES, WRITE_TESTS.size + 1)
                 for ((key, code) in WRITE_TESTS) {
                     if (stop()) { stopped = true; break }
                     writeTest(key, selfTimerCode(key, code, found), found)?.let { writes[key] = it }
+                    next()
+                }
+                if (!stopped && !stop()) {
+                    cModeWrites(found).forEach { writes[it.key] = it }
                     next()
                 }
             }
@@ -231,6 +239,30 @@ class CapabilityProbe(private val target: ProbeTarget) {
         return ProbeItem(key, if (ok) Verdict.YES else Verdict.NO, detail, then(key, ok))
     }
 
+    /**
+     * Mode C (capture haute vitesse+, 7.5) écrit et relu, puis le pré-déclenchement écrit dans ce mode (il n'existe que
+     * là) ; tout est rétabli. Rien si le boîtier n'annonce pas de mode C.
+     */
+    private suspend fun cModeWrites(found: Map<Int, DevicePropDesc>): List<ProbeItem> {
+        val drive = Prop.STILL_CAPTURE_MODE
+        val d = runCatchingIo { target.desc(drive) } ?: found[drive] ?: return emptyList()
+        val c = cMode(d) ?: return emptyList()
+        val to = fmt(drive, PtpValue.Num(c)); val from = fmt(drive, d.current)
+        val refused = setTouched(drive, PtpValue.Num(c), d.current)
+        val back = if (refused == null) runCatchingIo { target.desc(drive) }?.current else null
+        val ok = refused == null && back == PtpValue.Num(c)
+        val detail = when {
+            refused != null -> Tr.t("probe.write_refused", from, to, refused)
+            ok -> Tr.t("probe.write_ok", from, to)
+            else -> Tr.t("probe.write_ignored", from, to, fmt(drive, back))
+        }
+        line("${Tr.t("probe.c_mode")} : $detail")
+        val items = mutableListOf(ProbeItem("c_mode", if (ok) Verdict.YES else Verdict.NO, detail, Tr.t(if (ok) "probe.then_c_mode_yes" else "probe.then_c_mode_no")))
+        if (ok) writeTest("pre_release", PRE_CAPTURE_BEFORE, found)?.let { items += it.copy(detail = "$to · ${it.detail}") }
+        restore(drive)
+        return items
+    }
+
     /** Une autre valeur écrite puis rétablie ; vrai si relue telle quelle, faux si refusée ou ignorée. */
     private suspend fun writeAndRestore(code: Int): Boolean {
         val d = runCatchingIo { target.desc(code) } ?: return false
@@ -273,7 +305,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
      * même sur arrêt ou erreur (celles qui résistent sont nommées dans le rapport).
      */
     private suspend fun photoTests(found: Map<Int, DevicePropDesc>, stop: () -> Boolean): Photos {
-        val tests = 4
+        val tests = 6
         begin(ProbePhase.PHOTOS, tests)
         val before = target.files().toSet()
         val seen = HashSet<Int>()
@@ -283,6 +315,19 @@ class CapabilityProbe(private val target: ProbeTarget) {
         suspend fun created(): List<Int> {
             target.pause(SETTLE_MS)
             return (target.files().toSet() - before - seen).toList().also { seen += it }
+        }
+        /** Fichiers créés une fois l'enregistrement fini (compte stable d'un relevé à l'autre, 20 s au plus) : rafales C. */
+        suspend fun settled(): List<Int> {
+            target.pause(SETTLE_MS)
+            var cur = target.files().toSet() - before - seen
+            for (i in 0 until 20) {
+                target.pause(1_000)
+                val again = target.files().toSet() - before - seen
+                if (again.size == cur.size) break
+                cur = again
+            }
+            seen += cur
+            return cur.toList()
         }
         val drive = Prop.STILL_CAPTURE_MODE
         suspend fun allowed(code: Int, v: Long) = runCatchingIo { target.desc(code) }?.allowedValues(maxRange = 64)?.contains(PtpValue.Num(v)) == true
@@ -336,6 +381,10 @@ class CapabilityProbe(private val target: ProbeTarget) {
                 }
                 next()
             }
+            if (!stop()) {
+                val r = cBurstTests(drive, { setDrive(it) }, { settled() }, stop)
+                items += r.items; shots += r.shots
+            }
         } catch (e: PtpResponseException) {
             // Déclenchement refusé (carte pleine, pas de mise au point…) : essais photo arrêtés, résultats gardés
             line(Tr.t("probe.refused") + " (%04X)".format(e.code))
@@ -354,6 +403,79 @@ class CapabilityProbe(private val target: ProbeTarget) {
         }
         return Photos(items, shots, left)
     }
+
+    /**
+     * Capture haute vitesse+ (7.5, 7.7) : un mode C, 1 s de tampon avant l'appui et 1 s après. Une commande de prise
+     * d'abord (la rafale part-elle, les vues d'avant l'appui sont-elles là ?), puis AfDrive en guise de demi-appui,
+     * 1,5 s d'attente et une commande : des vues en plus disent que le tampon s'est rempli. Vues effacées avec les autres.
+     */
+    private suspend fun cBurstTests(drive: Int, setDrive: suspend (Long) -> String?, settled: suspend () -> List<Int>,
+                                    stop: () -> Boolean): Photos {
+        val items = mutableListOf<ProbeItem>()
+        var shots = 0
+        val d = runCatchingIo { target.desc(drive) }
+        val c = d?.let { cMode(it) }
+        if (c == null) {
+            items += ProbeItem("c_burst", Verdict.UNKNOWN, Tr.t("probe.absent"))
+            items += ProbeItem("half_press", Verdict.UNKNOWN, Tr.t("probe.absent"))
+            next(); next()
+            return Photos(items, 0, emptyList())
+        }
+        val fps = CameraSettings.highSpeedFps(c) ?: 30
+        val name = fmt(drive, PtpValue.Num(c))
+        val refused = setDrive(c)
+        if (refused != null) {
+            items += ProbeItem("c_burst", Verdict.NO, "$name · " + Tr.t("probe.refused") + " ($refused)", Tr.t("probe.then_c_burst_none"))
+            items += ProbeItem("half_press", Verdict.UNKNOWN, Tr.t("probe.refused"))
+            next(); next()
+            return Photos(items, 0, emptyList())
+        }
+        val pre = setRelease(PRE_CAPTURE_BEFORE, 10)
+        setRelease(PRE_CAPTURE_AFTER, 10)
+        val t0 = System.nanoTime()
+        target.capture()
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        val plain = settled().size                     // modes C : JPEG seul, un fichier par vue
+        shots += plain
+        val detail = Tr.t("probe.c_burst_detail", name, plain, ms, fps)
+        line("${Tr.t("probe.c_burst")} : $detail")
+        items += ProbeItem("c_burst", if (plain > 1) Verdict.YES else Verdict.NO, detail, Tr.t(when {
+            plain <= 1 -> "probe.then_c_burst_none"
+            pre && plain >= fps * 3 / 2 -> "probe.then_c_burst_buffer"
+            else -> "probe.then_c_burst_after"
+        }), count = plain)
+        next()
+        if (stop()) return Photos(items, shots, emptyList())
+        if (!pre || plain <= 1) {
+            items += ProbeItem("half_press", Verdict.UNKNOWN, Tr.t(if (!pre) "probe.half_press_no_pre" else "probe.then_c_burst_none"))
+        } else {
+            val s0 = bufferState()
+            val pressed = runCatchingIo { target.halfPress() } == true
+            target.pause(1_500)
+            val s1 = bufferState()
+            try { target.capture() } finally { runCatchingIo { target.halfRelease() } }
+            val held = settled().size
+            shots += held
+            val filled = pressed && held - plain >= fps / 2
+            val hd = if (pressed) Tr.t("probe.half_press_detail", held, plain, s0, s1) else Tr.t("probe.half_press_refused")
+            line("${Tr.t("probe.half_press")} : $hd")
+            items += ProbeItem("half_press", if (filled) Verdict.YES else Verdict.NO, hd,
+                Tr.t(if (filled) "probe.then_half_yes" else "probe.then_half_no"), count = held)
+        }
+        next()
+        return Photos(items, shots, emptyList())
+    }
+
+    /** Durée du pré-déclenchement ([code] avant / après l'appui) réglée à [tenths] dixièmes de s ; false si impossible. */
+    private suspend fun setRelease(code: Int, tenths: Long): Boolean {
+        val d = runCatchingIo { target.desc(code) } ?: return false
+        if (d.current == PtpValue.Num(tenths)) return true
+        if (d.allowedValues(maxRange = 64)?.contains(PtpValue.Num(tenths)) != true) return false
+        return setTouched(code, PtpValue.Num(tenths), touched[code] ?: d.current) == null
+    }
+
+    /** État du tampon de pré-déclenchement (0x1D05D), ou « ? ». */
+    private suspend fun bufferState(): String = runCatchingIo { target.desc(CameraSettings.PRE_CAPTURE_STATE) }?.current?.let { value(it) } ?: "?"
 
     /**
      * Obturateur silencieux (électronique) basculé, RAW et ISO relus, puis rétabli : dit si le boîtier passe en RAW 12 bits
@@ -430,7 +552,9 @@ class CapabilityProbe(private val target: ProbeTarget) {
             written("self_timer") { writable("self_timer", selfTimerCode("self_timer", SELF_TIMER, found), SELF_TIMER_SHOTS, SELF_TIMER_INTERVAL) },
             if (photos.none { it.key.startsWith("burst") }) anyOf("continuous", SPEED_LOW, SPEED_HIGH) else null,
         ) + photos.filter { it.key.startsWith("burst") } + listOfNotNull(
-            preRelease(anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER, CameraSettings.PRE_CAPTURE_STATE)),
+            writes["c_mode"],
+            preRelease(written("pre_release") { anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER, CameraSettings.PRE_CAPTURE_STATE) }),
+        ) + photos.filter { it.key == "c_burst" || it.key == "half_press" } + listOfNotNull(
             written("bracketing") { writable("bracketing", BRACKETING, BRACKET_STEP, BRACKET_PROGRAM, BRACKET_COUNT) },
         ) + photos.filter { it.key == "bracket_burst" } + listOf(
             d(SPECIAL_SHOOTING)?.let { ProbeItem("focus_shift", Verdict.UNKNOWN, Tr.t("probe.no_command") + " · %X %s".format(SPECIAL_SHOOTING, describe(it))) }
@@ -479,6 +603,20 @@ class CapabilityProbe(private val target: ProbeTarget) {
         const val PRE_CAPTURE_AFTER = 0x1D026
         const val VIEW_SHOW_EFFECTS = 0x1D036
 
+        /**
+         * Version de la batterie d'essais. **À monter à chaque changement de la reconnaissance des codes** (essai ou code
+         * ajouté, modifié, retiré) : l'essai complet est alors reproposé à la connexion suivante de chaque boîtier, même
+         * refusé avant ([ProbeOffer.decide]). Ce qu'apporte chaque version : Tr « probe.news_<version> ».
+         * 1 : essai d'origine. 2 : modes C (C30/C60/C120), pré-déclenchement écrit, rafale C, demi-appui (AfDrive).
+         */
+        const val VERSION = 2
+
+        /** Mode C à essayer parmi ceux du boîtier : C30 d'abord (rafale courte), sinon le plus lent. */
+        internal fun cMode(d: DevicePropDesc): Long? {
+            val c = d.allowedValues(maxRange = 64).orEmpty().mapNotNull { (it as? PtpValue.Num)?.value }.filter { CameraSettings.highSpeedFps(it) != null }
+            return c.firstOrNull { it == 0x811EL } ?: c.minOrNull()
+        }
+
         /** Laisse le boîtier enregistrer une vue avant de compter les fichiers. */
         const val SETTLE_MS = 1_500L
 
@@ -500,7 +638,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
         /** Blocs de docs/decisions-outils.md tranchés par chaque capacité. */
         val DECISIONS: Map<String, String> = mapOf(
             "mode" to "3.2 · 4.1 · 10.1", "priority" to "12.1", "drive" to "0.1", "self_timer" to "1.1", "continuous" to "0.1",
-            "burst_l" to "0.1", "burst_h" to "0.1", "pre_release" to "7.5 · 7.7", "camera_timer" to "1.1", "cycle" to "2",
+            "burst_l" to "0.1", "burst_h" to "0.1", "pre_release" to "7.5 · 7.7", "c_mode" to "7.5", "c_burst" to "7.5 · 7.7", "half_press" to "7.5 · 7.7", "camera_timer" to "1.1", "cycle" to "2",
             "bracketing" to "3.1", "bracket_burst" to "3.1", "focus_shift" to "9.3", "interval" to "0.6",
             "shutter" to "0.13 · 2.8 · 9.4", "raw_bits" to "2.8", "lv_apply" to "6.1", "nr_long" to "4.4", "quality" to "5.4",
             "gps" to "12.4", "storage" to "0.1",
@@ -509,7 +647,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
         /** Groupe d'affichage de chaque capacité. */
         val GROUPS: Map<String, ProbeGroup> =
             listOf("mode", "priority").associateWith { ProbeGroup.PILOT } +
-                listOf("drive", "self_timer", "continuous", "burst_l", "burst_h", "pre_release", "camera_timer", "cycle").associateWith { ProbeGroup.RELEASE } +
+                listOf("drive", "self_timer", "continuous", "burst_l", "burst_h", "c_mode", "pre_release", "c_burst", "half_press", "camera_timer", "cycle").associateWith { ProbeGroup.RELEASE } +
                 listOf("bracketing", "bracket_burst", "focus_shift", "interval").associateWith { ProbeGroup.SERIES } +
                 listOf("shutter", "raw_bits", "lv_apply", "nr_long", "quality", "gps").associateWith { ProbeGroup.IMAGE } +
                 mapOf("storage" to ProbeGroup.CARD)
