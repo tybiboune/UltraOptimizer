@@ -28,6 +28,20 @@ data class ProbeRecord(
         found.toSortedMap().forEach { (c, d) -> appendLine("%X %s".format(c, d)) }
     }
 
+    /**
+     * Garde ce qu'un essai précédent ([prev], même liaison) avait établi : réglage trouvé qu'un essai partiel ou
+     * interrompu n'a pas relevé, et capacité tranchée (oui/non) que le nouvel essai laisse à « ? ».
+     */
+    fun keeping(prev: ProbeRecord?): ProbeRecord {
+        if (prev == null || prev.link != link) return this
+        val now = items.associateBy { it.key }
+        val kept = items.map { n ->
+            val o = prev.items.firstOrNull { it.key == n.key }
+            if (n.verdict == Verdict.UNKNOWN && o != null && o.verdict != Verdict.UNKNOWN) o else n
+        }
+        return copy(items = kept + prev.items.filter { it.key !in now }, found = prev.found + found)
+    }
+
     private fun mark(v: Verdict) = when (v) { Verdict.YES -> "oui"; Verdict.NO -> "non"; Verdict.UNKNOWN -> "?" }
 
     companion object {

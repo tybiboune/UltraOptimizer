@@ -38,6 +38,10 @@ interface ProbeTarget {
     suspend fun desc(code: Int): DevicePropDesc
     suspend fun set(code: Int, value: PtpValue): PtpValue
     suspend fun storage(): List<StorageSpace>
+    /** Valeur brute d'un réglage lue sans descripteur (GetDevicePropValue) : octets en petit-boutiste ; null si refusée ou non prise en charge. */
+    suspend fun rawValue(code: Int): ByteArray? = null
+    /** Réécrit [bytes] (valeur brute) sans descripteur ; vrai si le boîtier accepte. */
+    suspend fun setRaw(code: Int, bytes: ByteArray): Boolean = false
     /** Priorité des commandes au téléphone ([host]) ou au boîtier ; false si refusée ou inconnue. */
     suspend fun priority(host: Boolean): Boolean = false
     /** Une vue, sans autofocus ; rend quand le boîtier est de nouveau prêt. */
@@ -146,6 +150,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
                 }
                 if (!stopped && !stop()) {
                     cModeWrites(found).forEach { writes[it.key] = it }
+                    directTest()?.let { writes[it.key] = it }
                     next()
                 }
             }
@@ -237,6 +242,28 @@ class CapabilityProbe(private val target: ProbeTarget) {
         }
         line("${Tr.t("probe.$key")} : $detail")
         return ProbeItem(key, if (ok) Verdict.YES else Verdict.NO, detail, then(key, ok))
+    }
+
+    /**
+     * Pré-déclenchement sans descripteur : 0x1D025 et 0x1D026 lus par GetDevicePropValue, puis réécrits à l'identique
+     * (rien ne change, rien à rétablir). Oui si le boîtier accepte les deux ; null si la lecture directe n'existe pas.
+     */
+    private suspend fun directTest(): ProbeItem? {
+        val parts = mutableListOf<String>()
+        var ok = true; var any = false
+        for (code in listOf(PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER)) {
+            val raw = try { target.rawValue(code) } catch (e: PtpResponseException) { parts += "%X lecture refusée %04X".format(code, e.code); ok = false; any = true; continue }
+            if (raw == null) { ok = false; continue }
+            any = true
+            val v = raw.foldIndexed(0L) { i, a, b -> a or ((b.toLong() and 0xFF) shl (8 * i)) }
+            val wrote = try { target.setRaw(code, raw) } catch (_: PtpResponseException) { false }
+            parts += "%X = %d (%d o), écriture %s".format(code, v, raw.size, if (wrote) "acceptée" else "refusée")
+            if (!wrote) ok = false
+        }
+        if (!any) return null
+        val detail = parts.joinToString(" · ")
+        line("${Tr.t("probe.pre_direct")} : $detail")
+        return ProbeItem("pre_direct", if (ok) Verdict.YES else Verdict.NO, detail)
     }
 
     /**
@@ -554,6 +581,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
         ) + photos.filter { it.key.startsWith("burst") } + listOfNotNull(
             writes["c_mode"],
             preRelease(written("pre_release") { anyOf("pre_release", PRE_CAPTURE_BEFORE, PRE_CAPTURE_AFTER, CameraSettings.PRE_CAPTURE_STATE) }),
+            writes["pre_direct"],
         ) + photos.filter { it.key == "c_burst" || it.key == "half_press" } + listOfNotNull(
             written("bracketing") { writable("bracketing", BRACKETING, BRACKET_STEP, BRACKET_PROGRAM, BRACKET_COUNT) },
         ) + photos.filter { it.key == "bracket_burst" } + listOf(
@@ -609,7 +637,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
          * refusé avant ([ProbeOffer.decide]). Ce qu'apporte chaque version : Tr « probe.news_<version> ».
          * 1 : essai d'origine. 2 : modes C (C30/C60/C120), pré-déclenchement écrit, rafale C, demi-appui (AfDrive).
          */
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Mode C à essayer parmi ceux du boîtier : C30 d'abord (rafale courte), sinon le plus lent. */
         internal fun cMode(d: DevicePropDesc): Long? {
@@ -638,7 +666,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
         /** Blocs de docs/decisions-outils.md tranchés par chaque capacité. */
         val DECISIONS: Map<String, String> = mapOf(
             "mode" to "3.2 · 4.1 · 10.1", "priority" to "12.1", "drive" to "0.1", "self_timer" to "1.1", "continuous" to "0.1",
-            "burst_l" to "0.1", "burst_h" to "0.1", "pre_release" to "7.5 · 7.7", "c_mode" to "7.5", "c_burst" to "7.5 · 7.7", "half_press" to "7.5 · 7.7", "camera_timer" to "1.1", "cycle" to "2",
+            "burst_l" to "0.1", "burst_h" to "0.1", "pre_release" to "7.5 · 7.7", "pre_direct" to "7.5 · 7.7", "c_mode" to "7.5", "c_burst" to "7.5 · 7.7", "half_press" to "7.5 · 7.7", "camera_timer" to "1.1", "cycle" to "2",
             "bracketing" to "3.1", "bracket_burst" to "3.1", "focus_shift" to "9.3", "interval" to "0.6",
             "shutter" to "0.13 · 2.8 · 9.4", "raw_bits" to "2.8", "lv_apply" to "6.1", "nr_long" to "4.4", "quality" to "5.4",
             "gps" to "12.4", "storage" to "0.1",
@@ -647,7 +675,7 @@ class CapabilityProbe(private val target: ProbeTarget) {
         /** Groupe d'affichage de chaque capacité. */
         val GROUPS: Map<String, ProbeGroup> =
             listOf("mode", "priority").associateWith { ProbeGroup.PILOT } +
-                listOf("drive", "self_timer", "continuous", "burst_l", "burst_h", "c_mode", "pre_release", "c_burst", "half_press", "camera_timer", "cycle").associateWith { ProbeGroup.RELEASE } +
+                listOf("drive", "self_timer", "continuous", "burst_l", "burst_h", "c_mode", "pre_release", "pre_direct", "c_burst", "half_press", "camera_timer", "cycle").associateWith { ProbeGroup.RELEASE } +
                 listOf("bracketing", "bracket_burst", "focus_shift", "interval").associateWith { ProbeGroup.SERIES } +
                 listOf("shutter", "raw_bits", "lv_apply", "nr_long", "quality", "gps").associateWith { ProbeGroup.IMAGE } +
                 mapOf("storage" to ProbeGroup.CARD)

@@ -55,7 +55,7 @@ fun ProbeContent(d: DiagnosticUi, actions: CameraActions, connected: Boolean) {
         when {
             p.finder != null -> FinderContent(p.finder, actions)
             p.running -> ProbeRunning(p, actions)
-            p.results.isNotEmpty() && !p.choosing -> ProbeResults(d, actions)
+            p.results.isNotEmpty() && !p.choosing -> ProbeResults(d, actions, connected)
             else -> ProbeChoices(actions, connected, hasResults = p.results.isNotEmpty())
         }
     }
@@ -162,7 +162,7 @@ private fun groupLabel(g: ProbeGroup) = when (g) {
  * puis les capacités par groupe avec ce que l'appli en fait et les blocs tranchés.
  */
 @Composable
-private fun ProbeResults(d: DiagnosticUi, actions: CameraActions) {
+private fun ProbeResults(d: DiagnosticUi, actions: CameraActions, connected: Boolean) {
     val p = d.probe
     val wifi = p.results["WIFI"]; val usb = p.results["USB"]
     val both = wifi != null && usb != null
@@ -181,6 +181,13 @@ private fun ProbeResults(d: DiagnosticUi, actions: CameraActions) {
     if (shown == null) ProbeDiffView(ProbeComparison(wifi!!, usb!!))
     else ProbeRecordView(shown, extra = if (shown.link == p.link) listOfNotNull(d.cycle, d.timer) else emptyList())
     ZButton(stringResource(R.string.finder_open), { actions.openFinder(true) }, Modifier.fillMaxWidth().testTag("finder-open"))
+    var full by rememberSaveable { mutableStateOf(false) }
+    ZButton(stringResource(R.string.probe_full), { full = true }, Modifier.fillMaxWidth().testTag("probe-full"), enabled = connected, primary = true)
+    ZNote(stringResource(R.string.probe_full_note))
+    if (full) ZConfirm(stringResource(R.string.probe_full), stringResource(R.string.probe_photos_go),
+        onConfirm = { full = false; actions.probeCamera(ProbeOptions.FULL) }, onDismiss = { full = false }, dismiss = stringResource(R.string.cancel_action)) {
+        Text(stringResource(R.string.probe_photos_confirm), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+    }
     ZButtons {
         ZButton(stringResource(R.string.probe_redo), { actions.chooseProbe(true) }, Modifier.weight(1f))
         ZButton(stringResource(R.string.probe_share), actions::shareDiagnostic, Modifier.weight(1f), primary = true)

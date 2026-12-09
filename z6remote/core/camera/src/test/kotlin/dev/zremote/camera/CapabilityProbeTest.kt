@@ -58,6 +58,23 @@ class CapabilityProbeTest {
             return value
         }
         override suspend fun storage() = listOf(StorageSpace(1, "SD", 64_000_000_000, 32_000_000_000, 1234))
+        var direct = false
+        val rawWrites = mutableListOf<Int>()
+        override suspend fun rawValue(code: Int): ByteArray? = if (direct && code in listOf(CapabilityProbe.PRE_CAPTURE_BEFORE, CapabilityProbe.PRE_CAPTURE_AFTER)) byteArrayOf(10, 0)
+            else if (code in listOf(CapabilityProbe.PRE_CAPTURE_BEFORE, CapabilityProbe.PRE_CAPTURE_AFTER)) throw PtpResponseException(0x200A, 0x1015) else null
+        override suspend fun setRaw(code: Int, bytes: ByteArray): Boolean { rawWrites += code; return true }
+    }
+
+    @Test
+    fun `lecture directe du pre-declenchement sans descripteur`() = runBlocking {
+        val ok = Fake().also { it.direct = true }
+        val r = CapabilityProbe(ok).run(ProbeOptions(silent = false, writes = true, priority = false, photos = false)) {}
+        assertEquals(Verdict.YES, r.item("pre_direct").verdict)
+        assertTrue("1D025 = 10 (2 o)" in r.item("pre_direct").detail, r.item("pre_direct").detail)
+        assertEquals(listOf(CapabilityProbe.PRE_CAPTURE_BEFORE, CapabilityProbe.PRE_CAPTURE_AFTER), ok.rawWrites)
+        val no = CapabilityProbe(Fake()).run(ProbeOptions(silent = false, writes = true, priority = false, photos = false)) {}
+        assertEquals(Verdict.NO, no.item("pre_direct").verdict)
+        assertTrue("200A" in no.item("pre_direct").detail, no.item("pre_direct").detail)
     }
 
     private fun ProbeReport.item(key: String) = items.first { it.key == key }

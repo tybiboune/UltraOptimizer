@@ -53,6 +53,11 @@ class NikonCamera(val client: PtpTransport) {
 
     suspend fun propValue(code: Int, dataType: Int): PtpValue = decodeValue(dataType, client.call(Op.GET_DEVICE_PROP_VALUE, code).data)
 
+    /** Valeur brute (octets) d'une propriété, sans descripteur. */
+    suspend fun propValueRaw(code: Int): ByteArray = client.call(Op.GET_DEVICE_PROP_VALUE, code).data
+
+    suspend fun setPropRaw(code: Int, bytes: ByteArray) { client.call(Op.SET_DEVICE_PROP_VALUE, code, dataOut = bytes) }
+
     /** Écrit une propriété puis la relit : renvoie la valeur effectivement appliquée par l'appareil. */
     suspend fun setProp(code: Int, dataType: Int, value: PtpValue): PtpValue {
         client.call(Op.SET_DEVICE_PROP_VALUE, code, dataOut = encodeValue(dataType, value))

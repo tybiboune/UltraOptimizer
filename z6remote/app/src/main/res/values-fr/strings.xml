@@ -1074,6 +1074,8 @@
     <string name="probe_found_rw">Modifiables par une seule liaison : %1$s</string>
     <string name="probe_not_tried">pas essayé</string>
     <string name="probe_redo">Refaire l’essai</string>
+    <string name="probe_full">Relancer la batterie complète</string>
+    <string name="probe_full_note">Tout est relancé, vues de test comprises ; ce qui est déjà identifié est conservé.</string>
     <string name="probe_back_results">Voir les résultats</string>
     <string name="probe_offer_first_title">Premier branchement de ce %1$s en %2$s</string>
     <string name="probe_offer_first_text">Tester ce que l’appli peut piloter sur ce boîtier ? 1 à 2 minutes, réglages remis comme avant, vues de test effacées. Résultat gardé sur le téléphone.</string>

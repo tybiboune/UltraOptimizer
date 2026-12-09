@@ -21,6 +21,19 @@ class ProbeRecordTest {
         ), found, 1313, stopped = stopped, version = version)
 
     @Test
+    fun `relance - garde ce qui etait tranche et les reglages deja trouves`() {
+        val old = rec("WIFI", found = mapOf(0xD06A to "= 0 [0,2,5] rw")).let { it.copy(items = it.items + ProbeItem("c_burst", Verdict.YES, "225", count = 225)) }
+        val new = rec("WIFI", found = mapOf(0xD0C0 to "= 1 [0,1] rw")).let {
+            it.copy(items = it.items.map { i -> if (i.key == "burst_h") i.copy(verdict = Verdict.UNKNOWN, detail = "?") else i })
+        }
+        val k = new.keeping(old)
+        assertEquals(Verdict.YES, k.items.first { it.key == "burst_h" }.verdict)        // « ? » ne remplace pas un oui
+        assertEquals(225, k.items.first { it.key == "c_burst" }.count)                  // essai non refait : conservé
+        assertEquals(setOf(0xD06A, 0xD0C0), k.found.keys)
+        assertEquals(new, new.keeping(old.copy(link = "USB")))                          // autre liaison : rien repris
+    }
+
+    @Test
     fun `enregistre puis recharge par boitier et liaison`() {
         val store = ProbeStore(createTempDirectory("probe").toFile())
         assertTrue(store.save(rec("WIFI")))

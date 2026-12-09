@@ -975,6 +975,8 @@ class CameraController(
             override val operations: Set<Int> = cam.deviceInfo.operationsSupported.toSet()
             override suspend fun desc(code: Int) = cam.propDesc(code)
             override suspend fun set(code: Int, value: PtpValue) = cam.setProp(code, cam.propDesc(code).dataType, value)
+            override suspend fun rawValue(code: Int) = cam.propValueRaw(code)
+            override suspend fun setRaw(code: Int, bytes: ByteArray) = try { cam.setPropRaw(code, bytes); true } catch (e: PtpResponseException) { false }
             override suspend fun storage() = cam.storageIds().map { cam.storageInfo(it) }
             override suspend fun priority(host: Boolean) = cam.changeCameraMode(host)
             override suspend fun capture() { cam.capture(autofocus = false, waitMs = captureWaitMs(expectedExposureS())) }

@@ -3305,7 +3305,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 }
                 // Essai allé au bout : enregistré pour ce boîtier et cette liaison, rechargé à la prochaine connexion
                 val rec = dev.zremote.camera.ProbeRecord.of(r, info?.model.orEmpty(), info?.serialNumber.orEmpty(), info?.deviceVersion.orEmpty(),
-                    link, System.currentTimeMillis())
+                    link, System.currentTimeMillis()).keeping(diagnostic.value.probe.results[link])
                 if (link != Link.DEMO.name) withContext(Dispatchers.IO) { runCatching { session.probes.save(rec) } }
                 diagnostic.update { it.copy(probe = it.probe.copy(results = it.probe.results + (link to rec))) }
                 if (r.leftOnCard.isNotEmpty()) _messages.tryEmit(str(R.string.probe_left, r.leftOnCard.size))

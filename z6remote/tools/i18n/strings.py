@@ -1269,6 +1269,8 @@ S.update({
     "probe_found_rw": ("Changeable over one link only: %1$s", "Modifiables par une seule liaison : %1$s"),
     "probe_not_tried": ("not tested", "pas essayé"),
     "probe_redo": ("Run the test again", "Refaire l’essai"),
+    "probe_full": ("Run the full battery again", "Relancer la batterie complète"),
+    "probe_full_note": ("Everything is run again, shots included, and what was already identified is kept.", "Tout est relancé, vues de test comprises ; ce qui est déjà identifié est conservé."),
     "probe_back_results": ("Back to the results", "Voir les résultats"),
     "probe_offer_first_title": ("First connection of this %1$s over %2$s", "Premier branchement de ce %1$s en %2$s"),
     "probe_offer_first_text": ("Test what the app can control on this camera? 1 to 2 minutes, settings put back as they were, test shots deleted. Result kept on the phone.", "Tester ce que l’appli peut piloter sur ce boîtier ? 1 à 2 minutes, réglages remis comme avant, vues de test effacées. Résultat gardé sur le téléphone."),
