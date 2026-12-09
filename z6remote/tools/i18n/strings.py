@@ -1282,3 +1282,11 @@ S.update({
     "probe_never": ("Don’t offer again for this camera", "Ne plus proposer pour ce boîtier"),
 })
 LABELLED |= {"probe_diffs_title", "probe_same_title", "probe_found_cmp"}
+
+# Loupe de mise au point (maquette loupe-mise-au-point)
+S.update({
+    "loupe_mf": ("Camera in MF while the loupe is open", "Boîtier en MF le temps de la loupe"),
+    "loupe_phone": ("phone", "téléphone"),
+    "loupe_full": ("Full view", "Vue entière"),
+    "loupe_ring": ("Focus ring: slide to focus", "Bague de mise au point : faire glisser pour régler la netteté"),
+})

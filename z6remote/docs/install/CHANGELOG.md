@@ -1,5 +1,12 @@
 # Version suivante (en cours)
 
+- **Loupe de mise au point, à tout moment** : écarter deux doigts sur la visée agrandit autour du point AF, cran par
+  cran (25, 50, 100, 200 %) ; deux touchers : 100 % à l'endroit touché. Zoom **du boîtier** (vrais pixels du capteur) ;
+  à défaut, l'appli agrandit sa visée (« téléphone »). Un doigt déplace la zone agrandie, une **mini-carte** montre où
+  l'on est (la toucher : vue entière). Une **bague de mise au point** se pose au bas de l'image : lente = pas fins,
+  rapide = grands pas, lancée = élan ; en AF, le boîtier passe en MF le temps de la loupe. Loupe ouverte, les **touches
+  de volume** règlent la netteté au lieu de déclencher. Maquette : `docs/maquettes/loupe-mise-au-point.html`.
+
 - **Pinceau-téléphone : le téléphone est la lumière** (nouveau choix par défaut du pinceau lumineux). Bras tendu, écran
   vers l'appareil, on pivote depuis l'épaule : les capteurs d'orientation disent où il pointe dans le cadre (visée
   calibrée en visant le centre, immobile, ou d'un toucher). L'écran **ne s'allume que sur le tracé** : un écart ne

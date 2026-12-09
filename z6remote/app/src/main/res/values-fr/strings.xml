@@ -1085,6 +1085,10 @@
     <string name="probe_test">Tester</string>
     <string name="probe_test_on">Tester en %1$s</string>
     <string name="probe_never">Ne plus proposer pour ce boîtier</string>
+    <string name="loupe_mf">Boîtier en MF le temps de la loupe</string>
+    <string name="loupe_phone">téléphone</string>
+    <string name="loupe_full">Vue entière</string>
+    <string name="loupe_ring">Bague de mise au point : faire glisser pour régler la netteté</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d vue prise</item>
         <item quantity="many">%1$d vues prises</item>

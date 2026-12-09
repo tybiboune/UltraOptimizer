@@ -1085,6 +1085,10 @@
     <string name="probe_test">Test</string>
     <string name="probe_test_on">Test over %1$s</string>
     <string name="probe_never">Don’t offer again for this camera</string>
+    <string name="loupe_mf">Camera in MF while the loupe is open</string>
+    <string name="loupe_phone">phone</string>
+    <string name="loupe_full">Full view</string>
+    <string name="loupe_ring">Focus ring: slide to focus</string>
     <plurals name="timer_done">
         <item quantity="one">%1$d shot taken</item>
         <item quantity="other">%1$d shots taken</item>

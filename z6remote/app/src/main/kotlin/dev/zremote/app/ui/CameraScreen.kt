@@ -101,6 +101,8 @@ import dev.zremote.camera.AfServo
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.Focus
 import dev.zremote.camera.Histogram
+import dev.zremote.camera.Loupe
+import androidx.compose.ui.draw.clipToBounds
 import dev.zremote.camera.PeakingLevel
 import dev.zremote.camera.AdviceLever
 import dev.zremote.camera.AdviceReason
@@ -274,6 +276,9 @@ internal fun LiveViewPanel(
     tagsTop: androidx.compose.ui.unit.Dp = 8.dp,
     /** Actions de la double exposition et du déclencheur auto, quand ils sont en cours ([CameraUi.dexp], [CameraUi.auto]). */
     dexpActions: CameraActions? = null,
+    /** Loupe de mise au point : pincement, glisser, bague ; [doubleTap] : deux touchers l'ouvrent à 100 % (sinon le toucher déclenche). */
+    loupeActions: CameraActions? = null,
+    doubleTap: Boolean = false,
 ) {
     val frame = ui.frame
     val original = ui.original
@@ -285,10 +290,14 @@ internal fun LiveViewPanel(
     val lvDescription = stringResource(R.string.lv_description)
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
     val latestTap by androidx.compose.runtime.rememberUpdatedState(onTap)   // le geste garde le dernier comportement demandé
+    val latestLoupe by androidx.compose.runtime.rememberUpdatedState(loupeActions)
+    val latestLoupeUi by androidx.compose.runtime.rememberUpdatedState(ui.loupe)
+    val latestDouble by androidx.compose.runtime.rememberUpdatedState(doubleTap)
     Box(
         Modifier.aspectRatio(aspect)
             .onGloballyPositioned { c -> glass.origin?.takeIf { it.isAttached }?.let { o -> glass.imageRect = Rect(o.localPositionOf(c, Offset.Zero), c.size.toSize()) } }
             .background(Graphite.low)   // coins droits : le cadre se lit jusqu'aux angles
+            .clipToBounds()             // loupe du téléphone : l'image agrandie reste dans le cadre
             .semantics { contentDescription = lvDescription }
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
             .pointerInput(original != null) {
@@ -309,17 +318,44 @@ internal fun LiveViewPanel(
                     }
                 }
             }
+            .pointerInput(ui.connected, loupeActions != null) {
+                if (ui.connected && loupeActions != null) detectLoupeGestures(
+                    open = { latestLoupeUi != null }, onZoom = { latestLoupe?.loupeZoom(it) }, onPan = { dx, dy -> latestLoupe?.loupePan(dx, dy) })
+            }
             .pointerInput(ui.connected) {
-                if (ui.connected) detectStrictTap { o -> latestTap(o.x / size.width, o.y / size.height) }
+                if (ui.connected) {
+                    var last: Pair<Long, Offset>? = null
+                    detectStrictTap { o ->
+                        var nx = o.x / size.width
+                        var ny = o.y / size.height
+                        // Loupe du téléphone : le point touché ramené à l'image entière
+                        latestLoupeUi?.takeIf { it.phone }?.let { l ->
+                            Loupe.toImage(nx, ny, l.cx, l.cy, Loupe.phoneScale(l.level)).let { (x, y) -> nx = x; ny = y }
+                        }
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val prev = last
+                        val acts = latestLoupe
+                        if (acts != null && latestDouble && prev != null && now - prev.first < viewConfiguration.doubleTapTimeoutMillis
+                            && (o - prev.second).getDistance() < 48.dp.toPx()) {
+                            last = null
+                            acts.loupeToggle(nx, ny)
+                        } else {
+                            last = now to o
+                            latestTap(nx, ny)
+                        }
+                    }
+                }
             },
     ) {
         if (frame != null) {
-            if (direct) {
-                GlLiveView(Modifier.fillMaxSize())
-                val curtain = when { original == null -> -1f; holding -> 2f; compare -> split; else -> -1f }
-                SideEffect { LookGpu.view(curtain) }
-            } else Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            Box(Modifier.fillMaxSize().phoneLoupe(ui.loupe)) {
+                if (direct) {
+                    GlLiveView(Modifier.fillMaxSize())
+                    val curtain = when { original == null -> -1f; holding -> 2f; compare -> split; else -> -1f }
+                    SideEffect { LookGpu.view(curtain) }
+                } else Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            }
             if (original != null && (holding || compare)) {
                 if (!holding) {
                     // Rideau : l'original à gauche du trait, le look à droite ; le trait se fait glisser (GPU : dans le shader)
@@ -350,6 +386,7 @@ internal fun LiveViewPanel(
                     Text(name, Modifier.padding(horizontal = 10.dp, vertical = 3.dp).testTag("ready-badge"), color = Amber, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
+            if (ui.loupe != null && loupeActions != null) LoupeLayer(ui, ui.loupe, loupeActions, tagsTop)
         } else if (ui.status !is ControllerState.Reconnecting) {
             Text(stringResource(if (ui.liveViewOn) R.string.lv_starting else R.string.lv_paused),
                 Modifier.align(Alignment.Center), color = Color.Gray)
@@ -374,7 +411,8 @@ internal fun LiveViewPanel(
             }
             val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK, FocusState.TRACKING -> OkGreen; FocusState.FAILED -> ErrorRed } }
             val af = ui.af
-            if (af != null && servo != AfServo.MANUAL) {
+            // Loupe ouverte : l'image elle-même montre la zone vérifiée, pas de cadre AF par-dessus
+            if (af != null && servo != AfServo.MANUAL && ui.loupe == null) {
                 // Zone AF du boîtier : ambre pendant la recherche, verte quand le suivi tient (AF-C), sinon blanche
                 val color = when {
                     af.driving -> Amber
@@ -386,7 +424,7 @@ internal fun LiveViewPanel(
                 val x = af.cx * size.width - w / 2; val y = af.cy * size.height - h / 2
                 val r = 3.dp.toPx()
                 drawRoundRect(color, Offset(x, y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(1.5.dp.toPx()))
-            } else if (focus != null && markColor != null) {
+            } else if (focus != null && markColor != null && ui.loupe == null) {
                 val side = 44.dp.toPx()
                 drawRoundRect(markColor, Offset(focus.nx * size.width - side / 2, focus.ny * size.height - side / 2), Size(side, side),
                     androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))

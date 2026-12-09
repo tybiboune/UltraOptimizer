@@ -212,6 +212,10 @@ data class CameraUi(
     val focus: FocusMark? = null,
     /** Zone AF rapportée par le boîtier avec la dernière image de visée. */
     val af: AfFrame? = null,
+    /** Repère de la dernière image de visée (zone affichée quand le boîtier agrandit). */
+    val space: dev.zremote.camera.LvSpace? = null,
+    /** Loupe de mise au point ouverte, ou null. */
+    val loupe: LoupeUi? = null,
     /** Mode démo (simulateur intégré). */
     val demo: Boolean = false,
     /** Liaison par câble USB (sinon Wi-Fi ou démo). */
@@ -586,7 +590,23 @@ interface CameraActions {
     fun setSubject(subject: AfSubject) {}
     fun autofocusNow() {}
     fun manualFocus(steps: Int) {}
+    // Loupe de mise au point (maquette loupe-mise-au-point)
+    /** Pincement : un cran de plus ([dir] > 0) ou de moins ; ouvre la loupe sur le point AF, la ferme à la vue entière. */
+    fun loupeZoom(dir: Int) {}
+    /** Double toucher : loupe à 100 % sur ce point (0..1 de l'image entière), ou retour à la vue entière. */
+    fun loupeToggle(nx: Float, ny: Float) {}
+    /** Glisser dans la loupe : la zone agrandie suit le doigt ([dx], [dy] : fraction de la zone affichée). */
+    fun loupePan(dx: Float, dy: Float) {}
+    /** Bague et touches de volume : pas moteur vers le lointain (positif) ou le proche, regroupés. */
+    fun loupeFocus(steps: Int) {}
+    fun closeLoupe() {}
 }
+
+/**
+ * Loupe de mise au point : cran ([dev.zremote.camera.Loupe.LEVELS]) ; [phone] : le boîtier a refusé son zoom, l'appli
+ * agrandit elle-même l'image de visée autour de ([cx], [cy]) (0..1 de l'image entière).
+ */
+data class LoupeUi(val level: Long, val phone: Boolean = false, val cx: Float = 0.5f, val cy: Float = 0.5f)
 
 interface GalleryActions {
     fun back()

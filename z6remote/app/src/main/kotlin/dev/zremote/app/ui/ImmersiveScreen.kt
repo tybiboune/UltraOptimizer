@@ -170,7 +170,10 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                 Box(Modifier.fillMaxSize().padding(top = if (landscape) 0.dp else cutTop, end = if (landscape) LandscapeRail else 0.dp, bottom = if (landscape) 0.dp else PortraitBar),
                     contentAlignment = when { !landscape -> Alignment.TopCenter; docked -> Alignment.CenterStart; else -> Alignment.Center }) {
                     Box(Modifier.size(imgW, imgH)) {
-                        LiveViewPanel(ui, glass = glass, dexpActions = actions,
+                        LiveViewPanel(ui, glass = glass, dexpActions = actions, loupeActions = actions,
+                            // Deux touchers : loupe à 100 %, sauf si le toucher sert déjà (menus, couleur partielle, déclenchement)
+                            doubleTap = !overlayMenu && !overlayLooks && !(ui.looks.active && ui.looks.params.pcA > 0f)
+                                && (handling.touch != TouchMode.FOCUS_SHOT || video),
                             onTap = { x, y ->
                                 when {
                                     overlayMenu -> menu = false

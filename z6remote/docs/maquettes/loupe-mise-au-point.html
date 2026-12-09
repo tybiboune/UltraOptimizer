@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Loupe de mise au point</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:310px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45;margin:6px 0}.ctl b{color:#ddd}
+.ctl kbd{background:#ffffff18;border-radius:4px;padding:1px 5px;font-size:11px}
+.phone{width:400px;height:840px;background:#000;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34;user-select:none}
+.phone.land{width:840px;height:400px}
+/* visée */
+.vf{position:absolute;left:0;top:30px;width:400px;height:267px;overflow:hidden;background:#000;cursor:crosshair}
+.land .vf{top:0;left:0;width:600px;height:400px}
+.scene{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+.scene .bg{position:absolute;inset:0;background:linear-gradient(180deg,#5d7790 0%,#9bb1c2 45%,#6f7b5a 46%,#3f4a2f 100%)}
+.scene .far{position:absolute;left:4%;top:22%;width:30%;height:26%;background:linear-gradient(#7f8f9b,#56636c);border-radius:6px 6px 0 0}
+.scene .subj{position:absolute;left:47%;top:24%;width:24%;height:52%}
+.scene .subj .head{position:absolute;left:28%;top:0;width:44%;height:36%;border-radius:50%;background:radial-gradient(circle at 40% 40%,#e2b48f,#9c6a4b)}
+.scene .subj .eye{position:absolute;top:13%;width:7%;height:5%;border-radius:50%;background:#1a1a1a}
+.scene .subj .body{position:absolute;left:12%;top:34%;width:76%;height:66%;border-radius:40% 40% 6px 6px;background:repeating-linear-gradient(45deg,#7b2d35 0 3px,#5a1f26 3px 6px)}
+.scene .txt{position:absolute;left:18%;top:62%;font:700 10px/1 monospace;color:#f4f0e6;background:#2a2a2a;padding:2px 3px;letter-spacing:.5px}
+.peak{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen}
+.af{position:absolute;border:2px solid #f2c230;border-radius:3px;pointer-events:none;box-shadow:0 0 0 1px #0006}
+/* repères loupe */
+.chip{position:absolute;padding:4px 9px;border-radius:14px;background:#000a;border:1px solid #ffffff30;font-size:12px;color:#fff;cursor:pointer;backdrop-filter:blur(8px)}
+.chip.a{color:#f2c230;border-color:#f2c23080}
+.map{position:absolute;width:72px;height:48px;border-radius:4px;border:1px solid #ffffff60;background:#0008;overflow:hidden;cursor:pointer}
+.map i{position:absolute;border:1.5px solid #f2c230;background:#f2c2301f}
+.hint{position:absolute;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:16px;background:#000b;font-size:12px;color:#ddd;white-space:nowrap;backdrop-filter:blur(8px);transition:opacity .4s}
+/* bague */
+.ring{position:absolute;height:58px;border-radius:14px;background:#0d0d0dd8;border:1px solid #ffffff1c;overflow:hidden;cursor:ew-resize;backdrop-filter:blur(12px);touch-action:none}
+.ring .ticks{position:absolute;top:0;bottom:22px;left:-400px;right:-400px;background:repeating-linear-gradient(90deg,#ffffff50 0 1px,transparent 1px 10px),repeating-linear-gradient(90deg,#ffffffa0 0 1.5px,transparent 1.5px 50px);background-size:auto 55%,auto 100%;background-repeat:repeat-x;background-position:0 100%,0 0}
+.ring .mid{position:absolute;left:50%;top:6px;bottom:24px;width:2px;margin-left:-1px;background:#f2c230;border-radius:1px}
+.ring .lab{position:absolute;bottom:4px;left:12px;right:12px;display:flex;justify-content:space-between;font-size:11px;color:#999}
+.ring .lab b{color:#f2c230;font-weight:600}
+.ring .fade{position:absolute;inset:0;background:linear-gradient(90deg,#0d0d0d 0,transparent 22%,transparent 78%,#0d0d0d 100%);pointer-events:none}
+.bar{position:absolute;left:0;right:0;bottom:0;height:84px;display:flex;align-items:center;justify-content:space-between;padding:0 22px}
+.land .bar{left:auto;top:0;width:76px;height:auto;flex-direction:column;justify-content:center;gap:28px;padding:0}
+.land .bar>div:nth-child(2){flex-direction:column}
+.sh{width:64px;height:64px;border-radius:50%;border:4px solid #fffd;background:#fff2;cursor:pointer}
+.bb{font:600 11px system-ui;color:#ddd;background:#ffffff14;border-radius:16px;padding:8px 10px}
+.last{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#6c7f90,#39434c)}
+.vol{position:absolute;right:-6px;width:6px;border-radius:3px 0 0 3px;background:#3a3f46}
+.toast{position:absolute;left:50%;top:310px;transform:translateX(-50%);padding:6px 12px;border-radius:16px;background:#1c1c1ce6;font-size:12px;color:#f2c230;opacity:0;transition:opacity .3s;white-space:nowrap}
+.land .toast{top:auto;bottom:90px;left:300px}
+.state{font-size:11px;color:#888;margin-top:10px}
+</style></head><body>
+
+<div class="ctl">
+  <h3>Loupe de mise au point</h3>
+  <p>Agrandir la visée <b>côté boîtier</b> (zoom de visée Nikon, de vrais pixels du capteur, pas un agrandissement de la
+    petite image de visée) autour du point de mise au point, à tout moment, sans ouvrir de menu.</p>
+  <h5>États</h5>
+  <a id="c-p0" onclick="preset(0)">1 · Visée normale</a>
+  <a id="c-p1" onclick="preset(1)">2 · Loupe 100 % au point AF</a>
+  <a id="c-p2" onclick="preset(2)">3 · Loupe déplacée sur le texte</a>
+  <a id="c-p3" onclick="preset(3)">4 · Paysage</a>
+  <h5>Gestes (essayez sur la visée)</h5>
+  <p><b>Écarter deux doigts</b> (molette de la souris) : la loupe s'ouvre sur le point AF et monte par crans
+    25 → 50 → 100 → 200 %. Pincer : redescend, jusqu'à la vue entière.</p>
+  <p><b>Toucher deux fois</b> un endroit (double-clic) : loupe 100 % directement à cet endroit ; deux fois encore : vue
+    entière. En AF, seulement si le toucher ne déclenche pas (sinon : pincement seul, pour ne pas retarder la prise).</p>
+  <p><b>Glisser un doigt</b> dans la loupe : déplace la zone agrandie (le point AF suit, sans lancer l'autofocus).</p>
+  <p><b>Mini-carte</b> en haut à droite : où l'on est dans le cadre ; la toucher ramène à la vue entière.</p>
+  <h5>Bague de mise au point</h5>
+  <p>Avec la loupe, une <b>bague</b> se pose au bas de l'image : on la fait glisser comme la bague d'un objectif. Lent =
+    pas fins, rapide = grands pas, lancée = elle continue sur son élan. En AF, la toucher passe le boîtier en MF
+    (rétabli en sortant de la loupe).</p>
+  <p><b>Touches de volume</b> : pendant la loupe, <kbd>+</kbd> / <kbd>−</kbd> avancent la mise au point au pas fin
+    (appui long : pas moyens) — on règle sans cacher l'image. Ici : flèches <kbd>↑</kbd> <kbd>↓</kbd>.</p>
+  <p><b>Peaking</b> : celui réglé dans les aides de visée, inchangé par la loupe.</p>
+  <p><b>Déclencheur</b> : on déclenche loupe ouverte ; le boîtier enregistre la vue entière, la loupe reste (série de
+    retouches de netteté sans tout refaire).</p>
+  <h5>Si le boîtier refuse</h5>
+  <p>Zoom de visée refusé par la liaison : agrandissement de l'image de visée par le téléphone (moins fin), signalé
+    « loupe du téléphone ».</p>
+  <div class="state" id="st"></div>
+</div>
+
+<div class="phone" id="ph">
+  <div class="vf" id="vf">
+    <div class="scene" id="scene">
+      <div class="bg"></div><div class="far"></div>
+      <div class="subj"><div class="head"><div class="eye" style="left:30%"></div><div class="eye" style="left:62%"></div></div><div class="body"></div></div>
+      <div class="txt">ZRemote · F/2.8</div>
+      <canvas class="peak" id="peak"></canvas>
+    </div>
+    <div class="af" id="af"></div>
+    <div class="chip a" id="zoomchip" style="left:10px;top:10px;display:none" onclick="cycle()">100 %</div>
+    <div class="map" id="map" style="right:10px;top:10px;display:none" onclick="setZoom(0)"><i id="mapr"></i></div>
+    <div class="hint" id="hint" style="bottom:10px">Écarter deux doigts : loupe · deux touchers : 100 %</div>
+  </div>
+  <div class="ring" id="ring" style="display:none">
+    <div class="ticks" id="ticks"></div><div class="fade"></div><div class="mid"></div>
+    <div class="lab"><span>‹ près</span><b id="mf">MF</b><span>loin ›</span></div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="bar"><div class="last"></div><div style="display:flex;gap:12px"><span class="bb">DISP</span><span class="bb">i</span><span class="bb">LOOK</span></div><div class="sh" onclick="flash('Vue prise · loupe gardée')"></div></div>
+  <div class="vol" style="top:180px;height:46px"></div><div class="vol" style="top:236px;height:46px"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id)
+const STEPS=[1,2,3,4,5]            // vue entière, 25, 50, 100, 200 %
+const LABEL=['Vue entière','25 %','50 %','100 %','200 %']
+const SCALE=[1,1.6,2.4,4,7]
+let z=0, af={x:.59,y:.22}, focus=0, target=37, peakWas=false, land=false
+function dims(){ const v=$('vf'); return {w:v.clientWidth,h:v.clientHeight} }
+function render(){
+  const {w,h}=dims(), s=SCALE[z]
+  // la zone agrandie est centrée sur le point AF, bornée au cadre
+  let ox=af.x*w*s-w/2, oy=af.y*h*s-h/2
+  ox=Math.max(0,Math.min(ox,w*s-w)); oy=Math.max(0,Math.min(oy,h*s-h))
+  $('scene').style.transform=`translate(${-ox}px,${-oy}px) scale(${s})`
+  // netteté simulée : flou selon l'écart à la bonne mise au point (plus visible quand on agrandit)
+  const blur=Math.min(6,Math.abs(focus-target)/8)
+  $('scene').querySelector('.subj').style.filter=`blur(${blur}px)`
+  $('scene').querySelector('.txt').style.filter=`blur(${blur}px)`
+  $('scene').querySelector('.far').style.filter=`blur(${Math.min(6,Math.abs(focus-90)/10)}px)`
+  // repère AF
+  const a=$('af'), aw=(z?36:52)
+  a.style.width=aw+'px'; a.style.height=aw*.75+'px'
+  a.style.left=(af.x*w*s-ox-aw/2)+'px'; a.style.top=(af.y*h*s-oy-aw*.375)+'px'
+  a.style.display=z?'none':'block'
+  $('zoomchip').style.display=z?'block':'none'; $('zoomchip').textContent=LABEL[z]
+  $('map').style.display=z?'block':'none'
+  const r=$('mapr'); r.style.width=(72/s)+'px'; r.style.height=(48/s)+'px'; r.style.left=(ox/(w*s)*72)+'px'; r.style.top=(oy/(h*s)*48)+'px'
+  $('hint').style.opacity=z?0:1
+  const ring=$('ring'); ring.style.display=z?'block':'none'
+  if(land){ ring.style.left='12px'; ring.style.width='576px'; ring.style.top='330px' }
+  else { ring.style.left='12px'; ring.style.width='376px'; ring.style.top=(30+267+14)+'px' }
+  $('ticks').style.transform=`translateX(${(-focus*6)%50}px)`
+  $('mf').textContent= Math.abs(focus-target)<3 ? 'MF · net' : 'MF'
+  peaking(blur<.4 && z>0, s)
+  $('st').textContent=`zoom ${LABEL[z]} · point AF ${af.x.toFixed(2)}, ${af.y.toFixed(2)} · mise au point ${focus}`
+}
+function peaking(on,s){
+  const c=$('peak'), {w,h}=dims(), k=4; c.width=w*k; c.height=h*k; c.style.width=w+'px'; c.style.height=h+'px'
+  const g=c.getContext('2d'); g.setTransform(k,0,0,k,0,0); g.clearRect(0,0,w,h)
+  if(!on) return
+  g.strokeStyle='#ff3b3b'; g.lineWidth=1.4/s
+  // contours du sujet (tête, yeux, texte) quand c'est net
+  g.beginPath(); g.ellipse(w*.5896,h*.3336,w*.0528,h*.0936,0,0,7); g.stroke()
+  g.beginPath(); g.ellipse(w*.5722,h*.2695,w*.0037,h*.013,0,0,7); g.stroke()
+  g.beginPath(); g.ellipse(w*.6060,h*.2695,w*.0037,h*.013,0,0,7); g.stroke()
+  const t=$('scene').querySelector('.txt'); g.strokeRect(t.offsetLeft,t.offsetTop,t.offsetWidth,t.offsetHeight)
+}
+function setZoom(n){ z=Math.max(0,Math.min(4,n)); render() }
+function cycle(){ setZoom(z===3?4:z===4?2:3) }
+function flash(t){ const e=$('toast'); e.textContent=t; e.style.opacity=1; clearTimeout(flash.t); flash.t=setTimeout(()=>e.style.opacity=0,1400) }
+// molette = pincement
+$('vf').addEventListener('wheel',e=>{ e.preventDefault(); setZoom(z+(e.deltaY<0?1:-1)) },{passive:false})
+// double toucher = 100 % à cet endroit / vue entière
+$('vf').addEventListener('dblclick',e=>{
+  const {w,h}=dims(), s=SCALE[z], r=$('vf').getBoundingClientRect()
+  if(z){ setZoom(0); return }
+  af={x:(e.clientX-r.left)/w, y:(e.clientY-r.top)/h}; setZoom(3)
+})
+// glisser dans la loupe = déplacer la zone (le point AF suit)
+let drag=null
+$('vf').addEventListener('pointerdown',e=>{ if(z) drag={x:e.clientX,y:e.clientY,af:{...af}} })
+addEventListener('pointermove',e=>{
+  if(drag){ const {w,h}=dims(), s=SCALE[z]
+    af={x:Math.max(0,Math.min(1,drag.af.x-(e.clientX-drag.x)/(w*s))), y:Math.max(0,Math.min(1,drag.af.y-(e.clientY-drag.y)/(h*s)))}; render() }
+  if(rd){ const dx=e.clientX-rd.x, dt=Math.max(1,e.timeStamp-rd.t), v=Math.abs(dx)/dt
+    const k=v<.25?.15:v<.8?.5:1.6               // lent : fin, rapide : grands pas
+    focus=Math.round(Math.max(0,Math.min(100,focus+dx*k*.5))); rd.vel=dx/dt; rd.x=e.clientX; rd.t=e.timeStamp; render() }
+})
+addEventListener('pointerup',()=>{ drag=null; if(rd){ let v=rd.vel*12; rd=null; (function glide(){ if(Math.abs(v)<.3) return; focus=Math.round(Math.max(0,Math.min(100,focus+v))); v*=.86; render(); requestAnimationFrame(glide) })() } })
+let rd=null
+$('ring').addEventListener('pointerdown',e=>{ rd={x:e.clientX,t:e.timeStamp,vel:0}; e.stopPropagation() })
+// touches de volume (flèches)
+addEventListener('keydown',e=>{ if(!z) return
+  if(e.key==='ArrowUp'){ focus=Math.min(100,focus+(e.repeat?4:1)); render() }
+  if(e.key==='ArrowDown'){ focus=Math.max(0,focus-(e.repeat?4:1)); render() } })
+function preset(n){
+  document.querySelectorAll('.ctl a[id]').forEach(a=>a.classList.toggle('on',a.id==='c-p'+n))
+  land=n===3; $('ph').classList.toggle('land',land)
+  if(n===0){ z=0; af={x:.59,y:.22}; focus=0 }
+  if(n===1){ z=3; af={x:.59,y:.22}; focus=30 }
+  if(n===2){ z=3; af={x:.28,y:.65}; focus=36 }
+  if(n===3){ z=3; af={x:.59,y:.22}; focus=37 }
+  render()
+}
+preset(0)
+</script>
+</body></html>

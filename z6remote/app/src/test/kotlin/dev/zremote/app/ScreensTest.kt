@@ -199,6 +199,11 @@ class ScreensTest {
         override fun setSubject(subject: AfSubject) { calls += "subject $subject" }
         override fun autofocusNow() { calls += "af-on" }
         override fun manualFocus(steps: Int) { calls += "mf $steps" }
+        override fun loupeZoom(dir: Int) { calls += "loupe zoom $dir" }
+        override fun loupeToggle(nx: Float, ny: Float) { calls += "loupe double %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
+        override fun loupePan(dx: Float, dy: Float) { calls += "loupe pan" }
+        override fun loupeFocus(steps: Int) { calls += "loupe mf $steps" }
+        override fun closeLoupe() { calls += "loupe close" }
         override fun setLook(id: String) { calls += "look $id" }
         override fun pickLookColor(nx: Float, ny: Float) { calls += "pick %.2f %.2f".format(java.util.Locale.ROOT, nx, ny) }
         override fun setLookIntensity(id: String, percent: Int) { calls += "k $id" }
@@ -744,6 +749,35 @@ class ScreensTest {
         compose.onNodeWithTag("finder-none").assertExists()
         compose.onNodeWithTag("finder-again").performScrollTo().performClick()
         assertEquals("finder restart", rec.calls.last())
+    }
+
+    /** Loupe de mise au point (maquette loupe-mise-au-point) : cran, mini-carte, bague ; loupe du téléphone si le boîtier refuse. */
+    @Test
+    fun loupeDeMiseAuPoint() {
+        val rec = Recorder()
+        var ui by mutableStateOf(connected(UiLevel.ADVANCED).copy(loupe = dev.zremote.app.ui.LoupeUi(6L),
+            space = dev.zremote.camera.LvSpace(6000, 4000, 1500, 1000, 3000, 2000)))
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onNodeWithTag("loupe-level", useUnmergedTree = true).assertTextContains("100", substring = true)
+        compose.onNodeWithTag("loupe-ring").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/loupe_boitier.png")
+        // La bague glissée vers la droite avance vers le lointain
+        compose.onNodeWithTag("loupe-ring").performTouchInput { swipeRight() }
+        assertTrue("bague : pas vers le lointain ${rec.calls}", rec.calls.any { it.startsWith("loupe mf ") && it.removePrefix("loupe mf ").toInt() > 0 })
+        compose.onNodeWithTag("loupe-level", useUnmergedTree = true).performClick()
+        assertTrue(rec.calls.toString(), "loupe zoom 1" in rec.calls)
+        compose.onNodeWithTag("loupe-map").performClick()
+        assertEquals("loupe close", rec.calls.last())
+        // Loupe du téléphone : signalée
+        ui = ui.copy(loupe = dev.zremote.app.ui.LoupeUi(6L, phone = true, cx = 0.6f, cy = 0.4f))
+        compose.waitForIdle()
+        compose.onNodeWithTag("loupe-level", useUnmergedTree = true).assertTextContains("téléphone", substring = true)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/loupe_telephone.png")
+        // Fermée : ni bague ni mini-carte
+        ui = ui.copy(loupe = null)
+        compose.waitForIdle()
+        compose.onNodeWithTag("loupe-ring").assertDoesNotExist()
+        compose.onNodeWithTag("loupe-map").assertDoesNotExist()
     }
 
     /** Essai du boîtier (maquette sonde-boitier) : choix (photos confirmées d'abord), avancement avec arrêt, résultats par groupe. */

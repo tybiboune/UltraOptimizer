@@ -67,10 +67,11 @@ class MainActivity : ComponentActivity() {
             ?.let(vm::onUsbAttached)
     }
 
-    /** Boutons de volume = déclencheur, quand un appareil est connecté. */
+    /** Boutons de volume = déclencheur, quand un appareil est connecté ; loupe ouverte : mise au point (+ loin, − près). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if ((keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) && vm.isConnected) {
-            if (event.repeatCount == 0) vm.capture()
+            if (vm.loupeOpen) vm.loupeFocus(dev.zremote.camera.Loupe.volumeSteps(keyCode == KeyEvent.KEYCODE_VOLUME_UP, event.repeatCount > 0))
+            else if (event.repeatCount == 0) vm.capture()
             return true
         }
         return super.onKeyDown(keyCode, event)

@@ -547,6 +547,44 @@ class CameraController(
         }
     }
 
+    /** Crans du zoom de visée que le boîtier accepte ([Loupe.LEVELS]) ; vide s'il n'en a pas ou ne le laisse pas changer. */
+    fun loupeLevels(): List<Long> {
+        val d = _properties.value[NikonProp.LV_ZOOM_RATIO]?.takeIf { it.writable } ?: return emptyList()
+        val s = CameraSettings.ALL.firstOrNull { it.code == NikonProp.LV_ZOOM_RATIO } ?: return emptyList()
+        return CameraSettings.options(s, d).mapNotNull { (it as? PtpValue.Num)?.value }.filter { it in Loupe.LEVELS }
+    }
+
+    /** Zoom de visée du boîtier (loupe de mise au point) ; false s'il n'en a pas ou le refuse. */
+    suspend fun setLoupe(level: Long): Boolean {
+        if (level != 0L && level !in loupeLevels()) return false
+        if (_properties.value[NikonProp.LV_ZOOM_RATIO]?.writable != true) return false
+        return try {
+            setProperty(NikonProp.LV_ZOOM_RATIO, PtpValue.Num(level)); true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Point AF placé en coordonnées du boîtier, sans autofocus (loupe : la zone agrandie suit le point, hypothèse H29).
+     * false si le boîtier ne le permet pas.
+     */
+    suspend fun moveAfPoint(x: Int, y: Int): Boolean {
+        val cam = cam()
+        if (!cam.supports(NikonOp.CHANGE_AF_AREA)) return false
+        return try {
+            try { cam.changeAfArea(x, y) } catch (e: PtpResponseException) {
+                if (e.code != dev.zremote.ptp.NikonResp.NOT_LIVE_VIEW) throw e
+                cam.startLiveView(); cam.changeAfArea(x, y)
+            }
+            true
+        } catch (e: PtpResponseException) {
+            false
+        }
+    }
+
     /** Une image de visée, prise à part du flux (mesure de netteté du point sur l'infini) ; démarre la visée si besoin. */
     suspend fun liveViewSnapshot(): LiveViewFrame {
         val cam = cam()

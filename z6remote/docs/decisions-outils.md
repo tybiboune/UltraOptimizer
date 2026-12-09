@@ -210,6 +210,23 @@ Rien n'est encore codé ; ce fichier sert de cahier des charges.
 - 12.5 **Pages séparées** : « Outils » = prise de vue et réglages prêts ; « Réglages de l'appli » = niveau,
   géolocalisation, diagnostic (avec le Bluetooth), mise à jour, à propos.
 
+## 13. Loupe de mise au point
+
+Maquette `maquettes/loupe-mise-au-point.html`. À tout moment, sans menu :
+
+- 13.1 **Écarter deux doigts** sur la visée ouvre la loupe sur le point AF ; un cran par écart (25, 50, 100, 200 %).
+  Pincer redescend jusqu'à la vue entière. **Deux touchers** : 100 % à l'endroit touché ; deux encore : vue entière.
+  Pas de double toucher quand le toucher déclenche (sinon il retarderait la prise).
+- 13.2 Zoom **du boîtier** (vrais pixels du capteur, réglage `LV_ZOOM_RATIO`). Refusé, ou en démo : l'appli agrandit
+  l'image de visée (« téléphone » sur le cran).
+- 13.3 **Glisser un doigt** dans la loupe déplace la zone agrandie ; le point AF suit, sans autofocus.
+- 13.4 **Mini-carte** (où l'on est dans le cadre) ; la toucher revient à la vue entière. Le cran se touche : 100 ⇄ 200 %.
+- 13.5 **Bague** au bas de l'image : lent = pas fins, rapide = grands pas, lancée = élan. Boîtier en AF : passé en MF à
+  la première touche de la bague, mode AF rétabli en fermant la loupe.
+- 13.6 **Touches de volume**, loupe ouverte : mise au point (+ loin, − près ; tenues : pas moyens) au lieu du
+  déclenchement.
+- 13.7 Peaking : celui des aides de visée, inchangé par la loupe. On déclenche loupe ouverte ; la loupe reste.
+
 ## À vérifier sur le Z6 III (conditionne plusieurs décisions)
 
 Chaque point a son repli prévu ; l'essai du boîtier (Réglages de l'appli › Diagnostic › Tester le boîtier, maquette
@@ -245,6 +262,8 @@ Chaque point a son repli prévu ; l'essai du boîtier (Réglages de l'appli › 
 - Obturateur électronique / mode silencieux (2.8, 9.4).
 - « Appliquer les réglages à la visée » (6.1).
 - Réduction du bruit pose longue, lisible (4.4, socle).
+- Loupe de mise au point (13) : zoom de visée du boîtier accepté par la liaison, et zone agrandie qui suit le point AF
+  quand on le déplace (H29). Repli : loupe du téléphone.
 - Envoi de la position au boîtier (12.4).
 - Qualité d'image modifiable (RAW + JPEG fine, 5.4).
 - Place libre sur la carte (0.1).

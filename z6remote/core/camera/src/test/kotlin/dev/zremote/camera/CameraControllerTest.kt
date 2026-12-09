@@ -79,6 +79,17 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `loupe - zoom de visee par crans, cran inconnu refuse`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        assertTrue(Loupe.CHECK in ctl.loupeLevels())
+        assertTrue(ctl.setLoupe(Loupe.CHECK))
+        assertEquals(PtpValue.Num(Loupe.CHECK), sim.camera.current(NikonProp.LV_ZOOM_RATIO))
+        assertFalse(ctl.setLoupe(9L))
+        assertTrue(ctl.setLoupe(0L))
+        assertEquals(PtpValue.Num(0), sim.camera.current(NikonProp.LV_ZOOM_RATIO))
+    }
+
+    @Test
     fun `changement fait sur le boitier - canal d'evenements`() = run { ctl, sim ->
         ctl.connect(); ctl.awaitConnected()
         sim.changeFromCamera(Prop.EXPOSURE_INDEX, PtpValue.Num(1600))

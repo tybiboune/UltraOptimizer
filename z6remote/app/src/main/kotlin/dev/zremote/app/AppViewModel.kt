@@ -138,6 +138,8 @@ private data class LocalUi(
     val liveViewOn: Boolean = true,
     val focus: FocusMark? = null,
     val af: AfFrame? = null,
+    val space: dev.zremote.camera.LvSpace? = null,
+    val loupe: dev.zremote.app.ui.LoupeUi? = null,
     val lastCaptureMs: Long? = null,
     val lastShot: ImageBitmap? = null,
     val lastHandle: Int? = null,
@@ -283,7 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         CameraUi(
             status = st, properties = props, shutterCode = controller.shutterCode, frame = l.frame, overlay = l.overlay,
             histogram = l.histogram?.takeIf { s.histogram }, advice = dev.zremote.camera.ExposureAdvisor.advise(l.histogram, props), assists = Assists(s.histogram, s.peaking, s.zebra, s.falseColor, s.lutOn), fps = l.fps,
-            liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
+            liveViewOn = l.liveViewOn, level = s.level, handling = s.handling, focus = l.focus, af = l.af, space = l.space, loupe = l.loupe.takeIf { st is ControllerState.Connected }, demo = session.demoActive, usb = session.link.value == Link.USB, lastCaptureMs = l.lastCaptureMs, lastShot = l.lastShot, capturing = l.capturing,
             looks = s.looks, original = l.original, lookBusy = l.lookBusy, processing = l.processing, dexp = l.dexp, lightPaint = l.lightPaint, auto = l.auto, stackRange = l.stackRange, readyBadge = l.ready, restorePreview = l.restore,
             sequence = seq, presets = presets, autoTransfer = s.autoTransfer,
             pendingTransfers = items.count { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING },
@@ -456,7 +458,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             combine(liveViewVisible, local, controller.state, screen) { visible, l, st, sc ->
                 visible && sc == Screen.CAMERA && l.liveViewOn && !l.viewAsleep && (st is ControllerState.Connected || st is ControllerState.Reconnecting)
             }.distinctUntilChanged().collectLatest { active ->
-                if (!active) { local.update { it.copy(frame = null, original = null, overlay = null, histogram = null, fps = 0.0, af = null) }; return@collectLatest }
+                if (!active) { local.update { it.copy(frame = null, original = null, overlay = null, histogram = null, fps = 0.0, af = null, space = null) }; return@collectLatest }
                 var last = 0L
                 controller.liveView().collect { f ->
                     val assists = session.settings.value.let { Assists(it.histogram, it.peaking, it.zebra, it.falseColor, it.lutOn && session.lut.value != null) }
@@ -467,7 +469,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     val inst = if (last == 0L) 0.0 else 1e9 / (now - last)
                     last = now
                     local.update {
-                        it.copy(frame = analyzed.frame, original = analyzed.original, overlay = analyzed.overlay, histogram = analyzed.histogram, af = f.af,
+                        it.copy(frame = analyzed.frame, original = analyzed.original, overlay = analyzed.overlay, histogram = analyzed.histogram, af = f.af, space = f.space ?: it.space,
                             fps = if (it.fps == 0.0) inst else it.fps * 0.85 + inst * 0.15,
                             dexp = it.dexp?.let { d -> if (dexpFrame != null) d.copy(preview = dexpFrame) else d })
                     }
@@ -615,6 +617,128 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun manualFocus(steps: Int) = launchAction(str(R.string.act_focus)) {
         if (!controller.manualFocus(steps)) _messages.tryEmit(str(if (steps > 0) R.string.mf_limit_far else R.string.mf_limit_near))
+    }
+
+    // ── Loupe de mise au point (maquette loupe-mise-au-point) ──
+    /** Loupe ouverte : les touches de volume règlent la mise au point au lieu de déclencher. */
+    val loupeOpen get() = isConnected && local.value.loupe != null
+    /** Mode AF à rétablir en fermant la loupe (boîtier passé en MF par la bague). */
+    @Volatile private var loupeServo: AfServo? = null
+    /** Centre demandé au dernier glissement (la visée suit en retard), oublié peu après le dernier. */
+    @Volatile private var loupeTarget: Pair<Int, Int>? = null
+    private var loupeTargetReset: kotlinx.coroutines.Job? = null
+    private var loupeLimitAt = 0L
+    private val loupeLevelQueue = kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val loupeMoveQueue = kotlinx.coroutines.channels.Channel<Pair<Int, Int>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val loupeStepQueue = kotlinx.coroutines.channels.Channel<Int>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+
+    init {
+        // Cran du zoom du boîtier : le dernier demandé seulement ; refusé, la loupe passe au téléphone
+        viewModelScope.launch {
+            for (level in loupeLevelQueue) {
+                if (local.value.loupe?.phone == true && level != 0L) continue
+                val ok = try { controller.setLoupe(level) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) { false }
+                if (!ok && level != 0L) local.update { s -> s.copy(loupe = s.loupe?.copy(phone = true)) }
+            }
+        }
+        viewModelScope.launch {
+            for ((x, y) in loupeMoveQueue) try { controller.moveAfPoint(x, y) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) { }
+        }
+        // Pas de la bague regroupés : un seul ordre au boîtier à la fois, la somme des pas arrivés entre-temps
+        viewModelScope.launch {
+            for (first in loupeStepQueue) {
+                var steps = first
+                while (true) steps += loupeStepQueue.tryReceive().getOrNull() ?: break
+                if (steps != 0 && local.value.loupe != null) driveLoupe(steps)
+            }
+        }
+        // Liaison perdue : la loupe se ferme (le boîtier reprend sa vue entière à la reconnexion)
+        viewModelScope.launch {
+            controller.state.collect { st -> if (st !is ControllerState.Connected && st !is ControllerState.Reconnecting) { local.update { it.copy(loupe = null) }; loupeServo = null } }
+        }
+    }
+
+    private suspend fun driveLoupe(steps: Int) {
+        try {
+            val servo = dev.zremote.camera.Focus.snapshot(controller.properties.value).servo
+            if (loupeServo == null && servo != null && servo != AfServo.MANUAL) {
+                controller.setServo(AfServo.MANUAL)
+                loupeServo = servo
+                _messages.tryEmit(str(R.string.loupe_mf))
+            }
+            if (!controller.manualFocus(steps)) {
+                val now = System.currentTimeMillis()
+                if (now - loupeLimitAt > 2_000) _messages.tryEmit(str(if (steps > 0) R.string.mf_limit_far else R.string.mf_limit_near))
+                loupeLimitAt = now
+                while (loupeStepQueue.tryReceive().isSuccess) { }   // en butée : l'élan de la bague s'arrête là
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            _messages.tryEmit(str(R.string.error_label, str(R.string.act_focus), describe(t)))
+        }
+    }
+
+    /** Ouvre ou change la loupe : l'écran d'abord, le boîtier ensuite (le dernier cran demandé). */
+    private fun showLoupe(level: Long, cx: Float? = null, cy: Float? = null) {
+        if (level == 0L) { closeLoupe(); return }
+        val af = local.value.af
+        local.update { s ->
+            val cur = s.loupe
+            val x = cx ?: cur?.cx ?: af?.cx ?: 0.5f
+            val y = cy ?: cur?.cy ?: af?.cy ?: 0.5f
+            // Démo : le simulateur n'agrandit pas sa visée, la loupe du téléphone la remplace
+            s.copy(loupe = dev.zremote.app.ui.LoupeUi(level, cur?.phone ?: session.demoActive, x, y))
+        }
+        loupeLevelQueue.trySend(level)
+    }
+
+    override fun loupeZoom(dir: Int) {
+        if (!isConnected) return
+        val cur = local.value.loupe
+        val allowed = if (cur?.phone == true || session.demoActive) dev.zremote.camera.Loupe.LEVELS
+            else controller.loupeLevels().ifEmpty { dev.zremote.camera.Loupe.LEVELS }
+        val next = dev.zremote.camera.Loupe.next(cur?.level ?: 0L, dir, allowed) ?: return
+        showLoupe(next)
+    }
+
+    override fun loupeToggle(nx: Float, ny: Float) {
+        if (!isConnected) return
+        if (local.value.loupe != null) { closeLoupe(); return }
+        // Le boîtier agrandit autour du point AF : il est d'abord posé là où l'on a touché
+        controller.lastSpace?.let { sp -> loupeMoveQueue.trySend(sp.toCamera(nx, ny)) }
+        showLoupe(dev.zremote.camera.Loupe.CHECK, nx, ny)
+    }
+
+    override fun loupePan(dx: Float, dy: Float) {
+        val l = local.value.loupe ?: return
+        if (l.phone) {
+            val s = dev.zremote.camera.Loupe.phoneScale(l.level)
+            local.update { st ->
+                st.copy(loupe = st.loupe?.let { c -> c.copy(
+                    cx = dev.zremote.camera.Loupe.clampCenter(c.cx - dx / s, s), cy = dev.zremote.camera.Loupe.clampCenter(c.cy - dy / s, s)) })
+            }
+            return
+        }
+        val sp = controller.lastSpace ?: return
+        val t = dev.zremote.camera.Loupe.pan(sp, dx, dy, loupeTarget ?: (sp.dcx to sp.dcy))
+        loupeTarget = t
+        loupeMoveQueue.trySend(t)
+        loupeTargetReset?.cancel()
+        loupeTargetReset = viewModelScope.launch { delay(800); loupeTarget = null }
+    }
+
+    override fun loupeFocus(steps: Int) {
+        if (local.value.loupe != null && steps != 0) loupeStepQueue.trySend(steps)
+    }
+
+    override fun closeLoupe() {
+        val l = local.value.loupe ?: return
+        local.update { it.copy(loupe = null) }
+        loupeTarget = null
+        while (loupeStepQueue.tryReceive().isSuccess) { }
+        if (!l.phone) loupeLevelQueue.trySend(0L)
+        loupeServo?.let { s -> loupeServo = null; launchAction(str(R.string.act_focus_settings)) { controller.setServo(s) } }
     }
 
     override fun step(code: Int, delta: Int) = launchAction(str(R.string.act_setting)) { controller.step(code, delta) }
