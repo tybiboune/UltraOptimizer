@@ -911,16 +911,19 @@ class CameraController(
      * réglage : rien n'est pris, le décompte se fait alors sur le téléphone.
      */
     suspend fun captureWithCameraTimer(delayS: Int): Long? {
-        val code = SelfTimer.cameraDelayCode(delayS) ?: return null
         val cam = cam()
         fun desc(c: Int) = _properties.value[c]
         suspend fun read(c: Int) = desc(c) ?: try { cam.propDesc(c) } catch (_: PtpResponseException) { null }
         val drive = read(Prop.STILL_CAPTURE_MODE)?.takeIf { it.writable } ?: return null
-        val timer = read(CapabilityProbe.SELF_TIMER)?.takeIf { it.writable } ?: return null
+        // 0xD063 (délai par rang, libgphoto2) ; absent (Z6 III) : 0xD06A, délai en secondes
+        val bySeconds = read(CapabilityProbe.SELF_TIMER) == null
+        val timerCode = if (bySeconds) CapabilityProbe.SELF_TIMER_DELAY else CapabilityProbe.SELF_TIMER
+        val code = (if (bySeconds) SelfTimer.cameraDelaySeconds(delayS) else SelfTimer.cameraDelayCode(delayS)) ?: return null
+        val timer = read(timerCode)?.takeIf { it.writable } ?: return null
         val selfDrive = PtpValue.Num(SelfTimer.DRIVE_SELF_TIMER)
         if (drive.allowedValues()?.contains(selfDrive) == false || timer.allowedValues()?.contains(PtpValue.Num(code)) == false) return null
         try {
-            setProperty(CapabilityProbe.SELF_TIMER, PtpValue.Num(code))
+            setProperty(timerCode, PtpValue.Num(code))
             // Une vue par décompte : les suivantes sont prises par l'appli, à 1 s d'écart
             read(CapabilityProbe.SELF_TIMER_SHOTS)?.takeIf { it.writable }?.let { s ->
                 s.allowedValues()?.filterIsInstance<PtpValue.Num>()?.minByOrNull { it.value }?.let { if (it != s.current) setProperty(CapabilityProbe.SELF_TIMER_SHOTS, it) }

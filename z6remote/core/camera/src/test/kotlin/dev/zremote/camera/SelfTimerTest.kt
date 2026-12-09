@@ -84,6 +84,9 @@ class SelfTimerTest {
         assertEquals(1L, SelfTimer.cameraDelayCode(5))
         assertEquals(3L, SelfTimer.cameraDelayCode(20))
         assertNull(SelfTimer.cameraDelayCode(3))                     // pas de 3 s sur le boîtier : décompte du téléphone
+        assertEquals(5L, SelfTimer.cameraDelaySeconds(5))            // Z6 III : 0xD06A en secondes, pas de 3 s
+        assertEquals(20L, SelfTimer.cameraDelaySeconds(20))
+        assertNull(SelfTimer.cameraDelaySeconds(3))
         assertTrue(SelfTimer.DELAYS.all { it == 3 || SelfTimer.cameraDelayCode(it) != null })
     }
 

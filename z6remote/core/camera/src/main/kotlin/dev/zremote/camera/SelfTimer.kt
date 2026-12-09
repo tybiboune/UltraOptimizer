@@ -29,6 +29,12 @@ object SelfTimer {
     /** Délai du retardateur Nikon (0xD063, d'après libgphoto2 : 2, 5, 10, 20 s) ; null si le boîtier n'a pas ce délai (3 s). */
     fun cameraDelayCode(delayS: Int): Long? = when (delayS) { 2 -> 0L; 5 -> 1L; 10 -> 2L; 20 -> 3L; else -> null }
 
+    /**
+     * Délai du retardateur en secondes (0xD06A, Z6 III : 0, 2, 5, 10, 20, 30 ; écriture et relecture confirmées par
+     * l'essai du boîtier), quand 0xD063 est absent ; null si le boîtier n'a pas ce délai.
+     */
+    fun cameraDelaySeconds(delayS: Int): Long? = delayS.toLong().takeIf { delayS in listOf(2, 5, 10, 20, 30) }
+
     /** Mise au point de la première vue : un nouvel essai si le point n'est pas trouvé (ou si l'AF échoue) ; false après deux échecs. */
     suspend fun focusTwice(target: TimerTarget): Boolean = attempt(target) || attempt(target)
 
