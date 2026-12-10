@@ -26,3 +26,8 @@
 -keep class com.google.protobuf.** { *; }
 -dontwarn com.google.mediapipe.**
 -dontwarn com.google.protobuf.**
+# LiteRT (reconnaissance du sujet touché) : classes créées ou appelées depuis le code natif (JNI : exceptions,
+# exigences de tampons, types de tenseurs) ; ses règles fournies ne couvrent que org.tensorflow.lite
+-keep class com.google.ai.edge.litert.** { *; }
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn com.google.ai.edge.litert.**
