@@ -92,14 +92,21 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
                     catch (e: SonyException) { if (e.code == -1) { fail(e); delay(1500) } else delay(500) }
                 }
             },
-            viewModelScope.launch(Dispatchers.IO) {                    // visée
-                try {
-                    val url = cam.startLiveview()
-                    cam.liveview(url, open).collect { jpeg ->
-                        val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()
-                        if (bmp != null) _ui.update { it.copy(frame = bmp) }
-                    }
-                } catch (e: CancellationException) { throw e } catch (t: Throwable) { log("visée : ${t.message}") }
+            viewModelScope.launch(Dispatchers.IO) {                    // visée : relancée tant que l'écran est ouvert
+                var told = false
+                while (isActive) {
+                    try {
+                        // L'appareil n'annonce startLiveview qu'une fois prêt (quelques secondes après la connexion)
+                        if (!cam.awaitApi("startLiveview")) { if (!told) log("visée : en attente de l'appareil"); told = true; continue }
+                        val url = cam.startLiveview()
+                        log("visée démarrée")
+                        cam.liveview(url, open).collect { jpeg ->
+                            val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()
+                            if (bmp != null) _ui.update { it.copy(frame = bmp) }
+                        }
+                    } catch (e: CancellationException) { throw e } catch (t: Throwable) { log("visée : ${t.message}") }
+                    delay(1500)
+                }
             },
         )
     }

@@ -2,6 +2,7 @@ package dev.zremote.sony
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -93,6 +94,17 @@ class SonyTest {
         val cam = SonyCamera(SonyHttp(base)).also { it.connect() }
         val frames = cam.liveview(cam.startLiveview()).toList()
         assertEquals(jpegs.map { it.toList() }, frames.map { it.toList() })
+    }
+
+    @Test
+    fun `visee attendue tant que l'appareil ne l'annonce pas`() = runBlocking {
+        apis = listOf("getEvent", "actTakePicture")
+        val cam = SonyCamera(SonyHttp(base)).also { it.connect() }
+        assertEquals(false, cam.awaitApi("startLiveview", timeoutMs = 200))
+        val wait = async { cam.awaitApi("startLiveview", timeoutMs = 5_000) }
+        apis = apis + "startLiveview"
+        cam.refresh()
+        assertTrue(wait.await())
     }
 
     @Test

@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.net.HttpURLConnection
@@ -39,6 +41,13 @@ class SonyCamera(private val rpc: SonyRpc) {
         _state.value = SonyParams.apply(r, _state.value)
         return _state.value
     }
+
+    /**
+     * Attend que l'appareil annonce [api] : juste après la connexion (passage en mode enregistrement), la liste des API
+     * se complète en quelques secondes au fil de getEvent. Faux si rien avant [timeoutMs].
+     */
+    suspend fun awaitApi(api: String, timeoutMs: Long = 20_000): Boolean =
+        withTimeoutOrNull(timeoutMs) { state.first { it.can(api) } } != null
 
     private fun need(api: String) { if (!_state.value.can(api)) throw SonyException(12, "$api indisponible dans ce mode") }
 
