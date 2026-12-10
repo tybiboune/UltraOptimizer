@@ -6,7 +6,9 @@ import kotlinx.serialization.json.JsonArray
 data class SonyParam(val current: String, val candidates: List<String>)
 
 /** Réglage géré : [key] interne, type d'événement et champs du getEvent, méthode d'écriture, valeur numérique ou texte. */
-data class SonyParamSpec(val key: String, val event: String, val current: String, val candidates: String, val setMethod: String, val numeric: Boolean = false)
+data class SonyParamSpec(val key: String, val event: String, val current: String, val candidates: String, val setMethod: String, val numeric: Boolean = false,
+    /** La valeur s'écrit dans un objet {[current]: valeur} (setContShootingMode), pas en texte seul. */
+    val wrapped: Boolean = false)
 
 /** État de l'appareil, tenu à jour par getEvent. */
 data class SonyState(
@@ -18,6 +20,8 @@ data class SonyState(
     val liveview: Boolean = false,
     val shots: List<String> = emptyList(),
     val storage: String = "",
+    /** Vues restantes sur la carte selon l'appareil (null : inconnu). */
+    val recordable: Int? = null,
 ) {
     fun can(api: String) = api in apis
     fun param(key: String) = params[key]
@@ -34,7 +38,7 @@ object SonyParams {
         SonyParamSpec("selfTimer", "selfTimer", "currentSelfTimer", "selfTimerCandidates", "setSelfTimer", numeric = true),
         SonyParamSpec("stillSize", "stillSize", "currentSize", "candidates", "setStillSize"),
         SonyParamSpec("flashMode", "flashMode", "currentFlashMode", "flashModeCandidates", "setFlashMode"),
-        SonyParamSpec("contShootingMode", "contShootingMode", "contShootingMode", "candidate", "setContShootingMode"),
+        SonyParamSpec("contShootingMode", "contShootingMode", "contShootingMode", "candidate", "setContShootingMode", wrapped = true),
     )
     val BY_KEY = SPECS.associateBy { it.key }
     const val EV = "exposureCompensation"
@@ -56,7 +60,8 @@ object SonyParams {
                 "batteryInfo" -> (o["batteryInfo"].list().firstOrNull()?.obj() ?: o).let { b ->
                     b["levelNumer"].int()?.takeIf { it >= 0 }?.let { n -> b["levelDenom"].int()?.takeIf { it > 0 }?.let { d -> s = s.copy(batteryPercent = n * 100 / d) } }
                 }
-                "storageInformation" -> s = s.copy(storage = o["storageDescription"].text() ?: o["recordTarget"].text().orEmpty())
+                "storageInformation" -> s = s.copy(storage = o["storageDescription"].text() ?: o["recordTarget"].text().orEmpty(),
+                    recordable = o["numberOfRecordableImages"].int()?.takeIf { it >= 0 })
                 EV -> {
                     val cur = o["currentExposureCompensation"].int(); val min = o["minExposureCompensation"].int(); val max = o["maxExposureCompensation"].int()
                     if (cur != null && min != null && max != null) params[EV] = SonyParam(cur.toString(), (min..max).map { it.toString() })

@@ -1253,4 +1253,5 @@
     </plurals>
     <string name="zoom_tele">Zoom: telephoto</string>
     <string name="zoom_wide">Zoom: wide angle</string>
+    <string name="sony_saved">Last camera: %1$s</string>
 </resources>

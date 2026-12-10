@@ -35,6 +35,8 @@ class SonyScreenTest {
         val calls = mutableListOf<String>()
         override fun connect(ssid: String, passphrase: String) { calls += "connect $ssid" }
         override fun back() { calls += "back" }
+        override fun reconnect() { calls += "reconnect" }
+        override fun forget() { calls += "forget" }
     }
 
     @Test
@@ -59,6 +61,24 @@ class SonyScreenTest {
         assertEquals(listOf("back"), rec.calls)
     }
 
+    /** Dernier appareil relié : reconnexion d'un appui, ou oubli ; le QR code reste possible. */
+    @Test
+    fun reconnexionAuDernierAppareil() {
+        val rec = Rec()
+        compose.setContent { ZRemoteTheme { SonyScreen(SonyUi(saved = "DIRECT-phC3:DSC-RX10M4"), rec) } }
+        compose.onNodeWithTag("sony-saved").assertTextContains("DIRECT-phC3:DSC-RX10M4", substring = true)
+        compose.onNodeWithTag("sony-reconnect").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("sony-qr").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("sony-forget").performScrollTo().performClick()
+        assertEquals(listOf("reconnect", "forget"), rec.calls)
+    }
+
+    @Test
+    fun sansAppareilRetenu() {
+        compose.setContent { ZRemoteTheme { SonyScreen(SonyUi(), Rec()) } }
+        compose.onNodeWithTag("sony-reconnect").assertDoesNotExist()
+    }
+
     @Test
     fun connexionEnCoursEtErreur() {
         val rec = Rec()
@@ -80,5 +100,16 @@ class SonyScreenTest {
         vm.qrUnavailable("pas de caméra")
         assertEquals(true, vm.ui.value.error!!.contains("(pas de caméra)"))
         assertEquals(SonyStep.IDLE, vm.ui.value.step)
+    }
+
+    @Test
+    fun appareilRetenuPuisOublie() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        app.getSharedPreferences("zremote", 0).edit().putString("sony_ssid", "DIRECT-phC3:DSC-RX10M4").commit()
+        val vm = SonyViewModel(app)
+        assertEquals("DIRECT-phC3:DSC-RX10M4", vm.ui.value.saved)
+        vm.forget()
+        assertEquals(null, vm.ui.value.saved)
+        assertEquals(null, SonyViewModel(app).ui.value.saved)
     }
 }

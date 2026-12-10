@@ -69,6 +69,9 @@ class SonyBridgeTest {
         ctl.until("balance") { (it.properties.value[Prop.WHITE_BALANCE]?.form as? dev.zremote.ptp.PropForm.Enumeration)?.values?.size == sim.wbCandidates.size }
         assertTrue(ctl.properties.value[Prop.WHITE_BALANCE]!!.writable)
         assertEquals(1L, num(ctl.properties.value[Prop.STILL_CAPTURE_MODE]!!.current))   // « Single » : vue par vue
+        // Carte : vues restantes de l'appareil (812), place estimée ; rien qui bloque une série
+        val card = ctl.storage().single()
+        assertEquals(812L, card.freeImages); assertEquals(812L * SonyPtpBridge.SHOT_BYTES, card.freeBytes); assertEquals("DSC-RX10M4", card.label)
         ctl.disconnect()
     }
 

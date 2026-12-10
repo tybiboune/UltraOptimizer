@@ -323,10 +323,15 @@ class SonyPtpBridge(
         _events.tryEmit(PtpEvent(Evt.OBJECT_ADDED, 0, listOf(handle)))
     }
 
-    private suspend fun storageInfo(): ByteArray {
-        val n = lock.withLock { shots.size }
-        // Carte « mémoire » du pont : les aperçus de la session (type RAM, lecture seule hors suppression)
-        return PtpWriter().u16(3).u16(2).u16(0).u64(512L shl 20).u64(256L shl 20).u32(n).string("Sony").string(model).toByteArray()
+    /**
+     * Carte de l'appareil vue par l'interface : vues restantes selon l'appareil (getEvent), place estimée à 10 Mo la vue
+     * (JPEG 20 Mpx). Inconnues : capacité nulle, l'interface la dit inconnue au lieu de bloquer une série.
+     */
+    private fun storageInfo(): ByteArray {
+        val left = camera.state.value.recordable
+        val bytes = (left ?: 0).toLong() * SHOT_BYTES
+        return PtpWriter().u16(4).u16(2).u16(0).u64(bytes).u64(bytes).u32(left ?: -1).string(camera.state.value.storage.ifEmpty { "Memory Card" })
+            .string(model).toByteArray()
     }
 
     // --- Visée ---
@@ -365,6 +370,8 @@ class SonyPtpBridge(
         const val SONY_VENDOR = 0x11
         /** Premier code attribué aux valeurs sans équivalent PTP. */
         const val EXTRA = 0x9000L
+        /** Taille estimée d'une vue sur la carte (JPEG 20 Mpx). */
+        const val SHOT_BYTES = 10L shl 20
 
         /** Modes d'exposition : codes PTP (M, P, A, S) ; automatismes en codes Nikon « Auto ». */
         val PROGRAMS = mapOf("Manual" to 1L, "Program Auto" to 2L, "Aperture" to 3L, "Shutter" to 4L, "Intelligent Auto" to 0x8010L)

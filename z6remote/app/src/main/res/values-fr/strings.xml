@@ -1285,4 +1285,5 @@
     </plurals>
     <string name="zoom_tele">Zoom : téléobjectif</string>
     <string name="zoom_wide">Zoom : grand-angle</string>
+    <string name="sony_saved">Dernier appareil : %1$s</string>
 </resources>

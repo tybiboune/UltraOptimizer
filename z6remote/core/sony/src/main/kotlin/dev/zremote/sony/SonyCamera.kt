@@ -94,7 +94,8 @@ class SonyCamera(private val rpc: SonyRpc) {
         val spec = SonyParams.BY_KEY[key] ?: throw SonyException(-1, "réglage inconnu : $key")
         need(spec.setMethod)
         val v = if (spec.numeric) JsonPrimitive(value.toIntOrNull() ?: throw SonyException(-1, "valeur numérique attendue")) else JsonPrimitive(value)
-        rpc.call(spec.setMethod, v)
+        // setContShootingMode attend {"contShootingMode": "Continuous"} (le RX10 IV refuse le texte seul : erreur 3)
+        rpc.call(spec.setMethod, if (spec.wrapped) kotlinx.serialization.json.JsonObject(mapOf(spec.current to v)) else v)
         refresh()
     }
 
@@ -144,7 +145,7 @@ class SonyCamera(private val rpc: SonyRpc) {
         val s = _state.value
         appendLine("--- Appareil Sony (Camera Remote API) ---")
         appendLine("Logiciel : $appName $appVersion · versions de l'API : ${versions.joinToString()}")
-        appendLine("État : ${s.status} · batterie : ${s.batteryPercent ?: "?"} % · zoom : ${s.zoom ?: "?"} · visée : ${s.liveview}")
+        appendLine("État : ${s.status} · batterie : ${s.batteryPercent ?: "?"} % · zoom : ${s.zoom ?: "?"} · visée : ${s.liveview} · getEvent $eventVersion · vues restantes : ${s.recordable ?: "?"}")
         appendLine("API disponibles (${s.apis.size}) : ${s.apis.sorted().joinToString(" ")}")
         s.params.toSortedMap().forEach { (k, p) -> appendLine("$k = ${p.current} [${p.candidates.joinToString(",")}]") }
     }

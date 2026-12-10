@@ -15,6 +15,9 @@
   (l'aperçu de chaque vue y arrive). Réglages repris : mode, ouverture, vitesse, ISO et ISO auto, correction,
   balance des blancs, mise au point, flash, cadence, batterie — modifiables quand l'appareil le permet. Zoom optique
   par les boutons T et W sur la visée. Banc de tests : le contrôleur Nikon pilote le faux RX10 IV.
+  Dernier appareil retenu : **Se reconnecter** d'un appui (mot de passe chiffré), ou **Oublier**. Cadence
+  « Continu » désormais acceptée par le RX10 IV ; vues restantes de la carte lues sur l'appareil (une série n'est plus
+  bloquée par une carte vue comme pleine).
 
 - **Sony RX10 IV** : visée attendue puis relancée automatiquement (l'appareil ne l'annonce qu'après quelques
   secondes), réglages en lecture seule affichés sans flèches, balance des blancs, flash et entraînement modifiables

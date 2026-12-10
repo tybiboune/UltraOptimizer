@@ -94,7 +94,9 @@ class Rx10Simulator(
             "setSelfTimer" -> { selfTimer = p[0].jsonPrimitive.content.toInt(); ok("0") }
             "setWhiteBalance" -> { wb = p[0].jsonPrimitive.content; ok("0") }
             "setFlashMode" -> { flash = p[0].jsonPrimitive.content; ok("0") }
-            "setContShootingMode" -> { drive = p[0].jsonPrimitive.content; ok("0") }
+            // Comme le vrai boîtier : objet {"contShootingMode": …}, le texte seul est refusé
+            "setContShootingMode" -> (p[0] as? kotlinx.serialization.json.JsonObject)?.get("contShootingMode")?.jsonPrimitive?.content
+                ?.let { drive = it; ok("0") } ?: err(3, "Illegal Argument")
             "getAvailableWhiteBalance" -> ok("""{"whiteBalanceMode":${q(wb)},"colorTemperature":-1}""",
                 wbCandidates.joinToString(",", "[", "]") { """{"whiteBalanceMode":${q(it)},"colorTemperatureRange":[]}""" })
             "getAvailableFlashMode" -> ok(q(flash), list(flashCandidates))

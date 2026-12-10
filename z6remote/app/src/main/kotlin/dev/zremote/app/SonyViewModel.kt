@@ -28,7 +28,11 @@ import java.net.URL
  * comme un boîtier PTP (SonyPtpBridge), est piloté par la même interface que les Nikon.
  */
 class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
-    private val _ui = MutableStateFlow(SonyUi())
+    /** Dernière connexion réussie : réseau (préférences) et mot de passe (chiffré, comme les clés des Nikon). */
+    private val prefs = app.getSharedPreferences("zremote", 0)
+    private val keys = WifiKeys(app)
+    private fun saved() = prefs.getString(SAVED, null)?.takeIf { it.isNotBlank() }
+    private val _ui = MutableStateFlow(SonyUi(saved = saved()))
     val ui: StateFlow<SonyUi> = _ui
     /** Écran ouvert depuis la page de connexion. */
     val open = MutableStateFlow(false)
@@ -51,6 +55,14 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
         it.copy(error = if (reason == null) app.getString(R.string.sony_qr_denied) else app.getString(R.string.sony_qr_unavailable, reason))
     }
 
+    override fun reconnect() { saved()?.let { connect(it, keys.get(it).orEmpty()) } }
+
+    override fun forget() {
+        saved()?.let(keys::remove)
+        prefs.edit().remove(SAVED).apply()
+        _ui.update { it.copy(saved = null) }
+    }
+
     override fun connect(ssid: String, passphrase: String) {
         if (_ui.value.step == SonyStep.CONNECTING) return
         _ui.update { it.copy(step = SonyStep.CONNECTING, ssid = ssid, error = null, log = emptyList()) }
@@ -67,13 +79,16 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
                 log("API : $base ($model)")
                 // Essai avant de confier l'appareil : une erreur reste affichée ici
                 val probe = SonyCamera(SonyHttp(base, open = viaNet)).also { it.connect() }
+                // Appareil joint : retenu pour la reconnexion d'un appui
+                prefs.edit().putString(SAVED, ssid).apply()
+                if (passphrase.isNotEmpty()) keys.put(ssid, passphrase)
                 val wifi = w
                 session.connectSony(_ui.value.log + probe.report().lines().filter { it.isNotBlank() }, release = { wifi.release() }) {
                     val cam = SonyCamera(SonyHttp(base, open = viaNet))
                     SonyPtpBridge(cam, fetch = { download(it, viaNet) }, frames = { cam.liveview(it, viaNet) }, model = model).also { it.connect() }
                 }
                 w = null
-                _ui.value = SonyUi()
+                _ui.value = SonyUi(saved = ssid)
                 open.value = false
             } catch (e: CancellationException) {
                 w?.release(); throw e
@@ -89,4 +104,6 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
         val c = open(URL(url)) as HttpURLConnection
         try { c.connectTimeout = 5_000; c.readTimeout = 15_000; c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
     }
+
+    private companion object { const val SAVED = "sony_ssid" }
 }

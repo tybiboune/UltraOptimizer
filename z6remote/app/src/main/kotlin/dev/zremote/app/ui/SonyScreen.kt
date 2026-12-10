@@ -40,13 +40,21 @@ enum class SonyStep { IDLE, CONNECTING }
  * Connexion d'un appareil Sony (Camera Remote API). Une fois relié, il est piloté par l'interface de prise de vue
  * commune (visée, réglages, galerie), comme un boîtier Nikon : voir SonyPtpBridge.
  */
-data class SonyUi(val step: SonyStep = SonyStep.IDLE, val ssid: String = "", val error: String? = null, val log: List<String> = emptyList())
+data class SonyUi(
+    val step: SonyStep = SonyStep.IDLE, val ssid: String = "", val error: String? = null, val log: List<String> = emptyList(),
+    /** Réseau de la dernière connexion réussie (reconnexion d'un appui), ou null. */
+    val saved: String? = null,
+)
 
 interface SonyActions {
     fun connect(ssid: String, passphrase: String) {}
     /** Texte lu dans le QR code affiché par l'appareil. */
     fun qr(text: String) {}
     fun qrUnavailable(reason: String?) {}
+    /** Reconnexion au dernier appareil relié (réseau et mot de passe retenus). */
+    fun reconnect() {}
+    /** Oublie le dernier appareil relié. */
+    fun forget() {}
     fun back() {}
 }
 
@@ -89,8 +97,17 @@ private fun SonyConnect(ui: SonyUi, actions: SonyActions, scan: () -> Unit) {
     val key: TextFieldState = rememberTextFieldState()
     val connecting = ui.step == SonyStep.CONNECTING
     ZNote(stringResource(R.string.sony_intro))
+    // Dernier appareil relié : reconnexion d'un appui, comme pour les Nikon
+    ui.saved?.let { net ->
+        ZNote(stringResource(R.string.sony_saved, net), Modifier.testTag("sony-saved"))
+        ZButtons {
+            ZButton(stringResource(R.string.saved_reconnect), actions::reconnect, Modifier.weight(1f).height(56.dp).testTag("sony-reconnect"),
+                enabled = !connecting, busy = connecting && ui.ssid == net, primary = true)
+            ZButton(stringResource(R.string.saved_forget), actions::forget, Modifier.testTag("sony-forget"), enabled = !connecting, quiet = true)
+        }
+    }
     ZNote(stringResource(R.string.sony_steps))
-    ZButton(stringResource(R.string.sony_qr_scan), scan, Modifier.fillMaxWidth().height(56.dp).testTag("sony-qr"), enabled = !connecting, primary = true)
+    ZButton(stringResource(R.string.sony_qr_scan), scan, Modifier.fillMaxWidth().height(56.dp).testTag("sony-qr"), enabled = !connecting, primary = ui.saved == null)
     ZField(stringResource(R.string.sony_ssid), ssid, { ssid = it }, Modifier.testTag("sony-ssid"))
     ZSecureField(stringResource(R.string.sony_key), key, Modifier.testTag("sony-key"))
     ZButton(stringResource(R.string.sony_connect), { actions.connect(ssid.trim(), key.text.toString()) }, Modifier.fillMaxWidth().testTag("sony-connect"),
