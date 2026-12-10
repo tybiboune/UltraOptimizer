@@ -17,6 +17,8 @@ class CrashReportActivity : Activity() {
         super.onCreate(savedInstanceState)
         val reporter = (application as ZRemoteApp).crashReporter
         val report = reporter.shareText()
+        // Montré une fois : ne revient pas à chaque lancement, quel que soit le bouton (ou le retour) choisi ensuite
+        reporter.acknowledge()
         val pad = (16 * resources.displayMetrics.density).toInt()
         val intro = TextView(this).apply {
             setText(R.string.crash_intro)
@@ -38,7 +40,6 @@ class CrashReportActivity : Activity() {
         val restart = Button(this).apply {
             setText(R.string.crash_restart)
             setOnClickListener {
-                reporter.acknowledge()
                 startActivity(Intent(this@CrashReportActivity, MainActivity::class.java))
                 finish()
             }

@@ -7,6 +7,9 @@
   masqués un instant (trajectoire prolongée), leurres et décors qui ressemblent au sujet. Banc de 25 scènes de suivi ;
   reconnaissance mesurée sur 890 objets de COCO : 96 % de bons types.
 
+- **Rapport de plantage** : l'écran de secours n'apparaît plus qu'une fois par plantage (il revenait à chaque lancement
+  tant qu'on ne touchait pas « Relancer »).
+
 - **Sony : connexion par le QR code de l'appareil**. « Scanner le QR code de l'appareil » lit le code affiché par
   Ctrl avec smartphone (caméra arrière du téléphone, décodage sur place, hors ligne) et rejoint directement son Wi-Fi ;
   la saisie du réseau et du mot de passe reste possible.

@@ -35,7 +35,8 @@ class LaunchTest {
                 val text = (a.window.decorView.rootView as android.view.ViewGroup).allTexts()
                 org.junit.Assert.assertTrue(text, "panne au démarrage" in text)
                 a.findViewById<android.view.View>(android.R.id.content)
-                // « Relancer » : le rapport est marqué comme vu
+                // Montré : marqué comme vu dès l'ouverture, même si on quitte par le retour
+                assertEquals(false, app.crashReporter.hasUnacknowledgedCrash())
                 (a.window.decorView as android.view.ViewGroup).buttons().last().performClick()
             }
         }
