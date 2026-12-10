@@ -48,6 +48,7 @@ class SonyScreenTest {
     fun connexionPuisPilotage() {
         val rec = Rec()
         compose.setContent { ZRemoteTheme { SonyScreen(SonyUi(), rec) } }
+        compose.onNodeWithTag("sony-qr").performScrollTo().assertIsEnabled()
         compose.onNodeWithTag("sony-connect").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("sony-ssid").performScrollTo().performTextInput("DIRECT-AB:DSC-RX10M4")
         compose.onNodeWithTag("sony-connect").performScrollTo().assertIsEnabled().performClick()

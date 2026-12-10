@@ -17,6 +17,7 @@ androidx-test-runner = "1.7.0"
 androidx-test-junit = "1.3.0"
 glance = "1.2.0"
 mlkit-face = "16.1.7"
+code-scanner = "16.1.0"
 mlkit-pose = "18.0.0-beta5"
 mlkit-selfie = "16.0.0-beta6"
 # 1.0.0 : les versions 1.1+ tirent en plus un moteur de LLM (litertlm), inutile ici
@@ -27,6 +28,7 @@ camerax = "1.4.2"
 [libraries]
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "code-scanner" }
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face" }
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }

@@ -29,9 +29,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import dev.zremote.app.R
 import dev.zremote.sony.SonyParams
 import dev.zremote.sony.SonyState
@@ -46,6 +50,9 @@ data class SonyUi(
 
 interface SonyActions {
     fun connect(ssid: String, passphrase: String) {}
+    /** Texte lu dans le QR code affiché par l'appareil. */
+    fun qr(text: String) {}
+    fun qrUnavailable(reason: String?) {}
     fun set(key: String, value: String) {}
     fun setEv(index: Int) {}
     fun shutter() {}
@@ -77,14 +84,23 @@ fun SonyScreen(ui: SonyUi, actions: SonyActions) {
 
 @Composable
 private fun SonyConnect(ui: SonyUi, actions: SonyActions) {
-    var ssid by rememberSaveable { mutableStateOf(ui.ssid) }
+    var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
     val key: TextFieldState = rememberTextFieldState()
+    val context = LocalContext.current
+    val connecting = ui.step == SonyStep.CONNECTING
     ZNote(stringResource(R.string.sony_intro))
     ZNote(stringResource(R.string.sony_steps))
+    // Lecteur des services Google Play : sa propre visée, aucune permission caméra pour l'application
+    ZButton(stringResource(R.string.sony_qr_scan), {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { actions.qr(it.rawValue.orEmpty()) }
+            .addOnFailureListener { actions.qrUnavailable(it.message) }
+    }, Modifier.fillMaxWidth().height(56.dp).testTag("sony-qr"), enabled = !connecting, primary = true)
     ZField(stringResource(R.string.sony_ssid), ssid, { ssid = it }, Modifier.testTag("sony-ssid"))
     ZSecureField(stringResource(R.string.sony_key), key, Modifier.testTag("sony-key"))
     ZButton(stringResource(R.string.sony_connect), { actions.connect(ssid.trim(), key.text.toString()) }, Modifier.fillMaxWidth().testTag("sony-connect"),
-        enabled = ssid.isNotBlank() && ui.step != SonyStep.CONNECTING, busy = ui.step == SonyStep.CONNECTING, primary = true)
+        enabled = ssid.isNotBlank() && !connecting, busy = connecting, primary = ssid.isNotBlank())
     ui.log.takeLast(4).forEach { ZNote(it) }
 }
 

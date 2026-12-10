@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.glance.material3)
     // Déclencheur sur visages et gestes : modèles embarqués dans l'APK (hors ligne, sans services Google)
     implementation(libs.mlkit.face)
+    implementation(libs.code.scanner)          // QR code Wi-Fi des appareils Sony (lecteur des services Google Play, sans permission caméra)
     implementation(libs.mlkit.pose)
     implementation(libs.mlkit.selfie)          // exposition multiple : détourage des personnes (bloc 6.2)
     implementation(libs.camerax.camera2)       // pinceau lumineux : la caméra frontale suit la lumière

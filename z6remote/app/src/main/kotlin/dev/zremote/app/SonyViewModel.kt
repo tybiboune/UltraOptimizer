@@ -13,6 +13,7 @@ import dev.zremote.sony.SonyCamera
 import dev.zremote.sony.SonyDiscovery
 import dev.zremote.sony.SonyException
 import dev.zremote.sony.SonyHttp
+import dev.zremote.sony.SonyQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +45,14 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
 
     private fun log(t: String) = _ui.update { it.copy(log = (it.log + t).takeLast(20)) }
     private fun fail(t: Throwable) = _ui.update { it.copy(error = (t as? SonyException)?.message ?: t.message ?: t.javaClass.simpleName, busy = false) }
+
+    override fun qr(text: String) {
+        val wifi = SonyQr.parse(text) ?: return _ui.update { it.copy(error = getApplication<Application>().getString(R.string.sony_qr_invalid)) }
+        connect(wifi.ssid, wifi.password)
+    }
+
+    override fun qrUnavailable(reason: String?) =
+        _ui.update { it.copy(error = getApplication<Application>().getString(R.string.sony_qr_unavailable, reason.orEmpty())) }
 
     override fun connect(ssid: String, passphrase: String) {
         if (_ui.value.step == SonyStep.CONNECTING) return

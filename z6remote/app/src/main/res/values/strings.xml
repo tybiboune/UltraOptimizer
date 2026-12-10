@@ -976,9 +976,12 @@
     <string name="back">Back</string>
     <string name="sony_title">Sony camera (RX10 IV)</string>
     <string name="sony_intro">Experimental: controls a Sony camera over Wi-Fi with Sony’s Camera Remote API.</string>
-    <string name="sony_steps">On the camera: MENU › Network › Ctrl w/ Smartphone, turn it on and show the QR code or the network name and password. Then enter them here.</string>
+    <string name="sony_steps">On the camera: MENU › Network › Ctrl w/ Smartphone, turn it on: it shows a QR code. Scan it, or enter the network name and password shown below it.</string>
     <string name="sony_ssid">Network name (DIRECT-…)</string>
     <string name="sony_key">Password</string>
+    <string name="sony_qr_scan">Scan the camera’s QR code</string>
+    <string name="sony_qr_invalid">This QR code is not a Sony camera’s Wi-Fi code.</string>
+    <string name="sony_qr_unavailable">QR scanner unavailable (needs Google Play services): enter the network name and password below. (%1$s)</string>
     <string name="sony_connect">Connect</string>
     <string name="sony_back">Back</string>
     <string name="sony_no_view">Live view starting…</string>

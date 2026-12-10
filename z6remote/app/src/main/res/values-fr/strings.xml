@@ -976,9 +976,12 @@
     <string name="back">Retour</string>
     <string name="sony_title">Appareil Sony (RX10 IV)</string>
     <string name="sony_intro">Expérimental : pilote un appareil Sony par Wi-Fi avec la Camera Remote API de Sony.</string>
-    <string name="sony_steps">Sur l’appareil : MENU › Réseau › Ctrl avec smartphone, active-le et affiche le nom du réseau et le mot de passe. Saisis-les ici.</string>
+    <string name="sony_steps">Sur l’appareil : MENU › Réseau › Ctrl avec smartphone, active-le : il affiche un QR code. Scanne-le, ou saisis le nom du réseau et le mot de passe affichés dessous.</string>
     <string name="sony_ssid">Nom du réseau (DIRECT-…)</string>
     <string name="sony_key">Mot de passe</string>
+    <string name="sony_qr_scan">Scanner le QR code de l’appareil</string>
+    <string name="sony_qr_invalid">Ce QR code n’est pas celui du Wi-Fi d’un appareil Sony.</string>
+    <string name="sony_qr_unavailable">Lecteur de QR code indisponible (services Google Play requis) : saisis le nom du réseau et le mot de passe ci-dessous. (%1$s)</string>
     <string name="sony_connect">Connecter</string>
     <string name="sony_back">Retour</string>
     <string name="sony_no_view">Visée en cours de démarrage…</string>
