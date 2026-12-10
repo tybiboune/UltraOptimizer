@@ -92,6 +92,8 @@ dependencies {
     implementation(libs.mlkit.selfie)          // exposition multiple : détourage des personnes (bloc 6.2)
     implementation(libs.camerax.camera2)       // pinceau lumineux : la caméra frontale suit la lumière
     implementation(libs.camerax.lifecycle)
+    implementation(libs.litert)             // reconnaissance du sujet touché (RF-DETR, CompiledModel)
+    implementation(libs.litert.gpu)
     implementation(libs.mediapipe.vision)   // doigts (V, OK, cœur) : 21 points par main
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
@@ -141,18 +143,27 @@ val fetchHandModel = tasks.register<FetchModel>("fetchHandModel") {
     outputDir = layout.buildDirectory.dir("generated/models")
 }
 
-// Reconnaissance du sujet touché pour le suivi (80 catégories COCO, quantifié int8)
-val fetchObjectModel = tasks.register<FetchModel>("fetchObjectModel") {
-    url = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite"
-    sha256 = "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb"
-    fileName = "efficientdet_lite0.tflite"
-    outputDir = layout.buildDirectory.dir("generated/models-objects")
+// Reconnaissance du sujet touché pour le suivi : RF-DETR-Nano (Apache 2.0) en LiteRT, deux graphes (GPU du téléphone),
+// version figée de litert-community/RF-DETR-Nano-LiteRT
+val rfdetrRev = "de052d53117ab26ccae6718713628ab6fe1683c5"
+val fetchObjectModelA = tasks.register<FetchModel>("fetchObjectModelA") {
+    url = "https://huggingface.co/litert-community/RF-DETR-Nano-LiteRT/resolve/$rfdetrRev/rfdetr_graphA_fp16.tflite"
+    sha256 = "de71a9c0c3fb2e1c617f3a79b2ce3541ea33b7ceb9bd5e7edd752b067efe33a1"
+    fileName = "rfdetr_graphA_fp16.tflite"
+    outputDir = layout.buildDirectory.dir("generated/models-rfdetr-a")
+}
+val fetchObjectModelB = tasks.register<FetchModel>("fetchObjectModelB") {
+    url = "https://huggingface.co/litert-community/RF-DETR-Nano-LiteRT/resolve/$rfdetrRev/rfdetr_graphB_fp16.tflite"
+    sha256 = "ced9a6b29f8196c6d66c9864a11f4fd2d7e23bb5ab2d0d83f49101f85321fc86"
+    fileName = "rfdetr_graphB_fp16.tflite"
+    outputDir = layout.buildDirectory.dir("generated/models-rfdetr-b")
 }
 
 androidComponents {
     onVariants { v ->
         v.sources.assets?.addGeneratedSourceDirectory(fetchHandModel, FetchModel::outputDir)
-        v.sources.assets?.addGeneratedSourceDirectory(fetchObjectModel, FetchModel::outputDir)
+        v.sources.assets?.addGeneratedSourceDirectory(fetchObjectModelA, FetchModel::outputDir)
+        v.sources.assets?.addGeneratedSourceDirectory(fetchObjectModelB, FetchModel::outputDir)
     }
 }
 

@@ -19,12 +19,14 @@ object SubjectGuess {
     private val ANIMALS = setOf("cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe")
     private val VEHICLES = setOf("bicycle", "car", "motorcycle", "bus", "train", "truck", "boat")
 
-    /** Score minimal d'un objet retenu. */
-    const val MIN_SCORE = .3f
+    /** Score minimal d'un objet retenu (RF-DETR, calé sur COCO val2017). */
+    const val MIN_SCORE = .15f
     /** Marge autour du cadre : un toucher sur le bord vise encore l'objet. */
     private const val MARGIN = .03f
     /** Toucher hors de tout cadre : objet le plus proche, à moins de cette distance. */
     private const val NEAR = .06f
+    /** Toucher « dans le corps » d'un cadre : à moins de cette part de la demi-largeur (et demi-hauteur) du centre. */
+    private const val INNER = .6f
 
     /** Détection de sujet correspondant à une catégorie COCO ; null : objet quelconque. */
     fun subjectOf(label: String): AfSubject? = when (label.lowercase()) {
@@ -37,26 +39,41 @@ object SubjectGuess {
     }
 
     /**
-     * Objet visé par le toucher ([nx], [ny]) : parmi les cadres qui le contiennent, le plus petit qui reste net (un chien
-     * tenu en laisse plutôt que la personne qui le tient, un cycliste plutôt que la route) ; à défaut, le plus proche.
+     * Objet visé par le toucher ([nx], [ny]), parmi les cadres nets qui le contiennent : ceux dont le toucher vise le
+     * corps plutôt que le bord (une voiture touchée en son milieu plutôt que le passager dont le cadre l'effleure), puis
+     * le plus petit (un chien tenu en laisse plutôt que la personne qui le tient) ; à défaut, le cadre le plus proche.
+     * Banc COCO val2017 (890 touchers) : 96 % de bonnes familles avec RF-DETR, contre 90 % au plus petit cadre seul.
      */
     fun pick(found: List<Detected>, nx: Float, ny: Float): Detected? {
         val sure = found.filter { it.score >= MIN_SCORE && it.area > 0f }
         val inside = sure.filter { it.contains(nx, ny, MARGIN) }
         if (inside.isNotEmpty()) {
             val best = inside.maxOf { it.score }
-            return inside.filter { it.score >= best * .6f }.minBy { it.area }
+            val net = inside.filter { it.score >= best * .6f }
+            return (net.filter { offCentre(it, nx, ny) <= INNER }.ifEmpty { net }).minBy { it.area }
         }
         return sure.filter { it.distance(nx, ny) <= NEAR }.minByOrNull { it.distance(nx, ny) }
     }
 
+    /** Écart du toucher au centre du cadre, en part de sa demi-taille (0 au centre, 1 sur le bord). */
+    private fun offCentre(d: Detected, x: Float, y: Float): Float {
+        val hw = ((d.right - d.left) / 2).coerceAtLeast(1e-6f); val hh = ((d.bottom - d.top) / 2).coerceAtLeast(1e-6f)
+        return maxOf(kotlin.math.abs(x - (d.left + d.right) / 2) / hw, kotlin.math.abs(y - (d.top + d.bottom) / 2) / hh)
+    }
+
     /**
      * Deux passes du détecteur : [crop], recadrage autour du toucher ([cropBox]), où un sujet lointain garde assez de
-     * pixels pour être reconnu (un chat de 40 px pris pour un cerf-volant sur l'image entière, reconnu dans le
-     * recadrage) ; [full], image entière, pour un sujet qui déborde du recadrage. Cadres en part de l'image entière.
+     * pixels pour être reconnu ; [full], image entière, pour un sujet qui déborde du recadrage (gardé dans le recadrage
+     * si l'image entière ne voit rien). Cadres en part de l'image entière.
      */
-    fun pick(full: List<Detected>, crop: List<Detected>, cropBox: Detected, nx: Float, ny: Float): Detected? =
-        pick(crop, nx, ny)?.takeUnless { clipped(it, cropBox) } ?: pick(full, nx, ny)
+    fun pick(full: List<Detected>, crop: List<Detected>, cropBox: Detected, nx: Float, ny: Float): Detected? {
+        val near = pick(crop, nx, ny)
+        if (near != null && !clipped(near, cropBox)) return near
+        return pick(full, nx, ny) ?: near
+    }
+
+    /** Le recadrage suffit-il (objet reconnu, entier) ? Sinon, l'image entière est à passer au détecteur. */
+    fun cropSuffices(crop: List<Detected>, cropBox: Detected, nx: Float, ny: Float) = pick(crop, nx, ny)?.let { !clipped(it, cropBox) } == true
 
     /** Cadre coupé par au moins deux bords du recadrage (hors bords de l'image) : sujet plus grand que le recadrage. */
     private fun clipped(d: Detected, c: Detected): Boolean {

@@ -21,12 +21,15 @@ mlkit-pose = "18.0.0-beta5"
 mlkit-selfie = "16.0.0-beta6"
 # 1.0.0 : les versions 1.1+ tirent en plus un moteur de LLM (litertlm), inutile ici
 mediapipe = "1.0.0"
+litert = "2.4.1"
 camerax = "1.4.2"
 
 [libraries]
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face" }
+litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
+litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
 mediapipe-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
 mlkit-pose = { module = "com.google.mlkit:pose-detection", version.ref = "mlkit-pose" }
 mlkit-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkit-selfie" }

@@ -1,5 +1,12 @@
 # Version suivante (en cours)
 
+- **Suivi du sujet touché : reconnu, et le boîtier réglé en conséquence**. En Suivi 3D ou suivi du sujet, le sujet
+  touché est reconnu sur le téléphone, hors ligne (RF-DETR-Nano, sur le GPU) : personne, animal, oiseau, véhicule,
+  avion. Le suivi prend le profil de mouvement du sujet et la **détection de sujet du boîtier** est réglée sur le type
+  reconnu (oiseau → animal, avion → véhicule si le boîtier ne les propose pas). Suivi plus sûr : sujets rapides, flous,
+  masqués un instant (trajectoire prolongée), leurres et décors qui ressemblent au sujet. Banc de 25 scènes de suivi ;
+  reconnaissance mesurée sur 890 objets de COCO : 96 % de bons types.
+
 - **Choix du boîtier dès le lancement** : en tête de l'écran de connexion, « Nikon | Sony RX10 IV ». Un toucher sur
   Sony ouvre son écran de connexion ; le même sélecteur y ramène au Nikon tant qu'aucun Sony n'est relié.
 

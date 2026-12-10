@@ -18,6 +18,7 @@ import dev.zremote.camera.nearest
 import dev.zremote.camera.rampExposure
 import dev.zremote.camera.TriggerKind
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.asCoroutineDispatcher
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -854,9 +855,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         }
     }
 
-    /** Reconnaissance des objets de la visée, chargée au premier suivi puis gardée (un seul appel à la fois). */
+    /**
+     * Reconnaissance des objets de la visée, chargée au premier suivi puis gardée ; toujours sur le même fil (contexte
+     * GPU du modèle compilé), un appel à la fois.
+     */
     private var recognizer: ObjectRecognizer? = null
-    private val recognizerLock = kotlinx.coroutines.sync.Mutex()
+    private val recognizerThread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "zremote-recognizer") }
+    private val recognizerDispatcher = recognizerThread.asCoroutineDispatcher()
 
     /**
      * Reconnaît le sujet suivi (personne, animal, oiseau, véhicule, avion) sur l'image touchée puis, si besoin, sur
@@ -869,10 +874,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         while (!vote.done) {
             val (b, p) = view.first { it.first !== seen }
             seen = b
-            val found = withContext(Dispatchers.Default) {
-                recognizerLock.withLock {
-                    runCatching { (recognizer ?: ObjectRecognizer(getApplication()).also { recognizer = it }).at(b, p.first, p.second) }
-                }
+            val found = withContext(recognizerDispatcher) {
+                runCatching { (recognizer ?: ObjectRecognizer(getApplication()).also { recognizer = it }).at(b, p.first, p.second) }
             }
             // Détecteur indisponible : le réglage du boîtier reste celui de l'utilisateur
             if (found.isFailure) return
@@ -1939,7 +1942,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun onCleared() {
         if (lpPlaceJob != null) torch(false)   // la torche ne reste pas allumée après l'appli
-        recognizer?.close(); recognizer = null
+        recognizerThread.execute { recognizer?.close(); recognizer = null }
+        recognizerThread.shutdown()
         super.onCleared()
     }
 

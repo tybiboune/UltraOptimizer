@@ -39,11 +39,21 @@ class SubjectGuessTest {
     }
 
     @Test
+    fun `le toucher au milieu d'une voiture la vise, pas le passager dont le cadre l'effleure`() {
+        // Cas d'erreur le plus fréquent du banc COCO : le plus petit cadre (passager) contient le toucher, mais sur son bord
+        val car = box("car", .9f, .20f, .40f, .50f, .30f)
+        val passenger = box("person", .8f, .42f, .38f, .10f, .22f)
+        assertEquals("car", SubjectGuess.pick(listOf(car, passenger), .45f, .58f)?.label)   // dans le cadre du passager, sur son bord
+        // Toucher au cœur du passager : c'est lui
+        assertEquals("person", SubjectGuess.pick(listOf(car, passenger), .47f, .49f)?.label)
+    }
+
+    @Test
     fun `toucher a cote d'un petit sujet, ou loin de tout`() {
         val bird = box("bird", .6f, .70f, .20f, .04f, .03f)
         assertEquals(bird, SubjectGuess.pick(listOf(bird), .78f, .22f))   // à 0,04 du cadre
         assertNull(SubjectGuess.pick(listOf(bird), .30f, .70f))
-        assertNull(SubjectGuess.pick(listOf(box("bird", .2f, .7f, .2f, .04f, .03f)), .72f, .21f))   // trop incertain
+        assertNull(SubjectGuess.pick(listOf(box("bird", .1f, .7f, .2f, .04f, .03f)), .72f, .21f))   // trop incertain
         assertNull(SubjectGuess.pick(emptyList(), .5f, .5f))
     }
 
@@ -58,6 +68,10 @@ class SubjectGuessTest {
         val cutCar = box("truck", .5f, .5f, .2f, .33f, .5f)
         val bus = box("bus", .8f, .3f, .1f, .6f, .7f)
         assertEquals("bus", SubjectGuess.pick(listOf(bus), listOf(cutCar), cropBox, .66f, .45f)?.label)
+        // Sujet coupé par le recadrage mais rien sur l'image entière : le recadrage reste la meilleure piste
+        assertEquals("truck", SubjectGuess.pick(emptyList(), listOf(cutCar), cropBox, .66f, .45f)?.label)
+        assertFalse(SubjectGuess.cropSuffices(listOf(cutCar), cropBox, .66f, .45f))
+        assertTrue(SubjectGuess.cropSuffices(listOf(cat), cropBox, .67f, .45f))
         // Rien dans le recadrage
         assertEquals("bus", SubjectGuess.pick(listOf(bus), emptyList(), cropBox, .66f, .45f)?.label)
     }

@@ -1,0 +1,8 @@
+RF-DETR-Nano (reconnaissance du sujet touché pour le suivi)
+
+Modèle : RF-DETR Nano, Copyright Roboflow, Inc., sous licence Apache 2.0
+(https://github.com/roboflow/rf-detr, https://www.apache.org/licenses/LICENSE-2.0).
+Version LiteRT en deux graphes : litert-community/RF-DETR-Nano-LiteRT (Apache 2.0), révision
+de052d53117ab26ccae6718713628ab6fe1683c5, téléchargée à la compilation (empreintes SHA-256 vérifiées).
+Moteur d'exécution : LiteRT (Google, Apache 2.0).
+Les fichiers du modèle ne sont pas modifiés.
