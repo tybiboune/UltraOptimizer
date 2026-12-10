@@ -33,6 +33,8 @@ object SonyParams {
         SonyParamSpec("focusMode", "focusMode", "currentFocusMode", "focusModeCandidates", "setFocusMode"),
         SonyParamSpec("selfTimer", "selfTimer", "currentSelfTimer", "selfTimerCandidates", "setSelfTimer", numeric = true),
         SonyParamSpec("stillSize", "stillSize", "currentSize", "candidates", "setStillSize"),
+        SonyParamSpec("flashMode", "flashMode", "currentFlashMode", "flashModeCandidates", "setFlashMode"),
+        SonyParamSpec("contShootingMode", "contShootingMode", "contShootingMode", "candidate", "setContShootingMode"),
     )
     val BY_KEY = SPECS.associateBy { it.key }
     const val EV = "exposureCompensation"
@@ -50,14 +52,18 @@ object SonyParams {
                 "zoomInformation" -> o["zoomPosition"].int()?.let { s = s.copy(zoom = it) }
                 "liveviewStatus" -> s = s.copy(liveview = o["liveviewStatus"].text() == "true")
                 "takePicture" -> s = s.copy(shots = o["takePictureUrl"].strings())
-                "batteryInfo" -> o["levelNumer"].int()?.let { n -> o["levelDenom"].int()?.takeIf { it > 0 }?.let { d -> s = s.copy(batteryPercent = n * 100 / d) } }
+                // À plat ou imbriqué (« batteryInfo »: [{levelNumer, levelDenom…}]) selon l'appareil ; -1 : niveau inconnu
+                "batteryInfo" -> (o["batteryInfo"].list().firstOrNull()?.obj() ?: o).let { b ->
+                    b["levelNumer"].int()?.takeIf { it >= 0 }?.let { n -> b["levelDenom"].int()?.takeIf { it > 0 }?.let { d -> s = s.copy(batteryPercent = n * 100 / d) } }
+                }
                 "storageInformation" -> s = s.copy(storage = o["storageDescription"].text() ?: o["recordTarget"].text().orEmpty())
                 EV -> {
                     val cur = o["currentExposureCompensation"].int(); val min = o["minExposureCompensation"].int(); val max = o["maxExposureCompensation"].int()
                     if (cur != null && min != null && max != null) params[EV] = SonyParam(cur.toString(), (min..max).map { it.toString() })
                 }
                 WB -> o["currentWhiteBalanceMode"].text()?.let { cur ->
-                    params[WB] = SonyParam(cur, o["whiteBalanceCandidates"].list().mapNotNull { it.obj()?.get("whiteBalanceMode").text() })
+                    params[WB] = SonyParam(cur, o["whiteBalanceCandidates"].list().mapNotNull { it.obj()?.get("whiteBalanceMode").text() }
+                        .ifEmpty { params[WB]?.candidates.orEmpty() })
                 }
                 else -> BY_KEY.values.firstOrNull { it.event == type }?.let { spec ->
                     o[spec.current].text()?.let { cur -> params[spec.key] = SonyParam(cur, o[spec.candidates].strings().ifEmpty { params[spec.key]?.candidates.orEmpty() }) }

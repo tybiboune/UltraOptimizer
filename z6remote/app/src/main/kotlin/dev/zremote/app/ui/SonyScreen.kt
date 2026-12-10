@@ -70,7 +70,8 @@ interface SonyActions {
 /** Réglages montrés, dans l'ordre : clé interne, intitulé. */
 private val SONY_ROWS = listOf(
     "exposureMode" to R.string.sony_exposure_mode, "fNumber" to R.string.sony_fnumber, "shutter" to R.string.sony_shutter, "iso" to R.string.sony_iso,
-    SonyParams.EV to R.string.sony_ev, "focusMode" to R.string.sony_focus, "selfTimer" to R.string.sony_timer, "shootMode" to R.string.sony_shoot_mode,
+    SonyParams.EV to R.string.sony_ev, SonyParams.WB to R.string.sony_wb, "focusMode" to R.string.sony_focus, "flashMode" to R.string.sony_flash,
+    "contShootingMode" to R.string.sony_drive, "selfTimer" to R.string.sony_timer, "shootMode" to R.string.sony_shoot_mode,
 )
 
 @Composable
@@ -133,7 +134,10 @@ private fun SonyControls(ui: SonyUi, a: SonyActions) {
     ZSection(stringResource(R.string.sony_settings)) {
         SONY_ROWS.forEach { (key, label) ->
             val p = s.param(key) ?: return@forEach
-            SonyParamRow(key, stringResource(label), p.current, p.candidates) { v -> if (key == SonyParams.EV) a.setEv(v.toInt()) else a.set(key, v) }
+            // Flèches seulement si l'appareil laisse modifier ce réglage (le RX10 IV garde ouverture et vitesse au boîtier)
+            val setter = when (key) { SonyParams.EV -> "setExposureCompensation"; SonyParams.WB -> "setWhiteBalance"; else -> SonyParams.BY_KEY[key]?.setMethod }
+            val values = if (setter != null && s.can(setter)) p.candidates else emptyList()
+            SonyParamRow(key, stringResource(label), p.current, values) { v -> if (key == SonyParams.EV) a.setEv(v.toInt()) else a.set(key, v) }
         }
     }
     ZButton(stringResource(R.string.sony_share), a::share, Modifier.fillMaxWidth().testTag("sony-share"), quiet = true)

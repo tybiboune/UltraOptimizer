@@ -33,6 +33,28 @@ class SonyCamera(private val rpc: SonyRpc) {
             kotlinx.coroutines.delay(2000)
             refresh()
         }
+        fillCandidates()
+    }
+
+    /**
+     * Valeurs permises que getEvent laisse vides (le RX10 IV, par exemple, ne les donne pas pour la balance des blancs) :
+     * demandées par getAvailable… pour chaque réglage que l'appareil laisse modifier. Un refus laisse le réglage tel quel.
+     */
+    suspend fun fillCandidates() {
+        val setters = SonyParams.SPECS.map { it.key to it.setMethod } + (SonyParams.WB to "setWhiteBalance")
+        for ((key, setter) in setters) {
+            val s = _state.value
+            if (!s.can(setter) || s.param(key)?.candidates?.isNotEmpty() == true) continue
+            val getter = "getAvailable" + setter.removePrefix("set")
+            if (!s.can(getter)) continue
+            val r = try { rpc.call(getter) } catch (e: SonyException) { if (e.code == -1) throw e else continue }
+            // Selon le réglage : [courant, [valeurs]], objets ({whiteBalanceMode}, {contShootingMode}) ou {candidate: [...]}
+            fun name(e: kotlinx.serialization.json.JsonElement?) = e.text() ?: e.obj()?.values?.firstNotNullOfOrNull { it.text() }
+            val cands = r.getOrNull(1).list().mapNotNull { name(it) }
+                .ifEmpty { r.firstNotNullOfOrNull { it.obj()?.get("candidate") }.strings() }
+            val cur = name(r.getOrNull(0)) ?: s.param(key)?.current ?: continue
+            if (cands.isNotEmpty()) _state.value = s.copy(params = s.params + (key to SonyParam(cur, cands)))
+        }
     }
 
     /** getEvent : état courant ([longPoll] vrai : attend un changement, jusqu'à ~20 s). */
@@ -53,6 +75,7 @@ class SonyCamera(private val rpc: SonyRpc) {
 
     /** Écrit un réglage de [SonyParams.SPECS] ; relit l'état ensuite. */
     suspend fun set(key: String, value: String) {
+        if (key == SonyParams.WB) return setWhiteBalance(value)
         val spec = SonyParams.BY_KEY[key] ?: throw SonyException(-1, "réglage inconnu : $key")
         need(spec.setMethod)
         val v = if (spec.numeric) JsonPrimitive(value.toIntOrNull() ?: throw SonyException(-1, "valeur numérique attendue")) else JsonPrimitive(value)
@@ -67,11 +90,19 @@ class SonyCamera(private val rpc: SonyRpc) {
         rpc.call("setWhiteBalance", JsonPrimitive(mode), JsonPrimitive(kelvin != null), JsonPrimitive(kelvin ?: -1)); refresh()
     }
 
-    /** Une vue ; rend les URL de l'aperçu (postview) renvoyées par l'appareil. */
+    /**
+     * Une vue ; rend les URL de l'aperçu (postview) renvoyées par l'appareil. Pose longue ou traitement en cours (erreur
+     * 40403) : l'appareil rend la main avant la fin, awaitTakePicture attend l'image.
+     */
     suspend fun takePicture(): List<String> {
         need("actTakePicture")
-        return rpc.call("actTakePicture").firstOrNull().strings()
+        return try { rpc.call("actTakePicture").firstOrNull().strings() } catch (e: SonyException) {
+            if (e.code != STILL_CAPTURING || !_state.value.can("awaitTakePicture")) throw e
+            rpc.call("awaitTakePicture").firstOrNull().strings()
+        }
     }
+
+    private companion object { const val STILL_CAPTURING = 40403 }
 
     suspend fun halfPress(on: Boolean) { rpc.call(if (on) "actHalfPressShutter" else "cancelHalfPressShutter") }
 

@@ -985,6 +985,9 @@
     <string name="sony_qr_hint">Vise le QR code affiché sur l’écran de l’appareil</string>
     <string name="sony_qr_close">Fermer</string>
     <string name="sony_qr_denied">Accès à la caméra refusé : saisis le nom du réseau et le mot de passe ci-dessous.</string>
+    <string name="sony_wb">Balance des blancs</string>
+    <string name="sony_flash">Flash</string>
+    <string name="sony_drive">Entraînement</string>
     <string name="sony_connect">Connecter</string>
     <string name="sony_back">Retour</string>
     <string name="sony_no_view">Visée en cours de démarrage…</string>

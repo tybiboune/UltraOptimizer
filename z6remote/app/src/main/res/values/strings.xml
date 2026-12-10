@@ -985,6 +985,9 @@
     <string name="sony_qr_hint">Point the phone at the QR code on the camera’s screen</string>
     <string name="sony_qr_close">Close</string>
     <string name="sony_qr_denied">Camera permission refused: enter the network name and password below.</string>
+    <string name="sony_wb">White balance</string>
+    <string name="sony_flash">Flash</string>
+    <string name="sony_drive">Drive</string>
     <string name="sony_connect">Connect</string>
     <string name="sony_back">Back</string>
     <string name="sony_no_view">Live view starting…</string>
