@@ -78,7 +78,8 @@ class SonyBridgeTest {
     @Test fun `reglages ecrits sur l'appareil, lecture seule refusee`() = runBlocking {
         val ctl = connected()
         ctl.setProperty(Prop.EXPOSURE_INDEX, PtpValue.Num(400)); assertEquals("400", sim.iso)
-        assertEquals(0L, num(ctl.properties.value[NikonProp.ISO_AUTO]!!.current))
+        // ISO auto coupé : annoncé par DevicePropChanged, relu par le contrôleur sans attendre l'écriture
+        ctl.until("iso auto") { num(it.properties.value[NikonProp.ISO_AUTO]?.current) == 0L }
         ctl.setProperty(NikonProp.ISO_AUTO, PtpValue.Num(1)); assertEquals("AUTO", sim.iso)
         ctl.setProperty(NikonProp.ISO_AUTO, PtpValue.Num(0)); assertEquals("400", sim.iso)        // dernière ISO chiffrée rétablie
         ctl.setProperty(Prop.EXPOSURE_BIAS_COMPENSATION, PtpValue.Num(667)); assertEquals(2, sim.ev)
@@ -98,7 +99,7 @@ class SonyBridgeTest {
         sim.iso = "800"; sim.ev = -3
         ctl.until("iso") { num(it.properties.value[Prop.EXPOSURE_INDEX]?.current) == 800L }
         ctl.until("ev") { num(it.properties.value[Prop.EXPOSURE_BIAS_COMPENSATION]?.current) == -1000L }
-        assertEquals(0L, num(ctl.properties.value[NikonProp.ISO_AUTO]!!.current))
+        ctl.until("iso auto") { num(it.properties.value[NikonProp.ISO_AUTO]?.current) == 0L }
         ctl.disconnect()
     }
 
