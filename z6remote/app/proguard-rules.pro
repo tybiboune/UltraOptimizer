@@ -31,3 +31,7 @@
 -keep class com.google.ai.edge.litert.** { *; }
 -keep class org.tensorflow.lite.** { *; }
 -dontwarn com.google.ai.edge.litert.**
+# ML Kit (QR code Sony, visages, poses, détourage) : registres de composants instanciés par réflexion depuis le
+# manifeste ; sans leur constructeur, BarcodeScanning.getClient() & co. reçoivent un composant nul et plantent
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keep class com.google.mlkit.vision.barcode.bundled.internal.** { *; }

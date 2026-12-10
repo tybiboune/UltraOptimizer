@@ -7,6 +7,9 @@
   masqués un instant (trajectoire prolongée), leurres et décors qui ressemblent au sujet. Banc de 25 scènes de suivi ;
   reconnaissance mesurée sur 890 objets de COCO : 96 % de bons types.
 
+- **Version publiée : ML Kit réparé** (lecture du QR code Sony, visages, poses, détourage des personnes) : l'optimiseur
+  de la version publiée retirait des classes que ML Kit crée lui-même ; l'appli plantait dès l'ouverture du lecteur.
+
 - **Rapport de plantage** : l'écran de secours n'apparaît plus qu'une fois par plantage (il revenait à chaque lancement
   tant qu'on ne touchait pas « Relancer »).
 

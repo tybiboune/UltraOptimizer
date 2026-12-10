@@ -46,7 +46,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Téléphones ARM seulement : les bibliothèques natives x86 (émulateurs) pèseraient ~100 Mo de plus
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // -Pzremote.abis=x86_64 : même build release pour un émulateur (vérification avant livraison)
+            ndk { abiFilters += (findProperty("zremote.abis") as String?)?.split(",") ?: listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
 
