@@ -51,7 +51,8 @@ class SubjectTrackerDemoTest {
             t += dt
             val f = frame(t, focus, speed)
             val hit = tracker.update(luma(if (blur) listOf(-.25, 0.0, .25).map { frame(t + it * dt, focus, speed) } else listOf(f)))
-            if (hit == null) { lost++; continue }
+            // Position prolongée sur la trajectoire (sujet non reconnu) : comptée comme perdue, pas comme une fausse cible
+            if (hit == null || hit.predicted) { lost++; continue }
             if (hypot((hit.nx * 640 - f.ballX).toDouble(), (hit.ny * 426 - f.ballY).toDouble()) > f.ballRadius * 1.6) off++
         }
         return lost to off

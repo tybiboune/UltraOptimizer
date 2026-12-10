@@ -3,7 +3,6 @@ package dev.zremote.camera
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SubjectTrackerTest {
@@ -34,6 +33,7 @@ class SubjectTrackerTest {
         val t = SubjectTracker()
         assertTrue(t.start(frame(80, 50), .5f, 50f / h))
         assertNotNull(t.update(frame(82, 50)))
-        assertNull(t.update(frame(null, null)))
+        val gone = t.update(frame(null, null))
+        assertTrue(gone == null || gone.predicted, "$gone")
     }
 }

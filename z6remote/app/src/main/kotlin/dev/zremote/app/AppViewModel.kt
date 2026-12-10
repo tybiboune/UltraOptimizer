@@ -801,7 +801,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val id = System.nanoTime()
         local.update { it.copy(focus = FocusMark(nx, ny, FocusState.TRACKING, id)) }
         trackJob = viewModelScope.launch {
-            val tracker = dev.zremote.camera.SubjectTracker()
+            // Profil de mouvement (véhicule, avion, oiseau…) d'après la détection de sujet choisie sur le boîtier
+            val tracker = dev.zremote.camera.SubjectTracker(
+                dev.zremote.camera.TrackProfile.of(dev.zremote.camera.Focus.snapshot(controller.properties.value).subject))
             var src = lastLive ?: return@launch
             val first = withContext(Dispatchers.Default) { LookImaging.luma(src) }
             if (first == null || !tracker.start(first, nx, ny)) { local.update { if (it.focus?.id == id) it.copy(focus = null) else it }; return@launch }
@@ -831,6 +833,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                         if (lostAt == 0L) lostAt = now else if (now - lostAt > 1_500) { lost = true; break }
                         continue
                     }
+                    // Sujet masqué (hit.predicted) : le collimateur suit sa trajectoire prolongée
                     lostAt = 0L
                     target.value = hit.nx to hit.ny
                     local.update { if (it.focus?.id == id) it.copy(focus = FocusMark(hit.nx, hit.ny, FocusState.TRACKING, id)) else it }
