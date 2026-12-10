@@ -115,6 +115,7 @@ footer button{background:none;border:1px solid var(--line);color:var(--ink);bord
 .lang button.on{background:var(--hl);color:#000}
 .lang button:focus-visible{outline:2px solid var(--hl);outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.screen{touch-action:none;-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
@@ -171,11 +172,11 @@ const D=JSON.parse(document.getElementById('data').textContent);
 const G=D.glossary||{};
 const S={
 fr:{h1:"Les menus du Z6 III, expliqués",fw:"Firmware 2.00",nav:"naviguez comme sur l'appareil",count:(a,b)=>a+" rubriques et "+b+" valeurs expliquées",ph:"Rechercher un réglage (ex. rafale, silencieux, oiseaux)",search:"Rechercher un réglage",crumbs:"Chemin",screen:"Écran de menu simulé",pad:"Multi-sélecteur",up:"Haut",down:"Bas",left:"Gauche",right:"Droite",back:"Retour (MENU)",help:"Aide",
-hint:'<span class="kb">Clavier : <kbd>↑</kbd><kbd>↓</kbd> choisir, <kbd>→</kbd> ou <kbd>Entrée</kbd> ouvrir/valider, <kbd>←</kbd> ou <kbd>Échap</kbd> revenir, <kbd>/</kbd> rechercher. </span>Souris ou doigt : touchez une ligne pour la lire, touchez-la encore pour l\'ouvrir. Un point orange signale une nouveauté du firmware 2.00.',
+hint:'<span class="kb">Clavier : <kbd>↑</kbd><kbd>↓</kbd> choisir, <kbd>→</kbd> ou <kbd>Entrée</kbd> ouvrir/valider, <kbd>←</kbd> ou <kbd>Échap</kbd> revenir, <kbd>/</kbd> rechercher. </span>Souris ou doigt : touchez une ligne pour la lire, touchez-la encore pour l\'ouvrir. Sur l\'écran, glissez le doigt vers le haut ou le bas pour parcourir, vers la gauche pour ouvrir, vers la droite pour revenir ; sur les icônes, pour changer de menu. Un point orange signale une nouveauté du firmware 2.00.',
 foot:"Interface inspirée du menu du Z6 III — guide non officiel. Intitulés et valeurs par défaut d'après le Manuel de référence Nikon du Z6III (firmware « C » 2.00) ; explications rédigées pour ce guide.",reset:"Remettre les valeurs par défaut",resetDone:"Valeurs par défaut rétablies",action:"Rubrique d’action : rien à choisir dans ce guide",
 what:"Ce que ça fait",vals:"Valeurs possibles",kids:"Sous-rubriques",ex:"Exemple concret",tip:"Pour débuter",warn:"⚠ Attention / à éviter",tabKids:"Rubriques de ce menu",def:"par défaut",defL:"Par défaut : ",nv:"Non vérifié : ",nvS:"non vérifié",src:"Source : ",man:"Manuel de référence Nikon",none:"Aucun réglage ne correspond.",q1:"« ",q2:" »",sep:" : "},
 en:{h1:"Z6 III menus, explained",fw:"Firmware 2.00",nav:"navigate just like on the camera",count:(a,b)=>a+" menu items and "+b+" values explained",ph:"Search a setting (e.g. burst, silent, birds)",search:"Search a setting",crumbs:"Path",screen:"Simulated menu screen",pad:"Multi selector",up:"Up",down:"Down",left:"Left",right:"Right",back:"Back (MENU)",help:"Help",
-hint:'<span class="kb">Keyboard: <kbd>↑</kbd><kbd>↓</kbd> choose, <kbd>→</kbd> or <kbd>Enter</kbd> open/confirm, <kbd>←</kbd> or <kbd>Esc</kbd> go back, <kbd>/</kbd> search. </span>Mouse or finger: tap a row to read it, tap it again to open it. An orange dot marks something new in firmware 2.00.',
+hint:'<span class="kb">Keyboard: <kbd>↑</kbd><kbd>↓</kbd> choose, <kbd>→</kbd> or <kbd>Enter</kbd> open/confirm, <kbd>←</kbd> or <kbd>Esc</kbd> go back, <kbd>/</kbd> search. </span>Mouse or finger: tap a row to read it, tap it again to open it. On the screen, swipe up or down to browse, left to open, right to go back; on the icons, to change menus. An orange dot marks something new in firmware 2.00.',
 foot:"Interface inspired by the Z6 III menu — unofficial guide. Menu labels and default values from the Nikon Z6III Reference Guide (“C” firmware 2.00); explanations written for this guide.",reset:"Restore default values",resetDone:"Default values restored",action:"Action item: nothing to choose in this guide",
 what:"What it does",vals:"Possible values",kids:"Sub-items",ex:"Real-life example",tip:"For beginners",warn:"⚠ Watch out / avoid",tabKids:"Items in this menu",def:"default",defL:"Default: ",nv:"Unverified: ",nvS:"unverified",src:"Source: ",man:"Nikon Reference Guide",none:"No setting matches.",q1:"“",q2:"”",sep:": "}};
 const ICON={
@@ -315,6 +316,21 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('rows').addEventListener('click',e=>{const r=e.target.closest('.row[data-i]');if(!r)return;const i=+r.dataset.i;inTabs=false;const l=L();if(l.i===i)enter();else l.i=i;render()});
 $('rows').addEventListener('wheel',e=>{e.preventDefault();move(e.deltaY>0?1:-1);render()},{passive:false});
 $('crumbs').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;inTabs=false;while(stack.length>+b.dataset.d+1)stack.pop();render()});
+// glisser au doigt sur l'écran simulé : haut/bas parcourt la liste (ou les menus sur les icônes), gauche ouvre, droite revient
+(()=>{const scr=$('scr');let sx=0,sy=0,ly=0,act=null,onTabs=false,swallow=0;
+ const rh=()=>{const r=$('rows').querySelector('.row');return Math.max(18,r?r.getBoundingClientRect().height:30)};
+ const step=d=>{if(onTabs){const n=D.tabs.length;openTab((tab+d+n)%n,0);inTabs=false}else move(d);render()};
+ scr.addEventListener('touchstart',e=>{if(e.touches.length!==1){act=null;return}const t=e.touches[0];sx=t.clientX;sy=ly=t.clientY;act='?';onTabs=!!e.target.closest('#tabs')},{passive:true});
+ scr.addEventListener('touchmove',e=>{if(!act)return;const t=e.touches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(act==='?'){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;act=Math.abs(dy)>=Math.abs(dx)?'v':'h'}
+  e.preventDefault();
+  if(act==='v'){const h=onTabs?rh()*1.5:rh();while(ly-t.clientY>=h){ly-=h;step(1)}while(t.clientY-ly>=h){ly+=h;step(-1)}}},{passive:false});
+ scr.addEventListener('touchend',e=>{if(!act||act==='?'){act=null;return}const t=e.changedTouches[0],dx=t.clientX-sx;
+  if(act==='h'&&Math.abs(dx)>=40)key(dx<0?'right':'left');act=null;swallow=Date.now()},{passive:true});
+ scr.addEventListener('touchcancel',()=>{act=null},{passive:true});
+ // pas de « toucher » parasite à la fin d'un glissement
+ scr.addEventListener('click',e=>{if(Date.now()-swallow<400){e.stopPropagation();e.preventDefault()}},true);
+})();
 const byK={};all.forEach(n=>byK[n.k]=n);
 $('ex').addEventListener('click',e=>{const b=e.target.closest('button[data-go]');if(!b)return;const n=byK[b.dataset.go];if(n)goTo(n)});
 $('reset').addEventListener('click',()=>{vals={};save();render();toast(T('resetDone'))});

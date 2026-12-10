@@ -7,6 +7,9 @@
   masqués un instant (trajectoire prolongée), leurres et décors qui ressemblent au sujet. Banc de 25 scènes de suivi ;
   reconnaissance mesurée sur 890 objets de COCO : 96 % de bons types.
 
+- **Guide des menus : navigation au doigt**. Sur l'écran simulé du boîtier, glisser vers le haut ou le bas parcourt
+  la liste (ou les menus sur la colonne d'icônes), vers la gauche ouvre la ligne, vers la droite revient en arrière.
+
 - **Sony RX10 IV** : visée attendue puis relancée automatiquement (l'appareil ne l'annonce qu'après quelques
   secondes), réglages en lecture seule affichés sans flèches, balance des blancs, flash et entraînement modifiables
   (valeurs lues sur l'appareil), batterie lue dans les deux formats Sony, pose longue terminée par awaitTakePicture.
