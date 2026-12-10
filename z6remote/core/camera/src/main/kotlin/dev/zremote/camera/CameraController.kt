@@ -1098,6 +1098,17 @@ class CameraController(
     /** Recharge le miroir des propriétés (après une restauration de configuration). */
     internal suspend fun setPropertyRefresh() = loadProperties(cam())
 
+    /** Zoom optique motorisé offert (appareil Sony par le pont). */
+    fun canZoom(): Boolean = camera?.supports(dev.zremote.ptp.BridgeOp.ZOOM) == true
+
+    /** Zoom optique d'un cran ([tele] : vers le téléobjectif) ; faux si l'appareil ne l'offre pas. */
+    suspend fun zoom(tele: Boolean): Boolean {
+        val cam = cam()
+        if (!cam.supports(dev.zremote.ptp.BridgeOp.ZOOM)) return false
+        cam.client.call(dev.zremote.ptp.BridgeOp.ZOOM, if (tele) 1 else 0)
+        return true
+    }
+
     /** Accès direct aux opérations du boîtier pour les automatismes du module (empilement de mises au point…). */
     internal fun cameraOrThrow(): NikonCamera = cam()
 

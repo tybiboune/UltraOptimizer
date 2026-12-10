@@ -10,6 +10,12 @@
 - **Guide des menus : navigation au doigt**. Sur l'écran simulé du boîtier, glisser vers le haut ou le bas parcourt
   la liste (ou les menus sur la colonne d'icônes), vers la gauche ouvre la ligne, vers la droite revient en arrière.
 
+- **Sony : même interface de prise de vue que les Nikon**. Une fois relié (QR code ou saisie), l'appareil Sony est
+  présenté comme un boîtier : visée plein écran, lecture et réglettes de l'exposition, menu rapide, séries, galerie
+  (l'aperçu de chaque vue y arrive). Réglages repris : mode, ouverture, vitesse, ISO et ISO auto, correction,
+  balance des blancs, mise au point, flash, cadence, batterie — modifiables quand l'appareil le permet. Zoom optique
+  par les boutons T et W sur la visée. Banc de tests : le contrôleur Nikon pilote le faux RX10 IV.
+
 - **Sony RX10 IV** : visée attendue puis relancée automatiquement (l'appareil ne l'annonce qu'après quelques
   secondes), réglages en lecture seule affichés sans flèches, balance des blancs, flash et entraînement modifiables
   (valeurs lues sur l'appareil), batterie lue dans les deux formats Sony, pose longue terminée par awaitTakePicture.

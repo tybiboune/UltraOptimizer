@@ -100,7 +100,7 @@ private fun App(vm: AppViewModel, sony: SonyViewModel) {
     val sonyOpen by sony.open.collectAsStateWithLifecycle()
     if (sonyOpen) {
         val sonyUi by sony.ui.collectAsStateWithLifecycle()
-        androidx.activity.compose.BackHandler { if (sonyUi.step == dev.zremote.app.ui.SonyStep.READY) sony.disconnect() else sony.back() }
+        androidx.activity.compose.BackHandler { sony.back() }
         dev.zremote.app.ui.SonyScreen(sonyUi, sony)
         return
     }

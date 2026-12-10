@@ -294,6 +294,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             diagnostic = fin.first, ble = fin.second, control = fin.third, geotag = s.geotag,
             electronicShutter = s.electronicShutter, timerLeft = l.timerLeft, viewAsleep = l.viewAsleep,
             sceneEv = l.histogram?.let { dev.zremote.camera.BracketSetup.sceneEv(it) }, stackPreview = l.stackPreview, isoTest = l.isoTest,
+            opticalZoom = st is ControllerState.Connected && controller.canZoom(),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CameraUi())
 
@@ -692,6 +693,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
             s.copy(loupe = dev.zremote.app.ui.LoupeUi(level, cur?.phone ?: session.demoActive, x, y))
         }
         loupeLevelQueue.trySend(level)
+    }
+
+    override fun opticalZoom(tele: Boolean) {
+        if (!isConnected) return
+        viewModelScope.launch { runCatching { controller.zoom(tele) }.onFailure { _messages.tryEmit(it.message ?: it.javaClass.simpleName) } }
     }
 
     override fun loupeZoom(dir: Int) {
@@ -3486,7 +3492,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     runCatching { session.probes.all(info.model, info.serialNumber) }.getOrDefault(emptyList()) to
                         runCatching { session.probes.declined(info.model, info.serialNumber) }.getOrDefault(false)
                 }
-                val offer = dev.zremote.camera.ProbeOffer.decide(info.model, info.deviceVersion, l.name, records, declined)
+                // L'essai du boîtier sonde des réglages Nikon : sans objet pour un appareil Sony (pont)
+                val offer = if (info.vendorExtensionId == dev.zremote.sony.SonyPtpBridge.SONY_VENDOR) null
+                    else dev.zremote.camera.ProbeOffer.decide(info.model, info.deviceVersion, l.name, records, declined)
                 diagnostic.update { it.copy(camModel = info.model, camFirmware = info.deviceVersion, probe = it.probe.copy(results = records.associateBy { r -> r.link }, link = l.name, offer = offer, choosing = false)) }
 
             }

@@ -218,3 +218,9 @@ object PtpNames {
 
     private fun label(t: Map<Int, String>, code: Int) = t[code]?.let { "$it(0x%04X)".format(code) } ?: "0x%04X".format(code)
 }
+
+/** Opérations propres aux ponts vers d'autres protocoles (appareils Sony) : hors des plages PTP et Nikon utilisées. */
+object BridgeOp {
+    /** Zoom optique d'un cran ; paramètre 1 : téléobjectif, 0 : grand-angle. */
+    const val ZOOM = 0x9F01
+}

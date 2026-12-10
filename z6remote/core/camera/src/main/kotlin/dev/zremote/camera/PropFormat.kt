@@ -27,7 +27,7 @@ object PropFormat {
         else -> PtpNames.prop(code)
     }
 
-    private val programModes = mapOf(1L to "M", 2L to "P", 3L to "A", 4L to "S")
+    private val programModes = mapOf(1L to "M", 2L to "P", 3L to "A", 4L to "S", 0x8010L to "AUTO")
     private val whiteBalances = mapOf(
         1L to "wb.manual", 2L to "wb.auto", 3L to "wb.measure", 4L to "wb.daylight", 5L to "wb.fluorescent",
         6L to "wb.tungsten", 7L to "wb.flash", 0x8010L to "wb.cloudy", 0x8011L to "wb.shade",

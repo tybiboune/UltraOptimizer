@@ -203,6 +203,12 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                             if (!bare) DemoHint(ui)
                             if (!landscape && !bare) RotateHint()
                         }
+                        // Zoom optique motorisé (appareil Sony) : téléobjectif en haut, grand-angle en bas, au bord de l'image
+                        if (ui.opticalZoom && !bare) Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).alpha(quiet),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BarButton("T", stringResource(R.string.zoom_tele), false, Modifier.testTag("zoom-tele")) { actions.opticalZoom(true) }
+                            BarButton("W", stringResource(R.string.zoom_wide), false, Modifier.testTag("zoom-wide")) { actions.opticalZoom(false) }
+                        }
                         // Bas de l'image : menu rapide en voile ; lecture et réglette quand elles n'ont pas de place dessous
                         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 48.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)) {

@@ -146,6 +146,7 @@ class ScreensTest {
         override fun capture() { calls += "capture" }
         override fun capture(autofocus: Boolean) { calls += if (autofocus) "capture" else "capture sans af" }
         override fun startBurst() { calls += "burst" }
+        override fun opticalZoom(tele: Boolean) { calls += "zoom $tele" }
         override fun restoreConfig() { calls += "restore pick" }
         override fun openFinder(on: Boolean) { calls += "finder open $on" }
         override fun finderPick(target: String) { calls += "finder pick $target" }
@@ -413,6 +414,23 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Avancé").performClick()   // niveaux en cellules, comme le menu
         assertEquals(listOf("capture", "scene portrait", "level ADVANCED"), rec.calls)
+    }
+
+    /** Appareil Sony par le pont : réglages qu'il offre (ouverture, vitesse, mode en lecture seule), zoom optique T/W. */
+    @Test
+    fun cameraSonyZoom() {
+        val rec = Recorder()
+        val sony = setOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_INDEX, NikonProp.ISO_AUTO,
+            Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, Prop.FLASH_MODE, Prop.STILL_CAPTURE_MODE, Prop.BATTERY_LEVEL)
+        val readOnly = setOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.FOCUS_MODE)
+        val ui = connected(UiLevel.ADVANCED).copy(properties = props.filterKeys { it in sony }.mapValues { (c, d) -> if (c in readOnly) d.copy(writable = false) else d },
+            opticalZoom = true)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, rec) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_sony.png")
+        compose.onNodeWithTag("zoom-tele").performClick()
+        compose.onNodeWithTag("zoom-wide").performClick()
+        compose.onNodeWithContentDescription("Déclencher").performClick()
+        assertEquals(listOf("zoom true", "zoom false", "capture"), rec.calls)
     }
 
     @Test

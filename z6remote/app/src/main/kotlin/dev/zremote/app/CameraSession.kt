@@ -176,7 +176,7 @@ class CameraSession(private val app: Application) {
      */
     fun autoConnect(): Boolean {
         val s = settings.value
-        if (demo != null || usbDevice != null || s.routerMode || s.ssid.isBlank()) return false
+        if (demo != null || usbDevice != null || sony != null || s.routerMode || s.ssid.isBlank()) return false
         val st = controller.state.value
         if (st !is ControllerState.Idle && st !is ControllerState.Failed) return false
         if (wifi.existing(s.ssid, s.host.trim().ifEmpty { "192.168.1.1" }) == null) return false
@@ -365,6 +365,7 @@ class CameraSession(private val app: Application) {
         scope.launch {
             try {
                 demo?.close()
+                dropSony()
                 demo = PtpIpSimulator(FakeCamera(model = "Z6III (demo)", initialImages = 6, renderer = BitmapRenderer(), bodyPriority = true, vendorCodesOp = true))
                 usbDevice = null; link.value = Link.DEMO
                 controller.connect()
@@ -397,6 +398,7 @@ class CameraSession(private val app: Application) {
         if (!usb.requestPermission(device)) return false
         controller.disconnect()
         wifi.release()
+        dropSony()
         demo?.close(); demo = null
         usbDevice = device
         link.value = Link.USB
@@ -412,7 +414,29 @@ class CameraSession(private val app: Application) {
         link.value = Link.WIFI
     }
 
+    // --- Appareil Sony (Camera Remote API), présenté comme un boîtier par SonyPtpBridge ---
+
+    private class SonyLink(val release: () -> Unit, val open: suspend () -> PtpTransport)
+    @Volatile private var sony: SonyLink? = null
+
+    /**
+     * Pilote un appareil Sony déjà joint en Wi-Fi : [open] fournit le pont (à chaque reconnexion), [release] rend le
+     * réseau ; [notes] (étapes de connexion, rapport de l'appareil) ouvrent le journal de connexion.
+     */
+    fun connectSony(notes: List<String>, release: () -> Unit, open: suspend () -> PtpTransport) {
+        demo?.close(); demo = null
+        usbDevice = null; link.value = Link.WIFI
+        dropSony()
+        connectLog.value = emptyList()
+        notes.forEach(::log)
+        sony = SonyLink(release, open)
+        controller.connect()
+    }
+
+    private fun dropSony() { sony?.release?.invoke(); sony = null }
+
     private suspend fun openClient(): PtpTransport {
+        sony?.let { return it.open() }
         usbDevice?.let { d ->
             val client = PtpUsbClient(usb.open(d), readTimeoutMs = 10_000)
             client.connect()
@@ -552,6 +576,7 @@ class CameraSession(private val app: Application) {
 
     fun connect(ssid: String, host: String, pass: String, routerMode: Boolean = false) {
         demo?.close(); demo = null
+        dropSony()
         usbDevice = null; link.value = Link.WIFI
         val net = ssid.trim()
         // Clé vide : celle retenue pour ce boîtier (reconnexion d'un appui)
@@ -577,6 +602,7 @@ class CameraSession(private val app: Application) {
         extras.value = emptyList()
         controller.disconnect()
         wifi.release()
+        dropSony()
         demo?.close()
         demo = null
         usbDevice = null

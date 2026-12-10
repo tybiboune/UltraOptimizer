@@ -273,6 +273,8 @@ data class CameraUi(
     val lutName: String? = null,
     val diagnostic: DiagnosticUi = DiagnosticUi(),
     val ble: BleUi = BleUi(),
+    /** Zoom optique motorisé du boîtier (appareil Sony) : boutons T/W sur la visée. */
+    val opticalZoom: Boolean = false,
 ) {
     val connected get() = status is ControllerState.Connected
     val sequenceRunning get() = sequence is SequenceStatus.Running
@@ -595,6 +597,8 @@ interface CameraActions {
     // Loupe de mise au point (maquette loupe-mise-au-point)
     /** Pincement : un cran de plus ([dir] > 0) ou de moins ; ouvre la loupe sur le point AF, la ferme à la vue entière. */
     fun loupeZoom(dir: Int) {}
+    /** Zoom optique d'un cran ([tele] : téléobjectif). */
+    fun opticalZoom(tele: Boolean) {}
     /** Double toucher : loupe à 100 % sur ce point (0..1 de l'image entière), ou retour à la vue entière. */
     fun loupeToggle(nx: Float, ny: Float) {}
     /** Glisser dans la loupe : la zone agrandie suit le doigt ([dx], [dy] : fraction de la zone affichée). */

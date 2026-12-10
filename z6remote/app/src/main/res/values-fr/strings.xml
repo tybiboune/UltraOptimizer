@@ -975,7 +975,7 @@
     <string name="app_settings">Réglages de l\'appli</string>
     <string name="back">Retour</string>
     <string name="sony_title">Appareil Sony (RX10 IV)</string>
-    <string name="sony_intro">Expérimental : pilote un appareil Sony par Wi-Fi avec la Camera Remote API de Sony.</string>
+    <string name="sony_intro">Expérimental : pilote un appareil Sony par Wi-Fi (Camera Remote API de Sony), avec la même interface de prise de vue que les Nikon et les réglages que l’appareil permet.</string>
     <string name="sony_steps">Sur l’appareil : MENU › Réseau › Ctrl avec smartphone, active-le : il affiche un QR code. Scanne-le, ou saisis le nom du réseau et le mot de passe affichés dessous.</string>
     <string name="sony_ssid">Nom du réseau (DIRECT-…)</string>
     <string name="sony_key">Mot de passe</string>
@@ -985,26 +985,8 @@
     <string name="sony_qr_hint">Vise le QR code affiché sur l’écran de l’appareil</string>
     <string name="sony_qr_close">Fermer</string>
     <string name="sony_qr_denied">Accès à la caméra refusé : saisis le nom du réseau et le mot de passe ci-dessous.</string>
-    <string name="sony_wb">Balance des blancs</string>
-    <string name="sony_flash">Flash</string>
-    <string name="sony_drive">Entraînement</string>
     <string name="sony_connect">Connecter</string>
     <string name="sony_back">Retour</string>
-    <string name="sony_no_view">Visée en cours de démarrage…</string>
-    <string name="sony_status">Appareil : %1$s · batterie %2$s %% · vues %3$d</string>
-    <string name="sony_shutter_button">Déclencher</string>
-    <string name="sony_zoom_out">Zoom −</string>
-    <string name="sony_zoom_in">Zoom +</string>
-    <string name="sony_settings">Réglages</string>
-    <string name="sony_share">Partager le rapport de l’appareil</string>
-    <string name="sony_exposure_mode">Mode</string>
-    <string name="sony_fnumber">Ouverture</string>
-    <string name="sony_shutter">Vitesse</string>
-    <string name="sony_iso">ISO</string>
-    <string name="sony_ev">Correction d’expo (pas)</string>
-    <string name="sony_focus">Mode de mise au point</string>
-    <string name="sony_timer">Retardateur (s)</string>
-    <string name="sony_shoot_mode">Mode de prise de vue</string>
     <string name="brand_nikon">Nikon</string>
     <string name="brand_nikon_sub">Z6 III · série Z</string>
     <string name="connect_sony">Sony RX10 IV</string>
@@ -1301,4 +1283,6 @@
         <item quantity="many">%1$d vues</item>
         <item quantity="other">%1$d vues</item>
     </plurals>
+    <string name="zoom_tele">Zoom : téléobjectif</string>
+    <string name="zoom_wide">Zoom : grand-angle</string>
 </resources>

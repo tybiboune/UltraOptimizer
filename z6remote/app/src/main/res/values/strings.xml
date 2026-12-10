@@ -975,7 +975,7 @@
     <string name="app_settings">App settings</string>
     <string name="back">Back</string>
     <string name="sony_title">Sony camera (RX10 IV)</string>
-    <string name="sony_intro">Experimental: controls a Sony camera over Wi-Fi with Sony’s Camera Remote API.</string>
+    <string name="sony_intro">Experimental: controls a Sony camera over Wi-Fi (Sony’s Camera Remote API), with the same shooting screen as the Nikons and the settings the camera allows.</string>
     <string name="sony_steps">On the camera: MENU › Network › Ctrl w/ Smartphone, turn it on: it shows a QR code. Scan it, or enter the network name and password shown below it.</string>
     <string name="sony_ssid">Network name (DIRECT-…)</string>
     <string name="sony_key">Password</string>
@@ -985,26 +985,8 @@
     <string name="sony_qr_hint">Point the phone at the QR code on the camera’s screen</string>
     <string name="sony_qr_close">Close</string>
     <string name="sony_qr_denied">Camera permission refused: enter the network name and password below.</string>
-    <string name="sony_wb">White balance</string>
-    <string name="sony_flash">Flash</string>
-    <string name="sony_drive">Drive</string>
     <string name="sony_connect">Connect</string>
     <string name="sony_back">Back</string>
-    <string name="sony_no_view">Live view starting…</string>
-    <string name="sony_status">Camera: %1$s · battery %2$s %% · shots %3$d</string>
-    <string name="sony_shutter_button">Take a picture</string>
-    <string name="sony_zoom_out">Zoom −</string>
-    <string name="sony_zoom_in">Zoom +</string>
-    <string name="sony_settings">Settings</string>
-    <string name="sony_share">Share the camera report</string>
-    <string name="sony_exposure_mode">Mode</string>
-    <string name="sony_fnumber">Aperture</string>
-    <string name="sony_shutter">Shutter speed</string>
-    <string name="sony_iso">ISO</string>
-    <string name="sony_ev">Exposure comp. (steps)</string>
-    <string name="sony_focus">Focus mode</string>
-    <string name="sony_timer">Self-timer (s)</string>
-    <string name="sony_shoot_mode">Shooting mode</string>
     <string name="brand_nikon">Nikon</string>
     <string name="brand_nikon_sub">Z6 III · Z series</string>
     <string name="connect_sony">Sony RX10 IV</string>
@@ -1269,4 +1251,6 @@
         <item quantity="one">%1$d shot</item>
         <item quantity="other">%1$d shots</item>
     </plurals>
+    <string name="zoom_tele">Zoom: telephoto</string>
+    <string name="zoom_wide">Zoom: wide angle</string>
 </resources>
