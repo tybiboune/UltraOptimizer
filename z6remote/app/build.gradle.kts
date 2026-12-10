@@ -56,8 +56,8 @@ android {
     // Langues de l'application uniquement : pas d'interface mixte (bibliothèques traduites dans 80 langues)
     androidResources {
         localeFilters += listOf("en", "fr")
-        // Modèle MediaPipe lu en mémoire projetée : il doit rester non compressé dans l'APK
-        noCompress += listOf("task")
+        // Modèles MediaPipe lus en mémoire projetée : ils doivent rester non compressés dans l'APK
+        noCompress += listOf("task", "tflite")
     }
 
     buildFeatures {
@@ -141,8 +141,19 @@ val fetchHandModel = tasks.register<FetchModel>("fetchHandModel") {
     outputDir = layout.buildDirectory.dir("generated/models")
 }
 
+// Reconnaissance du sujet touché pour le suivi (80 catégories COCO, quantifié int8)
+val fetchObjectModel = tasks.register<FetchModel>("fetchObjectModel") {
+    url = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite"
+    sha256 = "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb"
+    fileName = "efficientdet_lite0.tflite"
+    outputDir = layout.buildDirectory.dir("generated/models-objects")
+}
+
 androidComponents {
-    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(fetchHandModel, FetchModel::outputDir) }
+    onVariants { v ->
+        v.sources.assets?.addGeneratedSourceDirectory(fetchHandModel, FetchModel::outputDir)
+        v.sources.assets?.addGeneratedSourceDirectory(fetchObjectModel, FetchModel::outputDir)
+    }
 }
 
 tasks.withType<Test>().configureEach {

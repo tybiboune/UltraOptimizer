@@ -85,7 +85,10 @@ enum class TrackProfile(
  *  - **leurres** : quand un autre candidat ressemble autant (deux visages, deux voitures), l'apparence n'est plus
  *    apprise et la trajectoire pèse davantage (à la DaSiamRPN).
  */
-class SubjectTracker(val profile: TrackProfile = TrackProfile.GENERIC) {
+class SubjectTracker(profile: TrackProfile = TrackProfile.GENERIC) {
+    /** Profil de mouvement ; peut changer en cours de suivi, quand le type du sujet est reconnu. */
+    @Volatile var profile: TrackProfile = profile
+
     /**
      * [score] : écart au sujet (0 = identique, [LOST] = perdu). [predicted] : sujet masqué, position prolongée sur sa
      * trajectoire. [size] : rayon du motif, en part de la largeur.

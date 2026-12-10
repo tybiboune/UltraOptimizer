@@ -801,13 +801,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
         val id = System.nanoTime()
         local.update { it.copy(focus = FocusMark(nx, ny, FocusState.TRACKING, id)) }
         trackJob = viewModelScope.launch {
-            // Profil de mouvement (véhicule, avion, oiseau…) d'après la détection de sujet choisie sur le boîtier
+            // Profil de mouvement d'après la détection de sujet du boîtier, en attendant que le sujet touché soit reconnu
             val tracker = dev.zremote.camera.SubjectTracker(
                 dev.zremote.camera.TrackProfile.of(dev.zremote.camera.Focus.snapshot(controller.properties.value).subject))
             var src = lastLive ?: return@launch
             val first = withContext(Dispatchers.Default) { LookImaging.luma(src) }
             if (first == null || !tracker.start(first, nx, ny)) { local.update { if (it.focus?.id == id) it.copy(focus = null) else it }; return@launch }
             val target = MutableStateFlow(nx to ny)
+            // Dernière image vue et position du sujet sur celle-ci : de quoi reconnaître ce qui est suivi
+            val view = MutableStateFlow(src to (nx to ny))
+            val recognize = launch { recognizeSubject(tracker, view) }
             // Le boîtier refait le point sur la position suivie
             val focuser = launch {
                 while (true) {
@@ -836,10 +839,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                     // Sujet masqué (hit.predicted) : le collimateur suit sa trajectoire prolongée
                     lostAt = 0L
                     target.value = hit.nx to hit.ny
+                    if (!hit.predicted) view.value = b to (hit.nx to hit.ny)
                     local.update { if (it.focus?.id == id) it.copy(focus = FocusMark(hit.nx, hit.ny, FocusState.TRACKING, id)) else it }
                 }
             } finally {
-                focuser.cancel()
+                focuser.cancel(); recognize.cancel()
                 local.update { if (it.focus?.id == id) it.copy(focus = if (lost) it.focus.copy(state = FocusState.FAILED) else null) else it }
             }
             if (lost) {
@@ -848,6 +852,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
                 local.update { if (it.focus?.id == id) it.copy(focus = null) else it }
             }
         }
+    }
+
+    /** Reconnaissance des objets de la visée, chargée au premier suivi puis gardée (un seul appel à la fois). */
+    private var recognizer: ObjectRecognizer? = null
+    private val recognizerLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Reconnaît le sujet suivi (personne, animal, oiseau, véhicule, avion) sur l'image touchée puis, si besoin, sur
+     * quelques images suivantes à sa position ; une fois le type retenu, règle le profil de mouvement du suivi et force
+     * la détection de sujet correspondante sur le boîtier.
+     */
+    private suspend fun recognizeSubject(tracker: dev.zremote.camera.SubjectTracker, view: StateFlow<Pair<Bitmap, Pair<Float, Float>>>) {
+        val vote = dev.zremote.camera.SubjectGuess.Vote()
+        var seen: Bitmap? = null
+        while (!vote.done) {
+            val (b, p) = view.first { it.first !== seen }
+            seen = b
+            val found = withContext(Dispatchers.Default) {
+                recognizerLock.withLock {
+                    runCatching { (recognizer ?: ObjectRecognizer(getApplication()).also { recognizer = it }).at(b, p.first, p.second) }
+                }
+            }
+            // Détecteur indisponible : le réglage du boîtier reste celui de l'utilisateur
+            if (found.isFailure) return
+            vote.add(found.getOrNull())
+            if (!vote.done) delay(400)
+        }
+        val kind = vote.decided ?: return
+        tracker.profile = dev.zremote.camera.TrackProfile.of(kind)
+        val d = controller.properties.value[dev.zremote.ptp.NikonProp.AF_SUBJECT_DETECTION] ?: return
+        val want = dev.zremote.camera.SubjectGuess.applicable(kind, dev.zremote.camera.Focus.subjectOptions(d)) ?: return
+        if (dev.zremote.camera.Focus.subject(d.current) == want) return
+        try {
+            controller.setSubject(want)
+            _messages.tryEmit(str(R.string.track_subject_set, dev.zremote.camera.Focus.subjectLabel(want)))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
 
     /** Dernière image de visée (originale), pour la pipette de la couleur partielle. */
@@ -1899,6 +1939,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), CameraActions, Gal
 
     override fun onCleared() {
         if (lpPlaceJob != null) torch(false)   // la torche ne reste pas allumée après l'appli
+        recognizer?.close(); recognizer = null
         super.onCleared()
     }
 
