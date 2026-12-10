@@ -33,9 +33,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import dev.zremote.sony.SonyQr
 import dev.zremote.app.R
 import dev.zremote.sony.SonyParams
 import dev.zremote.sony.SonyState
@@ -71,32 +75,41 @@ private val SONY_ROWS = listOf(
 
 @Composable
 fun SonyScreen(ui: SonyUi, actions: SonyActions) {
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scanning = true else actions.qrUnavailable(null)
+    }
+    val scan = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
+        else ask.launch(Manifest.permission.CAMERA)
+    }
+    if (scanning && ui.step == SonyStep.IDLE) {
+        BackHandler { scanning = false }
+        QrScanner(stringResource(R.string.sony_qr_hint), stringResource(R.string.sony_qr_invalid), accept = { SonyQr.parse(it) != null },
+            onCode = { scanning = false; actions.qr(it) }, onClose = { scanning = false },
+            onUnavailable = { scanning = false; actions.qrUnavailable(it ?: "?") })
+        return
+    }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(stringResource(R.string.sony_title), style = MaterialTheme.typography.titleLarge)
         // Retour au Nikon d'un toucher tant qu'aucun Sony n'est relié
         if (ui.step != SonyStep.READY) CameraBrandSwitch(sony = true, onNikon = actions::back, onSony = {}, enabled = ui.step != SonyStep.CONNECTING)
-        if (ui.step == SonyStep.READY) SonyControls(ui, actions) else SonyConnect(ui, actions)
+        if (ui.step == SonyStep.READY) SonyControls(ui, actions) else SonyConnect(ui, actions, scan)
         ui.error?.let { ZNote(it, Modifier.testTag("sony-error"), error = true) }
         ZButton(stringResource(R.string.sony_back), { if (ui.step == SonyStep.READY) actions.disconnect() else actions.back() }, Modifier.fillMaxWidth().testTag("sony-back"), quiet = true)
     }
 }
 
 @Composable
-private fun SonyConnect(ui: SonyUi, actions: SonyActions) {
+private fun SonyConnect(ui: SonyUi, actions: SonyActions, scan: () -> Unit) {
     var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
     val key: TextFieldState = rememberTextFieldState()
-    val context = LocalContext.current
     val connecting = ui.step == SonyStep.CONNECTING
     ZNote(stringResource(R.string.sony_intro))
     ZNote(stringResource(R.string.sony_steps))
-    // Lecteur des services Google Play : sa propre visée, aucune permission caméra pour l'application
-    ZButton(stringResource(R.string.sony_qr_scan), {
-        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-        GmsBarcodeScanning.getClient(context, options).startScan()
-            .addOnSuccessListener { actions.qr(it.rawValue.orEmpty()) }
-            .addOnFailureListener { actions.qrUnavailable(it.message) }
-    }, Modifier.fillMaxWidth().height(56.dp).testTag("sony-qr"), enabled = !connecting, primary = true)
+    ZButton(stringResource(R.string.sony_qr_scan), scan, Modifier.fillMaxWidth().height(56.dp).testTag("sony-qr"), enabled = !connecting, primary = true)
     ZField(stringResource(R.string.sony_ssid), ssid, { ssid = it }, Modifier.testTag("sony-ssid"))
     ZSecureField(stringResource(R.string.sony_key), key, Modifier.testTag("sony-key"))
     ZButton(stringResource(R.string.sony_connect), { actions.connect(ssid.trim(), key.text.toString()) }, Modifier.fillMaxWidth().testTag("sony-connect"),

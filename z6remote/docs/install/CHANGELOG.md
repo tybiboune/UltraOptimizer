@@ -8,7 +8,7 @@
   reconnaissance mesurée sur 890 objets de COCO : 96 % de bons types.
 
 - **Sony : connexion par le QR code de l'appareil**. « Scanner le QR code de l'appareil » lit le code affiché par
-  Ctrl avec smartphone (lecteur des services Google Play, sans permission caméra) et rejoint directement son Wi-Fi ;
+  Ctrl avec smartphone (caméra arrière du téléphone, décodage sur place, hors ligne) et rejoint directement son Wi-Fi ;
   la saisie du réseau et du mot de passe reste possible.
 
 - **Choix du boîtier dès le lancement** : en tête de l'écran de connexion, « Nikon | Sony RX10 IV ». Un toucher sur

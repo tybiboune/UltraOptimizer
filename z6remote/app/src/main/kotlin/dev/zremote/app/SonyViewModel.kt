@@ -51,8 +51,11 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
         connect(wifi.ssid, wifi.password)
     }
 
-    override fun qrUnavailable(reason: String?) =
-        _ui.update { it.copy(error = getApplication<Application>().getString(R.string.sony_qr_unavailable, reason.orEmpty())) }
+    /** [reason] null : accès à la caméra refusé. */
+    override fun qrUnavailable(reason: String?) = _ui.update {
+        val app = getApplication<Application>()
+        it.copy(error = if (reason == null) app.getString(R.string.sony_qr_denied) else app.getString(R.string.sony_qr_unavailable, reason))
+    }
 
     override fun connect(ssid: String, passphrase: String) {
         if (_ui.value.step == SonyStep.CONNECTING) return

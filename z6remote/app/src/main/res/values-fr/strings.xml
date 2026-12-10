@@ -981,7 +981,10 @@
     <string name="sony_key">Mot de passe</string>
     <string name="sony_qr_scan">Scanner le QR code de l’appareil</string>
     <string name="sony_qr_invalid">Ce QR code n’est pas celui du Wi-Fi d’un appareil Sony.</string>
-    <string name="sony_qr_unavailable">Lecteur de QR code indisponible (services Google Play requis) : saisis le nom du réseau et le mot de passe ci-dessous. (%1$s)</string>
+    <string name="sony_qr_unavailable">Lecteur de QR code indisponible (%1$s) : saisis le nom du réseau et le mot de passe ci-dessous.</string>
+    <string name="sony_qr_hint">Vise le QR code affiché sur l’écran de l’appareil</string>
+    <string name="sony_qr_close">Fermer</string>
+    <string name="sony_qr_denied">Accès à la caméra refusé : saisis le nom du réseau et le mot de passe ci-dessous.</string>
     <string name="sony_connect">Connecter</string>
     <string name="sony_back">Retour</string>
     <string name="sony_no_view">Visée en cours de démarrage…</string>
