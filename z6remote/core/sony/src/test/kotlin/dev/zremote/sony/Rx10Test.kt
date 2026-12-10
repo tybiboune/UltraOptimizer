@@ -37,7 +37,8 @@ class Rx10Test {
         assertEquals("1/30", s.param("shutter")!!.current); assertEquals("AF-S", s.param("focusMode")!!.current)
         assertEquals("Memory Card", s.storage)
         assertTrue("startRecMode()" !in sim.calls)                              // déjà en mode enregistrement
-        assertTrue(sim.versions.all { it == "1.0" })
+        // getEvent en 1.2 (batterie, entraînement), le reste en 1.0
+        sim.calls.zip(sim.versions).forEach { (c, v) -> assertEquals(if (c.startsWith("getEvent")) "1.2" else "1.0", v, c) }
     }
 
     @Test fun `valeurs permises completees par getAvailable pour les reglages modifiables`() {
@@ -48,6 +49,29 @@ class Rx10Test {
         // Lecture seule sur ce boîtier : pas de requête inutile, valeurs permises vides
         assertTrue(sim.calls.none { it.startsWith("getAvailableFNumber") || it.startsWith("getAvailableShutterSpeed") || it.startsWith("getAvailableExposureMode") })
         assertTrue(s.param("fNumber")!!.candidates.isEmpty())
+    }
+
+    @Test fun `getEvent 1_2 refuse - repli en 1_0, entrainement lu par getAvailable`() = runBlocking {
+        sim.eventVersions = listOf("1.0")
+        val cam = camera(); repeat(2) { cam.refresh() }
+        val s = cam.state.value
+        assertNull(s.batteryPercent)                                            // la 1.0 ne donne pas la batterie
+        assertEquals("Single", s.param("contShootingMode")!!.current); assertEquals(sim.driveCandidates, s.param("contShootingMode")!!.candidates)
+        assertEquals(sim.wbCandidates, s.param(SonyParams.WB)!!.candidates)
+        val ev = sim.calls.zip(sim.versions).filter { it.first.startsWith("getEvent") }.map { it.second }
+        assertEquals(listOf("1.2") + List(ev.size - 1) { "1.0" }, ev)        // une seule tentative en 1.2
+    }
+
+    @Test fun `API d'ecriture annoncees apres la mise en route - valeurs permises demandees ensuite, une fois`() = runBlocking {
+        sim.lateApis = setOf("setWhiteBalance", "getAvailableWhiteBalance", "setContShootingMode", "getAvailableContShootingMode")
+        val cam = camera()
+        assertTrue(cam.state.value.param(SonyParams.WB)!!.candidates.isEmpty())
+        assertTrue(sim.calls.none { it.startsWith("getAvailableWhiteBalance") })
+        repeat(4) { cam.refresh() }
+        assertEquals(sim.wbCandidates, cam.state.value.param(SonyParams.WB)!!.candidates)
+        assertEquals(sim.driveCandidates, cam.state.value.param("contShootingMode")!!.candidates)
+        assertEquals(1, sim.calls.count { it.startsWith("getAvailableWhiteBalance") })
+        assertEquals(1, sim.calls.count { it.startsWith("getAvailableContShootingMode") })
     }
 
     @Test fun `les valeurs permises survivent aux getEvent suivants`() = runBlocking {

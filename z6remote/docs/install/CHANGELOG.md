@@ -14,6 +14,8 @@
   secondes), réglages en lecture seule affichés sans flèches, balance des blancs, flash et entraînement modifiables
   (valeurs lues sur l'appareil), batterie lue dans les deux formats Sony, pose longue terminée par awaitTakePicture.
   Banc de tests : un faux RX10 IV qui reproduit le rapport d'un vrai boîtier (55 API, erreurs, flux de visée).
+  Écran Sony lisible (libellés des réglages auparavant noirs sur fond noir) ; batterie et entraînement lus par getEvent 1.2
+  (repli en 1.0) ; valeurs permises de la balance des blancs et de l'entraînement demandées dès que l'appareil les annonce.
 
 - **Version publiée : ML Kit réparé** (lecture du QR code Sony, visages, poses, détourage des personnes) : l'optimiseur
   de la version publiée retirait des classes que ML Kit crée lui-même ; l'appli plantait dès l'ouverture du lecteur.

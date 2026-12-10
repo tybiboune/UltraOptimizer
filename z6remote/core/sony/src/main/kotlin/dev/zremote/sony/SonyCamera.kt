@@ -44,10 +44,11 @@ class SonyCamera(private val rpc: SonyRpc) {
         val setters = SonyParams.SPECS.map { it.key to it.setMethod } + (SonyParams.WB to "setWhiteBalance")
         for ((key, setter) in setters) {
             val s = _state.value
-            if (!s.can(setter) || s.param(key)?.candidates?.isNotEmpty() == true) continue
+            if (key in asked || !s.can(setter) || s.param(key)?.candidates?.isNotEmpty() == true) continue
             val getter = "getAvailable" + setter.removePrefix("set")
             if (!s.can(getter)) continue
-            val r = try { rpc.call(getter) } catch (e: SonyException) { if (e.code == -1) throw e else continue }
+            asked += key
+            val r = try { rpc.call(getter) } catch (e: SonyException) { if (e.code == -1) { asked -= key; throw e } else continue }
             // Selon le réglage : [courant, [valeurs]], objets ({whiteBalanceMode}, {contShootingMode}) ou {candidate: [...]}
             fun name(e: kotlinx.serialization.json.JsonElement?) = e.text() ?: e.obj()?.values?.firstNotNullOfOrNull { it.text() }
             val cands = r.getOrNull(1).list().mapNotNull { name(it) }
@@ -59,10 +60,24 @@ class SonyCamera(private val rpc: SonyRpc) {
 
     /** getEvent : état courant ([longPoll] vrai : attend un changement, jusqu'à ~20 s). */
     suspend fun refresh(longPoll: Boolean = false): SonyState {
-        val r = rpc.call("getEvent", JsonPrimitive(longPoll))
+        val r = try { rpc.call("getEvent", JsonPrimitive(longPoll), version = eventVersion) }
+        catch (e: SonyException) {
+            if (e.code !in VERSION_REFUSED || eventVersion == "1.0") throw e
+            eventVersion = "1.0"
+            rpc.call("getEvent", JsonPrimitive(longPoll), version = eventVersion)
+        }
         _state.value = SonyParams.apply(r, _state.value)
+        // Les API d'écriture arrivent parfois après la connexion (mise en route) : valeurs permises demandées dès qu'elles paraissent
+        fillCandidates()
         return _state.value
     }
+
+    /** getEvent 1.2 donne batterie et entraînement, absents de la 1.0 sur le RX10 IV ; 1.0 si l'appareil refuse la 1.2. */
+    private var eventVersion = "1.2"
+    /** Réglages dont les valeurs permises ont déjà été demandées (une seule requête getAvailable… par réglage). */
+    private val asked = mutableSetOf<String>()
+    /** Version refusée : erreur générale (1), méthode inconnue dans cette version (12), version non prise en charge (14). */
+    private val VERSION_REFUSED = setOf(1, 12, 14)
 
     /**
      * Attend que l'appareil annonce [api] : juste après la connexion (passage en mode enregistrement), la liste des API

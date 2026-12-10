@@ -25,6 +25,10 @@ class Rx10Simulator(
     var frames: List<ByteArray> = listOf(byteArrayOf(-1, -40, 1, 2, -1, -39), byteArrayOf(-1, -40, 3, 4, 5, -1, -39)),
     /** Flux de visée coupé au milieu d'une image. */
     var truncateLiveview: Boolean = false,
+    /** Versions de getEvent acceptées ; batterie et entraînement n'apparaissent qu'à partir de la 1.2 (comme sur le vrai boîtier). */
+    var eventVersions: List<String> = listOf("1.0", "1.1", "1.2"),
+    /** API annoncées seulement après la mise en route (le vrai boîtier complète sa liste au fil des getEvent). */
+    var lateApis: Set<String> = emptySet(),
 ) {
     val calls = mutableListOf<String>()
     var versions = mutableListOf<String>()
@@ -48,7 +52,7 @@ class Rx10Simulator(
         "getSupportedWhiteBalance", "getTemporarilyUnavailableApiList", "getWhiteBalance", "setContShootingMode", "setExposureCompensation",
         "setFlashMode", "setIsoSpeedRate", "setSelfTimer", "setWhiteBalance", "startLiveview", "startMovieRec", "stopLiveview", "stopMovieRec")
 
-    private fun available() = if (events > warmup) apis else apis - "startLiveview"
+    private fun available() = if (events > warmup) apis else apis - "startLiveview" - lateApis
     private fun q(s: String) = "\"$s\""
     private fun list(l: List<String>) = l.joinToString(",", "[", "]") { q(it) }
 
@@ -59,7 +63,8 @@ class Rx10Simulator(
             val params = req["params"]!!.jsonArray
             versions += req["version"]!!.jsonPrimitive.content
             calls += method + params.joinToString(",", "(", ")") { (it as? JsonPrimitive)?.content ?: it.toString() }
-            val body = answer(method, params)
+            val version = req["version"]!!.jsonPrimitive.content
+            val body = if (method == "getEvent" && version !in eventVersions) err(14, "Unsupported Version") else answer(method, params, version)
             val bytes = body.toByteArray()
             ex.sendResponseHeaders(200, bytes.size.toLong()); ex.responseBody.use { it.write(bytes) }
         }
@@ -78,12 +83,12 @@ class Rx10Simulator(
     private fun ok(vararg r: String) = """{"result":[${r.joinToString(",")}],"id":1}"""
     private fun err(code: Int, text: String) = """{"error":[$code,"$text"],"id":1}"""
 
-    private fun answer(method: String, p: JsonArray): String {
+    private fun answer(method: String, p: JsonArray, version: String): String {
         if (method != "getEvent" && method != "getVersions" && method !in available()) return err(if (method in apis) 40401 else 12, "No Such Method")
         return when (method) {
             "getVersions" -> ok(list(listOf("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8")))
             "getApplicationInfo" -> ok(q("Smart Remote Control __SAK__"), q("2.1.7"))
-            "getEvent" -> { events++; event() }
+            "getEvent" -> { events++; event(version >= "1.2") }
             "setIsoSpeedRate" -> p[0].jsonPrimitive.content.let { if (it in isoCandidates) { iso = it; ok("0") } else err(3, "Illegal Argument") }
             "setExposureCompensation" -> p[0].jsonPrimitive.content.toInt().let { if (it in -9..9) { ev = it; ok("0") } else err(3, "Illegal Argument") }
             "setSelfTimer" -> { selfTimer = p[0].jsonPrimitive.content.toInt(); ok("0") }
@@ -102,9 +107,9 @@ class Rx10Simulator(
         }
     }
 
-    /** getEvent version 1.0 : tableau positionnel, des null pour ce qui n'a pas changé, certaines entrées en tableaux. */
-    private fun event(): String {
-        val bat = when (battery) {
+    /** getEvent : tableau positionnel, des null pour ce qui n'a pas changé, certaines entrées en tableaux ; [rich] (1.2) : batterie, entraînement. */
+    private fun event(rich: Boolean): String {
+        val bat = if (!rich) "null" else when (battery) {
             "nested" -> """[{"type":"batteryInfo","batteryInfo":[{"batteryID":"1","status":"active","additionalStatus":"","levelNumer":2,"levelDenom":4,"description":""}]}]"""
             "flat" -> """[{"type":"batteryInfo","batteryID":"1","status":"active","levelNumer":3,"levelDenom":4}]"""
             "unknown" -> """[{"type":"batteryInfo","batteryID":"1","status":"active","levelNumer":-1,"levelDenom":-1}]"""
@@ -135,7 +140,7 @@ class Rx10Simulator(
             """{"type":"shutterSpeed","currentShutterSpeed":"1/30","shutterSpeedCandidates":[]}""",
             """{"type":"whiteBalance","checkAvailability":true,"currentWhiteBalanceMode":${q(wb)},"currentColorTemperature":-1}""",
             "null", "null", "null", "null", "null", "null", "null", "null",
-            """{"type":"contShootingMode","contShootingMode":${q(drive)}}""",
+            if (rich) """{"type":"contShootingMode","contShootingMode":${q(drive)}}""" else "null",
         )
     }
 }
