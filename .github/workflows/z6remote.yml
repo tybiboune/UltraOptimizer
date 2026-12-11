@@ -31,7 +31,10 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
       - name: Compilation, tests, lint
         # Les tests sur appareil (GPU) sont compilés ici, exécutés sur téléphone : connectedDebugAndroidTest
-        run: ./gradlew build assembleDebugAndroidTest -Proborazzi.test.record=true
+        # Blocage : vidage des threads des JVM de test à 25 min, avant la limite de 30 min de la tâche de test
+        run: |
+          ( sleep 1500; for p in $(pgrep -f "Gradle Test Executor"); do echo "=== jstack $p"; jstack "$p"; done ) &
+          ./gradlew build assembleDebugAndroidTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
