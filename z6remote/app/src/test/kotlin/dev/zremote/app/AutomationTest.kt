@@ -1,5 +1,6 @@
 package dev.zremote.app
 
+import kotlinx.coroutines.async
 import androidx.test.core.app.ApplicationProvider
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.IntervalPlan
@@ -24,6 +25,17 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "fr-rFR")
 class AutomationTest {
+    /**
+     * Appel suspendu hors du fil principal, qui continue de tourner pendant l'attente. runBlocking sur le fil principal
+     * peut bloquer pour toujours : une coroutine de l'interface qui tient le verrou des échanges PTP doit y revenir pour
+     * le rendre (blocage vu en CI sur une machine lente).
+     */
+    private fun <T> onIo(block: suspend () -> T): T {
+        val d = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { block() }
+        until("appel au boîtier") { d.isCompleted }
+        return kotlinx.coroutines.runBlocking { d.await() }
+    }
+
     private fun until(what: String, ms: Long = 30_000, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (!ok()) {
@@ -209,7 +221,7 @@ class AutomationTest {
             until("galerie lue") { vm.galleryUi.value.handles != null && vm.galleryUi.value.reading == null && vm.galleryUi.value.days.isNotEmpty() }
             val g = vm.galleryUi.value
             // En tête : le fichier de numéro le plus haut, celui de la prise qu'on vient de faire
-            val names = g.handles!!.map { h -> kotlinx.coroutines.runBlocking { vm.controller.objectInfo(h) }.filename.substringBefore('.') }
+            val names = g.handles!!.map { h -> onIo { vm.controller.objectInfo(h) }.filename.substringBefore('.') }
             assertEquals(names.max(), names.first())
             assertEquals(g.handles!!.size, g.days.sumOf { it.count })
         } finally {
@@ -281,7 +293,7 @@ class AutomationTest {
             until("connexion à la démo") { vm.cameraUi.value.status is ControllerState.Connected }
             vm.pickDoubleExposure(phone = false)
             until("galerie en choix") { vm.screen.value == Screen.GALLERY && vm.galleryUi.value.pickingDexp && vm.galleryUi.value.handles != null }
-            val first = vm.galleryUi.value.handles.orEmpty().first { h -> kotlinx.coroutines.runBlocking { vm.controller.objectInfo(h) }.filename.endsWith(".JPG") }
+            val first = vm.galleryUi.value.handles.orEmpty().first { h -> onIo { vm.controller.objectInfo(h) }.filename.endsWith(".JPG") }
             vm.doubleExposure(first)
             until("première vue prête") { vm.cameraUi.value.dexp?.ready == true }
             assertEquals(Screen.CAMERA, vm.screen.value)
@@ -307,7 +319,7 @@ class AutomationTest {
             vm.refresh()
             until("galerie") { vm.galleryUi.value.handles.orEmpty().size >= 4 }
             val hs = vm.galleryUi.value.handles.orEmpty()
-            val info = kotlinx.coroutines.runBlocking { vm.controller.objectInfo(hs[0]) }
+            val info = onIo { vm.controller.objectInfo(hs[0]) }
             val log = app.session.transferLog
             log.add(TransferLog.Entry(hs[0], info.filename, info.compressedSize, "content://media/external/images/media/9001"))
             log.add(TransferLog.Entry(hs[1], "AUTRE.JPG", 1, "content://media/external/images/media/9002"))   // carte changée : oubliée
@@ -327,7 +339,7 @@ class AutomationTest {
             until("série périmée oubliée") { vm.galleryUi.value.handles.orEmpty().containsAll(hs.subList(1, 4)) && store.load().isEmpty() }
             assertTrue(vm.galleryUi.value.stacks.isEmpty())
             // Empilement : la première vue emporte les autres
-            val lead = kotlinx.coroutines.runBlocking { vm.controller.objectInfo(hs[1]) }.filename
+            val lead = onIo { vm.controller.objectInfo(hs[1]) }.filename
             store.save(listOf(StackGroup(hs[1], lead, listOf(hs[1], hs[2], hs[3]), listOf(hs[1], hs[2], hs[3]))))
             vm = AppViewModel(app)
             vm.refresh()

@@ -1,5 +1,6 @@
 package dev.zremote.app
 
+import kotlinx.coroutines.async
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
@@ -47,6 +48,17 @@ class VersionsTest {
     /** État joint à un délai dépassé : de quoi comprendre un échec en CI. */
     private var describe: () -> String = { "" }
 
+    /**
+     * Appel suspendu hors du fil principal, qui continue de tourner pendant l'attente. runBlocking sur le fil principal
+     * peut bloquer pour toujours : une coroutine de l'interface qui tient le verrou des échanges PTP doit y revenir pour
+     * le rendre (blocage vu en CI sur une machine lente).
+     */
+    private fun <T> onIo(block: suspend () -> T): T {
+        val d = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { block() }
+        until("appel au boîtier") { d.isCompleted }
+        return kotlinx.coroutines.runBlocking { d.await() }
+    }
+
     private fun until(what: String, ms: Long = 30_000, state: () -> String = describe, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (!ok()) {
@@ -92,9 +104,9 @@ class VersionsTest {
             until("galerie") { vm.galleryUi.value.versions[versionKey(original)] != null && vm.galleryUi.value.handles != null }
             val g = vm.galleryUi.value
             val handle = g.handles!![1]   // la première des deux prises
-            assertEquals(original, kotlinx.coroutines.runBlocking { vm.info(handle)!!.filename })
+            assertEquals(original, onIo { vm.info(handle)!!.filename })
             assertEquals(listOf("chrome"), g.versions.getValue(versionKey(original)).map { it.look })
-            assertTrue(kotlinx.coroutines.runBlocking { vm.versionImage(g.versions.getValue(versionKey(original)).first(), 240) } != null)
+            assertTrue(onIo { vm.versionImage(g.versions.getValue(versionKey(original)).first(), 240) } != null)
             // Un look ajouté après coup
             vm.addLook(handle, "nbd")
             until("look ajouté") { vm.galleryUi.value.versions[versionKey(original)]?.size == 2 }
