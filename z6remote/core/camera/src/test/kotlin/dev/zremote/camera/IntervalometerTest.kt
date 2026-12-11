@@ -66,6 +66,33 @@ class IntervalometerTest {
     }
 
     @Test
+    fun `pause - l'horaire repart de la reprise`() = runTest {
+        val t = FakeTarget(this)
+        val paused = MutableStateFlow(false)
+        val progress = mutableListOf<IntervalProgress>()
+        launch { delay(2_500); paused.value = true; delay(10_000); paused.value = false }   // pause de 2,5 s à 12,5 s
+        Intervalometer(IntervalPlan(1_000, 6), t, paused) { currentTime }.run { progress += it }
+        assertEquals(listOf(0L, 1_000, 2_000, 12_500, 13_500, 14_500), t.shotTimes)
+        assertTrue(progress.any { it.paused })
+        assertTrue(!progress.last().paused)
+    }
+
+    @Test
+    fun `nuit - l'intervalle s'allonge pour laisser poser`() = runTest {
+        var minMs = 0L
+        val t = object : ShotTarget {
+            override val ready = MutableStateFlow(true)
+            val times = mutableListOf<Long>()
+            override suspend fun shoot(exposureMs: Long?) { times += currentTime; minMs = if (times.size >= 2) 4_000 else 0 }
+            override fun minIntervalMs() = minMs
+        }
+        val progress = mutableListOf<IntervalProgress>()
+        Intervalometer(IntervalPlan(2_000, 4), t) { currentTime }.run { progress += it }
+        assertEquals(listOf(0L, 2_000, 6_000, 10_000), t.times)
+        assertEquals(4_000L, progress.last().intervalMs)
+    }
+
+    @Test
     fun `rampe d'exposition de 0 a 1`() = runTest {
         val t = FakeTarget(this)
         val ramp = ExposureRamp(dev.zremote.ptp.Prop.EXPOSURE_INDEX, dev.zremote.ptp.PtpValue.Num(100), dev.zremote.ptp.PtpValue.Num(1600))

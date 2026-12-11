@@ -16,10 +16,11 @@ import dev.zremote.ptp.decodeValue
 import dev.zremote.ptp.encodeValue
 import dev.zremote.ptpip.PtpTransport
 import dev.zremote.ptpip.PtpResponseException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Façade haut niveau sur une session PTP avec un boîtier Nikon.
@@ -52,10 +53,26 @@ class NikonCamera(val client: PtpTransport) {
 
     suspend fun propValue(code: Int, dataType: Int): PtpValue = decodeValue(dataType, client.call(Op.GET_DEVICE_PROP_VALUE, code).data)
 
+    /** Valeur brute (octets) d'une propriété, sans descripteur. */
+    suspend fun propValueRaw(code: Int): ByteArray = client.call(Op.GET_DEVICE_PROP_VALUE, code).data
+
+    suspend fun setPropRaw(code: Int, bytes: ByteArray) { client.call(Op.SET_DEVICE_PROP_VALUE, code, dataOut = bytes) }
+
     /** Écrit une propriété puis la relit : renvoie la valeur effectivement appliquée par l'appareil. */
     suspend fun setProp(code: Int, dataType: Int, value: PtpValue): PtpValue {
         client.call(Op.SET_DEVICE_PROP_VALUE, code, dataOut = encodeValue(dataType, value))
         return propValue(code, dataType)
+    }
+
+    /**
+     * Pilotage par l'hôte (ChangeCameraMode 0x90C2, « full PC control mode » selon libgphoto2) : [host] vrai, le
+     * téléphone a la main sur les réglages (le boîtier les rend modifiables) ; faux, les commandes du boîtier reprennent
+     * la priorité. Rend false si le boîtier refuse (ChangeCameraModeFailed) ou ne connaît pas l'opération.
+     * Hypothèse H27, à valider sur Z6 III.
+     */
+    suspend fun changeCameraMode(host: Boolean): Boolean {
+        if (!supports(NikonOp.CHANGE_CAMERA_MODE)) return false
+        return client.transaction(NikonOp.CHANGE_CAMERA_MODE, listOf(if (host) 1 else 0)).isOk
     }
 
     /** Propriétés Nikon propriétaires annoncées par GetVendorPropCodes (tableau u16). */
@@ -64,17 +81,45 @@ class NikonCamera(val client: PtpTransport) {
         return PtpReader(client.call(NikonOp.GET_VENDOR_PROP_CODES).data).u16Array()
     }
 
-    /** Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). */
+    /**
+     * Codes de réglages propres au boîtier par GetVendorCodes (0x9439, Z récents dont le Z6 III, qui n'ont plus 0x90CA).
+     * Tableau de codes 32 bits (codes étendus 0x1Dxxx compris) ou, à défaut, 16 bits, selon la taille reçue.
+     */
+    suspend fun vendorCodes(): List<Int> = parseVendorCodes(vendorCodesRaw(0))
+
+    /** Réponse brute de GetVendorCodes (diagnostic : format encore à confirmer sur Z6 III). */
+    suspend fun vendorCodesRaw(param: Int): ByteArray {
+        requireOp(NikonOp.GET_VENDOR_CODES)
+        return client.call(NikonOp.GET_VENDOR_CODES, param).data
+    }
+
+    private fun parseVendorCodes(data: ByteArray): List<Int> {
+        if (data.size < 4) return emptyList()
+        val r = PtpReader(data)
+        val n = r.u32Unsigned()
+        return when (data.size.toLong()) {
+            4 + 4 * n -> List(n.toInt()) { r.u32() }
+            4 + 2 * n -> List(n.toInt()) { r.u16() }
+            else -> emptyList()
+        }
+    }
+
+    /**
+     * Attend que l'appareil ne soit plus occupé (DeviceReady renvoie DeviceBusy tant qu'il travaille). Au-delà de
+     * [timeoutMs] : [CameraBusyTimeout], une vraie erreur (pas une annulation, qui arrêterait toute la série).
+     */
     suspend fun waitReady(timeoutMs: Long = 10_000, pollMs: Long = 50) {
         if (!supports(NikonOp.DEVICE_READY)) return
-        withTimeout(timeoutMs) {
-            while (true) {
-                val r = client.transaction(NikonOp.DEVICE_READY)
-                when (r.code) {
-                    Resp.OK -> return@withTimeout
-                    Resp.DEVICE_BUSY -> delay(pollMs)
-                    else -> throw PtpResponseException(r.code, NikonOp.DEVICE_READY)
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (true) {
+            val r = client.transaction(NikonOp.DEVICE_READY)
+            when {
+                r.code == Resp.OK -> return
+                NikonResp.isBusy(r.code) -> {   // 0xA201 : déclenchement silencieux en cours (Z6 III)
+                    if (System.nanoTime() >= deadline) throw CameraBusyTimeout(timeoutMs)
+                    delay(pollMs)
                 }
+                else -> throw PtpResponseException(r.code, NikonOp.DEVICE_READY)
             }
         }
     }
@@ -89,16 +134,18 @@ class NikonCamera(val client: PtpTransport) {
      * Déclenchement. Préfère InitiateCaptureRecInMedia (enregistrement carte) puis repli sur
      * InitiateCapture standard. Paramètres de 0x9207 repris de libgphoto2 : à valider sur Z6 III.
      */
-    suspend fun capture(autofocus: Boolean = true): CaptureTiming {
+    suspend fun capture(autofocus: Boolean = true, onOpen: () -> Unit = {}, waitMs: Long = 10_000): CaptureTiming {
         val t0 = System.nanoTime()
         if (supports(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)) {
-            client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, if (autofocus) -1 else 0xFFFFFFFE.toInt(), 0)
+            // libgphoto2 (ptp.h, ptp_nikon_capture2) : 0xFFFFFFFE = AF avant la vue, 0xFFFFFFFF = sans AF ; 0 = carte
+            client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, if (autofocus) CAPTURE_AF else CAPTURE_NO_AF, 0)
         } else {
             requireOp(Op.INITIATE_CAPTURE)
             client.call(Op.INITIATE_CAPTURE, 0, 0)
         }
         val t1 = System.nanoTime()
-        waitReady()
+        onOpen()
+        waitReady(timeoutMs = waitMs)
         return CaptureTiming(commandMs = (t1 - t0) / 1_000_000, totalMs = (System.nanoTime() - t0) / 1_000_000)
     }
 
@@ -109,6 +156,11 @@ class NikonCamera(val client: PtpTransport) {
     }
 
     /** Lance l'autofocus ; false si le boîtier signale l'échec de mise au point. */
+    /** Fin d'une mise au point lancée par [autofocus] (AfDriveCancel) ; rien si le boîtier ne l'a pas. */
+    suspend fun afDriveCancel() {
+        if (supports(NikonOp.AF_DRIVE_CANCEL)) client.call(NikonOp.AF_DRIVE_CANCEL)
+    }
+
     suspend fun autofocus(): Boolean {
         requireOp(NikonOp.AF_DRIVE)
         client.call(NikonOp.AF_DRIVE)
@@ -123,17 +175,30 @@ class NikonCamera(val client: PtpTransport) {
     /**
      * Pose B : ouvre l'obturateur (réglé sur Bulb), attend [durationMs], puis le referme par
      * TerminateCapture (0x920C), selon libgphoto2. Hypothèse H14, à valider sur Z6 III.
+     * [onOpen] : appelé dès l'obturateur ouvert (synchronisation du pinceau lumineux). [stop] : refermer avant le terme
+     * (la photo est gardée) ; [onClosed] : obturateur refermé, avec la durée réelle (ms), avant l'écriture (et la
+     * réduction du bruit). Rend la durée réelle (ms).
      */
-    suspend fun bulb(durationMs: Long) {
+    suspend fun bulb(durationMs: Long, stop: Deferred<Unit>? = null, onClosed: (Long) -> Unit = {}, onOpen: () -> Unit = {}): Long {
         requireOp(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA)
         requireOp(NikonOp.TERMINATE_CAPTURE)
-        client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, 0xFFFFFFFE.toInt(), 0)
+        client.call(NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA, CAPTURE_NO_AF, 0)
+        val t0 = System.nanoTime()
+        var ms = durationMs
+        onOpen()
         try {
-            delay(durationMs)
+            if (stop == null) delay(durationMs) else withTimeoutOrNull(durationMs) { stop.await() }
         } finally {
-            withContext(NonCancellable) { client.call(NikonOp.TERMINATE_CAPTURE, 0, 0) }
+            // Interrompue (annulée, arrêtée) ou à terme : refermer, puis attendre l'écriture, pour que la suite (réglages) passe
+            withContext(NonCancellable) {
+                client.call(NikonOp.TERMINATE_CAPTURE, 0, 0)
+                ms = (System.nanoTime() - t0) / 1_000_000
+                onClosed(ms)
+                // Réduction du bruit des poses longues : le boîtier refait une pose noire aussi longue
+                waitReady(timeoutMs = durationMs + 60_000)
+            }
         }
-        waitReady(timeoutMs = 60_000)
+        return ms
     }
 
     /** Vidéo : enregistrement sur carte (0x920A) ; la visée doit être active sur les boîtiers Nikon. */
@@ -167,6 +232,15 @@ class NikonCamera(val client: PtpTransport) {
 
     suspend fun storageIds(): List<Int> = decodeU32Array(client.call(Op.GET_STORAGE_IDS).data)
 
+    /** Espace d'une carte (GetStorageInfo standard) : capacité, octets et vues restants. */
+    suspend fun storageInfo(id: Int): StorageSpace = PtpReader(client.call(Op.GET_STORAGE_INFO, id).data).run {
+        u16(); u16(); u16()                         // type, système de fichiers, accès
+        val max = u64(); val free = u64(); val images = u32Unsigned()
+        val description = runCatching { string() }.getOrDefault("")
+        val label = runCatching { string() }.getOrDefault("")
+        StorageSpace(id, label.ifBlank { description }, max, free, if (images == 0xFFFF_FFFFL) -1 else images)
+    }
+
     /** Tous les objets d'un stockage (dossiers compris). */
     suspend fun objectHandles(storageId: Int): List<Int> = decodeU32Array(client.call(Op.GET_OBJECT_HANDLES, storageId, 0, 0).data)
 
@@ -179,6 +253,10 @@ class NikonCamera(val client: PtpTransport) {
         if (!supports(NikonOp.GET_LARGE_THUMB)) thumbnail(handle)
         else try { client.call(NikonOp.GET_LARGE_THUMB, handle).data.takeIf { it.isNotEmpty() } ?: thumbnail(handle) }
         catch (_: dev.zremote.ptpip.PtpResponseException) { thumbnail(handle) }
+
+    /** Les [length] premiers octets d'un fichier (GetPartialObject), pour en lire l'EXIF ; null si le boîtier ne sait pas. */
+    suspend fun head(handle: Int, length: Int): ByteArray? =
+        if (!supports(Op.GET_PARTIAL_OBJECT) || length <= 0) null else client.call(Op.GET_PARTIAL_OBJECT, handle, 0, length).data
 
     /** Supprime un fichier de la carte (DeleteObject standard, format 0 = tout format). */
     suspend fun deleteObject(handle: Int) {
@@ -225,9 +303,22 @@ class NikonCamera(val client: PtpTransport) {
 /** Durées d'un déclenchement : réponse à la commande, puis boîtier de nouveau prêt. */
 data class CaptureTiming(val commandMs: Long, val totalMs: Long)
 
+/** Le boîtier est resté occupé plus de [timeoutMs] ms (vue pas encore enregistrée, pose plus longue que prévu). */
+class CameraBusyTimeout(val timeoutMs: Long) : java.io.IOException(Tr.t("err.busy_timeout", (timeoutMs + 999) / 1000))
+
+/**
+ * Attente de fin de vue pour une pose de [exposureS] secondes (null : inconnue ou pose B) : la pose, autant pour la
+ * réduction du bruit des poses longues, plus une marge pour l'enregistrement sur carte.
+ */
+fun captureWaitMs(exposureS: Double?): Long =
+    if (exposureS == null || exposureS <= 0) 10_000 else (exposureS * 2_000).toLong() + 15_000
+
 class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
     /** Largeur et hauteur du JPEG, ou null si illisibles. */
     val size: Pair<Int, Int>? by lazy { JpegInfo.size(jpeg) }
+
+    /** Repère du boîtier (image entière, zone affichée) lu dans l'en-tête (hypothèse H28), null si illisible. */
+    val space: LvSpace? by lazy { LvSpace.parse(header) }
 
     /** Zone AF du boîtier lue dans l'en-tête (hypothèse H24), null si absente ou incohérente. */
     val af: AfFrame? by lazy { AfFrame.parse(header) }
@@ -248,3 +339,7 @@ class LiveViewFrame(val header: ByteArray, val jpeg: ByteArray) {
         }
     }
 }
+
+/** Premier paramètre d'InitiateCaptureRecInMedia (0x9207). */
+internal const val CAPTURE_AF = 0xFFFFFFFE.toInt()
+internal const val CAPTURE_NO_AF = -1

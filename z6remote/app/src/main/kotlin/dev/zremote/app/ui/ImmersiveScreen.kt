@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -95,6 +94,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
     val density = LocalDensity.current
     var review by rememberSaveable { mutableStateOf(false) }
     var tools by rememberSaveable { mutableStateOf(false) }
+    var toolsPage by rememberSaveable { mutableIntStateOf(0) }       // page ouverte avec les outils (2 : essai du boîtier)
     var menu by rememberSaveable { mutableStateOf(false) }
     var looksOpen by rememberSaveable { mutableStateOf(false) }      // panneau des looks
     var recipe by rememberSaveable { mutableStateOf(false) }         // recette du look en cours, à la place du panneau
@@ -133,7 +133,7 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val quiet by animateFloatAsState(if (idle && !overlayMenu && !overlayLooks && rulerDesc == null) 0.4f else 1f, tween(400), label = "quiet")
         val menuWidth = when { !landscape -> minOf(maxWidth, 560.dp) - 12.dp; docked -> side - 16.dp; else -> minOf(imgW, 560.dp) - 12.dp }
         val columns = (menuWidth / TileWidth).toInt().coerceIn(3, 6)
-        val tiles = menuTiles(ui, actions, video, onVideo = { videoMode = it }, drive = drive, onDrive = { drive = it }, onTools = { tools = true })
+        val tiles = menuTiles(ui, actions, video, onVideo = { videoMode = it }, drive = drive, onDrive = { drive = it }, onTools = { tools = true }, onStarted = { menu = false })
         BackHandler(enabled = overlayMenu || rulerDesc != null || panel) {
             when { recipe -> recipe = false; looksOpen -> looksOpen = false; overlayMenu -> menu = false; else -> ruler = null }
         }
@@ -150,7 +150,8 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
         val quickMenu: @Composable (Boolean) -> Unit = { fixed ->
             QuickMenu(tiles, columns, docked = fixed, favorites = handling.favorites, onFavorites = { actions.setHandling(handling.copy(favorites = it)) })
         }
-        VoiceTrigger(handling.voice, onDenied = { actions.setHandling(handling.copy(voice = VoiceMode.OFF)) }) {
+        // Pas d'écoute pendant le pinceau lumineux (le micro et ses bips gêneraient la pose)
+        VoiceTrigger(if (ui.lightPaint != null) VoiceMode.OFF else handling.voice, onDenied = { actions.setHandling(handling.copy(voice = VoiceMode.OFF)) }) {
             // Même effet qu'un appui sur le déclencheur, hors vidéo et hors séquence en cours
             if (ui.connected && !ui.capturing && !ui.sequenceRunning && !video) when {
                 drive == Drive.BURST -> actions.startBurst()
@@ -169,7 +170,10 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                 Box(Modifier.fillMaxSize().padding(top = if (landscape) 0.dp else cutTop, end = if (landscape) LandscapeRail else 0.dp, bottom = if (landscape) 0.dp else PortraitBar),
                     contentAlignment = when { !landscape -> Alignment.TopCenter; docked -> Alignment.CenterStart; else -> Alignment.Center }) {
                     Box(Modifier.size(imgW, imgH)) {
-                        LiveViewPanel(ui, glass = glass,
+                        LiveViewPanel(ui, glass = glass, dexpActions = actions, loupeActions = actions,
+                            // Deux touchers : loupe à 100 %, sauf si le toucher sert déjà (menus, couleur partielle, déclenchement)
+                            doubleTap = !overlayMenu && !overlayLooks && !(ui.looks.active && ui.looks.params.pcA > 0f)
+                                && (handling.touch != TouchMode.FOCUS_SHOT || video),
                             onTap = { x, y ->
                                 when {
                                     overlayMenu -> menu = false
@@ -198,6 +202,12 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                             SequencePill(ui.sequence, actions)
                             if (!bare) DemoHint(ui)
                             if (!landscape && !bare) RotateHint()
+                        }
+                        // Zoom optique motorisé (appareil Sony) : téléobjectif en haut, grand-angle en bas, au bord de l'image
+                        if (ui.opticalZoom && !bare) Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).alpha(quiet),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BarButton("T", stringResource(R.string.zoom_tele), false, Modifier.testTag("zoom-tele")) { actions.opticalZoom(true) }
+                            BarButton("W", stringResource(R.string.zoom_wide), false, Modifier.testTag("zoom-wide")) { actions.opticalZoom(false) }
                         }
                         // Bas de l'image : menu rapide en voile ; lecture et réglette quand elles n'ont pas de place dessous
                         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 48.dp, bottom = 4.dp),
@@ -257,7 +267,14 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
                         ProShutter(ui, actions, video, modifier = Modifier.align(Alignment.CenterEnd), drive = drive)
                     }
                 }
-                if (tools) ToolsPage(ui, actions, onClose = { tools = false })
+                // Essai du boîtier proposé à la connexion (jamais essayé sur cette liaison, ou nouveau firmware)
+                val offer = ui.diagnostic.probe.offer
+                if (offer != null && !tools && ui.connected && !ui.sequenceRunning && !ui.diagnostic.probe.running) ProbeOfferCard(offer,
+                    onTest = { actions.probeCamera(dev.zremote.camera.ProbeOptions.FULL); toolsPage = 2; tools = true },
+                    onLater = actions::probeLater, onNever = actions::probeNever,
+                    modifier = Modifier.align(if (landscape) Alignment.BottomStart else Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = if (landscape) LandscapeRail + 12.dp else 12.dp, bottom = if (landscape) 12.dp else PortraitBar + 12.dp))
+                if (tools) ToolsPage(ui, actions, startPage = toolsPage, onClose = { tools = false; toolsPage = 0 })
                 if (review) ShotReview(ui, actions, onClose = { review = false })
             }
         }
@@ -265,28 +282,37 @@ internal fun ImmersiveCamera(ui: CameraUi, actions: CameraActions, glass: GlassB
 }
 
 /**
- * Outils, en page entière par-dessus la visée : séquences, préréglages, transfert, diagnostic, et le niveau
- * d'interface, qui filtre le contenu du menu rapide. Retour : la croix ou le geste système.
+ * Outils, en page entière par-dessus la visée : prise de vue et réglages prêts. La roue dentée ouvre la page des
+ * réglages de l'appli (niveau d'interface, géolocalisation, diagnostic, mise à jour, à propos : bloc 12.5), d'où
+ * s'ouvre l'essai du boîtier ; retour : la flèche ou le geste système. Fermeture : la croix.
  */
 @Composable
-private fun ToolsPage(ui: CameraUi, actions: CameraActions, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
-    Surface(Modifier.fillMaxSize().testTag("tools"), color = Color.Black, contentColor = MaterialTheme.colorScheme.onSurface) {
+private fun ToolsPage(ui: CameraUi, actions: CameraActions, startPage: Int = 0, onClose: () -> Unit) {
+    // 0 : outils, 1 : réglages de l'appli, 2 : essai du boîtier
+    var page by rememberSaveable { mutableIntStateOf(startPage) }
+    val settings = page > 0
+    BackHandler { if (page > 0) page-- else onClose() }
+    Surface(Modifier.fillMaxSize().testTag(when (page) { 1 -> "app-settings"; 2 -> "probe-page"; else -> "tools" }), color = Color.Black,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.tools), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    GlassIcon(ZIcons.Gallery, stringResource(R.string.gallery), actions::openGallery)
-                    GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
+                    if (settings) GlassIcon(ZIcons.Back, stringResource(R.string.back), { page-- })
+                    Text(stringResource(when (page) { 1 -> R.string.app_settings; 2 -> R.string.probe_title; else -> R.string.tools }), Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium)
+                    if (!settings) {
+                        GlassIcon(ZIcons.Gallery, stringResource(R.string.gallery), actions::openGallery)
+                        GlassIcon(if (ui.liveViewOn) ZIcons.Pause else ZIcons.Play, stringResource(if (ui.liveViewOn) R.string.lv_pause else R.string.lv_resume), actions::toggleLiveView)
+                        GlassIcon(ZIcons.Settings, stringResource(R.string.app_settings), { page = 1 })
+                    }
                     GlassIcon(ZIcons.Close, stringResource(R.string.close), onClose)
                 }
-                Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.ui_level), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    LevelButton(ui.level, actions::setLevel)
+                when (page) {
+                    1 -> AppSettingsContent(ui, actions, onProbe = { page = 2 })
+                    2 -> ProbeContent(ui.diagnostic, actions, connected = ui.connected && !ui.sequenceRunning && (!ui.capturing || ui.diagnostic.probe.running))
+                    else -> ToolsContent(ui, actions, scroll = false, onStarted = onClose)
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.08f))
-                ToolsContent(ui, actions, scroll = false, onStarted = onClose)
                 Spacer(Modifier.height(32.dp))
             }
         }

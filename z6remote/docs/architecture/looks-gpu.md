@@ -62,6 +62,47 @@ JPEG de visée (Wi-Fi/USB, ~30 i/s)
 - Reste : décodage matériel (`HardwareBuffer`), vignettes en atlas, cuisson de la LUT sur le GPU, test instrumenté
   GPU = CPU sur appareil.
 
+## État (8 décembre 2026)
+
+- **LUT cuite sur le GPU** : la partie couleur de la recette (`LookRenderer.color`) est portée ligne à ligne en
+  shader (`FSB`) ; les 33 tranches sont rendues dans une texture 3D RGBA16F, une seule fois par recette, et les
+  32 dernières sont gardées (carrousel et recette en cours sans recalcul). Il faut une cible flottante
+  (`EXT_color_buffer_float`). Sinon, la LUT est calculée sur le CPU : elle n'est plus calculée d'office à la création
+  du rendu.
+- **Contrôle à chaque cuisson** : trois tranches sont relues et comparées au calcul CPU sur 9 × 9 points. Au-delà de
+  1,5/255 d'écart, la cuisson repasse sur le CPU pour la séance, et un avertissement est écrit dans le journal.
+- **Vignettes en atlas** : `LookGpu.atlas` envoie l'image une fois et rend chaque look dans une bande d'un même FBO,
+  avec une seule relecture. Les vignettes sont renouvelées environ 4 fois par seconde sur le GPU (1,5 s sur le CPU).
+- **Mode allégé** : le temps de rendu d'une image de visée au look est suivi en moyenne glissante. Au-delà de 33 ms
+  (après 8 images), les effets de position sont coupés : grain, halo, lueur, clarté, miniature, fuite et voile. Les
+  couleurs, le vignettage et le cadre restent. Une nouvelle recette refait un essai complet.
+- **Pleine définition par tuiles** (`LookGpu.renderTiles`, appelé par `LookImaging.renderJpeg`) : chaque tuile est
+  décodée à part dans le JPEG avec `BitmapRegionDecoder`, puis envoyée au GPU avec ses mipmaps, rendue et relue. Le
+  look est écrit dans une seule image de sortie : l'image entière n'est jamais une texture, et la source n'est jamais
+  relue dans une image déjà écrite.
+  - Tuiles de 2048 px au plus, moins si la taille de texture du GPU l'impose.
+  - Bordure lue autour de chaque tuile, selon la portée des flous de la recette : lueur jusqu'à 6 % du grand côté,
+    halo, clarté, miniature, plus l'empreinte des mipmaps. Elle fait 256 px sans flou et 768 px pour une lueur sur
+    24 Mpx.
+  - Tuiles et bordures sont alignées sur 256 px : les mipmaps d'une tuile coïncident avec celles de l'image entière,
+    donc pas de couture visible.
+  - Une tuile par passage sur le fil GL : la visée continue entre deux tuiles.
+  - Relecture directe en image, puis copie native dans l'image de sortie : plus de boucle par pixel en Kotlin.
+  - Sinon (décodage par régions refusé, GPU absent) : ancien chemin, image entière puis bandes, ou CPU.
+- **Test sur appareil** : `app/src/androidTest/.../LookGpuTest.kt`, lancé par `./gradlew connectedDebugAndroidTest`.
+  Il vérifie trois écarts :
+  - LUT GPU entière et calcul CPU : 1,5/255 au plus ;
+  - rendu couleur GPU et CPU, sur une mire, pour chaque look : 2/255 au plus ;
+  - atlas et rendu seul : 1/255 au plus.
+  - pleine définition par tuiles (tuiles de 256 px imposées) et image entière : 2/255 au plus.
+
+  La CI le compile sans l'exécuter, car elle n'a pas de GPU.
+- **Décodage matériel écarté** : `HardwareBuffer → EGLImage` passe par `eglGetNativeClientBufferANDROID`, absent de
+  l'API Java : il faudrait du code natif (NDK). Réutiliser le `Bitmap` d'une image à l'autre (`inBitmap`) n'est pas
+  possible non plus : la dernière image de visée sert aussi au suivi, au pinceau lumineux, à l'exposition multiple et
+  aux vignettes. Le décodage reste donc `BitmapFactory`, avec une seule copie vers la texture. Gain attendu du
+  matériel : environ 3 ms par image. À reprendre seulement si une mesure sur appareil montre que le décodage limite.
+
 ## Étapes
 
 1. **Visionneuse GL** : `SurfaceView` + fil GL, texture de visée, LUT 3D cuite sur GPU (couleur seule) ; mesure du
@@ -70,5 +111,5 @@ JPEG de visée (Wi-Fi/USB, ~30 i/s)
    puis les nouveaux (lueur, clarté, miniature, voile périmé, couleur partielle, grain dans les ombres).
 3. **Aides de visée sur GPU** : fausses couleurs, LUT de visée, focus peaking, zébras, histogramme (réduction GPU).
 4. **Vignettes** en atlas, **relecture** et **avant · après** sur le même moteur.
-5. **Pleine définition** par tuiles ; le CPU devient le secours.
-6. Test instrumenté GPU = CPU sur appareil réel, et mesure sur un téléphone d'entrée de gamme et une tablette.
+5. **Pleine définition** par tuiles ; le CPU devient le secours. *(fait le 8 décembre 2026 ; relecture PBO asynchrone non faite : la relecture directe en image suffit)*
+6. Test instrumenté GPU = CPU sur appareil réel, et mesure sur un téléphone d'entrée de gamme et une tablette. *(test écrit ; mesures à faire sur appareil)*

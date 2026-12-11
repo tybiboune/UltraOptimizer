@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -58,6 +59,22 @@ class Phase2Test {
     }
 
     @Test
+    fun `bracketing en mode S - passe en A le temps de la serie`() = run { ctl, sim, _ ->
+        ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(4))
+        val modes = mutableListOf<PtpValue?>()
+        val r = ctl.bracket(BracketPlan(3, 1.0)) { _, _ -> modes += ctl.properties.value[Prop.EXPOSURE_PROGRAM_MODE]?.current }
+        assertEquals(Prop.EXPOSURE_BIAS_COMPENSATION, r.code)
+        assertEquals(List<PtpValue?>(3) { n(3) }, modes)
+        assertEquals(n(4), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
+        assertFalse(ctl.bracketNeedsDial())
+    }
+
+    @Test
+    fun `bracketing - selecteur bloque en P, ligne rouge`() = run(PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, _, _ ->
+        assertTrue(ctl.bracketNeedsDial())
+    }
+
+    @Test
     fun `bracketing par la vitesse en mode M, butee signalee`() = run { ctl, sim, _ ->
         ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(1))
         val r = ctl.bracket(BracketPlan(5, 1.0))
@@ -68,6 +85,31 @@ class Phase2Test {
         val edge = ctl.bracket(BracketPlan(5, 1.0))
         assertTrue(edge.warnings.any { "-2.0" in it }, edge.summary()) // −2 IL depuis 1/4000 = 1/16000, hors plage
         assertEquals(frac(1, 4000), sim.camera.current(NikonProp.SHUTTER_SPEED))
+    }
+
+    @Test
+    fun `pose longue de 30 s - vitesse fixe, mode M impose puis retabli`() = run { ctl, sim, _ ->
+        val bulbs = mutableListOf<Boolean>()
+        val ms = ctl.timedExposure(30) { bulbs += it }
+        assertEquals(30_000L, ms)
+        assertEquals(listOf(false), bulbs)
+        assertEquals(1, sim.camera.captures)
+        assertEquals(0, sim.camera.bulbExposures)
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
+        assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+    }
+
+    @Test
+    fun `pose B arretee avant la fin - photo gardee`() = run { ctl, sim, scope ->
+        val stop = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var closed = -1L
+        scope.launch { delay(400); stop.complete(Unit) }
+        val ms = ctl.timedExposure(60, stop, onClosed = { closed = it })
+        assertTrue(ms in 300L..5_000L, "$ms")
+        assertEquals(ms, closed)
+        assertEquals(1, sim.camera.bulbExposures)
+        assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        assertFalse(ctl.manualNeedsDial())
     }
 
     @Test
@@ -85,6 +127,59 @@ class Phase2Test {
         assertTrue((System.nanoTime() - t0) / 1_000_000 >= 1_200)
         assertEquals(1, sim.camera.bulbExposures)
         assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+    }
+
+    @Test
+    fun `pinceau lumineux - M, ISO, ouverture, vitesse fixe sans AF, tout retabli`() = run { ctl, sim, _ ->
+        val seen = ConcurrentHashMap<Int, PtpValue>()
+        val ms = ctl.lightPaintExposure(800, iso = 200, fNumber = 8.0) {
+            listOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.EXPOSURE_INDEX, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED).forEach { c -> sim.camera.current(c)?.let { seen[c] = it } }
+        }
+        assertEquals(1_000, ms)                                     // 1 s : la plus courte vitesse qui couvre 0,8 s
+        assertEquals(n(1), seen[Prop.EXPOSURE_PROGRAM_MODE]); assertEquals(n(200), seen[Prop.EXPOSURE_INDEX])
+        assertEquals(n(800), seen[Prop.F_NUMBER]); assertEquals(frac(1, 1), seen[NikonProp.SHUTTER_SPEED])
+        assertEquals(1, sim.camera.captures); assertEquals(0, sim.camera.bulbExposures)
+        // Rétabli : mode A, ISO 100, f/4, 1/125
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE)); assertEquals(n(100), sim.camera.current(Prop.EXPOSURE_INDEX))
+        assertEquals(n(400), sim.camera.current(Prop.F_NUMBER)); assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        // Au-delà de 30 s : pose B
+        ctl.setProperty(Prop.EXPOSURE_PROGRAM_MODE, n(1))
+        assertEquals(frac(30, 1), ctl.lightPaintShutter(25_000)?.first)
+        assertEquals(null, ctl.lightPaintShutter(45_000))
+    }
+
+    @Test
+    fun `pinceau lumineux suivi - pose B interrompue des l'ecart, tout retabli`() = run { ctl, sim, _ ->
+        val open = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        var shutter: PtpValue? = null
+        val job = CoroutineScope(Dispatchers.Default).launch {
+            ctl.lightPaintExposure(20_000, iso = 200, fNumber = 8.0, stoppable = true) { s -> shutter = sim.camera.current(NikonProp.SHUTTER_SPEED); open.complete(s) }
+        }
+        assertTrue(withTimeout(10_000) { open.await() }, "pose interruptible")
+        assertEquals(n(0xFFFFFFFFL), shutter)
+        val t0 = System.nanoTime()
+        delay(300); job.cancel(); job.join()
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 5_000, "interrompue sans attendre les 20 s")
+        assertEquals(1, sim.camera.bulbExposures)
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE)); assertEquals(frac(1, 125), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        assertEquals(n(100), sim.camera.current(Prop.EXPOSURE_INDEX))
+    }
+
+    @Test
+    fun `pinceau lumineux - passage en M reessaye si le boitier est occupe`() = run { ctl, sim, _ ->
+        sim.camera.busySets = 2
+        var mode: PtpValue? = null
+        ctl.lightPaintExposure(800, iso = 200, fNumber = 8.0) { mode = sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE) }
+        assertEquals(n(1), mode)
+        assertEquals(1, sim.camera.captures)
+        assertEquals(n(2), sim.camera.current(Prop.EXPOSURE_PROGRAM_MODE))
+    }
+
+    @Test
+    fun `pinceau lumineux - selecteur de mode hors M, refus explicite`() = run(PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, sim, _ ->
+        assertFailsWith<CameraController.ManualModeRequired> { ctl.lightPaintExposure(800, 200, 8.0) }
+        assertEquals(0, sim.camera.captures)
+        assertEquals(n(100), sim.camera.current(Prop.EXPOSURE_INDEX))
     }
 
     @Test
@@ -133,6 +228,22 @@ class Phase2Test {
         assertEquals(setOf("DSC_0001.JPG"), sink.files.keys)
         val jpeg = ctl.objectHandles().first { ctl.objectInfo(it).format == ObjectFormat.JPEG }
         assertContentEquals(sim.camera.objectData(jpeg), sink.files["DSC_0001.JPG"])
+    }
+
+    @Test
+    fun `transfert automatique JPEG reduit`() = run(PtpIpSimulator(FakeCamera(rawPlusJpeg = true, initialImages = 0))) { ctl, _, scope ->
+        val sink = MemorySink()
+        val tm = TransferManager(scope, ctl, sink).apply { auto = AutoTransfer.JPEG_SMALL; shrink = { "petit".toByteArray() } }
+        ctl.capture()
+        withTimeout(10_000) { tm.items.first { it.isNotEmpty() && it.all { i -> i.state == TransferState.DONE } } }
+        assertEquals(setOf("DSC_0001.JPG"), sink.files.keys)                  // NEF laissé sur la carte
+        assertContentEquals("petit".toByteArray(), sink.files["DSC_0001.JPG"])  // réduit
+        // Demandé à la main : entier
+        val jpeg = ctl.objectHandles().first { ctl.objectInfo(it).format == ObjectFormat.JPEG }
+        tm.clearFinished(); sink.files.clear()
+        tm.enqueue(jpeg)
+        withTimeout(10_000) { tm.items.first { it.isNotEmpty() && it.all { i -> i.state == TransferState.DONE } } }
+        assertTrue(sink.files.getValue("DSC_0001.JPG").size > 5)
     }
 
     @Test

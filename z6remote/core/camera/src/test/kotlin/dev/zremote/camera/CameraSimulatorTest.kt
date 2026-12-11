@@ -113,6 +113,25 @@ class CameraSimulatorTest {
     }
 
     @Test
+    fun `boitier toujours occupe - vraie erreur et non annulation`() = withCamera { cam, sim ->
+        sim.camera.stuckBusy = true
+        // Une IOException, pas une CancellationException : la série continue, l'erreur est montrée
+        val e = assertFailsWith<CameraBusyTimeout> { cam.capture(waitMs = 300) }
+        assertEquals(300L, e.timeoutMs)
+        sim.camera.stuckBusy = false
+        cam.capture()   // la liaison reste utilisable
+    }
+
+    @Test
+    fun `espace de la carte - GetStorageInfo`() = withCamera { cam, _ ->
+        val s = cam.storageInfo(cam.storageIds().first())
+        assertEquals(64_000_000_000L, s.maxBytes)
+        assertEquals(32_000_000_000L, s.freeBytes)
+        assertEquals(1234L, s.freeImages)
+        assertEquals("NIKON Z6_3", s.label)
+    }
+
+    @Test
     fun `visee - extraction du JPEG apres l'en-tete`() = withCamera { cam, _ ->
         assertFailsWith<PtpResponseException> { cam.liveViewFrame() } // visée non démarrée
         cam.startLiveView()

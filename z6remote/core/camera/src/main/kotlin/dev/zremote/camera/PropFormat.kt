@@ -21,13 +21,15 @@ object PropFormat {
         Prop.WHITE_BALANCE -> Tr.t("label.wb")
         Prop.FOCUS_MODE -> Tr.t("label.focus")
         NikonProp.STILL_FOCUS_MODE -> Tr.t("label.af_servo")
-        NikonProp.AF_AREA_MODE -> Tr.t("label.af_area")
+        NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE -> Tr.t("label.af_area")
         NikonProp.AF_SUBJECT_DETECTION -> Tr.t("label.af_subject")
         Prop.BATTERY_LEVEL -> Tr.t("label.battery")
         else -> PtpNames.prop(code)
     }
 
-    private val programModes = mapOf(1L to "M", 2L to "P", 3L to "A", 4L to "S")
+    private val programModes = mapOf(1L to "M", 2L to "P", 3L to "A", 4L to "S", 0x8010L to "AUTO")
+    /** Programmes sujets (codes Nikon 0x8011… ; simulés sur Sony). */
+    private val programScenes = mapOf(0x8011L to "scene.portrait", 0x8012L to "scene.landscape", 0x8013L to "prog.macro", 0x8014L to "scene.sport", 0x8015L to "prog.night")
     private val whiteBalances = mapOf(
         1L to "wb.manual", 2L to "wb.auto", 3L to "wb.measure", 4L to "wb.daylight", 5L to "wb.fluorescent",
         6L to "wb.tungsten", 7L to "wb.flash", 0x8010L to "wb.cloudy", 0x8011L to "wb.shade",
@@ -43,11 +45,11 @@ object PropFormat {
             NikonProp.SHUTTER_SPEED -> nikonShutter(v)
             Prop.EXPOSURE_INDEX -> "ISO $v"
             Prop.EXPOSURE_BIAS_COMPENSATION -> (v / 100.0).roundToLong().let { if (it == 0L) "±0" else String.format(Locale.ROOT, "%+.1f", it / 10.0) }
-            Prop.EXPOSURE_PROGRAM_MODE -> programModes[v] ?: hex(v)
+            Prop.EXPOSURE_PROGRAM_MODE -> programModes[v] ?: programScenes[v]?.let { Tr.t(it) } ?: hex(v)
             Prop.WHITE_BALANCE -> whiteBalances[v]?.let { Tr.t(it) } ?: hex(v)
             Prop.FOCUS_MODE -> focusModes[v] ?: hex(v)
             NikonProp.STILL_FOCUS_MODE -> Focus.servo(code, value)?.let(Focus::servoLabel) ?: hex(v)
-            NikonProp.AF_AREA_MODE -> Focus.area(value)?.let(Focus::areaLabel) ?: hex(v)
+            NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE -> Focus.area(code, value)?.let(Focus::areaLabel) ?: hex(v)
             NikonProp.AF_SUBJECT_DETECTION -> Focus.subject(value)?.let(Focus::subjectLabel) ?: hex(v)
             Prop.BATTERY_LEVEL -> "$v %"
             else -> v.toString()
@@ -55,8 +57,12 @@ object PropFormat {
     }
 
     /** Variante compacte pour les puces et sélecteurs, où le libellé est déjà affiché (« 100 » au lieu de « ISO 100 »). */
-    fun compact(code: Int, value: PtpValue): String =
-        if (code == Prop.EXPOSURE_INDEX) (value as? PtpValue.Num)?.value?.toString() ?: value.toString() else format(code, value)
+    fun compact(code: Int, value: PtpValue): String = when {
+        code == Prop.EXPOSURE_INDEX -> (value as? PtpValue.Num)?.value?.toString() ?: value.toString()
+        // Programmes sujets : forme courte (bande d'exposition, réglette)
+        code == Prop.EXPOSURE_PROGRAM_MODE -> programScenes[(value as? PtpValue.Num)?.value]?.let { Tr.t("prog." + it.substringAfter('.') + ".short") } ?: format(code, value)
+        else -> format(code, value)
+    }
 
     /**
      * Grandeur physique (ouverture, secondes, ISO, IL) servant à choisir la valeur la plus proche
@@ -83,6 +89,9 @@ object PropFormat {
         val den = v and 0xFFFF
         return if (den == 0L) null else num.toDouble() / den
     }
+
+    /** Vitesse codée sur 32 bits (numérateur << 16 | dénominateur), comme celle du boîtier. */
+    fun nikonShutterCode(v: Long): String = nikonShutter(v)
 
     private fun nikonShutter(v: Long): String {
         if (v == BULB) return "Bulb"

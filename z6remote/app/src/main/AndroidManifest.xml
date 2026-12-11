@@ -13,6 +13,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Déclenchement à la voix (facultatif, demandé à l'activation) ; bips et vibrations du départ différé -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Pinceau lumineux : suivi de la lumière par la caméra frontale (analyse sur place, rien n'est enregistré) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Découverte Bluetooth LE des boîtiers (outil de recherche) -->
@@ -25,9 +29,10 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- Pilotage par câble (port USB du téléphone en mode hôte) ; facultatif -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <!-- Connexion au point d'accès de l'appareil : localisation jusqu'à Android 12, NEARBY_WIFI_DEVICES ensuite. -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <!-- Connexion au point d'accès de l'appareil : localisation jusqu'à Android 12, NEARBY_WIFI_DEVICES ensuite ; aussi calendrier du soleil et géolocalisation des photos (facultatives). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Android 13+ : en secours seulement, quand le constructeur l'exige malgré NEARBY_WIFI_DEVICES pour lister les réseaux -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="33" />
@@ -38,6 +43,8 @@
     </queries>
 
     <application
+        android:largeHeap="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:name=".ZRemoteApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -65,6 +72,11 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter" />
         </activity>
+        <!-- Guide des menus du boîtier (page HTML embarquée, hors ligne) -->
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity
             android:name=".CrashReportActivity"
             android:exported="false"

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>ZRemote · Essai du boîtier : proposition, mémoire, Wi-Fi · USB</title>
+<style>
+body{margin:0;background:#111;font:14px system-ui,sans-serif;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px}
+.ctl{width:300px;font-size:13px;color:#ccc}.ctl h3{margin:4px 0 10px;color:#fff;font-weight:500}
+.ctl h5{margin:16px 0 6px;font-size:11px;letter-spacing:.06em;color:#fff8;text-transform:uppercase}
+.ctl a{display:block;padding:7px 10px;border-radius:6px;background:#ffffff0d;margin-bottom:4px;cursor:pointer}
+.ctl a.on{background:#f2c2302a;color:#f2c230;outline:1px solid #f2c23090}
+.ctl p{font-size:12px;color:#999;line-height:1.45}
+.phone{width:400px;height:840px;background:#161616;position:relative;overflow:hidden;border-radius:22px;outline:5px solid #2b2e34}
+.scr{position:absolute;inset:0;display:none;overflow:auto;padding:0 12px 20px}.scr.on{display:block}
+.top{display:flex;align-items:center;gap:10px;height:50px}.top b{flex:1;font-size:19px;font-weight:500}.top span{cursor:pointer;color:#ccc}
+h4{margin:16px 0 6px;font-size:12px;font-weight:600;color:#fffa;letter-spacing:.04em;text-transform:uppercase}
+.list{background:#1e1e1e;border-radius:12px;overflow:hidden}
+.it{display:flex;align-items:flex-start;gap:12px;padding:11px 12px;border-top:1px solid #ffffff0c}.it:first-child{border-top:0}
+.it .t{flex:1}.it .t b{display:block;font-weight:500}.it .t span{font-size:12px;color:#999;line-height:1.4}
+.ck{width:22px;height:22px;border-radius:6px;border:2px solid #f2c230;flex:0 0 auto;margin-top:1px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#111;font-weight:700}
+.ck.on{background:#f2c230}.ck.lock{border-color:#666;background:#666;cursor:default}
+.v{width:24px;height:24px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;margin-top:1px}
+.v.y{background:#3ec26a2a;color:#5ad27f}.v.n{background:#e5484d2a;color:#ff6b6f}.v.u{background:#ffffff14;color:#aaa}.v.w{background:#f2c2302a;color:#f2c230}
+.dec{display:inline-block;margin-top:5px;font-size:11px;color:#9cc6f0;background:#7fb3e61a;border-radius:5px;padding:2px 6px}
+.then{display:block;margin-top:4px;font-size:12px;color:#ddd}
+.sum{display:flex;gap:6px;margin-top:6px}.sum div{flex:1;background:#1e1e1e;border-radius:10px;padding:10px 6px;text-align:center}
+.sum b{display:block;font-size:22px;font-weight:600}.sum span{font-size:11px;color:#999}
+.note{font-size:12px;color:#fff9;line-height:1.45;margin-top:8px}.note.o{color:#f2a530}
+.btn{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:#f2c230;color:#111;font-weight:600;font-size:15px;margin-top:12px;cursor:pointer}
+.btn.q{background:#ffffff14;color:#eee;font-weight:500}
+.row{display:flex;gap:8px}.row .btn{margin-top:10px}
+.bar{height:6px;border-radius:3px;background:#ffffff14;overflow:hidden;margin:6px 0 2px}.bar i{display:block;height:100%;background:#f2c230;width:0}
+.ph{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid #ffffff0c}.ph:first-child{border-top:0}
+.ph .s{width:18px;text-align:center}.ph.done .s{color:#5ad27f}.ph.now .s{color:#f2c230}.ph.wait{color:#777}
+.log{font:12px ui-monospace,monospace;color:#bbb;background:#0d0d0d;border-radius:10px;padding:10px;margin-top:8px;line-height:1.55;max-height:170px;overflow:auto}
+.veil{position:absolute;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:4;padding:24px}.veil.on{display:flex}
+.dlg{background:#1f1f1f;border-radius:16px;padding:18px;width:100%}.dlg h3{margin:0 0 8px;font-weight:500}
+.dlg p{font-size:13px;color:#ccc;line-height:1.5;margin:6px 0}
+
+.vf{position:absolute;inset:0;background:radial-gradient(120% 80% at 60% 40%,#4a5a6a 0,#1d2630 45%,#0b0e12 100%)}
+.vf:before{content:"";position:absolute;left:18%;top:30%;width:46%;height:34%;border-radius:40% 40% 10% 10%;background:linear-gradient(#6b7d8c,#2a333c);opacity:.7}
+.hud{position:absolute;left:0;right:0;top:0;height:44px;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:12px;color:#fffc;background:linear-gradient(#0009,#0000)}
+.hud .lk{margin-left:auto;padding:3px 8px;border-radius:20px;background:#ffffff1f}
+.sh{position:absolute;left:50%;bottom:26px;width:64px;height:64px;margin-left:-32px;border-radius:50%;border:4px solid #fffd;background:#fff2}
+.glass{position:absolute;left:12px;right:12px;bottom:110px;background:#141414c4;backdrop-filter:blur(14px);border:1px solid #ffffff1c;border-radius:14px;padding:12px 14px;z-index:3}
+.glass b{font-weight:500}.glass p{margin:4px 0 0;font-size:12.5px;color:#ccc;line-height:1.45}
+.glass .row .btn{padding:9px;font-size:14px;margin-top:10px}
+.lnk{font-size:12px;color:#999;margin-top:8px;text-align:center;cursor:pointer;text-decoration:underline}
+.seg{display:flex;background:#1e1e1e;border-radius:10px;padding:3px;margin-top:10px}.seg a{flex:1;text-align:center;padding:7px;border-radius:8px;font-size:13px;color:#aaa;cursor:pointer}
+.seg a.on{background:#f2c2302a;color:#f2c230}
+.saved{display:flex;gap:8px;align-items:center;font-size:12px;color:#999;margin-top:6px}
+.chip{display:inline-block;font-size:11px;border-radius:5px;padding:2px 6px;margin-top:5px;margin-left:4px}
+.chip.d{background:#f2c2302a;color:#f2c230}
+.cmp{display:flex;gap:6px;margin-top:6px;font-size:12px}.cmp div{flex:1;background:#ffffff0a;border-radius:8px;padding:6px 8px}.cmp i{font-style:normal;color:#999;display:block;font-size:11px}
+</style></head><body>
+
+<div class="ctl">
+  <h3>Essai du boîtier : proposé, enregistré, comparé</h3>
+  <p>Suite de <a href="sonde-boitier.html" style="display:inline;padding:0;background:none;color:#f2c230">l'essai du boîtier</a>.
+    L'appli propose l'essai quand <b>ce boîtier n'a jamais été essayé sur cette liaison</b> (première connexion, ou appli
+    déjà installée avant cette version). Les résultats sont <b>enregistrés sur le téléphone</b> et rechargés d'office à la
+    connexion suivante du même boîtier par la même liaison.</p>
+  <h5>États</h5>
+  <a id="c-wifi" onclick="show('wifi')">1 · Proposition, 1re connexion Wi-Fi</a>
+  <a id="c-usb" onclick="show('usb')">2 · Proposition, USB après Wi-Fi</a>
+  <a id="c-fw" onclick="show('fw')">3 · Proposition, firmware changé</a>
+  <a id="c-saved" onclick="show('saved')">4 · Résultats rechargés (Wi-Fi)</a>
+  <a id="c-diff" onclick="show('diff')">5 · Wi-Fi et USB comparés</a>
+  <h5>Règles</h5>
+  <p><b>Boîtier reconnu</b> par son modèle et son numéro de série (lus à la connexion) ; <b>liaison</b> : Wi-Fi ou USB.
+    Un essai par couple boîtier · liaison, le plus récent.</p>
+  <p><b>Proposition discrète</b>, en verre au-dessus de la visée, après la connexion : « Tester » lance l'essai
+    complet, vues de test comprises (toujours effacées ensuite), après une seule confirmation ; la page de l'essai
+    s'ouvre sur l'avancement. « Plus tard » : reproposé à la connexion suivante. « Ne plus proposer
+    pour ce boîtier » : jamais reproposé (l'essai reste dans Réglages de l'appli › Diagnostic).</p>
+  <p><b>Enregistré</b> : un essai allé jusqu'au bout (pas un essai arrêté). Firmware différent du dernier essai :
+    reproposé, l'ancien résultat reste affiché d'ici là.</p>
+  <p><b>Même série d'essais</b> en Wi-Fi et en USB ; quand les deux existent, la page montre d'abord les
+    <b>différences</b> (réglage présent, modifiable, nombre de vues d'une rafale…), puis chaque liaison.</p>
+  <p>Le rapport partagé contient les deux liaisons.</p>
+</div>
+
+<div class="phone">
+
+  <!-- 1 · Proposition Wi-Fi -->
+  <div class="scr" id="wifi" style="padding:0">
+    <div class="vf"></div>
+    <div class="hud"><span>A</span><span>1/250</span><span>f/4</span><span>ISO 400</span><span class="lk">Wi-Fi · Z6_3</span></div>
+    <div class="glass">
+      <b>Premier branchement de ce Z6_3 en Wi-Fi</b>
+      <p>Tester ce que l'appli peut piloter sur ce boîtier ? 1 à 2 minutes, réglages remis comme avant, vues de test effacées. Résultat gardé sur le téléphone.</p>
+      <div class="row"><button class="btn q" onclick="show('wifi')">Plus tard</button><button class="btn" onclick="location='sonde-boitier.html'">Tester</button></div>
+      <div class="lnk">Ne plus proposer pour ce boîtier</div>
+    </div>
+    <div class="sh"></div>
+  </div>
+
+  <!-- 2 · Proposition USB -->
+  <div class="scr" id="usb" style="padding:0">
+    <div class="vf"></div>
+    <div class="hud"><span>A</span><span>1/250</span><span>f/4</span><span>ISO 400</span><span class="lk">USB · Z6_3</span></div>
+    <div class="glass">
+      <b>Z6_3 essayé en Wi-Fi, pas encore en USB</b>
+      <p>Refaire le même essai en USB, pour voir si les réglages accessibles changent selon la liaison ?</p>
+      <div class="row"><button class="btn q">Plus tard</button><button class="btn" onclick="show('diff')">Tester en USB</button></div>
+      <div class="lnk">Ne plus proposer pour ce boîtier</div>
+    </div>
+    <div class="sh"></div>
+  </div>
+
+  <!-- 3 · Firmware changé -->
+  <div class="scr" id="fw" style="padding:0">
+    <div class="vf"></div>
+    <div class="hud"><span>A</span><span>1/250</span><span>f/4</span><span>ISO 400</span><span class="lk">Wi-Fi · Z6_3</span></div>
+    <div class="glass">
+      <b>Nouveau firmware : 1.10 → 1.20</b>
+      <p>Le dernier essai de ce Z6_3 en Wi-Fi date du firmware 1.10. Le refaire ? D'ici là, l'ancien résultat reste utilisé.</p>
+      <div class="row"><button class="btn q">Plus tard</button><button class="btn">Refaire l'essai</button></div>
+    </div>
+    <div class="sh"></div>
+  </div>
+
+  <!-- 4 · Résultats rechargés -->
+  <div class="scr" id="saved">
+    <div class="top"><span>‹</span><b>Essai du boîtier</b></div>
+    <div style="font-size:12px;color:#999">Z6_3 · firmware 1.10</div>
+    <div class="saved">● <span>Essai Wi-Fi du 8 déc. 2026, 14:32 · enregistré sur le téléphone</span></div>
+    <div class="seg"><a class="on">Wi-Fi</a><a style="color:#666">USB · pas encore essayé</a></div>
+    <div class="sum">
+      <div><b style="color:#5ad27f">11</b><span>possibles</span></div>
+      <div><b style="color:#ff6b6f">3</b><span>impossibles</span></div>
+      <div><b style="color:#aaa">3</b><span>à voir sur le boîtier</span></div>
+    </div>
+    <h4>Pilotage</h4>
+    <div class="list">
+      <div class="it"><div class="v n">✗</div><div class="t"><b>Mode P/S/A/M à distance</b><span>écriture refusée : molette du boîtier</span>
+        <span class="then">L'appli demandera de tourner la molette.</span><span class="dec">3.2 · 4.1 · 10.1</span></div></div>
+      <div class="it"><div class="v y">✓</div><div class="t"><b>Priorité au téléphone</b><span>prise et rendue ; réglages verrouillés quand le boîtier l'a</span><span class="dec">12.1</span></div></div>
+    </div>
+    <div class="note">… autres groupes comme sur la page de l'essai.</div>
+    <div class="row"><button class="btn q">Refaire l'essai</button><button class="btn">Partager le rapport</button></div>
+  </div>
+
+  <!-- 5 · Comparaison -->
+  <div class="scr" id="diff">
+    <div class="top"><span>‹</span><b>Essai du boîtier</b></div>
+    <div style="font-size:12px;color:#999">Z6_3 · firmware 1.10</div>
+    <div class="seg"><a class="on">Différences</a><a>Wi-Fi</a><a>USB</a></div>
+    <div class="note">Wi-Fi le 8 déc. 2026, 14:32 · USB le 8 déc. 2026, 16:05. Même série d'essais.</div>
+    <h4>3 différences sur 17</h4>
+    <div class="list">
+      <div class="it"><div class="v w">≠</div><div class="t"><b>Rafale H : une commande</b>
+        <div class="cmp"><div><i>Wi-Fi</i>1 vue</div><div><i>USB</i>5 vues en 0,9 s</div></div>
+        <span class="then">En USB, une commande = une salve : rafales du boîtier utilisables.</span><span class="dec">0.1</span></div></div>
+      <div class="it"><div class="v w">≠</div><div class="t"><b>Pré-déclenchement C30/C60/C120</b>
+        <div class="cmp"><div><i>Wi-Fi</i>réglage non trouvé</div><div><i>USB</i>présent, modifiable</div></div><span class="dec">7.5 · 7.7</span></div></div>
+      <div class="it"><div class="v w">≠</div><div class="t"><b>Espace sur la carte</b>
+        <div class="cmp"><div><i>Wi-Fi</i>112,4 Go libres</div><div><i>USB</i>109,8 Go libres</div></div>
+        <span class="then">Différence attendue : la carte a changé entre les deux essais.</span></div></div>
+    </div>
+    <h4>14 identiques</h4>
+    <div class="note">Mode, priorité, déclenchement, retardateur, rafale L, bracketing, obturateur, qualité… même résultat dans les deux liaisons.</div>
+    <div class="row"><button class="btn q">Refaire l'essai (USB)</button><button class="btn">Partager le rapport</button></div>
+  </div>
+
+</div>
+<script>
+const $=id=>document.getElementById(id)
+function show(id){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));
+  document.querySelectorAll('.ctl a[id]').forEach(a=>a.classList.toggle('on',a.id==='c-'+id)) }
+show('wifi')
+</script>
+</body></html>

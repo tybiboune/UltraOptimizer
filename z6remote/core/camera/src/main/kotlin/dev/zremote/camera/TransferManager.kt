@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.OutputStream
 
-enum class AutoTransfer { OFF, JPEG, ALL }
+/** Transfert automatique (bloc 12.2) : non, JPEG réduit (~2 Mpx, [TransferManager.shrink]), JPEG, tout. */
+enum class AutoTransfer { OFF, JPEG_SMALL, JPEG, ALL }
 
 enum class TransferState { QUEUED, RUNNING, DONE, FAILED }
 
@@ -28,6 +29,8 @@ interface TransferTarget {
     val out: OutputStream
     fun commit()
     fun abort()
+    /** Où le fichier est rangé (adresse dans la galerie du téléphone), si la destination le dit. */
+    val location: String? get() = null
 }
 
 /** Fournit la destination de chaque fichier (MediaStore sur Android, dossier sur JVM). */
@@ -48,6 +51,14 @@ class TransferManager(
     private val maxAttempts: Int = 3,
 ) {
     @Volatile var auto: AutoTransfer = AutoTransfer.OFF
+    /** Réduction des JPEG en mode [AutoTransfer.JPEG_SMALL] (~2 Mpx sur Android) ; par défaut, fichier inchangé. */
+    @Volatile var shrink: (ByteArray) -> ByteArray = { it }
+    /** Fichiers à réduire (ajoutés par le mode automatique « JPEG réduit ») ; ceux demandés à la main restent entiers. */
+    private val toShrink = java.util.Collections.synchronizedSet(HashSet<Int>())
+    /** Transferts suspendus (pendant une série, bloc 0.5) : la file se remplit, rien ne part avant la reprise. */
+    val paused = MutableStateFlow(false)
+    /** Appelé après chaque fichier enregistré : numéro sur la carte, informations, emplacement ([TransferTarget.location]). */
+    @Volatile var onStored: ((handle: Int, info: ObjectInfo, location: String?) -> Unit)? = null
 
     private val _items = MutableStateFlow<List<TransferItem>>(emptyList())
     val items: StateFlow<List<TransferItem>> = _items.asStateFlow()
@@ -58,9 +69,13 @@ class TransferManager(
         scope.launch {
             controller.notices.filterIsInstance<CameraNotice.ObjectAdded>().collect { n ->
                 val mode = auto
-                if (mode == AutoTransfer.OFF) return@collect
+                // Vues de test (essai du boîtier) : effacées de la carte ensuite, jamais copiées sur le téléphone
+                if (mode == AutoTransfer.OFF || controller.testShooting) return@collect
                 val info = runCatching { controller.objectInfo(n.handle) }.getOrNull() ?: return@collect
-                if (accepts(mode, info)) enqueue(n.handle, info)
+                if (accepts(mode, info)) {
+                    if (mode == AutoTransfer.JPEG_SMALL) toShrink += n.handle
+                    enqueue(n.handle, info)
+                }
             }
         }
         scope.launch { for (h in queue) process(h) }
@@ -68,7 +83,7 @@ class TransferManager(
 
     fun accepts(mode: AutoTransfer, info: ObjectInfo) = when (mode) {
         AutoTransfer.OFF -> false
-        AutoTransfer.JPEG -> info.format == ObjectFormat.JPEG
+        AutoTransfer.JPEG, AutoTransfer.JPEG_SMALL -> info.format == ObjectFormat.JPEG
         AutoTransfer.ALL -> !ObjectFormat.isFolder(info.format)
     }
 
@@ -90,15 +105,23 @@ class TransferManager(
         while (true) {
             attempt++
             controller.state.filterIsInstance<ControllerState.Connected>().first()
+            paused.first { !it }
             var target: TransferTarget? = null
             try {
                 val info = controller.objectInfo(handle)
                 set(handle) { it.copy(name = info.filename, size = info.compressedSize, transferred = 0, state = TransferState.RUNNING, error = null) }
                 target = sink.open(info)
                 val t = target
-                controller.download(handle, t.out) { pos -> set(handle) { it.copy(transferred = pos) } }
+                if (handle in toShrink) {
+                    // JPEG réduit : reçu en mémoire, réduit, puis écrit
+                    val whole = java.io.ByteArrayOutputStream(info.compressedSize.toInt().coerceIn(0, 64 shl 20))
+                    controller.download(handle, whole) { pos -> set(handle) { it.copy(transferred = pos) } }
+                    t.out.write(shrink(whole.toByteArray()))
+                } else controller.download(handle, t.out) { pos -> set(handle) { it.copy(transferred = pos) } }
                 t.out.close()
                 t.commit()
+                toShrink -= handle
+                runCatching { onStored?.invoke(handle, info, t.location) }
                 set(handle) { it.copy(transferred = it.size, state = TransferState.DONE) }
                 return
             } catch (e: CancellationException) {

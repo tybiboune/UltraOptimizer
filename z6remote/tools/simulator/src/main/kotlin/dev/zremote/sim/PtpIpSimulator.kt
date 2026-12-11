@@ -151,6 +151,11 @@ class PtpIpSimulator(
         synchronized(eventLock) { PtpIpCodec.write(o, PtpIpPacket.Event(code, 0, params)) }
     }
 
+    /** Vue prise avec le déclencheur du boîtier, annoncée comme sur le vrai. */
+    fun shutterOnBody() {
+        camera.shutterOnBody().forEach { (c, p) -> emitEvent(c, p) }
+    }
+
     /** Changement fait sur le boîtier (molette), avec événement éventuel. */
     fun changeFromCamera(code: Int, value: dev.zremote.ptp.PtpValue) {
         camera.changeFromCamera(code, value).forEach { (c, p) -> emitEvent(c, p) }

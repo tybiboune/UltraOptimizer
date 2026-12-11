@@ -1,5 +1,357 @@
 # Version suivante (en cours)
 
+- **Suivi du sujet touché : reconnu, et le boîtier réglé en conséquence**. En Suivi 3D ou suivi du sujet, le sujet
+  touché est reconnu sur le téléphone, hors ligne (RF-DETR-Nano, sur le GPU) : personne, animal, oiseau, véhicule,
+  avion. Le suivi prend le profil de mouvement du sujet et la **détection de sujet du boîtier** est réglée sur le type
+  reconnu (oiseau → animal, avion → véhicule si le boîtier ne les propose pas). Suivi plus sûr : sujets rapides, flous,
+  masqués un instant (trajectoire prolongée), leurres et décors qui ressemblent au sujet. Banc de 25 scènes de suivi ;
+  reconnaissance mesurée sur 890 objets de COCO : 96 % de bons types.
+
+- **Guide des menus : navigation au doigt**. Sur l'écran simulé du boîtier, glisser vers le haut ou le bas parcourt
+  la liste (ou les menus sur la colonne d'icônes), vers la gauche ouvre la ligne, vers la droite revient en arrière.
+
+- **Sony : toutes les commandes de l'appareil**. Mise au point au demi-appui (toucher de la visée, AF-ON, retardateur :
+  point trouvé ou non selon l'appareil), vidéo (bouton d'enregistrement du mode Pro), retardateur de l'appareil
+  (cadence « retardateur », délai 2, 5 ou 10 s), balance des blancs en Kelvin (2500 à 9900 K), point AF au toucher
+  sur les appareils qui l'ont.
+
+- **Sony : modes de prise de vue simulés, appareil laissé en M**. Sélecteur de l'appareil sur M : le mode de la
+  bande d'exposition propose M, P, A, S, Auto et des programmes sujets (Portrait, Paysage, Macro, Sport, Nuit). La
+  visée sert de cellule (mesure pondérée au centre) et l'application règle ouverture, vitesse et ISO selon le mode :
+  programme qui ouvre puis accélère, vitesse de sécurité selon la focale, ISO auto plafonné par mode, correction
+  d'exposition ±3 IL. A garde l'ouverture choisie, S la vitesse ; Sport passe en AF-C et rafale. En M, la mesure
+  devient le posemètre. Le mode choisi est retenu. Si la visée ne montre pas l'exposition (« Effet des réglages »
+  coupé), la simulation s'arrête et le journal l'explique.
+
+- **Sony : même interface de prise de vue que les Nikon**. Une fois relié (QR code ou saisie), l'appareil Sony est
+  présenté comme un boîtier : visée plein écran, lecture et réglettes de l'exposition, menu rapide, séries, galerie
+  (l'aperçu de chaque vue y arrive). Réglages repris : mode, ouverture, vitesse, ISO et ISO auto, correction,
+  balance des blancs, mise au point, flash, cadence, batterie — modifiables quand l'appareil le permet. Zoom optique
+  par les boutons T et W sur la visée. Banc de tests : le contrôleur Nikon pilote le faux RX10 IV.
+  Dernier appareil retenu : **Se reconnecter** d'un appui (mot de passe chiffré), ou **Oublier**. Cadence
+  « Continu » désormais acceptée par le RX10 IV ; vues restantes de la carte lues sur l'appareil (une série n'est plus
+  bloquée par une carte vue comme pleine).
+
+- **Sony RX10 IV** : visée attendue puis relancée automatiquement (l'appareil ne l'annonce qu'après quelques
+  secondes), réglages en lecture seule affichés sans flèches, balance des blancs, flash et entraînement modifiables
+  (valeurs lues sur l'appareil), batterie lue dans les deux formats Sony, pose longue terminée par awaitTakePicture.
+  Banc de tests : un faux RX10 IV qui reproduit le rapport d'un vrai boîtier (55 API, erreurs, flux de visée).
+  Écran Sony lisible (libellés des réglages auparavant noirs sur fond noir) ; batterie et entraînement lus par getEvent 1.2
+  (repli en 1.0) ; valeurs permises de la balance des blancs et de l'entraînement demandées dès que l'appareil les annonce.
+
+- **Version publiée : ML Kit réparé** (lecture du QR code Sony, visages, poses, détourage des personnes) : l'optimiseur
+  de la version publiée retirait des classes que ML Kit crée lui-même ; l'appli plantait dès l'ouverture du lecteur.
+
+- **Rapport de plantage** : l'écran de secours n'apparaît plus qu'une fois par plantage (il revenait à chaque lancement
+  tant qu'on ne touchait pas « Relancer »).
+
+- **Sony : connexion par le QR code de l'appareil**. « Scanner le QR code de l'appareil » lit le code affiché par
+  Ctrl avec smartphone (caméra arrière du téléphone, décodage sur place, hors ligne) et rejoint directement son Wi-Fi ;
+  la saisie du réseau et du mot de passe reste possible.
+
+- **Choix du boîtier dès le lancement** : en tête de l'écran de connexion, « Nikon | Sony RX10 IV ». Un toucher sur
+  Sony ouvre son écran de connexion ; le même sélecteur y ramène au Nikon tant qu'aucun Sony n'est relié.
+
+- **Guide des menus du boîtier** (Réglages de l'appli › Guide des menus du boîtier) : tous les menus du Z6 III
+  (firmware 2.00) parcourus comme sur le boîtier (onglets, liste, multi-sélecteur, recherche), chaque réglage expliqué
+  pour débutant avec ses valeurs, un exemple concret, un conseil et ce qu'il faut éviter, en français ou en anglais.
+  La page est **embarquée** : elle s'ouvre sans Internet, même quand le téléphone est sur le Wi-Fi du boîtier. Une
+  **version en ligne** (GitHub Pages) s'ouvre dans le navigateur. Guide non officiel, tiré du manuel Nikon.
+
+- **Essai du boîtier, nouveaux essais (version 2)** : capture haute vitesse+ et pré-déclenchement. Un mode C (C30
+  d'abord) est écrit et relu, puis le pré-déclenchement est réglé dans ce mode. Avec photos : en C30, 1 s de tampon et
+  1 s après l'appui, l'appli compte les vues d'une commande (la rafale part-elle, les vues d'avant l'appui sont-elles
+  là ?), puis essaie AfDrive en guise de **demi-appui** et recompte. Toutes ces vues sont effacées de la carte, tous les
+  réglages rétablis.
+- **Essais reproposés après une mise à jour** : chaque essai garde la version de la batterie d'essais. Quand l'appli
+  apporte des essais nouveaux ou modifiés, la connexion suivante propose de refaire **tout** l'essai, en nommant les
+  nouveautés, même si l'on avait choisi « Ne plus proposer » (qui ne vaut que jusqu'à la version suivante).
+
+- **Loupe de mise au point, à tout moment** : écarter deux doigts sur la visée agrandit autour du point AF, cran par
+  cran (25, 50, 100, 200 %) ; deux touchers : 100 % à l'endroit touché. Zoom **du boîtier** (vrais pixels du capteur) ;
+  à défaut, l'appli agrandit sa visée (« téléphone »). Un doigt déplace la zone agrandie, une **mini-carte** montre où
+  l'on est (la toucher : vue entière). Une **bague de mise au point** se pose au bas de l'image : lente = pas fins,
+  rapide = grands pas, lancée = élan ; en AF, le boîtier passe en MF le temps de la loupe. Loupe ouverte, les **touches
+  de volume** règlent la netteté au lieu de déclencher. Maquette : `docs/maquettes/loupe-mise-au-point.html`.
+
+- **Pinceau-téléphone : le téléphone est la lumière** (nouveau choix par défaut du pinceau lumineux). Bras tendu, écran
+  vers l'appareil, on pivote depuis l'épaule : les capteurs d'orientation disent où il pointe dans le cadre (visée
+  calibrée en visant le centre, immobile, ou d'un toucher). L'écran **ne s'allume que sur le tracé** : un écart ne
+  marque jamais la photo, la pose n'est jamais arrêtée. Guidage **sans regarder** : son continu sur le tracé, **haché**
+  en s'écartant (bips d'autant plus lents qu'on est loin), **bips creux** qui se resserrent pour rejoindre le début du
+  trait suivant ; la **hauteur** dit le temps : à son rythme, elle monte le long du trait (on entend la fin venir) ;
+  en rythme **minuté**, plus aigu = en retard, plus grave = en avance. Vibrations au début et à la fin des traits, en
+  sortant du tracé, à la fin. **À mon rythme** : une seule pose B, refermée dès que le dessin est fini. Réglages :
+  taille du geste, couleur (dont arc-en-ciel), lumière plein écran, ronde ou fine, son, vibrations, précision.
+  **Répétition** : même geste sans déclencher, puis le geste relevé s'affiche sur le dessin avec la part couverte et
+  l'écart moyen. L'ancien guide (autre lampe) reste au choix ; les poses enchaînées ne sont plus le choix par défaut.
+  Maquette jouable (souris = téléphone, avec le son) : `docs/maquettes/pinceau-telephone.html`.
+
+- **Galerie en deux onglets, Carte SD | Téléphone** : la carte du boîtier d'un côté, ce que l'application a rangé sur
+  le téléphone (Images › ZRemote) de l'autre. Onglet Carte : **filtres** Tout / JPEG / RAW (NEF) / Vidéo avec leur
+  nombre ; une **pastille bleue** sur les photos déjà copiées sur le téléphone ; appui long pour choisir, puis
+  **Rapatrier** (JPEG et NEF). Onglet Téléphone : les **créations** (fusion, HDR, ND, double exposition, pinceau
+  lumineux) en bandeau, puis les copies et versions au look par jour, avec **« SD »** sur ce qui est aussi sur la carte
+  (sans « SD » : uniquement sur le téléphone) ; visionneuse plein écran (NEF compris, par leur aperçu), effacement du
+  téléphone seulement. L'anneau animé d'un calcul en cours s'affiche sur l'onglet Téléphone.
+- **NEF** : la visionneuse zoome dans un NEF comme dans un JPEG (le JPEG pleine définition qu'il contient).
+- **Vignettes grises corrigées** : après un pinceau lumineux à essais ou une double exposition, des vues effacées de la
+  carte (essais ratés) ou annoncées sous un numéro provisoire restaient en galerie, grises, jusqu'au redémarrage. Elles
+  en sortent désormais (effacement, ou absence de la carte 20 s après l'annonce). Une vignette illisible montre son nom
+  et son type au lieu d'une case grise.
+- **Calculs en pleine définition** : fusion, HDR, ND, double exposition et pinceau lumineux enchaîné sont calculés à la
+  définition du boîtier (24 Mpx sur Z6 III ; JPEG qualité 97), plus petit seulement si la mémoire manque. Un NEF sans
+  JPEG est fusionné à partir de son JPEG pleine définition intégré (avant : l'aperçu, réduit).
+
+- **Calculs en cours visibles, fin annoncée** : pendant une fusion sur le téléphone (empilement, HDR, ND, double
+  exposition, pinceau lumineux), un **anneau animé** tourne sur la vignette de la dernière prise (visée) ; dans la
+  galerie, une pastille animée « … en cours · 3 / 12 » en haut, et la création à venir en tête du bandeau « Créations du
+  téléphone ». À la fin, une **fenêtre** montre l'image obtenue et où elle est enregistrée : **Voir** ouvre la galerie
+  sur elle ; en cas d'échec, la raison.
+- **Galerie revue** : rangée par **date de prise**, la plus récente **tout en haut**, avec une séparation par jour
+  (« Aujourd’hui », « Hier », puis la date). Les numéros d'objet du boîtier ne suivent pas l'ordre de prise (et ceux
+  au-delà de 0x7FFFFFFF passaient en fin de liste) : les dates de tous les fichiers sont lues en tâche de fond, avec
+  l'avancement affiché. La **photo qu'on vient de prendre** est toujours en tête, même si le boîtier ne la liste pas
+  encore. Les **dossiers** de la carte ne sont plus montrés comme des vignettes vides. Une carte qui répond « occupé »
+  est relue jusqu'à trois fois, sinon sa dernière liste est gardée (ses photos ne disparaissent plus). Nouvelle
+  connexion : la liste est relue. **Créations du téléphone** (fusion, HDR, ND, double exposition, pinceau lumineux)
+  en bandeau en tête : un toucher ouvre la photo avec sa version, ou l'image seule si sa photo n'est pas sur la carte.
+  Maquette : `docs/maquettes/galerie.html`.
+- **Pinceau lumineux enchaîné corrigé** : la pose en direct part du **grand aperçu** de chaque vue, recadré au format de
+  la photo (la petite vignette, en 4:3 avec bandes noires, décalait et écrasait le tracé). Les bouts de chaque traînée
+  sont repérés **le long du dessin** (un geste courbe gardait de faux bouts) ; un reflet loin du tracé ne compte plus.
+  Pas de raccord si les bouts sont loin du dessin. Vues rangées par numéro de fichier. Le suivi n'arrête la série
+  qu'après trois vues de suite hors du motif. Fusion annoncée : galerie (Créations du téléphone) et Images › ZRemote.
+- **Pinceau lumineux en poses enchaînées** (choix par défaut, « Prise de vue ») : au lieu d'une seule pose B, des vues
+  de **1/4, 1/2 ou 1 s** prises à la suite (vue de fond pendant le compte à rebours, lumière éteinte). Chaque vue
+  s'affiche sur le téléphone dès qu'elle arrive (vignette du boîtier) : la traînée réelle se construit sous le dessin,
+  sans caméra frontale. Les **temps morts** entre deux vues sont comblés : la traînée de chaque vue est repérée (bouts,
+  couleur, épaisseur), et un **pont** suit la courbe du dessin entre la fin d'une vue et le début de la suivante, décalé
+  pour coller aux bouts réels (courbe d'Hermite sans dessin) ; pas de pont si la lumière devait être éteinte ou si les
+  bouts sont trop loin. À la fin, **fusion sur le téléphone** en pleine définition (« éclaircir », fond d'une seule vue),
+  enregistrée dans la galerie (version « Pinceau lumineux » de la série, regroupée sous la première vue) ; les vues
+  restent sur la carte. Le **suivi** compare la traînée de chaque vue au dessin sur son temps : avec « Recommencer », un
+  écart (deux vues de suite) ou la lumière perdue arrête la série, efface ses vues, et le tracé reprend.
+- **Déclenchement intelligent sur les personnes** (tuile « Déclench. auto », choix **Visage** et **Geste**) : la visée
+  est analysée sur le téléphone (ML Kit, modèles embarqués : hors ligne, sans services Google).
+  **Visage** : attendre le **sourire**, les **yeux ouverts** ou les deux, de **tous** les visages (photo de groupe sans
+  yeux fermés) ou d'**au moins un** ; des **lunettes noires** comptent comme des yeux ouverts (verres repérés : nettement
+  plus sombres que la peau, sans le blanc de l'œil) ; un passant au loin (visage bien plus petit) est ignoré ; la
+  condition doit tenir un instant (0,1 à 0,5 s selon la sensibilité) pour écarter un clignement. **Geste** : de loin
+  (5 m environ, pose du corps) **main levée**, **deux mains** levées, **mains jointes** ; de plus près (2 à 3 m, doigts
+  repérés par MediaPipe sur le GPU, dans un recadrage autour des poignets) **V de victoire**, **OK** (pouce et index en
+  rond), **cœur** des deux mains. Puis un **compte à rebours** réglable (0 à 10 s) pour reprendre la pose. Sensibilité,
+  pause et nombre de vues comme les autres déclencheurs. Le modèle des mains (≈ 7,8 Mo) est téléchargé à la compilation
+  et vérifié par son empreinte, pas versé dans le dépôt.
+- **Pinceau lumineux synchronisé** (tuile « Pinceau lumineux ») : la figure se trace du doigt sur la visée figée (ou un
+  modèle : cœur, étoile, spirale) ; rythme **du dessin** ou **régulier**, durée du tracé automatique ou choisie (5 s à
+  2 min). **Répéter** joue le guide sans déclencher ; **Lancer la pose** laisse 3 s pour se placer, puis ouvre une pose B
+  de la durée du tracé : l'écran, tourné vers le modèle (en **miroir**, luminosité au maximum, fond noir), montre le point
+  à suivre, la part déjà tracée, la suite en pointillés, et quand **allumer** ou **éteindre** pour passer au trait suivant,
+  avec un bip à chaque changement. Le guide démarre à l'ouverture effective de l'obturateur. Les modes exigés sont
+  imposés le temps de la pose : **M**, **vue par vue**, **ISO auto coupé**, vitesse **Bulb** ; tout est rétabli
+  ensuite.
+- Maquette : `docs/maquettes/pinceau-declencheur.html`.
+- **Pinceau lumineux : taille et position de la figure** : boutons **−** / **+** (pas de ×1,25, taille affichée en % du
+  cadre), **Plein cadre** (la plus grande taille qui tient, centrée), ou **deux doigts sur le dessin** (pincer pour
+  agrandir ou réduire, glisser pour déplacer ; aperçu en direct). La figure reste toujours entière dans le cadre et le
+  rythme du dessin est gardé. **Nouveaux modèles** : **infini** (d'un seul trait depuis le croisement), cercle, fleur,
+  vague, éclair, sourire (quatre traits, lumière éteinte entre eux).
+- **Pinceau lumineux : visée en répétition, réglages de pose, silence** : **Répéter** montre la visée live du boîtier
+  (en miroir si choisi) sous le guide, au lieu d'un écran noir. **Lancer la pose** règle le boîtier pour le light
+  painting : **M**, **vue par vue**, **ISO fixe** (100, 200, 400 ou 800 ; 100 par défaut), **ouverture** (f/5.6, f/8,
+  f/11 ou inchangée ; f/8 par défaut), **sans autofocus** (le noir le faisait échouer), vitesse fixe la plus courte
+  couvrant le tracé (jusqu'à 30 s), sinon pose B ; attente de fin de pose adaptée à sa durée ; tout est rétabli ensuite.
+  Le passage en M est réessayé si le boîtier répond occupé, et vérifié avant la pose. Le déclencheur vocal ne
+  fait plus de bips réguliers (sons du système coupés pendant l'écoute), n'écoute qu'appli au premier plan et se coupe
+  pendant le pinceau lumineux.
+- **Pinceau lumineux : suivi de la lumière réelle** (section « Suivi de la lumière ») : le téléphone, posé près du boîtier
+  écran tourné vers la scène, suit la source lumineuse avec sa caméra frontale (images analysées sur place, rien n'est
+  enregistré ; autorisation demandée à la mise en marche). Aucun calibrage : la correspondance entre la vue du téléphone
+  et le cadre du boîtier (angle, échelle, décalage, miroir) est recalculée en continu sur le tracé déjà fait. Si la
+  lumière s'éloigne trop du motif (tolérance **souple**, **normale** ou **stricte**) ou n'est plus vue pendant un trait,
+  l'essai est annulé : pose B refermée aussitôt (vitesse fixe : à son terme), photo ratée **effacée de la carte**, et l'on
+  recommence au début (essai n° 2, 3… jusqu'à 10 ; arrêt si la lumière n'est jamais vue). Pendant le guide, un anneau
+  orange montre où le téléphone voit la lumière, et « Lumière suivie » / « Calage… » / « Lumière non vue » ; la reprise
+  est annoncée pendant le compte à rebours. En répétition, même suivi, sans photo. Les essais ratés ne partent pas vers
+  le téléphone (transfert automatique suspendu, repris pour la photo réussie).
+- **Galerie : effacer aussi du boîtier** : les photos copiées sur le téléphone puis effacées de sa galerie (ou mises à la
+  corbeille) sont repérées à l'ouverture de la galerie du boîtier (même numéro, nom et taille) ; un bandeau propose
+  **Effacer du boîtier** (avec confirmation) ou **Garder**. Effacer un empilement (vues de mise au point, HDR…) emporte
+  désormais toutes ses vues, et la confirmation les compte.
+- **Pinceau lumineux : pose en direct** (section « Caméra du téléphone », active par défaut) : le boîtier n'envoie
+  aucune image pendant une pose (capteur occupé, écran éteint) ; la caméra frontale du téléphone la reconstitue en basse
+  définition : la lumière s'accumule image après image comme sur le capteur (chaque point garde sa valeur la plus forte,
+  en couleurs ; le bruit des images sombres n'est pas cumulé), recalée sur le cadrage du boîtier dès que le tracé le
+  permet, sous le dessin modèle. Le suivi s'affiche en même temps (**Lumière suivie**, **Hors du motif**, anneau à la
+  position vue), à la tolérance choisie ; il n'annule la pose que si **Recommencer si la lumière s'écarte du motif** est
+  coché. L'autorisation de la caméra est demandée au lancement si besoin (refusée : guide seul).
+- **Double exposition : partir d'une photo** : la tuile propose **Choisir dans la galerie de l'appli** (galerie du
+  boîtier en mode choix : un toucher prend la photo comme première vue), **Choisir une photo du téléphone** (sélecteur
+  de photos du système, orientation respectée) ou **Prendre la première vue**. La seconde vue peut être prise avec
+  l'appli **ou avec le déclencheur du boîtier** : elle est fusionnée de même (avant, seule une prise par l'appli
+  déclenchait la fusion, d'où des doubles expositions jamais créées). Le résultat est enregistré dans la galerie du
+  téléphone (Images/ZRemote) et la galerie de l'appli le montre **à la place de la seconde vue** (vignette calculée),
+  comme les empilements, HDR et ND.
+- **Galerie : photos du boîtier manquantes** : les séries mémorisées (empilement, HDR, ND, double exposition) sont
+  vérifiées par le nom de leur première vue ; si la carte a été formatée, changée ou des vues effacées sur le boîtier,
+  les numéros repris par de nouvelles photos les masquaient : ces séries périmées sont maintenant oubliées. Les
+  informations de fichiers lues au boîtier sont relues à chaque connexion (elles l'étaient d'une session à l'autre) ;
+  galerie ouverte, la liste est relue de la carte peu après chaque vue ajoutée ou retirée (le boîtier annonce parfois un
+  numéro provisoire) ; un emplacement de carte qui répond occupé est réessayé.
+- Maquette : `docs/maquettes/pinceau-declencheur.html` (pose en direct simulée, suivi affiché).
+- **Pictogrammes des modes de prise de vue (Outils)** : chaque mode a son icône ambre en tête (retardateur, timelapse,
+  jour → nuit, bracketing, pose longue, ND virtuel, double exposition, déclencheur auto — un œil qui guette —, pinceau
+  lumineux — trait de lumière et lampe —, empilement — plans de netteté en perspective). Les choix aussi : mouvement,
+  éclair, son, visage, geste ; 3 à 9 vues du bracketing (barres du sombre au clair) ; vers l'infini (montagne) ou vers
+  le proche (fleur) ; chaque modèle du pinceau lumineux dessiné avec sa propre forme.
+- **Curseurs et défilement** (Outils, menu, recettes de looks, double exposition) : l'appui seul ne change plus rien ;
+  un glissement d'abord vertical fait défiler sans toucher au réglage ; seul un glissement d'abord horizontal, ou un
+  toucher bref, règle la valeur.
+- **Double exposition (niveaux Avancé et Pro)** : la première vue (prise depuis la tuile « Double expo », ou n'importe
+  quelle photo de la galerie via le bouton ◎◎) est fusionnée **en direct** avec la visée : ce que l'on voit est déjà le
+  résultat. Elle se place au doigt (glisser, pincer, tourner). Le mode **Auto** analyse la première vue et explique son
+  choix : sujet sombre sur fond clair → **silhouette** remplie par la seconde vue (seuil d'Otsu, bord fondu, réglable),
+  sujet clair sur fond noir → silhouette inversée, image sombre → écran, claire → produit, sinon éclaircir. Modes manuels :
+  écran, éclaircir, moyenne, produit, silhouette ; opacité ; réinitialiser. Le déclencheur prend la seconde vue, la fusion
+  est refaite en pleine définition (≈ 6 Mpx) et la galerie montre la double exposition avec ses deux vues.
+- **HDR sur le téléphone** : le bracketing (3 à 9 vues) est suivi d'une fusion d'exposition (pondérations bonne
+  exposition × contraste × saturation, vues alignées malgré leurs expositions différentes) : ombres et hautes lumières
+  gardées, rendu naturel. Option « Fusion HDR » dans la tuile Bracketing.
+- **Filtre ND virtuel** (tuile « ND virtuel », 4 à 64 vues) : série prise à la suite puis moyennée sur le téléphone, bougé
+  compensé : eau et nuages lissés, passants effacés, sans filtre.
+- **Galerie** : empilement, HDR, ND et double exposition sont chacun une seule photo (« HDR · 3 vues · résultat »,
+  rangée « Vues de la série » pour voir chaque vue).
+- **Déclencheur automatique** (tuile « Déclench. auto ») : **mouvement** dans le cadre (exposition automatique ignorée),
+  **éclair** (saut de luminosité ; le délai Wi-Fi de 0,2–0,5 s attrape les éclairs à plusieurs arcs), **son** (micro du
+  téléphone, au-dessus du bruit ambiant). Sensibilité 1–5, pause après chaque vue, nombre de vues ; le niveau mesuré
+  s'affiche en direct ; « Arrêter » termine proprement.
+- **Timelapse jour → nuit** (option « Jour → nuit » du timelapse, mode M) : après chaque vue, la vignette est mesurée et
+  l'exposition corrigée d'au plus ⅓ IL (pose allongée jusqu'à l'intervalle − 1,5 s, puis ISO jusqu'à 6400 ; l'inverse au
+  lever du jour), en gardant un peu d'assombrissement. Réglages d'origine rétablis à la fin.
+- **Calendrier du soleil et de la lune** (position du téléphone) : heure dorée, coucher, heure bleue, lever, phase de la
+  lune dans la tuile Timelapse ; départ programmable à l'heure dorée, au coucher, à l'heure bleue ou à l'aube.
+- **Géolocalisation des photos** (Outils, désactivée par défaut) : la position du téléphone est inscrite dans l'EXIF GPS
+  des JPEG enregistrés sur le téléphone (transferts, looks, fusions) qui n'en ont pas déjà ; RAW intacts.
+- **Empilement = une seule photo dans la galerie** : la grille ne montre que sa première vue, avec la pastille « 15 vues » ;
+  la visionneuse affiche la fusion, et une rangée « Vues de l'empilement » (Fusion, 1, 2, 3…) permet de voir chaque
+  vue intermédiaire (aperçu, zone AF, pleine définition au zoom, rapatriement ou suppression de la vue montrée).
+  Les empilements sont mémorisés d'une ouverture de l'appli à l'autre.
+- **Empilement : la mise au point bougeait bien… puis l'AF la remettait** : les valeurs « avec / sans AF » du
+  déclenchement Nikon (0x9207) étaient inversées (vérifié dans libgphoto2 : 0xFFFFFFFE = AF avant la vue,
+  0xFFFFFFFF = sans AF). Chaque vue de l'empilement refaisait donc le point au même endroit ; et le déclencheur de
+  l'appli, censé faire l'AF, ne le faisait pas. Corrigé partout (vues, pose B).
+- **Fusion de l'empilement sur le téléphone** : à la fin, les vues (JPEG ; aperçu pour un RAW seul) sont rapatriées,
+  alignées (respiration de l'objectif et léger décalage compensés) et fusionnées en une image nette partout (≈ 6 Mpx),
+  enregistrée dans Photos › ZRemote et montrée dans la galerie comme version « Fusion » de la première vue.
+- **Obturateur silencieux (Z6 III)** : après une vue, le boîtier répond « déclenchement silencieux en cours » (0xA201)
+  au lieu de « occupé » ; c'était pris pour une erreur (empilement arrêté après 0 vue alors que la photo était prise).
+  Ces réponses (0xA200–0xA202) sont désormais attendues comme un simple « occupé », partout (vues, visée, séquences).
+  Le toucher relance aussi la visée si elle s'est coupée (0xA00B).
+- **Suivi 3D et suivi du sujet à distance** : le boîtier ne suit un sujet que tant que l'AF est maintenu (AF-ON), ce que
+  la télécommande ne peut pas faire ; le toucher ne faisait donc qu'une mise au point. Désormais, en AF-C, l'appli suit
+  le sujet touché sur la visée (coins ambrés) et y replace le collimateur en relançant l'AF jusqu'à 4 fois par seconde.
+  Toucher le sujet arrête le suivi, toucher ailleurs le relance ; « Sujet perdu » au bout de 1,5 s sans le retrouver.
+- **Empilement de mises au point réparé** : il s'arrêtait après la première vue, puis (en AF-S avec priorité à la mise
+  au point) avant même la première (0xA002, déclenchement refusé faute de point). Il s'adapte désormais aux réglages du
+  boîtier : priorités AF-S / AF-C passées sur « déclenchement » (puis MF pour les vues si besoin) quand une vue est
+  refusée, AF-S pour le déplacement quand l'asservissement le refuse, visée relancée et refus passagers réessayés.
+  Tous les réglages touchés sont rétablis à la fin. En cas d'arrêt, le message indique la vue et la raison, et le
+  diagnostic détaille chaque étape.
+- **Pipette de la couleur partielle dans la galerie et en relecture** : avec un look à couleur partielle en cours de
+  choix, toucher la photo prend la couleur à garder (moyenne de 5 × 5 pixels, zoom et rotation pris en compte) ;
+  « Couleur gardée » ou « Couleur trop neutre » s'affiche un instant. Ailleurs, le toucher garde son rôle habituel.
+- **Looks réglables après la prise, en relecture comme dans la galerie** : bouton « Ajuster » sous la rangée de looks —
+  intensité et recette complète (couleur, couleur partielle, teintes, tonalité, virage, matière, optique et fuites de
+  lumière, cadre), aperçu en direct ; l'enregistrement rend la photo en pleine définition avec ces réglages, sans
+  toucher au look de la visée ; « Revenir à l'origine » et « Enregistrer comme nouveau look ».
+- **Pleine définition au zoom dans la visionneuse** : au-delà de ×1,3, la zone visible est décodée depuis le fichier
+  complet (JPEG de la carte rapatrié une fois en cache, 8 derniers gardés ; versions au look depuis le téléphone), à la
+  définition de l'écran, après chaque geste ; pastille « HD » pendant le chargement. Avant, l'aperçu du boîtier (~1–2 Mpx)
+  ou la version à 2048 px étaient simplement agrandis. Un look ajouté réutilise le JPEG déjà rapatrié.
+- **Appairage Wi-Fi une fois pour toutes** : GUID de l'hôte tiré de l'identifiant Android de l'appli quand aucun n'est
+  retenu (stable même après réinstallation ou effacement des données ; le GUID déjà appairé est gardé) ; à l'ouverture
+  de l'appli, connexion automatique si le téléphone est déjà sur le Wi-Fi du boîtier retenu.
+- **Galerie : versions au look visibles** : la vignette d'une version restait noire et la visionneuse montrait
+  l'original — la lecture des dimensions (`inJustDecodeBounds`, qui rend toujours null) était prise pour un échec.
+- **Recherche des réseaux Wi-Fi** : si elle ne trouve rien sous Android 13+, la localisation est demandée (certains
+  constructeurs l'exigent malgré « Appareils à proximité ») puis la recherche est relancée.
+- **Wi-Fi du boîtier rejoint dans les réglages du téléphone** (certains téléphones, dont Honor sous Android 15, ne
+  rejoignent pas le boîtier sur demande de l'appli) : un réseau Wi-Fi déjà rejoint dans le sous-réseau du boîtier et sans
+  Internet est utilisé tel quel ; à défaut la demande à Android est limitée à 20 s, puis le panneau Wi-Fi s'ouvre (clé
+  copiée) et l'appli reprend dès que le téléphone est sur le réseau. Après l'appairage, l'appli attend que le téléphone
+  revienne seul sur le réseau enregistré. Veille : une recherche Wi-Fi vide ne fait plus croire le boîtier hors de portée.
+- **Reconnexion après appairage, d'après le journal du Z6 III** : le boîtier refuse les connexions ~20 s puis coupe son
+  Wi-Fi (ENONET) ; l'appli redemande alors le réseau à Android et réessaie jusqu'à 2 min au lieu d'abandonner. Recherche
+  mDNS limitée au premier essai (rien n'est annoncé en connexion directe). Recherche des réseaux : cause affichée quand
+  elle ne donne rien (localisation coupée, permission, Wi-Fi coupé).
+- **Diagnostic Wi-Fi** : journal daté de chaque étape (réseau obtenu, adresses, annonces mDNS du boîtier, essais PTP/IP,
+  étapes de l'appairage), affiché sous l'échec et partageable ; bouton « Refaire l'appairage ». Le boîtier est cherché en
+  mDNS (`_ptp._tcp`) : adresse réelle et état d'appairage annoncé (`apps=PAIR` / `$DSC`) pris en compte ; en mode routeur,
+  l'adresse IP peut rester vide. Connexion refusée ou sans route réessayée 20 s (90 s après l'appairage, le temps que le
+  boîtier redémarre son Wi-Fi), réseau du boîtier redemandé s'il a été perdu.
+- **Appairage Wi-Fi automatique des Z récents** (Z6 III, d'après libgphoto2 et NikonLink) : à la première connexion
+  d'un profil, l'appli ouvre la session, lit le code d'appairage (0x952B, mode appairage 0x9439/9 en secours), l'affiche
+  en grand pour comparaison, renvoie l'accord (0x935A), détecte la validation sur le boîtier (DeviceInfoChanged), puis
+  ferme sans CloseSession et se reconnecte seule avec le même GUID. Appairage retenu par réseau ; refus « profil appairé
+  ailleurs » (InitFail 1) expliqué et appairage oublié. Guide : « Connexion à l'ordinateur » (pas SnapBridge ni ML-L7),
+  aide enrichie (une seule appli à la fois). Simulateur et tests.
+- **Zones AF et modes AF des hybrides Z** (codes relevés dans libgphoto2) : la zone AF passe aussi par la propriété
+  standard FocusMeteringMode (0x501C) et, sur 0xD05D (StillFocusMeteringMode des Z) comme sur 0xD061 (StillFocusMode),
+  la table se choisit sur les valeurs du boîtier — valeurs Z 0x80xx (précision, point sélectif, dynamique, zone large
+  S/L/C1/C2, suivi 3D, auto ; AF-S, AF-C, AF-F, MF) ou valeurs des reflex. Les scènes prennent le premier code qui propose
+  la zone voulue. Codes des Z récents (mode silencieux 0x1D011, type d'obturateur, zones C1/C2…) relevés dans le rapport.
+- **Plus rien hors d'atteinte dans le menu rapide** : sous le niveau Pro, chaque page (AF, exposition, image) finit par
+  une tuile « Plus de réglages » qui passe au niveau suivant — zone AF (suivi 3D…), détection du sujet, MF et réglages
+  du boîtier en Avancé ; réglages fins de l'AF en Pro.
+- **Rapport du boîtier enrichi** : valeurs autorisées de chaque réglage lu, réglages refusés avec leur code, réponse
+  brute de GetVendorCodes — pour caler les correspondances Z6 III restantes.
+- **Tous les réglages du Z6 III accessibles** : le boîtier ne liste plus ses réglages Nikon par GetVendorPropCodes
+  (0x90CA, absent) mais par GetVendorCodes (0x9439), désormais lu ; surtout, chaque réglage connu de l'application est
+  essayé directement, annoncé ou non. Vitesse, ISO auto, zones AF, Picture Control… réapparaissent, en M comme ailleurs.
+- **Conseils d'exposition de photographe** : le levier dépend du mode, selon le triangle d'exposition enseigné en école.
+  En P, A, S (ou M avec ISO auto), la mesure est trompée : correction d'exposition (2/3 IL). En M : trop clair → retour
+  vers l'ISO de base, puis vitesse plus rapide, puis fermer (jusqu'à f/11, diffraction) ; trop sombre → vitesse plus lente
+  tant qu'elle reste sûre à main levée (1/60 s), puis ISO jusqu'à 3200, puis ouvrir, puis ISO au-delà. Sans écrêtage, en
+  A ou P sans ISO auto : vitesse sous 1/60 s → monter l'ISO (bougé) ; ISO ≥ 1600 à plus de 1/1000 s → le baisser (bruit).
+  Chaque conseil s'applique d'un geste avec la valeur exacte.
+- **Toucher pour mettre au point corrigé** (USB et Wi-Fi) : le point touché est traduit dans le repère de l'image entière
+  donné par l'en-tête de visée (6048×4032 sur Z6 III), loupe comprise, et non plus dans celui du petit JPEG de visée,
+  qui envoyait le collimateur dans le coin supérieur gauche. L'en-tête des hybrides Z, décalé de 8 octets (taille de
+  l'en-tête et des données en tête), est reconnu — relevé sur Z6 III firmware 2.00 grâce au rapport du boîtier (H28
+  confirmée). Le cadre AF affiché suit la même lecture. Un refus du déplacement du collimateur (zone AF automatique)
+  n'empêche plus l'autofocus.
+- **Rapport du boîtier** dans le diagnostic partagé : opérations reconnues, priorité obtenue, réglages restés en lecture
+  seule, repère et en-tête de visée, résultat du dernier toucher — de quoi corriger à distance ce qui coince sur le boîtier.
+- **Priorité des commandes au téléphone** (USB et Wi-Fi) : à la connexion, l'application demande au boîtier de lui
+  céder la main (opération Nikon ChangeCameraMode, comme les logiciels de pilotage sur ordinateur) ; les réglages qu'il
+  gardait en lecture seule deviennent modifiables depuis le téléphone. Il la reprend à la déconnexion. Outils › Priorité
+  des commandes : Téléphone (par défaut) ou Boîtier. Si le boîtier refuse, un message le dit. Le mode d'exposition
+  (P, S, A, M) peut rester fixé par la molette. Hypothèse H27, à confirmer sur Z6 III.
+- **Versions d'une photo** : avec « Look + original », les deux sont associées dans la galerie (pastille ambrée sur la
+  vignette, nombre de versions). Dans la visionneuse, une rangée « Original · versions » sous la photo : un toucher passe
+  de l'une à l'autre, le choix suit d'une photo à l'autre, maintenir le doigt sur une version montre l'original. La
+  corbeille efface la version montrée (téléphone seulement), le téléchargement ne vise que l'original.
+- **Ajouter un look après coup** : « + Look » dans la visionneuse, choix parmi les vignettes avec aperçu immédiat sur la
+  photo, puis rendu en pleine définition depuis l'original de la carte ; un look déjà enregistré est remplacé.
+- **Galerie ouverte pendant la prise** : la nouvelle vue y paraît aussitôt, en tête.
+- **Outils uniformisés** : bracketing, timelapse, pose longue et empilement se règlent et se lancent dans le menu
+  rapide même (choix, crans, bouton de départ ambre), sans page à part. La page Outils reprend les mêmes cellules
+  (séquences, scènes, niveau d'interface, préréglages, studio, transfert, diagnostic) : plus de formulaires de l'ancien style.
+- **Bracketing à tous les niveaux** (Simple compris), **empilement de mises au point dès le mode Avancé**, en tuiles
+  du menu rapide (plus réglage fin caché).
+- **Partout le même style** : recette des looks (curseurs en cellules « Nom · valeur »), confirmations (suppression,
+  déconnexion, câble USB), barre de sélection et transferts de la galerie, écran de connexion (boutons, champs, mode
+  routeur), pastille de séquence.
+- **Flou corrigé** : « Flou artistique » diffuse vraiment l'image (mélange avec sa version floue, au lieu d'un simple
+  contraste local) ; le flou de « Miniature » est près de trois fois plus fort. GPU et CPU identiques.
+- **Galerie** : pincer la grille agrandit ou réduit les vignettes (1 à 8 par rangée ; aussi par actions d'accessibilité).
+- **Visionneuse plein écran** : toucher une photo l'ouvre ; glisser passe à la voisine, pincer agrandit jusqu'à ×8 et
+  déplace, double appui ×1 ↔ ×2,5. Comme en visée, DISP fait passer les informations de image seule → essentielles
+  (mode, vitesse, ouverture, ISO, correction) → complètes (focale, objectif, mesure, flash, fichier, histogramme) ;
+  AF superpose la zone de mise au point enregistrée par le boîtier. Photos en portrait redressées (orientation EXIF).
+  - EXIF lu en tête du fichier (256 Ko au plus, GetPartialObject), JPEG comme NEF ; zone AF tirée du MakerNote
+    Nikon (AFInfo2, hypothèse H26 à confirmer sur Z6 III). Le simulateur écrit le même EXIF.
 - **Looks : 34 rendus** au lieu de 14 : vingt nouveaux, inspirés des simulations de film décrites dans
   `docs/recherche/fujifilm-looks.md` (noms et réglages propres) : Négatif neutre, Négatif portrait, Négatif grand
   public, Nostalgie couleur, Réaliste, Diapo douce, Diapo intense, Ciné neutre, N&B portrait, Périmé vert / rouge /

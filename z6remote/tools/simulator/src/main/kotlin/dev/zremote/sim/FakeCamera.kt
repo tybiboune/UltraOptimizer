@@ -37,6 +37,12 @@ class FakeCamera(
     /** Chaque vue produit un NEF (format « Undefined ») en plus du JPEG. */
     val rawPlusJpeg: Boolean = false,
     initialImages: Int = 3,
+    /** Comme un vrai boîtier : ses commandes ont la priorité (réglages en lecture seule) jusqu'à ChangeCameraMode(1). */
+    val bodyPriority: Boolean = false,
+    /** Comme le Z6 III : codes Nikon listés par GetVendorCodes (0x9439, codes 32 bits), sans GetVendorPropCodes (0x90CA). */
+    val vendorCodesOp: Boolean = false,
+    /** Comme un Z récent en Wi-Fi : code d'appairage demandé tant que l'hôte n'est pas appairé (null = aucun appairage). */
+    val pairingCode: String? = null,
     renderer: FrameRenderer? = null,
     /** Horloge de l'animation (ms) : la balle avance avec le temps, pas avec le nombre d'images. */
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -50,6 +56,9 @@ class FakeCamera(
     private val objects = linkedMapOf<Int, SimObject>()
     private var fileNo = 1
     private var exposing = false
+    /** L'hôte a validé le code d'appairage (survit à la fermeture des sockets, comme sur le boîtier). */
+    @Volatile var paired = false
+        private set
     /** Appelé à chaque GetPartialObject (les tests y simulent une coupure). */
     @Volatile var onPartialObject: ((offset: Int) -> Unit)? = null
     var bulbExposures = 0
@@ -60,6 +69,11 @@ class FakeCamera(
     val focusAtCapture = mutableListOf<Int>()
     var recording = false
         private set
+
+    /** Pilotage par l'hôte (ChangeCameraMode) ; modes reçus, dans l'ordre (tests). */
+    private var hostMode = false
+    val cameraModes = mutableListOf<Int>()
+    private val locked get() = bodyPriority && !hostMode
 
     private val props = linkedMapOf(
         Prop.BATTERY_LEVEL to desc(Prop.BATTERY_LEVEL, DataType.UINT8, false, 87, PropForm.Range(n(0), n(100), n(1))),
@@ -93,6 +107,10 @@ class FakeCamera(
         NikonProp.CAPTURE_AREA_CROP to desc(NikonProp.CAPTURE_AREA_CROP, DataType.UINT8, true, 0, enumOf(0, 1)),
         NikonProp.VIBRATION_REDUCTION to desc(NikonProp.VIBRATION_REDUCTION, DataType.UINT8, true, 1, enumOf(0, 1, 2)),
         NikonProp.SILENT_PHOTOGRAPHY to desc(NikonProp.SILENT_PHOTOGRAPHY, DataType.UINT8, true, 0, enumOf(0, 1)),
+        // Cadence et retardateur (codes libgphoto2 : délai 0xD063 = 2, 5, 10, 20 s ; vues par décompte 0xD0F5)
+        Prop.STILL_CAPTURE_MODE to desc(Prop.STILL_CAPTURE_MODE, DataType.UINT16, true, 1, enumOf(1, 2, 0x8010, 0x8011)),
+        0xD063 to desc(0xD063, DataType.UINT8, true, 1, enumOf(0, 1, 2, 3)),
+        0xD0F5 to desc(0xD0F5, DataType.UINT8, true, 3, PropForm.Range(n(1), n(9), n(1))),
         NikonProp.AFC_PRIORITY to desc(NikonProp.AFC_PRIORITY, DataType.UINT8, true, 0, enumOf(0, 1, 2)),
         NikonProp.AFS_PRIORITY to desc(NikonProp.AFS_PRIORITY, DataType.UINT8, true, 1, enumOf(0, 1)),
         NikonProp.AF_ACTIVATION to desc(NikonProp.AF_ACTIVATION, DataType.UINT8, true, 0, enumOf(0, 1)),
@@ -106,10 +124,22 @@ class FakeCamera(
         private set
     var liveView = false
         private set
+    /** Comportement relevé sur Z6 III : MfDrive refusé en AF-C. */
+    @Volatile var mfDriveNeedsAfs = false
+    /** Comportement relevé sur Z6 III : la visée se coupe après une vue (NotLiveView jusqu'à sa relance). */
+    @Volatile var liveViewStopsOnCapture = false
+    /** Comportement relevé sur Z6 III : en AF-S avec priorité à la mise au point, une vue sans AF est refusée (0xA002). */
+    @Volatile var afsFocusPriorityRefuses = false
+    /** Comportement relevé sur Z6 III (obturateur silencieux) : DeviceReady répond 0xA201 tant que la vue s'enregistre. */
+    @Volatile var silentRelease = false
+    /** Boîtier qui reste occupé (DeviceReady toujours occupé) : délai d'attente dépassé. */
+    @Volatile var stuckBusy = false
     private var nextHandle = 0x10000
     private var frameNo = 0
     private val pendingEvents = ArrayDeque<Pair<Int, Int>>()
     private var busyPolls = 0
+    /** Nombre d'écritures de réglage refusées « occupé » avant d'être acceptées (boîtier qui finit une tâche). */
+    @Volatile var busySets = 0
 
     var captures = 0
         private set
@@ -118,6 +148,8 @@ class FakeCamera(
         private set
     /** Résultat des prochaines mises au point. */
     @Volatile var focusSucceeds = true
+    /** Refus du déplacement du collimateur (zone AF automatique sur certains boîtiers). */
+    @Volatile var afAreaRefused = false
     private var afPending = false
     /** Collimateur (coordonnées normalisées) et suivi du sujet en cours (AF-C). */
     var afPoint = 0.5 to 0.5
@@ -131,11 +163,12 @@ class FakeCamera(
 
     val supportedOps = buildList {
         addAll(listOf(Op.GET_DEVICE_INFO, Op.OPEN_SESSION, Op.CLOSE_SESSION, Op.GET_DEVICE_PROP_DESC, Op.GET_DEVICE_PROP_VALUE,
-            Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, Op.DELETE_OBJECT, NikonOp.DEVICE_READY, NikonOp.GET_VENDOR_PROP_CODES,
+            Op.SET_DEVICE_PROP_VALUE, Op.INITIATE_CAPTURE, Op.DELETE_OBJECT, NikonOp.DEVICE_READY,
+            if (vendorCodesOp) NikonOp.GET_VENDOR_CODES else NikonOp.GET_VENDOR_PROP_CODES,
             NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA,
             NikonOp.CHANGE_AF_AREA, NikonOp.AF_DRIVE, NikonOp.TERMINATE_CAPTURE,
-            Op.GET_STORAGE_IDS, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
-            NikonOp.MF_DRIVE, NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC))
+            Op.GET_STORAGE_IDS, Op.GET_STORAGE_INFO, Op.GET_OBJECT_HANDLES, Op.GET_OBJECT_INFO, Op.GET_THUMB, Op.GET_OBJECT, Op.GET_PARTIAL_OBJECT,
+            NikonOp.MF_DRIVE, NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC, NikonOp.CHANGE_CAMERA_MODE))
         if (eventsViaGetEvent) add(NikonOp.GET_EVENT)
     }
 
@@ -153,11 +186,14 @@ class FakeCamera(
         val no = fileNo++
         val handles = mutableListOf<Int>()
         val thumb = jpeg(160, 106)
+        // Réglages et zone AF dans l'EXIF, comme sur le boîtier (la zone se déplace d'une vue à l'autre)
+        val exif = ExifBuilder.Shot(af = intArrayOf(6048, 4032, 1500 + (no * 700) % 3000, 1300 + (no * 400) % 1400, 560, 560))
         if (rawPlusJpeg) {
-            val raw = ByteArray(2 * 1024 * 1024) { (it * 31 + no).toByte() }
+            val head = ExifBuilder.tiff(exif)
+            val raw = ByteArray(2 * 1024 * 1024) { if (it < head.size) head[it] else (it * 31 + no).toByte() }
             handles += add(ObjectFormat.UNDEFINED, "DSC_%04d.NEF".format(no), raw, thumb, 6048, 4032)
         }
-        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), jpeg(1200, 800), thumb, 1200, 800)
+        handles += add(ObjectFormat.JPEG, "DSC_%04d.JPG".format(no), ExifBuilder.jpeg(jpeg(1200, 800), exif), thumb, 1200, 800)
         return handles
     }
 
@@ -186,6 +222,10 @@ class FakeCamera(
     @Synchronized
     fun current(code: Int): PtpValue? = props[code]?.current
 
+    /** Vue prise avec le déclencheur du boîtier : renvoie les événements à diffuser (fichiers ajoutés). */
+    @Synchronized
+    fun shutterOnBody(): List<Pair<Int, List<Int>>> = shotEvents(addShot())
+
     /** Changement fait sur le boîtier (molette) : renvoie les événements à diffuser. */
     @Synchronized
     fun changeFromCamera(code: Int, value: PtpValue): List<Pair<Int, List<Int>>> {
@@ -199,18 +239,29 @@ class FakeCamera(
         if (code != Op.OPEN_SESSION && code != Op.GET_DEVICE_INFO && !sessionOpen) return SimResult(Resp.SESSION_NOT_OPEN)
         return when (code) {
             Op.OPEN_SESSION -> if (sessionOpen) SimResult(Resp.SESSION_ALREADY_OPEN) else { sessionOpen = true; SimResult(Resp.OK) }
-            Op.CLOSE_SESSION -> { sessionOpen = false; liveView = false; SimResult(Resp.OK) }
+            Op.CLOSE_SESSION -> { sessionOpen = false; liveView = false; hostMode = false; SimResult(Resp.OK) }
+            NikonOp.CHANGE_CAMERA_MODE -> when (val m = params.firstOrNull()) {
+                0, 1 -> { hostMode = m == 1; cameraModes += m; SimResult(Resp.OK) }
+                else -> SimResult(NikonResp.CHANGE_CAMERA_MODE_FAILED)
+            }
             Op.GET_DEVICE_INFO -> SimResult(Resp.OK, deviceInfo().encode())
-            Op.GET_DEVICE_PROP_DESC -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, it.encode()) } ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
+            Op.GET_DEVICE_PROP_DESC -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, (if (locked) it.copy(writable = false) else it).encode()) }
+                ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
             Op.GET_DEVICE_PROP_VALUE -> props[params.firstOrNull()]?.let { SimResult(Resp.OK, encodeValue(it.dataType, it.current)) } ?: SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
             Op.SET_DEVICE_PROP_VALUE -> setProp(params.firstOrNull(), dataIn)
             NikonOp.DEVICE_READY -> deviceReady()
             NikonOp.GET_EVENT -> SimResult(Resp.OK, drainEvents())
             NikonOp.GET_VENDOR_PROP_CODES -> SimResult(Resp.OK, PtpWriter().u16Array(vendorProps).toByteArray())
+            NikonOp.GET_VENDOR_CODES -> if (params.firstOrNull() != 0) SimResult(Resp.INVALID_PARAMETER)
+                else SimResult(Resp.OK, PtpWriter().u32(vendorProps.size).apply { vendorProps.forEach { u32(it) } }.toByteArray())
+            NikonOp.GET_PAIRING_CODE -> if (pairingCode == null || paired) SimResult(Resp.OPERATION_NOT_SUPPORTED)
+                else SimResult(Resp.OK, PtpWriter().u32(pairingCode.length).apply { pairingCode.forEach { u8(it - '0') } }.toByteArray())
+            NikonOp.SET_PAIRING_RESULT -> if (pairingCode == null) SimResult(Resp.OPERATION_NOT_SUPPORTED)
+                else { paired = params.firstOrNull() == 0x2001; SimResult(Resp.OK, events = if (paired) events(Evt.DEVICE_INFO_CHANGED to emptyList()) else emptyList()) }
             NikonOp.START_LIVE_VIEW -> { liveView = true; SimResult(Resp.OK) }
             NikonOp.END_LIVE_VIEW -> { liveView = false; SimResult(Resp.OK) }
             NikonOp.GET_LIVE_VIEW_IMG -> if (liveView) SimResult(Resp.OK, liveViewFrame()) else SimResult(NikonResp.NOT_LIVE_VIEW)
-            NikonOp.CHANGE_AF_AREA -> if (params.size < 2) SimResult(Resp.INVALID_PARAMETER) else { moveAfPoint(params[0], params[1]); SimResult(Resp.OK) }
+            NikonOp.CHANGE_AF_AREA -> if (params.size < 2) SimResult(Resp.INVALID_PARAMETER) else if (afAreaRefused) SimResult(0xA002) else { moveAfPoint(params[0], params[1]); SimResult(Resp.OK) }
             NikonOp.AF_DRIVE -> if (servo() == SERVO_MF) SimResult(NikonResp.INVALID_STATUS) else { driveAf(); afPending = true; busyPolls = 1; SimResult(Resp.OK) }
             Op.DELETE_OBJECT -> {
                 val h = params.firstOrNull()
@@ -225,12 +276,15 @@ class FakeCamera(
                 exposing -> SimResult(Resp.DEVICE_BUSY)
                 props[NikonProp.SHUTTER_SPEED]?.current == n(0xFFFFFFFFL) -> { exposing = true; SimResult(Resp.OK) }
                 recording -> SimResult(Resp.DEVICE_BUSY)
+                afsFocusPriorityRefuses && servo() == SERVO_S && prop(NikonProp.AFS_PRIORITY) == 1L && params.firstOrNull() == AF_BEFORE ->
+                    SimResult(NikonResp.OUT_OF_FOCUS)
                 else -> {
-                    // 0x9207 avec -1 : mise au point avant la prise de vue (hors MF)
-                    if (code == NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA && params.firstOrNull() == -1 && servo() != SERVO_MF && servo() != SERVO_C) driveAf()
+                    // 0x9207 avec 0xFFFFFFFE : mise au point avant la prise de vue (hors MF) ; 0xFFFFFFFF : sans AF
+                    if (code == NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA && params.firstOrNull() == AF_BEFORE && servo() != SERVO_MF && servo() != SERVO_C) driveAf()
                     captures++
                     focusAtCapture += focusPosition
                     busyPolls = 2 // le boîtier reste occupé pendant l'enregistrement
+                    if (liveViewStopsOnCapture) liveView = false
                     SimResult(Resp.OK, events = shotEvents(addShot()))
                 }
             }
@@ -243,6 +297,7 @@ class FakeCamera(
             }
             NikonOp.MF_DRIVE -> when {
                 !liveView -> SimResult(NikonResp.NOT_LIVE_VIEW)
+                mfDriveNeedsAfs && servo() == SERVO_C -> SimResult(NikonResp.INVALID_STATUS)
                 params.size < 2 || params[0] !in 1..2 || params[1] <= 0 -> SimResult(Resp.INVALID_PARAMETER)
                 params[0] == 2 && focusPosition >= 10_000 || params[0] == 1 && focusPosition <= 0 -> SimResult(NikonResp.MF_DRIVE_STEP_END)
                 else -> {
@@ -263,6 +318,9 @@ class FakeCamera(
                 SimResult(Resp.OK, events = shotEvents(listOf(h)))
             }
             Op.GET_STORAGE_IDS -> SimResult(Resp.OK, encodeU32Array(listOf(STORAGE)))
+            // Carte SD de 64 Go à moitié pleine (type, système de fichiers, accès, capacité, libre, vues, description, nom)
+            Op.GET_STORAGE_INFO -> if (params.firstOrNull() != STORAGE) SimResult(0x2008) else SimResult(Resp.OK,
+                PtpWriter().u16(4).u16(2).u16(0).u64(64_000_000_000L).u64(32_000_000_000L).u32(1234).string("SD").string("NIKON Z6_3").toByteArray())
             Op.GET_OBJECT_HANDLES -> if (params.firstOrNull() !in listOf(STORAGE, -1)) SimResult(0x2008) else SimResult(Resp.OK, encodeU32Array(objects.keys.toList()))
             Op.GET_OBJECT_INFO -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.info.encode()) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
             Op.GET_THUMB -> objects[params.firstOrNull()]?.let { SimResult(Resp.OK, it.thumb) } ?: SimResult(Resp.INVALID_OBJECT_HANDLE)
@@ -283,8 +341,8 @@ class FakeCamera(
     private fun shotEvents(handles: List<Int>) = events(*(handles.map { Evt.OBJECT_ADDED to listOf(it) } + (Evt.CAPTURE_COMPLETE to emptyList<Int>())).toTypedArray())
 
     private fun deviceReady(): SimResult {
-        if (exposing) return SimResult(Resp.DEVICE_BUSY)
-        if (busyPolls > 0) { busyPolls--; return SimResult(Resp.DEVICE_BUSY) }
+        if (exposing || stuckBusy) return SimResult(Resp.DEVICE_BUSY)
+        if (busyPolls > 0) { busyPolls--; return SimResult(if (silentRelease) NikonResp.SILENT_RELEASE_BUSY else Resp.DEVICE_BUSY) }
         if (afPending) { afPending = false; if (!focusSucceeds) return SimResult(NikonResp.OUT_OF_FOCUS) }
         return SimResult(Resp.OK)
     }
@@ -304,7 +362,8 @@ class FakeCamera(
 
     private fun setProp(code: Int?, dataIn: ByteArray?): SimResult {
         val d = props[code] ?: return SimResult(Resp.DEVICE_PROP_NOT_SUPPORTED)
-        if (!d.writable) return SimResult(Resp.ACCESS_DENIED)
+        if (!d.writable || locked) return SimResult(Resp.ACCESS_DENIED)
+        if (busySets > 0) { busySets--; return SimResult(Resp.DEVICE_BUSY) }
         val v = runCatching { decodeValue(d.dataType, dataIn ?: ByteArray(0)) }.getOrNull() ?: return SimResult(Resp.INVALID_DEVICE_PROP_FORMAT)
         val valid = when (val f = d.form) {
             is PropForm.Enumeration -> v in f.values
@@ -345,7 +404,7 @@ class FakeCamera(
 
     private fun moveAfPoint(x: Int, y: Int) {
         lastAfArea = x to y
-        afPoint = (x.toDouble() / LV_W).coerceIn(0.0, 1.0) to (y.toDouble() / LV_H).coerceIn(0.0, 1.0)
+        afPoint = (x.toDouble() / WHOLE_W).coerceIn(0.0, 1.0) to (y.toDouble() / WHOLE_H).coerceIn(0.0, 1.0)
         // Toucher le sujet en zone de suivi l'accroche ; toucher ailleurs décroche
         tracking = area() in TRACKING_AREAS && onBall(afPoint)
     }
@@ -379,16 +438,23 @@ class FakeCamera(
         else -> 0.09 to 0.13
     }
 
-    /** En-tête Nikon simulé (hypothèse H24) : image entière, zone AF, mise au point en cours. */
-    private fun header(): ByteArray {
+    /**
+     * En-tête Nikon simulé comme celui du Z6 III (relevé sur le boîtier) : taille de l'en-tête et des données en 0..7,
+     * puis JPEG de visée en 8..11, image entière (repère AF) en 12..15, zone affichée en 16..23, zone AF en 24..31,
+     * mise au point en cours en 38.
+     */
+    private fun header(dataSize: Int): ByteArray {
         val b = ByteArray(384)
         fun put(o: Int, v: Int) { b[o] = (v shr 8).toByte(); b[o + 1] = v.toByte() }
         val (bw, bh) = afBox()
         val (cx, cy) = if (area() == AREA_AUTO && !tracking) 0.5 to 0.5 else afPoint
-        put(4, LV_W); put(6, LV_H)
-        put(16, (bw * LV_W).toInt()); put(18, (bh * LV_H).toInt())
-        put(20, (cx * LV_W).toInt()); put(22, (cy * LV_H).toInt())
-        b[30] = if (driving) 1 else 0
+        put(2, b.size); put(4, dataSize shr 16); put(6, dataSize and 0xFFFF)
+        val z = 8
+        put(z, LV_W); put(z + 2, LV_H); put(z + 4, WHOLE_W); put(z + 6, WHOLE_H)
+        put(z + 8, WHOLE_W); put(z + 10, WHOLE_H); put(z + 12, WHOLE_W / 2); put(z + 14, WHOLE_H / 2)
+        put(z + 16, (bw * WHOLE_W).toInt()); put(z + 18, (bh * WHOLE_H).toInt())
+        put(z + 20, (cx * WHOLE_W).toInt()); put(z + 22, (cy * WHOLE_H).toInt())
+        b[z + 30] = if (driving) 1 else 0
         return b
     }
 
@@ -399,7 +465,7 @@ class FakeCamera(
         continuousAf(geometry())
         val data = renderer.jpeg(scene(LV_W, LV_H))
         frameNo++
-        return header() + data
+        return header(data.size) + data
     }
 
     /** Scène de synthèse au format JPEG : photo nette là où était la mise au point au déclenchement. */
@@ -418,6 +484,11 @@ class FakeCamera(
         const val STORAGE = 0x00010001
         const val LV_W = 640
         const val LV_H = 426
+        /** Image entière du Z6 III (6048 × 4032) : repère de la zone AF et de ChangeAfArea. */
+        const val WHOLE_W = 6048
+        const val WHOLE_H = 4032
+        /** 0x9207 : AF avant la vue (libgphoto2). */
+        const val AF_BEFORE = 0xFFFFFFFE.toInt()
         const val SERVO_S = 0L; const val SERVO_C = 1L; const val SERVO_MF = 3L
         const val AREA_AUTO = 0L; const val AREA_SINGLE = 2L
         /** Zones qui suivent le sujet : automatique, suivi du sujet, suivi 3D. */

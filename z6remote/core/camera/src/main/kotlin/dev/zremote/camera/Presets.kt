@@ -39,10 +39,17 @@ object PresetCodec {
         return file.presets
     }
 
-    /** Réglages mémorisés dans un preset, mode d'exposition en premier (il conditionne les autres). */
+    /**
+     * Réglages mémorisés dans un preset, mode d'exposition en premier (il conditionne les autres), ISO auto avant ses
+     * limites. Bloc 10.4 : + ISO auto et limites, asservissement, zone AF, détection du sujet, cadence, mesure,
+     * Picture Control, qualité d'image, stabilisation.
+     */
     val CODES = listOf(
-        Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME, Prop.EXPOSURE_INDEX,
-        Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE,
+        Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_TIME,
+        NikonProp.ISO_AUTO, Prop.EXPOSURE_INDEX, NikonProp.ISO_AUTO_HI_LIMIT, NikonProp.ISO_AUTO_SHUTTER_TIME,
+        Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, NikonProp.STILL_FOCUS_MODE,
+        NikonProp.AF_AREA_MODE, Prop.FOCUS_METERING_MODE, NikonProp.AF_SUBJECT_DETECTION, Prop.STILL_CAPTURE_MODE,
+        Prop.EXPOSURE_METERING_MODE, NikonProp.ACTIVE_PIC_CTRL, Prop.COMPRESSION_SETTING, NikonProp.VIBRATION_REDUCTION,
     )
 }
 
@@ -67,7 +74,9 @@ suspend fun CameraController.applyPreset(preset: Preset): SceneReport {
         // Vitesse : toujours la propriété préférée du boîtier (Nikon d'abord), avec conversion si besoin
         val codes = if (pv.code in CameraController.SHUTTER_CODES) CameraController.SHUTTER_CODES else listOf(pv.code)
         SceneStep(codes) { d ->
-            val wanted = PtpValue.Num(if (d.code == pv.code) pv.value else convertShutter(pv.code, pv.value, d.code) ?: return@SceneStep null)
+            // Conversion entre propriétés de vitesse seulement (le descripteur ne garde que 16 bits du code : 0x1D005 → 0xD005)
+            val same = pv.code !in CameraController.SHUTTER_CODES || d.code == pv.code
+            val wanted = PtpValue.Num(if (same) pv.value else convertShutter(pv.code, pv.value, d.code) ?: return@SceneStep null)
             val allowed = d.allowedValues()
             when {
                 allowed == null || wanted in allowed -> wanted

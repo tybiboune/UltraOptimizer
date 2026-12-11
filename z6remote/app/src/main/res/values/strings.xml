@@ -5,8 +5,16 @@
     <string name="app_tagline">Wi-Fi and USB remote control for Nikon Z mirrorless cameras</string>
     <string name="hint_dismiss">Ignore the suggestion</string>
     <string name="hint_apply">Set %1$s</string>
-    <string name="hint_under">Shadows blocked: raise the exposure</string>
-    <string name="hint_over">Highlights blown: lower the exposure</string>
+    <string name="advice_highlights_comp">Highlights blown: the meter is fooled, dial in minus compensation</string>
+    <string name="advice_highlights_iso">Highlights blown: back toward base ISO, the cleanest file</string>
+    <string name="advice_highlights_shutter">Highlights blown: faster shutter speed</string>
+    <string name="advice_highlights_aperture">Highlights blown: stop down (up to f/11)</string>
+    <string name="advice_shadows_comp">Shadows blocked: the meter is fooled, dial in plus compensation</string>
+    <string name="advice_shadows_shutter">Shadows blocked: slower shutter, still safe handheld</string>
+    <string name="advice_shadows_iso">Shadows blocked: raise ISO, aperture and speed stay as chosen</string>
+    <string name="advice_shadows_aperture">Shadows blocked: open up the aperture</string>
+    <string name="advice_shake_iso">Slow shutter, risk of camera shake: raise ISO</string>
+    <string name="advice_noise_iso">Plenty of light: lower ISO for less noise</string>
     <string name="dial_next">Next step</string>
     <string name="dial_prev">Previous step</string>
     <string name="connect_demo_sub">Simulated Z6 III</string>
@@ -38,7 +46,8 @@
     <string name="wifi_prepare_2">Choose “Direct connection to computer”</string>
     <string name="wifi_prepare_2_sub">The camera then shows its network and key: leave that screen on.</string>
     <string name="wifi_prepare_3">Enable the connection with this profile</string>
-    <string name="wifi_prepare_3_sub">For camera control.</string>
+    <string name="wifi_prepare_3_sub">The first time, the camera shows a pairing code: ZRemote shows it too, just confirm.</string>
+    <string name="wifi_prepare_note">Use “Connect to computer”, not “Connect to smart device” (SnapBridge) or “Wireless remote”.</string>
     <string name="menu_network">Network</string>
     <string name="menu_connect_pc">Connect to computer</string>
     <string name="menu_network_settings">Network settings</string>
@@ -57,8 +66,30 @@
     <string name="wifi_help">Not connecting?</string>
     <string name="wifi_help_1">The camera is on and still shows its network (not asleep).</string>
     <string name="wifi_help_2">The key is typed exactly, upper and lower case included.</string>
-    <string name="wifi_help_3">Android asks to allow the connection to the device: accept it.</string>
+    <string name="wifi_help_3">If Android does not join the camera by itself, ZRemote opens the Wi-Fi settings: tap the camera network there.</string>
     <string name="wifi_help_4">The phone is within a few metres of the camera.</string>
+    <string name="wifi_help_5">SnapBridge and other camera apps are closed: the camera accepts only one app at a time.</string>
+    <string name="wifi_help_7">Phone switches to mobile data on its own? Turn off “Wi-Fi+” / “Switch to mobile data” for the camera network.</string>
+    <string name="wifi_help_6">Refused after a pairing elsewhere? On the camera, delete the profile and create it again.</string>
+    <string name="err_no_host">camera not found on this network: enter its IP address</string>
+    <string name="log_title">Connection log</string>
+    <string name="log_share">Share the log</string>
+    <string name="pair_redo">Pair again</string>
+    <string name="pair_redo_done">Pairing forgotten: it will be requested at the next connection.</string>
+    <string name="scan_permission">The search needs the “Nearby devices” permission: allow it in the app settings, or type the network name.</string>
+    <string name="scan_location">No network listed: turn on the phone\'s location and allow it for ZRemote (some phones require it to search Wi-Fi), or type the network name.</string>
+    <string name="scan_wifi_off">Wi-Fi is off on the phone: turn it on, then search again.</string>
+    <string name="wifi_panel">Tap the camera network: ZRemote continues by itself.</string>
+    <string name="wifi_panel_key">Tap the camera network (key copied: paste it if asked). ZRemote continues by itself.</string>
+    <string name="pair_title">Pair with the camera</string>
+    <string name="pair_compare">The camera shows a code. Is it the same?</string>
+    <string name="pair_note">Once only for this connection profile.</string>
+    <string name="pair_match">Same code</string>
+    <string name="pair_cancel">Cancel</string>
+    <string name="pair_on_camera">Now confirm on the camera (OK). The connection continues by itself.</string>
+    <string name="pair_cancelled">pairing cancelled</string>
+    <string name="pair_done">Done</string>
+    <string name="err_paired_elsewhere">the camera\'s profile is paired with another device: delete the profile on the camera and create it again</string>
     <string name="saved_title">Your camera</string>
     <string name="saved_key">Key remembered</string>
     <string name="saved_nokey">Key needed</string>
@@ -72,14 +103,13 @@
     <string name="connect_likely">camera</string>
     <string name="connect_advanced">Advanced options</string>
     <string name="connect_router">Camera already on my Wi-Fi network (router mode)</string>
-    <string name="connect_router_hint">Uses the phone\'s current network: enter the IP address shown by the camera.</string>
+    <string name="connect_router_hint">Uses the phone\'s current network. Camera IP address: leave empty to find it automatically.</string>
     <string name="connect_failed">Failed: %1$s</string>
     <string name="assist_peaking">Peaking</string>
     <string name="assist_zebra">Zebras</string>
     <string name="assist_false_color">False color</string>
     <string name="stop">Stop</string>
     <string name="ok">OK</string>
-    <string name="sequence_result">%1$s: %2$s</string>
     <string name="status_reconnecting">Reconnecting %1$d/%2$d…</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_lost">Link lost</string>
@@ -100,13 +130,54 @@
     <string name="shutter_hint_release">Release to shoot</string>
     <string name="shutter_af">Focus (half-press)</string>
     <string name="shutter_stop">Stop the sequence</string>
+    <string name="seq_busy_title">Sequence running</string>
+    <string name="seq_busy_text" tools:ignore="PluralsCandidate">The shutter is taken by “%1$s”. Shots done: %2$d. Stop the sequence?</string>
+    <string name="seq_continue">Continue</string>
+    <string name="series_restored">Camera settings restored: %1$s</string>
+    <string name="series_end_ok">Finished</string>
+    <string name="series_end_failed">Interrupted</string>
+    <string name="series_left_title">Settings left changed</string>
+    <string name="series_left_text">A sequence was interrupted before it could restore these camera settings:</string>
+    <string name="series_left_line">%1$s: %2$s (before: %3$s)</string>
+    <string name="series_left_restore">Restore</string>
+    <string name="series_left_keep">Keep as is</string>
+    <string name="pf_title">Before starting</string>
+    <string name="pf_shots" tools:ignore="PluralsCandidate">shots: %1$d</string>
+    <string name="pf_adjusted">Set for the sequence, restored at the end: %1$s.</string>
+    <string name="pf_back">Back</string>
+    <string name="pf_launch">Start</string>
+    <string name="pf_adj_focus">focus locked (MF)</string>
+    <string name="pf_adj_electronic">electronic shutter</string>
+    <string name="pf_adj_mode_m">mode M</string>
+    <string name="pf_adj_iso_auto">auto ISO off</string>
+    <string name="pf_adj_view">live view off</string>
+    <string name="seq_pause">Pause</string>
+    <string name="seq_resume">Resume</string>
+    <string name="seq_paused">" · paused: the schedule restarts on resume"</string>
+    <string name="view_last_shot">Last shot · %1$s</string>
+    <string name="view_asleep">Live view off during the sequence</string>
+    <string name="view_wake">Turn live view back on</string>
+    <string name="pf_adj_transfers">transfers paused</string>
+    <string name="shutter_type">Shutter</string>
+    <string name="shutter_elec">Electronic</string>
+    <string name="shutter_mech">Camera\'s own</string>
+    <string name="shutter_elec_help">Electronic: no wear, no vibration, set at each connection. Sport and Animals scenes switch back to mechanical (fast subjects).</string>
+    <string name="shutter_mech_scene">Mechanical shutter: %1$s</string>
+    <string name="shutter_elec_refused">The camera does not let the app change the shutter type</string>
+    <string name="veil_hint">Screen dimmed to save battery · touch to see the view</string>
+    <string name="probe_run">Test the camera</string>
+    <string name="probe_running" tools:ignore="PluralsCandidate">Testing… %1$d %%</string>
+    <string name="probe_help">Checks what the app can control on this camera: settings, priority and, on request, bursts and bracketing (test shots deleted afterwards).</string>
+    <string name="probe_cycle">Measure shot gap</string>
+    <string name="probe_cycle_running">Measuring…</string>
+    <string name="probe_cycle_go">Take 4 shots</string>
+    <string name="probe_cycle_text">Takes 3 shots one after another with the current settings, without autofocus, to measure the gap between two shots, then one with the camera self-timer (2 s) to see whether the camera counts down itself. They are then deleted from the card.</string>
     <string name="mode_photo">Photo</string>
     <string name="mode_video">Video</string>
     <string name="last_shot">Last shot</string>
     <string name="review_loading">Loading preview…</string>
     <string name="review_failed">Preview unavailable</string>
     <string name="ui_level">Interface level</string>
-    <string name="wheel_scenes">Scenes</string>
     <string name="status_standby">Camera asleep</string>
     <string name="gallery">Gallery</string>
     <string name="shutter">Shutter</string>
@@ -145,6 +216,9 @@
     <string name="level_simple">Simple</string>
     <string name="level_advanced">Advanced</string>
     <string name="level_pro">Pro</string>
+    <string name="menu_more">More settings</string>
+    <string name="menu_more_hint_advanced">Show AF area (3D tracking…), subject detection, manual focus and the camera settings</string>
+    <string name="menu_more_hint_pro">Show fine AF settings, Lock-On, priorities, false color, LUT</string>
     <string name="gallery_back">Back to live view</string>
     <string name="gallery_title">Camera gallery</string>
     <string name="refresh">Refresh</string>
@@ -163,55 +237,36 @@
     <string name="size_kb">%1$d KB</string>
     <string name="size_b">%1$d B</string>
     <string name="self_timer">Self-timer</string>
-    <string name="auto_transfer_phone">Automatic transfer to the phone</string>
     <string name="transfer_off">No</string>
+    <string name="transfer_jpeg_small">Small JPEG</string>
     <string name="transfer_jpeg">JPEG</string>
     <string name="transfer_all">All</string>
     <string name="timelapse">Time-lapse (intervalometer)</string>
-    <string name="interval_s">Interval (s)</string>
-    <string name="shots_inf">Shots (0 = ∞)</string>
-    <string name="start_in_s">Start in (s)</string>
-    <string name="bulb_optional">Bulb (s, optional)</string>
-    <string name="interval_invalid">Invalid interval</string>
-    <string name="timelapse_duration">Duration: %1$s · %2$s s video at 25 fps</string>
-    <string name="timelapse_unlimited">No limit: stop manually</string>
     <string name="timelapse_start">Start time-lapse</string>
     <string name="bracketing">Exposure bracketing (HDR)</string>
+    <string name="hdr_merge">HDR merge</string>
+    <string name="hdr_phone">On the phone</string>
+    <string name="bracketing_hdr_help">Then merged on the phone into one HDR image (shadows and highlights kept), shown in the gallery with its shots.</string>
     <string name="shots">Shots</string>
     <string name="ev_step">Step</string>
     <string name="bracketing_help">Mode M: shutter speed varies; other modes: exposure compensation. The original setting is restored.</string>
     <string name="long_exposure">Long exposure (bulb)</string>
-    <string name="duration_s">Duration (s)</string>
     <string name="expose">Expose</string>
     <string name="long_exposure_help">Camera in M mode. The original shutter speed is restored afterwards.</string>
-    <string name="presets">Presets</string>
     <string name="name">Name</string>
-    <string name="save_settings">Save</string>
-    <string name="no_presets">No saved preset</string>
     <string name="apply">Apply</string>
     <string name="delete_short">Delete</string>
     <string name="import_action">Import</string>
     <string name="export">Export</string>
-    <string name="tpl_trap">Camera trap</string>
-    <string name="tpl_storm">Storm</string>
-    <string name="tpl_sunset">Sunset</string>
-    <string name="tpl_macro">Focus-stacked macro ×3</string>
     <string name="camera_settings">Camera settings</string>
     <string name="backup">Back up</string>
     <string name="restore">Restore</string>
     <string name="backup_help">All writable properties, in a JSON file.</string>
     <string name="focus_stack">Focus stacking</string>
     <string name="motor_step">Motor step</string>
-    <string name="pause_s">Pause (s)</string>
     <string name="toward_infinity">Toward infinity</string>
     <string name="toward_near">Toward near</string>
     <string name="focus_stack_start">Start stacking</string>
-    <string name="sequencer">Sequencer</string>
-    <string name="latitude">Latitude</string>
-    <string name="longitude">Longitude</string>
-    <string name="sequencer_coords_help">Coordinates for sun-based scripts (e.g. 48.8566 / 2.3522). Negative values: west and south.</string>
-    <string name="run">Run</string>
-    <string name="script_import">Import and run a script (JSON)</string>
     <string name="studio">Studio</string>
     <string name="studio_last">, last %1$s</string>
     <string name="studio_uploads" tools:ignore="PluralsCandidate">Upload to %1$s — done: %2$d, in progress: %3$d, failed: %4$d</string>
@@ -245,6 +300,12 @@
     <string name="act_setting">Setting</string>
     <string name="seq_busy">A sequence is already running</string>
     <string name="seq_self_timer">Self-timer</string>
+    <string name="timer_delay">Delay</string>
+    <string name="timer_start">Start the self-timer</string>
+    <string name="timer_hint">1 s between shots, focus on the first. Counted down by the camera (front lamp, beep) once “Measure shot gap” has confirmed it can, otherwise by the phone. Group selfie: Auto trigger › Gesture.</string>
+    <string name="timer_shooting">Focusing and shooting…</string>
+    <string name="timer_camera_refused">The camera refused its self-timer: counting down on the phone</string>
+    <string name="timer_no_focus">" · focus not found, shot taken anyway"</string>
     <string name="seq_self_timer_in">Shooting in %1$d s</string>
     <string name="seq_photo_taken">Photo taken (%1$d ms)</string>
     <string name="seq_timelapse">Time-lapse</string>
@@ -254,9 +315,14 @@
     <string name="seq_timelapse_done" tools:ignore="PluralsCandidate">Shots taken: %1$d, missed: %2$d</string>
     <string name="seq_bracketing">Bracketing</string>
     <string name="seq_shot_n" tools:ignore="PluralsCandidate">Shot %1$d/%2$d</string>
+    <string name="stack_fusing" tools:ignore="PluralsCandidate">Merging %1$d/%2$d</string>
+    <string name="stack_fused">" — merged image saved (%1$s Mpx), in the gallery with the first shot"</string>
+    <string name="stack_fuse_failed">" — merge failed: %1$s"</string>
+    <string name="fusion_background">" — merging on the phone, the camera is free"</string>
+    <string name="stack_fusion_version">Focus merge</string>
     <string name="seq_min_duration">Minimum duration: 1 s</string>
     <string name="seq_long_exposure">Long exposure</string>
-    <string name="seq_long_exposure_done">%1$d s exposure finished</string>
+    <string name="seq_long_exposure_done">%1$s exposure finished</string>
     <string name="preset_name_needed">Name the preset</string>
     <string name="preset_saved">Preset “%1$s” saved</string>
     <string name="preset_save_failed">Could not save</string>
@@ -264,11 +330,9 @@
     <string name="lut_loaded">LUT “%1$s” loaded (%2$d³)</string>
     <string name="untitled">untitled</string>
     <string name="lut_unreadable">Unreadable LUT</string>
-    <string name="script_unreadable">Unreadable script</string>
     <string name="act_restore">Restore</string>
     <string name="act_video">Video</string>
     <string name="seq_focus_stack">Focus stack</string>
-    <string name="seq_script_step">Step %1$s · %2$s</string>
     <string name="studio_name_needed">Name the session</string>
     <string name="studio_server_needed">Enter the server</string>
     <string name="studio_opened">Session “%1$s” opened: Downloads/ZRemote/%2$s</string>
@@ -309,7 +373,6 @@
     <string name="ble_device">%1$s · %2$d dBm</string>
     <string name="unknown_name">(unnamed)</string>
     <string name="diagnostic">Diagnostics</string>
-    <string name="diag_version">Version %1$s</string>
     <string name="diag_stats" tools:ignore="PluralsCandidate">Sessions: %1$d · crashes: %2$d · crash-free: %3$s %%</string>
     <string name="diag_share">Share report</string>
     <string name="diag_clear">Clear</string>
@@ -337,8 +400,10 @@
     <string name="area_hint_dynamic">A point you place, helped by its neighbours if the subject slips away</string>
     <string name="area_hint_wide">A larger area you place: easier to aim</string>
     <string name="area_hint_custom">Area with the dimensions set in the camera menu</string>
-    <string name="area_hint_tracking_3d">Tap the subject: the camera follows it anywhere in the frame (AF-C)</string>
-    <string name="area_hint_subject_tracking">Tap the subject: it is followed while it stays visible</string>
+    <string name="area_hint_tracking_3d">Tap the subject: it is followed across the frame and the camera keeps focusing on it (AF-C). Tap it again to stop.</string>
+    <string name="area_hint_subject_tracking">Tap the subject: it is followed while it stays visible (AF-C). Tap it again to stop.</string>
+    <string name="track_lost">Subject lost: tracking stopped</string>
+    <string name="track_subject_set">Subject recognized: camera detection set to %1$s</string>
     <string name="area_hint_auto">The camera finds the subject on its own (faces, eyes, animals…)</string>
     <string name="mf_near">Closer</string>
     <string name="mf_far">Farther</string>
@@ -347,7 +412,7 @@
     <string name="gallery_select_all">All</string>
     <string name="gallery_select_none">None</string>
     <string name="gallery_delete">Delete</string>
-    <string name="gallery_select_hint">Long-press a photo to select several</string>
+    <string name="gallery_select_hint">Long-press to select · pinch to resize</string>
     <string name="delete_confirm_text">The files will be erased from the camera card. This cannot be undone.</string>
     <string name="cancel_action">Cancel</string>
     <string name="disconnect_confirm">Disconnect from the camera?</string>
@@ -368,12 +433,40 @@
     <string name="voice_on_hint">say “photo”: the picture is taken at once</string>
     <string name="voice_selfie">Selfie 3 s</string>
     <string name="voice_selfie_hint">say “photo”: 3 beeps and 3 vibrations, then the picture</string>
-    <string name="menu_in_tools">set in Tools</string>
     <string name="menu_bracket">Bracketing</string>
     <string name="menu_stack">Focus stack</string>
     <string name="meter_reading">Light meter: %1$s EV</string>
+    <string name="menu_timelapse">Time-lapse</string>
+    <string name="menu_long">Long exp.</string>
+    <string name="tool_sequences">Sequences</string>
+    <string name="tool_none">none</string>
+    <string name="tool_interval">Interval</string>
+    <string name="tool_duration">Duration</string>
+    <string name="tool_pause">Pause</string>
+    <string name="gallery_bigger">Larger thumbnails</string>
+    <string name="gallery_smaller">Smaller thumbnails</string>
+    <string name="viewer_photo">Photo %1$d of %2$d</string>
+    <string name="viewer_stack_shot" tools:ignore="PluralsCandidate">%3$s · shot %1$d/%2$d</string>
+    <string name="viewer_stack_merged" tools:ignore="PluralsCandidate">%2$s · %1$d shots · result</string>
+    <string name="viewer_stack_result">Result</string>
+    <string name="viewer_stack_shots">Shots of the series</string>
+    <string name="viewer_info_bare">Info: image only</string>
+    <string name="viewer_info_standard">Info: essentials</string>
+    <string name="viewer_info_full">Info: full, with histogram</string>
+    <string name="viewer_af_shown">Focus area: shown</string>
+    <string name="viewer_af_hidden">Focus area: hidden</string>
+    <string name="viewer_af_none">No focus area recorded in this file</string>
+    <string name="viewer_image">Photo, pinch or double-tap to zoom</string>
+    <string name="meter_matrix">Matrix</string>
+    <string name="meter_center">Center-weighted</string>
+    <string name="meter_spot">Spot</string>
+    <string name="meter_highlight">Highlight-weighted</string>
+    <string name="viewer_focal35">%1$s (%2$d mm equiv.)</string>
+    <string name="flash_fired">Flash fired</string>
     <string name="looks">Looks</string>
     <string name="look_intensity">Intensity</string>
+    <string name="look_adjust">Adjust</string>
+    <string name="look_adjust_hide">Hide settings</string>
     <string name="look_compare">Before · after</string>
     <string name="look_recipe">Recipe</string>
     <string name="look_keep_both">Look + original</string>
@@ -388,6 +481,16 @@
     <string name="look_saving">Applying the look…</string>
     <string name="look_review_hint">Change the look afterwards: the original is kept, nothing is lost.</string>
     <string name="look_review_save">Save this version</string>
+    <string name="viewer_original">Original</string>
+    <string name="viewer_add_look">Add a look</string>
+    <string name="viewer_add_look_short">+ Look</string>
+    <string name="viewer_photo_version">Photo %1$d of %2$d · %3$s</string>
+    <string name="viewer_versions">Versions of this photo</string>
+    <string name="viewer_hold_original">Touch and hold the image to see the original.</string>
+    <string name="version_delete_title">Delete the “%1$s” version?</string>
+    <string name="version_delete_text">It is erased from the phone; the original photo stays on the card.</string>
+    <string name="version_deleted">“%1$s” version deleted</string>
+    <string name="version_delete_failed">Could not delete the “%1$s” version</string>
     <string name="look_custom_name">Custom %1$d</string>
     <string name="look_custom_desc">Your own recipe.</string>
     <string name="look_created">“%1$s” look created</string>
@@ -457,6 +560,585 @@
     <string name="rec_pc_hint">Tap the picture on the colour to keep.</string>
     <string name="look_pick_neutral">Colour too neutral: tap a coloured area.</string>
     <string name="look_pick_done">Colour kept</string>
+    <string name="merge_kind_fusion">Focus stack</string>
+    <string name="merge_kind_hdr">HDR</string>
+    <string name="merge_kind_nd">Simulated long exposure</string>
+    <string name="merge_kind_dexp">Double exposure</string>
+    <string name="hdr_version">HDR</string>
+    <string name="nd_version">Simulated long exposure</string>
+    <string name="dexp_version">Double exposure</string>
+    <string name="seq_nd">Simulated long exposure</string>
+    <string name="menu_nd">Simulated</string>
+    <string name="nd_title">Simulated long exposure</string>
+    <string name="nd_start">Shoot the series</string>
+    <string name="seq_auto">Auto trigger</string>
+    <string name="menu_auto">Auto trigger</string>
+    <string name="auto_title">Automatic trigger</string>
+    <string name="trigger_motion">Motion</string>
+    <string name="trigger_lightning">Lightning</string>
+    <string name="trigger_sound">Sound</string>
+    <string name="auto_help_motion">Shoots when something moves in the detection zone (live view analysed on the phone). Camera on a tripod. At night, motion detection sees nothing: use sound.</string>
+    <string name="auto_help_lightning">Shoots on a sudden flash. The Wi-Fi delay (about 0.2 to 0.5 s) catches long multi-stroke lightning; for the first stroke, prefer a timelapse of 1 to 4 s exposures.</string>
+    <string name="auto_help_sound">Shoots on a sound louder than the ambient noise (phone microphone): clap, bird call, splash.</string>
+    <string name="sensitivity">Sensitivity</string>
+    <string name="cooldown">Pause after a shot</string>
+    <string name="auto_max">Shots at most</string>
+    <string name="auto_start">Watch</string>
+    <string name="trigger_level" tools:ignore="PluralsCandidate">%1$s · level %2$d · shots: %3$d</string>
+    <string name="mic_failed">Microphone unavailable</string>
+    <string name="mic_denied">Microphone access refused: the sound trigger needs it.</string>
+    <string name="location_denied">Location refused: the sun calendar and geotagging need it.</string>
+    <string name="location_unavailable">Phone location unavailable (location turned off?)</string>
+    <string name="tl_event">Event duration</string>
+    <string name="tl_video">Video length</string>
+    <string name="tl_fps">Video frame rate</string>
+    <string name="fps_unit">fps</string>
+    <string name="tl_until_stop">Until stopped</string>
+    <string name="tl_expo">Exposure</string>
+    <string name="tl_fixed">Fixed</string>
+    <string name="tl_follow">Follows the light</string>
+    <string name="tl_summary" tools:ignore="PluralsCandidate">One shot every %1$s · shots: %2$d · %3$s s video at %4$d fps</string>
+    <string name="tl_summary_endless">One shot every %1$s · until stopped</string>
+    <string name="tl_video_title">Time-lapse video</string>
+    <string name="tl_video_make">Video preview (MP4)</string>
+    <string name="tl_video_saved" tools:ignore="PluralsCandidate">Shots: %1$d · %2$s in Pictures/ZRemote</string>
+    <string name="tl_manual">Interval set by hand: the video length follows from it.</string>
+    <string name="tl_daynight_help">Exposure follows the light shot after shot (M mode, auto ISO off): longer shutter then higher ISO, ⅓ EV at most per shot; a little darkening is kept so night looks like night; at night the interval grows on its own to leave room for the exposure.</string>
+    <string name="tl_start_at">Start at</string>
+    <string name="start_now">now</string>
+    <string name="start_golden">golden hour</string>
+    <string name="start_sunset">sunset</string>
+    <string name="start_blue">blue hour</string>
+    <string name="start_dawn">dawn</string>
+    <string name="start_locating">Locating the phone for the sun calendar…</string>
+    <string name="start_none">No such moment here in the next two days</string>
+    <string name="start_at_time">" — starts at %1$s"</string>
+    <string name="sky_line">Golden hour %1$s · sunset %2$s · blue hour %3$s–%4$s · sunrise %5$s · moon %6$d %% %7$s</string>
+    <string name="moon_waxing">waxing</string>
+    <string name="moon_waning">waning</string>
+    <string name="geotag">Geotag photos</string>
+    <string name="geotag_off">Off</string>
+    <string name="geotag_on">Phone position</string>
+    <string name="geotag_help">The phone\'s position is written into the JPEGs saved on the phone (transfers, looks, merges), unless they already have one. RAW files are not modified.</string>
+    <string name="dexp_title">Double exposure</string>
+    <string name="menu_dexp">Double exp.</string>
+    <string name="dexp_help">Choose how many images (2 to 6), then start from a photo (the app gallery: photos on the camera; or a phone photo) or open the live view and shoot the first image yourself. The live view then shows the blend live: drag, pinch and turn to place the images already taken (or, with Swap, the live view), pick the blend of the next image, then shoot it with the app or the camera\'s own shutter button. Each image keeps its own placement and blend. The result is saved in the phone\'s gallery (Pictures/ZRemote) and shows in the app gallery in place of the last image; the end window lets you retake the last image.</string>
+    <string name="dexp_pick_gallery">Choose in the app gallery</string>
+    <string name="dexp_pick_phone">Choose a phone photo</string>
+    <string name="dexp_pick_banner">Double exposure: touch the first image</string>
+    <string name="dexp_start">Take the first image</string>
+    <string name="dexp_cancel">Cancel the double exposure</string>
+    <string name="dexp_no_file">No readable image (JPEG or RAW) on the card</string>
+    <string name="dexp_ready">First image ready: frame the next one, the blend shows live</string>
+    <string name="dexp_shooting">Image %1$d/%2$d…</string>
+    <string name="dexp_merging">Blending at full resolution…</string>
+    <string name="dexp_saved" tools:ignore="PluralsCandidate">Multiple exposure saved (%1$s Mpx), in the gallery with its %2$d images</string>
+    <string name="dexp_loading">Reading the image…</string>
+    <string name="blend_auto">Auto</string>
+    <string name="blend_screen">Screen</string>
+    <string name="blend_lighten">Lighten</string>
+    <string name="blend_average">Average</string>
+    <string name="blend_multiply">Multiply</string>
+    <string name="blend_silhouette">Silhouette</string>
+    <string name="dexp_opacity">Images taken</string>
+    <string name="dexp_threshold">Silhouette edge</string>
+    <string name="dexp_invert">Invert</string>
+    <string name="dexp_reset">Reset</string>
+    <string name="dexp_gesture">Drag · pinch · turn to place the images taken, then shoot</string>
+    <string name="dexp_why_sil_light">dark subject on a light background: the second image fills the silhouette</string>
+    <string name="dexp_why_sil_dark">light subject on a dark background: the second image fills it</string>
+    <string name="dexp_why_dark">dark image: its lights are added</string>
+    <string name="dexp_why_bright">bright image: its darks are added</string>
+    <string name="dexp_why_balanced">balanced image: the lighter of the two wins</string>
+    <string name="viewer_dexp">Double exposure with this photo</string>
+    <string name="trigger_face">Faces</string>
+    <string name="trigger_gesture">Gesture</string>
+    <string name="auto_help_face">Shoots when the faces smile and/or have their eyes open (recognised on the phone, offline). Dark sunglasses count as open eyes. Faces large enough in the frame; a passer-by in the distance is ignored.</string>
+    <string name="auto_help_gesture">Shoots on a gesture, then a countdown to get back into pose. Arm gestures read from afar (about 5 m); finger gestures (V, OK, heart) from closer (about 2 to 3 m).</string>
+    <string name="auto_wait">Wait for</string>
+    <string name="auto_wait_smile">Smile</string>
+    <string name="auto_wait_eyes">Eyes open</string>
+    <string name="auto_wait_both">Both</string>
+    <string name="auto_faces">Faces</string>
+    <string name="auto_faces_all">All</string>
+    <string name="auto_faces_one">At least one</string>
+    <string name="auto_gesture">Gesture</string>
+    <string name="gesture_up">Raised hand</string>
+    <string name="gesture_both">Both hands up</string>
+    <string name="gesture_joined">Hands joined</string>
+    <string name="gesture_v">V sign</string>
+    <string name="gesture_ok">OK sign</string>
+    <string name="gesture_heart">Finger heart</string>
+    <string name="auto_countdown">Countdown</string>
+    <string name="trigger_faces_ready" tools:ignore="PluralsCandidate">Faces ready: %1$d / %2$d · shots: %3$d</string>
+    <string name="trigger_gesture_wait" tools:ignore="PluralsCandidate">Waiting for the gesture · %1$d %% · shots: %2$d</string>
+    <string name="trigger_view_lost" tools:ignore="PluralsCandidate">View lost: paused until it is back · shots: %1$d</string>
+    <string name="trigger_countdown" tools:ignore="PluralsCandidate">Gesture seen: shooting in %1$d s</string>
+    <string name="detector_failed">Face and pose recognition unavailable on this phone</string>
+    <string name="menu_lp">Light painting</string>
+    <string name="lp_title">Synchronised light painting</string>
+    <string name="lp_help">Draw or pick a figure on the frozen live view. The phone itself is the brush (held in hand, screen toward the camera), or it guides another lamp. The panel tells you where to stand and whether the background will show. Rehearse, then shoot: the app sets the camera to M (ISO, aperture, bulb or fixed speed, no AF), then restores its settings.</string>
+    <string name="lp_open">Draw</string>
+    <string name="lp_undo">Undo</string>
+    <string name="lp_clear">Clear</string>
+    <string name="lp_presets">Shapes</string>
+    <string name="lp_heart">Heart</string>
+    <string name="lp_star">Star</string>
+    <string name="lp_spiral">Spiral</string>
+    <string name="lp_draw_hint">Draw the figure with your finger</string>
+    <string name="lp_info" tools:ignore="PluralsCandidate">Exposure: %1$s s · strokes: %2$d</string>
+    <string name="lp_pace">Pace</string>
+    <string name="lp_pace_drawn">As drawn</string>
+    <string name="lp_pace_even">Even</string>
+    <string name="lp_duration">Drawing time</string>
+    <string name="lp_auto">Auto</string>
+    <string name="lp_mirror">Mirror (screen facing the model)</string>
+    <string name="lp_rehearse">Rehearse</string>
+    <string name="lp_shoot">Start the exposure</string>
+    <string name="lp_close">Close</string>
+    <string name="lp_stop">Stop</string>
+    <string name="lp_get_ready">Light off, stand on the orange dot</string>
+    <string name="lp_opening">Opening the shutter…</string>
+    <string name="lp_on">ON</string>
+    <string name="lp_off">OFF</string>
+    <string name="lp_follow">follow the dot</string>
+    <string name="lp_move" tools:ignore="PluralsCandidate">move to the next dot · %1$s s</string>
+    <string name="lp_done">DONE</string>
+    <string name="lp_rehearsal">Rehearsal</string>
+    <string name="lp_bulb">Exposure</string>
+    <string name="lp_needs_m">The camera did not switch to M mode: check it is not busy (menu open, recording), then try again</string>
+    <string name="lp_preparing">Setting the camera: M, single frame, ISO and aperture, no autofocus</string>
+    <string name="seq_lp">Light painting</string>
+    <string name="seq_lp_done" tools:ignore="PluralsCandidate">Light painting: %1$s s exposure</string>
+    <string name="lp_description">Drawing area</string>
+    <string name="lp_infinity">Infinity</string>
+    <string name="lp_circle">Circle</string>
+    <string name="lp_flower">Flower</string>
+    <string name="lp_wave">Wave</string>
+    <string name="lp_bolt">Lightning</string>
+    <string name="lp_smiley">Smiley</string>
+    <string name="lp_size">Size</string>
+    <string name="lp_fit">Full frame</string>
+    <string name="lp_smaller">Smaller</string>
+    <string name="lp_bigger">Bigger</string>
+    <string name="lp_pinch_hint">Or with two fingers on the drawing: pinch to resize, slide to move.</string>
+    <string name="lp_exposure">Exposure settings</string>
+    <string name="lp_iso">ISO</string>
+    <string name="lp_aperture">Aperture</string>
+    <string name="lp_keep">Unchanged</string>
+    <string name="lp_exposure_timed" tools:ignore="PluralsCandidate">The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, shutter %1$s s (covers the %2$s s drawing). Everything is restored afterwards.</string>
+    <string name="lp_exposure_bulb" tools:ignore="PluralsCandidate">The app sets the camera for the exposure: M, single frame, fixed ISO, no autofocus, bulb for %1$s s. Everything is restored afterwards.</string>
+    <string name="lp_exposure_tips">Focus first (tap the live view on the subject, lit), it is not redone during the exposure. Work in the dark; in a lit room, close the aperture (f/11) or lower the ISO.</string>
+    <string name="lp_rehearsal_live">Rehearsal: live view of the camera, as in a mirror</string>
+    <string name="lp_track">Phone camera: live exposure and tracking</string>
+    <string name="lp_live_back">Live exposure (light built up, low resolution)</string>
+    <string name="lp_live_note">Live exposure · phone camera, aligned on the framing</string>
+    <string name="lp_live_aligning">Live exposure · phone camera (aligning…)</string>
+    <string name="lp_track_on">Start again if the light leaves the pattern</string>
+    <string name="lp_track_soft">Loose</string>
+    <string name="lp_track_normal">Normal</string>
+    <string name="lp_track_strict">Strict</string>
+    <string name="lp_track_note">Place the phone next to the camera, screen facing the scene. The camera sends no image during the exposure: the phone\'s front camera rebuilds it (the light piling up, as on the sensor), aligned on the framing, under the drawing; it checks that the brightest light follows the stroke at the right time, within the tolerance. With “Start again”, a drift cancels the exposure (bulb closed at once), erases the failed shot from the card, and the drawing starts over. Try it in a rehearsal. Nothing is recorded.</string>
+    <string name="lp_track_unavailable">Front camera unavailable (missing or permission denied): live exposure and tracking are off.</string>
+    <string name="lp_track_seen">Light followed</string>
+    <string name="lp_track_warming">Locking on…</string>
+    <string name="lp_track_none">Light not seen</string>
+    <string name="lp_restart_off">Too far from the pattern: starting again</string>
+    <string name="lp_restart_lost">Light lost: starting again</string>
+    <string name="lp_off_track">Too far from the pattern: exposure cancelled</string>
+    <string name="lp_lost">Light lost: exposure cancelled</string>
+    <string name="lp_attempts" tools:ignore="PluralsCandidate">attempt %1$d</string>
+    <string name="lp_not_seen">The phone does not see the light: turn its screen towards the scene, or switch tracking off</string>
+    <string name="lp_gave_up" tools:ignore="PluralsCandidate">Stopped after %1$d attempts: loosen the tracking tolerance</string>
+    <string name="phone_deleted_erase">Erase from camera</string>
+    <string name="phone_deleted_keep">Keep</string>
+    <string name="lp_version">Light painting</string>
+    <string name="lp_mode">Shooting</string>
+    <string name="lp_chain">Chained exposures (camera feedback)</string>
+    <string name="lp_single">One exposure (bulb)</string>
+    <string name="lp_chain_note" tools:ignore="PluralsCandidate">About %1$d shots of %2$s s, back to back. Each shot shows up on the phone as it arrives, the trail building up under the drawing; at the end the phone merges them at full resolution, the short gaps between shots filled along the drawing so the trail stays continuous. The shots stay on the card; the merge goes to the gallery.</string>
+    <string name="lp_chain_exposure" tools:ignore="PluralsCandidate">Each shot is exposed %1$s s: set the ISO and aperture for that time (the ambient light builds up across the merge only once).</string>
+    <string name="lp_chain_track_note">The trail seen in each shot from the camera is compared with the drawing over that shot\'s time. With “Start again”, a drift stops the series, erases its shots from the card, and the drawing starts over.</string>
+    <string name="lp_chain_running">Chained exposures</string>
+    <string name="lp_chain_live" tools:ignore="PluralsCandidate">Live exposure · camera shots: %1$d</string>
+    <string name="lp_chain_no_frames">Not enough shots received from the camera to merge</string>
+    <string name="lp_fusing" tools:ignore="PluralsCandidate">Merging shot %1$d / %2$d</string>
+    <string name="seq_lp_chain_done" tools:ignore="PluralsCandidate">Light painting: %1$d shots merged, %2$d gaps filled</string>
+    <string name="gallery_today">Today</string>
+    <string name="gallery_yesterday">Yesterday</string>
+    <string name="gallery_unread">Being read from the card</string>
+    <string name="gallery_reading" tools:ignore="PluralsCandidate">Reading the card: %1$d / %2$d</string>
+    <string name="gallery_creations">Made on the phone</string>
+    <string name="gallery_creation_where">Saved on the phone, in Pictures › ZRemote</string>
+    <string name="processing_running">%1$s in progress</string>
+    <string name="processing_step" tools:ignore="PluralsCandidate">%1$s in progress · %2$d / %3$d</string>
+    <string name="process_done_title">%1$s ready</string>
+    <string name="process_failed_title">%1$s failed</string>
+    <string name="process_done_where">Saved on the phone (Pictures › ZRemote), and in the gallery under Made on the phone.</string>
+    <string name="process_view">View</string>
+    <string name="thumb_unreadable">No preview</string>
+    <string name="gallery_tab_card">Card</string>
+    <string name="gallery_tab_phone">Phone</string>
+    <string name="filter_all">All</string>
+    <string name="filter_raw">RAW (NEF)</string>
+    <string name="filter_video">Video</string>
+    <string name="filter_other">Other</string>
+    <string name="filter_count" tools:ignore="PluralsCandidate">%1$s · %2$d</string>
+    <string name="gallery_copy">Copy to phone</string>
+    <string name="gallery_on_phone">copied to the phone</string>
+    <string name="phone_where">On the phone, in Pictures › ZRemote</string>
+    <string name="phone_copies">Copies and look versions</string>
+    <string name="phone_empty">Nothing on the phone yet. In the Card tab, long-press photos (JPEG or NEF) and tap Copy to phone, or turn on automatic transfer.</string>
+    <string name="phone_only">Only on the phone</string>
+    <string name="phone_also_card">Also on the card</string>
+    <string name="phone_undated">Date unknown</string>
+    <string name="phone_delete_text">Deleted from the phone only: the card is not touched.</string>
+    <string name="lp_light">Light</string>
+    <string name="lp_light_phone">The phone itself, in hand</string>
+    <string name="lp_light_other">Another lamp (on-screen guide)</string>
+    <string name="lp_brush">Phone brush</string>
+    <string name="lp_brush_note">Arm outstretched, screen facing the camera, pivot from the shoulder: the phone knows where it points. Its screen lights up only on the drawing, so a slip never shows in the photo. Listen instead of looking.</string>
+    <string name="lp_brush_free">At my pace</string>
+    <string name="lp_brush_timed">On tempo</string>
+    <string name="lp_brush_gesture">Gesture size</string>
+    <string name="lp_brush_small">Small</string>
+    <string name="lp_brush_medium">Medium</string>
+    <string name="lp_brush_large">Large</string>
+    <string name="lp_brush_gesture_note">How far the arm turns to cross the whole frame: small 45°, medium 70°, large 100°.</string>
+    <string name="lp_brush_color">Colour and shape of the light</string>
+    <string name="lp_brush_white">White</string>
+    <string name="lp_brush_amber">Amber</string>
+    <string name="lp_brush_red">Red</string>
+    <string name="lp_brush_green">Green</string>
+    <string name="lp_brush_blue">Blue</string>
+    <string name="lp_brush_rainbow">Rainbow</string>
+    <string name="lp_brush_full">Full screen</string>
+    <string name="lp_brush_mid">Round</string>
+    <string name="lp_brush_fine">Fine</string>
+    <string name="lp_brush_guide">Guidance</string>
+    <string name="lp_brush_sound">Sound</string>
+    <string name="lp_brush_vibrate">Vibration</string>
+    <string name="lp_brush_sound_help">Steady tone: you are on the drawing and the screen lights. Choppy tone: you are drifting (slower beeps = further away); the screen goes dark. Hollow beeps: move to the start of the next stroke, they speed up as you get closer. The note rises along each stroke: you hear the end coming.</string>
+    <string name="lp_brush_sound_help_timed">Steady tone: on the drawing; choppy: drifting away (the screen goes dark). The pitch is the tempo: higher, you are late (speed up); lower, you are early (slow down); the reference note, you are on time. Hollow beeps: move to the next stroke start.</string>
+    <string name="lp_brush_exposure">A single bulb exposure: it closes as soon as the drawing is complete.</string>
+    <string name="lp_brush_exposure_timed">A single bulb exposure, as long as the drawing’s tempo.</string>
+    <string name="lp_brush_aim">Aim at the centre of the frame</string>
+    <string name="lp_brush_calibrate">Arm outstretched, screen facing the camera, hold still: a chime confirms. Or tap the screen. Then three beeps, and paint: the sound guides you.</string>
+    <string name="lp_brush_no_sensor">This phone has no orientation sensor: use another lamp with the on-screen guide.</string>
+    <string name="lp_brush_stop_hint">Long press: stop</string>
+    <string name="lp_brush_result" tools:ignore="PluralsCandidate">Last rehearsal: %1$s of the drawing covered, average gap %2$s of the frame</string>
+    <string name="lp_brush_result_late" tools:ignore="PluralsCandidate">average timing error %1$s s</string>
+    <string name="brk_auto">Auto</string>
+    <string name="brk_mode">Setting</string>
+    <string name="brk_manual">Manual</string>
+    <string name="brk_measured" tools:ignore="PluralsCandidate">Scene range: %1$s EV (one shot holds 10). Advice: %2$d shots %3$s EV apart.</string>
+    <string name="brk_unmeasured" tools:ignore="PluralsCandidate">Range not measured (live view off): %1$d shots %2$s EV apart.</string>
+    <string name="brk_limited">Reduced to fit the current setting.</string>
+    <string name="brk_crossed">Greyed out: %1$s.</string>
+    <string name="brk_covers">Covers %1$s EV.</string>
+    <string name="brk_bulb">Beyond 30 s: bulb at the exact duration.</string>
+    <string name="brk_ghost">Moving subjects</string>
+    <string name="brk_ghost_centre">From the centre shot</string>
+    <string name="brk_ghost_ignore">Ignore</string>
+    <string name="brk_natural">Natural rendering; looks can be applied afterwards.</string>
+    <string name="pf_adj_mode_a">mode A instead of %1$s</string>
+    <string name="pf_adj_bulb">bulb beyond 30 s</string>
+    <string name="long_running">Exposing · %1$s of %2$s</string>
+    <string name="long_nr">Noise reduction: %1$s left (camera busy, don\'t switch it off)</string>
+    <string name="long_saving">Saving the photo…</string>
+    <string name="long_stopped">Exposure stopped at %1$s, photo kept (≈ %2$s EV darker)</string>
+    <string name="seq_cumulative">Cumulative exposure</string>
+    <string name="cum_running">Shot %1$d/%2$d · %3$s of %4$s</string>
+    <string name="cum_done" tools:ignore="PluralsCandidate">%1$d shots of %2$d s stacked, brightest kept</string>
+    <string name="trails_version">Cumulative</string>
+    <string name="merge_kind_trails">Cumulative exposure</string>
+    <string name="pf_adj_nr_off">noise reduction off</string>
+    <string name="long_kind">Type</string>
+    <string name="long_one">Single</string>
+    <string name="long_cum">Cumulative</string>
+    <string name="long_free">Type a duration…</string>
+    <string name="long_free_title">Exposure duration</string>
+    <string name="long_free_hint">min:s, e.g. 2:30, or minutes</string>
+    <string name="long_free_bad">Unreadable duration (4 h at most)</string>
+    <string name="long_nd">ND filter</string>
+    <string name="long_nd_res">Read without filter: %1$s → with %2$s: %3$s. Focus before screwing on the filter: focus stays locked for the exposure.</string>
+    <string name="long_nd_unread">Shutter speed not readable on the camera: set the duration by hand.</string>
+    <string name="long_one_help">Camera in M for the exposure, then back. Up to 30 s: the camera\'s own shutter speed; beyond: bulb timed by the app. Autofocus just before opening (unless in MF), then focus locked. Stopping early keeps the photo.</string>
+    <string name="long_nr_help">Long-exposure noise reduction is on: the camera then takes a dark frame of the same length (setting kept).</string>
+    <string name="long_cum_help" tools:ignore="PluralsCandidate">%1$d shots of %2$d s stacked on the phone keeping the brightest: star trails, light trails. The result grows during the series. Noise reduction off for the series (otherwise gaps in the trails), restored afterwards.</string>
+    <string name="cum_total">Total</string>
+    <string name="cum_sub">Each shot</string>
+    <string name="inf_stop">Focus at infinity: going to the infinity stop…</string>
+    <string name="inf_fine">Focus at infinity: fine-tuning on the stars, sharpness %1$d/100</string>
+    <string name="inf_done">focused at infinity on the stars, focus locked (MF)</string>
+    <string name="inf_none">no star measured: infinity stop kept, focus locked (MF)</string>
+    <string name="iso_test">High-ISO test</string>
+    <string name="iso_test_run">Test shot: ISO %1$d · %2$s</string>
+    <string name="iso_test_failed">The test shot could not be read</string>
+    <string name="iso_test_done">Test ISO %1$d · %2$s: %3$s. Test shot deleted from the card; pick the exposure ISO in the Long exposure tile.</string>
+    <string name="iso_set">Set: ISO %1$d · %2$s</string>
+    <string name="long_iso_test">Night: ISO test</string>
+    <string name="long_iso_head">Test ISO %1$d · %2$s: %3$s. Duration at each ISO (same aperture):</string>
+    <string name="iso_row">ISO %1$d · %2$s</string>
+    <string name="sim_help">Shots in a row, merged on the phone into one long exposure. Tripod advised; the preview smooths out while shooting.</string>
+    <string name="sim_plan" tools:ignore="PluralsCandidate">%1$d shots of %2$s at ISO %3$d, %4$s (camera in M for the series)</string>
+    <string name="sim_unread" tools:ignore="PluralsCandidate">Exposure not readable on the camera: its settings are kept, %1$d shots</string>
+    <string name="sim_nd">Strong light: gaps between shots. A real %1$s filter (%2$d EV) would make the effect continuous.</string>
+    <string name="sim_smooth_help">Smooth: average of all shots, water and clouds turn silky.</string>
+    <string name="sim_erase_help" tools:ignore="PluralsCandidate">Remove passers-by: median of %1$d shots spread over the series, anything that moves disappears. Slower.</string>
+    <string name="sim_effect">Like an exposure of</string>
+    <string name="sim_render">Rendering</string>
+    <string name="sim_smooth">Smooth</string>
+    <string name="sim_erase">Remove passers-by</string>
+    <string name="sim_running">Shot %1$d/%2$d · like %3$s</string>
+    <string name="sim_done" tools:ignore="PluralsCandidate">%1$d shots, like an exposure of %2$s</string>
+    <string name="median_version">Passers-by removed</string>
+    <string name="merge_kind_median">Simulated long exposure (passers-by removed)</string>
+    <string name="pf_adj_sim">ISO %1$d, %2$s, %3$s per shot</string>
+    <string name="pf_adj_jpeg">RAW + JPEG fine (merge from the JPEGs)</string>
+    <string name="dexp_waiting">Image 1/%1$d: frame it and shoot (app or camera)</string>
+    <string name="dexp_count">Image %1$d/%2$d</string>
+    <string name="dexp_added">Image %1$d/%2$d added to the blend: frame the next one</string>
+    <string name="dexp_swap">Swap</string>
+    <string name="dexp_gesture_new">Drag · pinch · turn to place the live view, then shoot</string>
+    <string name="dexp_retake">Retake the last image</string>
+    <string name="dexp_why_person">person detected: the next image fills them (AI cut-out)</string>
+    <string name="dexp_ai">AI cut-out</string>
+    <string name="auto_help_power">Trap lasting several hours: power the camera (USB-C or mains adapter).</string>
+    <string name="auto_try">Try</string>
+    <string name="auto_per_hit">Shots per detection</string>
+    <string name="auto_threshold">Threshold</string>
+    <string name="auto_gauge_desc">Level %1$d, threshold %2$d</string>
+    <string name="auto_zone_hint">Draw the zone with a finger · double tap: whole frame</string>
+    <string name="auto_test_banner">Test: detections shown, no photo</string>
+    <string name="auto_go_live">Start</string>
+    <string name="trigger_test" tools:ignore="PluralsCandidate">%1$s · test · level %2$d · detections: %3$d</string>
+    <string name="auto_night">Night: exposures of</string>
+    <string name="auto_night_off">No</string>
+    <string name="night_running" tools:ignore="PluralsCandidate">Exposure %1$d · lightning: %2$d</string>
+    <string name="night_done" tools:ignore="PluralsCandidate">%1$d exposures, %2$d with lightning (marked in the gallery)</string>
+    <string name="gallery_flash">lightning</string>
+    <string name="merge_kind_best">Series, best photo</string>
+    <string name="viewer_best">Best photo · series of %1$d</string>
+    <string name="viewer_favorite">Make it the favourite</string>
+    <string name="favorite_set">Favourite: %1$s</string>
+    <string name="delete_whole_series">Delete the whole series</string>
+    <string name="delete_keep_favorite">Keep only the favourite</string>
+    <string name="delete_series_text">Series: delete all of it, or keep only its favourite photo (chosen by the AI or by you).</string>
+    <string name="lp_place">Placement</string>
+    <string name="lp_scene">Figure size in the scene</string>
+    <string name="lp_place_at">Stand about %1$s m from the camera (focal length %2$s mm, figure %3$s m across).</string>
+    <string name="lp_place_no_focal">Focal length unknown: take a photo first, the distance will show here.</string>
+    <string name="lp_ambient_ok">Background dark enough for this exposure (measured on the live view).</string>
+    <string name="lp_ambient_bright">Background too bright for %1$s s: %2$s EV too much. Close the aperture or lower the ISO.</string>
+    <string name="lp_ambient_fix">Set ISO %1$d, f/%2$s</string>
+    <string name="lp_place_calibrate">Find your spot (live view)</string>
+    <string name="lp_placing_title">Phone torch towards the camera (or your lamp lit): go to the orange circle, the start of the figure.</string>
+    <string name="lp_placing_unseen">Light not seen: point it at the camera.</string>
+    <string name="lp_placing_move">Follow the dotted line to the orange circle.</string>
+    <string name="lp_placing_there">You are at the start of the figure.</string>
+    <string name="lp_placing_no_live">No live view from the camera: the frozen view is shown.</string>
+    <string name="lp_placing_done">Done</string>
+    <string name="lp_test">Test shot</string>
+    <string name="lp_test_title">Test shot</string>
+    <string name="lp_test_go">Start the test shot</string>
+    <string name="lp_test_explain" tools:ignore="PluralsCandidate">A %1$d s exposure with these settings, started by a beep: draw a few lines with the light, at the usual distance and speed. The app measures the trace and adjusts ISO and aperture.</string>
+    <string name="lp_test_running">Test shot: draw a few lines with the light.</string>
+    <string name="lp_test_wave_phone">Screen towards the camera: draw a few lines with the phone.</string>
+    <string name="lp_test_none">No light trace found on the test shot.</string>
+    <string name="lp_test_ok">Test shot: the trace is well exposed, settings kept.</string>
+    <string name="lp_test_limit">Test shot: the trace needs another setting, out of the app\'s range: change the light\'s power or distance.</string>
+    <string name="lp_test_brighter" tools:ignore="PluralsCandidate">Trace too dark: set to ISO %1$d, f/%2$s.</string>
+    <string name="lp_test_darker" tools:ignore="PluralsCandidate">Trace burnt: set to ISO %1$d, f/%2$s.</string>
+    <string name="lp_test_unread">Test shot not read back from the camera.</string>
+    <string name="stack_range">Points A and B</string>
+    <string name="stack_range_open">Set A and B</string>
+    <string name="stack_range_help_auto">Set the nearest point (A), then the farthest (B), on the live view. The app measures on the live view how fast the sharp zone moves, deduces the gap and the number of shots, then shoots from B to A with the electronic shutter, merged on the phone.</string>
+    <string name="stack_range_help">Set the nearest point (A), then the farthest (B), on the live view. Shots from B to A at the chosen gap, with the electronic shutter, merged on the phone.</string>
+    <string name="stack_gap">Gap between shots</string>
+    <string name="stack_gap_auto">Auto</string>
+    <string name="stack_range_a">A: touch the nearest point to be sharp on the live view (the camera focuses there), then “Point A”.</string>
+    <string name="stack_range_b">B: move the focus with the buttons up to the farthest point to be sharp (magnify, peaking), then “Point B”.</string>
+    <string name="stack_range_set_a">Point A</string>
+    <string name="stack_range_go">Point B, start</string>
+    <string name="stack_range_limit">focus limit reached</string>
+    <string name="stack_measuring">Measuring the gap on the live view…</string>
+    <string name="stack_gap_measured" tools:ignore="PluralsCandidate">gap measured: %1$d steps</string>
+    <string name="stack_gap_none" tools:ignore="PluralsCandidate">gap not measured (nothing sharp to follow): %1$d steps</string>
+    <string name="ready_settings">Ready settings</string>
+    <string name="ready_save">Save the current state</string>
+    <string name="restore_preview">Restore the %1$s backup?</string>
+    <string name="restore_same">The camera already has the settings of this backup.</string>
+    <string name="restore_line">%1$s: %2$s → %3$s</string>
+    <string name="studio_sessions">Studio sessions (Downloads/ZRemote)</string>
+    <string name="studio_open_badge">open</string>
+    <string name="app_settings">App settings</string>
+    <string name="back">Back</string>
+    <string name="sony_title">Sony camera (RX10 IV)</string>
+    <string name="sony_intro">Experimental: controls a Sony camera over Wi-Fi (Sony’s Camera Remote API), with the same shooting screen as the Nikons and the settings the camera allows.</string>
+    <string name="sony_steps">On the camera: MENU › Network › Ctrl w/ Smartphone, turn it on: it shows a QR code. Scan it, or enter the network name and password shown below it.</string>
+    <string name="sony_ssid">Network name (DIRECT-…)</string>
+    <string name="sony_key">Password</string>
+    <string name="sony_qr_scan">Scan the camera’s QR code</string>
+    <string name="sony_qr_invalid">This QR code is not a Sony camera’s Wi-Fi code.</string>
+    <string name="sony_qr_unavailable">QR scanner unavailable (%1$s): enter the network name and password below.</string>
+    <string name="sony_qr_hint">Point the phone at the QR code on the camera’s screen</string>
+    <string name="sony_qr_close">Close</string>
+    <string name="sony_qr_denied">Camera permission refused: enter the network name and password below.</string>
+    <string name="sony_connect">Connect</string>
+    <string name="sony_back">Back</string>
+    <string name="brand_nikon">Nikon</string>
+    <string name="brand_nikon_sub">Z6 III · Z series</string>
+    <string name="connect_sony">Sony RX10 IV</string>
+    <string name="connect_sony_sub">Experimental</string>
+    <string name="update">Update</string>
+    <string name="guide_title">Camera menu guide</string>
+    <string name="guide_open">Open the guide</string>
+    <string name="guide_online">Online version</string>
+    <string name="guide_help">Every Z6 III menu (firmware 2.00) navigated as on the camera, each setting explained with an example and what to avoid. Works offline, even on the camera’s Wi-Fi. Unofficial guide.</string>
+    <string name="fw_title">Camera firmware</string>
+    <string name="fw_button">Firmware update</string>
+    <string name="fw_offline">Connect the camera to compare its firmware with the latest one.</string>
+    <string name="fw_unknown_model">No firmware known for %1$s.</string>
+    <string name="fw_unknown_version">Installed version unreadable. Latest known: %1$s. Check it in SETUP MENU › Firmware version.</string>
+    <string name="fw_up_to_date">Firmware %1$s: up to date.</string>
+    <string name="fw_available">Installed %1$s, version %2$s available (%3$s). The button opens Nikon’s download page.</string>
+    <string name="fw_steps">The camera cannot receive files over Wi-Fi or USB: download the file on a computer, copy it to the card root, put the card back, then SETUP MENU › Firmware version › Update. Use a charged battery.</string>
+    <string name="about">About</string>
+    <string name="about_text">ZRemote %1$s — Wi-Fi remote for the Nikon Z6 III.</string>
+    <string name="cameras_search">Search the network for cameras</string>
+    <string name="cameras_searching">Searching…</string>
+    <string name="cameras_none_found">No other camera announced on this network (enter its address below).</string>
+    <string name="cameras_copy_note">Before firing, exposure and white balance of the main camera are copied to the others.</string>
+    <string name="cameras_skew">Last firing: measured skew %1$s ms</string>
+    <string name="studio_takes_over">Session “%1$s” open: new shots go to the session, not to the phone gallery.</string>
+    <string name="probe_title">Camera test</string>
+    <string name="finder_open">Find a setting on the camera</string>
+    <string name="finder_intro">Finds which code the camera uses for a setting, by comparing the camera before and after a change you make by hand on it. The app writes nothing to the camera.</string>
+    <string name="finder_pick">What are you looking for?</string>
+    <string name="finder_t_prerelease">Pre-release capture</string>
+    <string name="finder_t_selftimer">Self-timer</string>
+    <string name="finder_t_raw12">12-bit RAW</string>
+    <string name="finder_t_focusshift">Focus shift shooting</string>
+    <string name="finder_t_other">Another setting</string>
+    <string name="finder_p_prerelease">On the camera, choose release mode C30, C60 or C120 first: pre-release is only offered there. Leave it set and do not change it again.</string>
+    <string name="finder_p_selftimer">Nothing to prepare. Note the current self-timer delay.</string>
+    <string name="finder_p_raw12">On the camera, set image quality to a RAW format (NEF) first, then leave it.</string>
+    <string name="finder_p_focusshift">Nothing to prepare. Note the current focus shift settings.</string>
+    <string name="finder_p_other">Put the camera in the state where the setting is available, then do not touch it any more.</string>
+    <string name="finder_c_prerelease">Turn pre-release capture ON (or OFF if it is ON): Photo Shooting menu › Release mode › pre-release capture options. The exact name depends on the firmware.</string>
+    <string name="finder_c_selftimer">Change the self-timer delay, for example 10 s to 5 s: Photo Shooting menu › Self-timer › Delay.</string>
+    <string name="finder_c_raw12">Switch the NEF (RAW) bit depth between 12 and 14 bits: Photo Shooting menu › NEF (RAW) recording.</string>
+    <string name="finder_c_focusshift">Change one focus shift setting, for example the number of shots: Photo Shooting menu › Focus shift shooting.</string>
+    <string name="finder_c_other">Change exactly one setting on the camera, by one step.</string>
+    <string name="finder_rules">Change ONE setting only. Do not press the shutter, turn the mode dial or the zoom, and leave the camera on.</string>
+    <string name="finder_step1">Step 1 of 3 · Preparation and first reading</string>
+    <string name="finder_step2">Step 2 of 3 · Change the setting on the camera</string>
+    <string name="finder_step3">Step 3 of 3 · Result</string>
+    <string name="finder_read_wait">Reading takes about a minute: do not touch the camera meanwhile.</string>
+    <string name="finder_before">Read the camera now</string>
+    <string name="finder_reading">Reading… %1$d %%</string>
+    <string name="finder_done">Done, compare</string>
+    <string name="finder_done_hint">Press it only once the camera shows the new value.</string>
+    <string name="finder_back_c">Put the setting back as it was on the camera, then compare again: the right code is the one that returns to its first value.</string>
+    <string name="finder_none">No difference. Either the change was not taken, or this setting cannot be read by the app. Check the camera shows the new value, then start again.</string>
+    <string name="finder_found">%1$d difference(s). The first lines, editable settings, are the most likely.</string>
+    <string name="finder_many">Many differences: changing the release mode also changes other settings. Start again with that mode set BEFORE the first reading.</string>
+    <string name="finder_noisy">%1$d setting(s) that move by themselves (clock, battery…) were ignored.</string>
+    <string name="finder_confirmed">Confirmed: back to the first value</string>
+    <string name="finder_not_confirmed">None came back to its first value: start again, changing one setting only.</string>
+    <string name="finder_confirm">Confirm by changing it back</string>
+    <string name="finder_again">Look for another setting</string>
+    <string name="finder_share">Share the result</string>
+    <string name="finder_close">Close</string>
+    <string name="finder_change_new">appeared</string>
+    <string name="finder_change_gone">disappeared</string>
+    <string name="finder_rw">editable</string>
+    <string name="finder_ro">read only</string>
+    <string name="finder_failed">The reading failed: connection lost?</string>
+    <string name="probe_intro">Checks what the app can control on this camera. Settings changed during the test are always put back as they were.</string>
+    <string name="probe_tests">Tests</string>
+    <string name="probe_opt_read">Reading settings</string>
+    <string name="probe_opt_read_text">About a minute. Nothing changes on the camera.</string>
+    <string name="probe_opt_writes">Reversible writes</string>
+    <string name="probe_opt_writes_text">Mode, release mode, bracketing, quality… changed for a moment, read back, then restored. No shots.</string>
+    <string name="probe_opt_priority">Phone · camera priority</string>
+    <string name="probe_opt_priority_text">Who can change settings, and when. No shots.</string>
+    <string name="probe_opt_photos">Tests with shots</string>
+    <string name="probe_opt_photos_text">Burst L and H, bracketing in burst: 10 to 20 shots, deleted from the card afterwards.</string>
+    <string name="probe_photos_hint">Set the camera down, lens cap on or off: the test shots are only counted.</string>
+    <string name="probe_start">Start the test</string>
+    <string name="probe_offline">Connect the camera to start the test.</string>
+    <string name="probe_photos_confirm">The app will take 10 to 20 shots: one single shot, one burst L command, one burst H, a 3-shot bracketing. They are deleted from the card at the end and never copied to the phone. Release mode and bracketing are put back as they were.</string>
+    <string name="probe_photos_go">Take the shots</string>
+    <string name="probe_touched" tools:ignore="PluralsCandidate">Settings changed: %1$d · restored: %2$d</string>
+    <string name="probe_stop">Stop the test</string>
+    <string name="probe_stopping">Stopping, restoring settings…</string>
+    <string name="probe_sum_yes">Possible</string>
+    <string name="probe_sum_no">Not possible</string>
+    <string name="probe_sum_unknown">To check on the camera</string>
+    <string name="probe_stopped">Test stopped: partial results.</string>
+    <string name="probe_restored" tools:ignore="PluralsCandidate">Settings restored: %1$d of %2$d.</string>
+    <string name="probe_unrestored">Not restored, set them back on the camera: %1$s</string>
+    <string name="probe_shots_deleted" tools:ignore="PluralsCandidate">Test shots: %1$d, all deleted from the card.</string>
+    <string name="probe_left_names">Test shots left on the card, delete them on the camera: %1$s</string>
+    <string name="probe_left" tools:ignore="PluralsCandidate">Test shots left on the card: %1$d</string>
+    <string name="probe_group_pilot">Control</string>
+    <string name="probe_group_release">Release</string>
+    <string name="probe_group_series">Series</string>
+    <string name="probe_group_image">Image</string>
+    <string name="probe_group_card">Card</string>
+    <string name="probe_share">Share the report</string>
+    <string name="probe_share_note" tools:ignore="PluralsCandidate">The shared report also lists the %1$d settings found (codes, allowed values).</string>
+    <string name="probe_saved">%1$s test of %2$s · saved on the phone</string>
+    <string name="probe_unsaved">%1$s test of %2$s · stopped, not saved</string>
+    <string name="probe_not_tested">%1$s · not tested yet</string>
+    <string name="probe_diffs_tab">Differences</string>
+    <string name="probe_diffs_title" tools:ignore="PluralsCandidate">Differences: %1$d of %2$d</string>
+    <string name="probe_same_title" tools:ignore="PluralsCandidate">Identical: %1$d</string>
+    <string name="probe_same_text">Same result on both links: %1$s</string>
+    <string name="probe_both_dates">%1$s on %2$s · %3$s on %4$s. Same set of tests.</string>
+    <string name="probe_found_title">Settings found</string>
+    <string name="probe_found_cmp" tools:ignore="PluralsCandidate">%1$s: %2$d · %3$s: %4$d</string>
+    <string name="probe_found_only">Only over %1$s: %2$s</string>
+    <string name="probe_found_rw">Changeable over one link only: %1$s</string>
+    <string name="probe_not_tried">not tested</string>
+    <string name="probe_redo">Run the test again</string>
+    <string name="probe_full">Run the full battery again</string>
+    <string name="probe_full_note">Everything is run again, shots included, and what was already identified is kept.</string>
+    <string name="probe_back_results">Back to the results</string>
+    <string name="probe_offer_first_title">First connection of this %1$s over %2$s</string>
+    <string name="probe_offer_first_text">Test what the app can control on this camera? 1 to 2 minutes, settings put back as they were, test shots deleted. Result kept on the phone.</string>
+    <string name="probe_offer_other_title">%1$s tested over %2$s, not yet over %3$s</string>
+    <string name="probe_offer_other_text">Run the same test over %1$s, to see whether the settings within reach depend on the link?</string>
+    <string name="probe_offer_fw_title">New firmware: %1$s → %2$s</string>
+    <string name="probe_offer_fw_text">The last test of this %1$s over %2$s was on firmware %3$s. Run it again? Until then, the old result stays shown.</string>
+    <string name="probe_later">Later</string>
+    <string name="probe_test">Test</string>
+    <string name="probe_test_on">Test over %1$s</string>
+    <string name="probe_never">Don’t offer again for this camera</string>
+    <string name="loupe_mf">Camera in MF while the loupe is open</string>
+    <string name="loupe_phone">phone</string>
+    <string name="loupe_full">Full view</string>
+    <string name="loupe_ring">Focus ring: slide to focus</string>
+    <string name="probe_offer_new_title">New camera tests in the app</string>
+    <string name="probe_offer_new_text">Added: %1$s. Run the full test of this %2$s over %3$s again? Until then, the previous result stays shown.</string>
+    <plurals name="timer_done">
+        <item quantity="one">%1$d shot taken</item>
+        <item quantity="other">%1$d shots taken</item>
+    </plurals>
+    <plurals name="seq_auto_done">
+        <item quantity="one">%1$d shot triggered</item>
+        <item quantity="other">%1$d shots triggered</item>
+    </plurals>
+    <plurals name="gallery_stack">
+        <item quantity="one">%1$d shot</item>
+        <item quantity="other">%1$d shots</item>
+    </plurals>
+    <plurals name="gallery_versions">
+        <item quantity="one">%1$d look version</item>
+        <item quantity="other">%1$d look versions</item>
+    </plurals>
     <plurals name="studio_status">
         <item quantity="one">Studio “%1$s”: %2$d file</item>
         <item quantity="other">Studio “%1$s”: %2$d files</item>
@@ -471,7 +1153,7 @@
     </plurals>
     <plurals name="focus_stack_help">
         <item quantity="one">Focus on the nearest point of the subject, then %1$d shot. Returns to the starting point at the end.</item>
-        <item quantity="other">Focus on the nearest point of the subject, then %1$d shots. Returns to the starting point at the end.</item>
+        <item quantity="other">Focus on the nearest point of the subject, then %1$d shots, merged on the phone into one sharp image. Returns to the starting point at the end.</item>
     </plurals>
     <plurals name="studio_session_files">
         <item quantity="one">Session “%1$s”: %2$d file</item>
@@ -529,4 +1211,47 @@
         <item quantity="one">Delete %1$d file?</item>
         <item quantity="other">Delete %1$d files?</item>
     </plurals>
+    <plurals name="phone_deleted">
+        <item quantity="one">%1$d photo erased from the phone is still on the camera</item>
+        <item quantity="other">%1$d photos erased from the phone are still on the camera</item>
+    </plurals>
+    <plurals name="transfers_added">
+        <item quantity="one">%1$d file queued for copy to the phone</item>
+        <item quantity="other">%1$d files queued for copy to the phone</item>
+    </plurals>
+    <plurals name="phone_files_deleted">
+        <item quantity="one">%1$d file deleted from the phone</item>
+        <item quantity="other">%1$d files deleted from the phone</item>
+    </plurals>
+    <plurals name="phone_delete_title">
+        <item quantity="one">Delete %1$d file from the phone?</item>
+        <item quantity="other">Delete %1$d files from the phone?</item>
+    </plurals>
+    <plurals name="phone_only_count">
+        <item quantity="one">%1$d only here</item>
+        <item quantity="other">%1$d only here</item>
+    </plurals>
+    <plurals name="auto_test_done">
+        <item quantity="one">Test: %1$d detection</item>
+        <item quantity="other">Test: %1$d detections</item>
+    </plurals>
+    <plurals name="auto_help_night">
+        <item quantity="one">At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.</item>
+        <item quantity="other">At night the live view sees nothing: exposures of %1$d s are chained without a gap, all kept; those with lightning are marked in the gallery. Set ISO and aperture for this exposure, focus at infinity.</item>
+    </plurals>
+    <plurals name="stack_range_steps">
+        <item quantity="one">%1$d step from A</item>
+        <item quantity="other">%1$d steps from A</item>
+    </plurals>
+    <plurals name="restore_diffs">
+        <item quantity="one">%1$d setting differs (current → saved):</item>
+        <item quantity="other">%1$d settings differ (current → saved):</item>
+    </plurals>
+    <plurals name="studio_folder_files">
+        <item quantity="one">%1$d shot</item>
+        <item quantity="other">%1$d shots</item>
+    </plurals>
+    <string name="zoom_tele">Zoom: telephoto</string>
+    <string name="zoom_wide">Zoom: wide angle</string>
+    <string name="sony_saved">Last camera: %1$s</string>
 </resources>

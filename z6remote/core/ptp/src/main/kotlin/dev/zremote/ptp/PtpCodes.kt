@@ -122,6 +122,12 @@ object NikonOp {
     const val START_MOVIE_REC_IN_CARD = 0x920A
     const val END_MOVIE_REC = 0x920B
     const val TERMINATE_CAPTURE = 0x920C
+    /** Liste des codes propres au boîtier (Z récents, à la place de GetVendorPropCodes) : paramètre 0 = réglages. */
+    const val GET_VENDOR_CODES = 0x9439
+    /** Appairage Wi-Fi (Z récents) : code à 4 chiffres affiché par le boîtier (u32 nombre + un octet par chiffre). */
+    const val GET_PAIRING_CODE = 0x952B
+    /** Appairage Wi-Fi : résultat de la comparaison des codes (0x2001 correspond, 0x2002 refus). */
+    const val SET_PAIRING_RESULT = 0x935A
 }
 
 /**
@@ -178,6 +184,13 @@ object NikonResp {
     const val NOT_LIVE_VIEW = 0xA00B
     const val MF_DRIVE_STEP_END = 0xA00C
     const val MF_DRIVE_STEP_INSUFFICIENCY = 0xA00E
+    /** Déclenchement en cours (pose B, obturateur silencieux / électronique, image de vidéo) : l'appareil est occupé. */
+    const val BULB_RELEASE_BUSY = 0xA200
+    const val SILENT_RELEASE_BUSY = 0xA201
+    const val MOVIE_FRAME_RELEASE_BUSY = 0xA202
+
+    /** Réponse qui signifie « occupé, réessayez » (DeviceBusy standard ou déclenchement Nikon en cours). */
+    fun isBusy(code: Int) = code == Resp.DEVICE_BUSY || code in BULB_RELEASE_BUSY..MOVIE_FRAME_RELEASE_BUSY
 }
 
 /** Codes d'événement propres à Nikon (libgphoto2). */
@@ -204,4 +217,10 @@ object PtpNames {
     fun prop(code: Int) = label(props, code)
 
     private fun label(t: Map<Int, String>, code: Int) = t[code]?.let { "$it(0x%04X)".format(code) } ?: "0x%04X".format(code)
+}
+
+/** Opérations propres aux ponts vers d'autres protocoles (appareils Sony) : hors des plages PTP et Nikon utilisées. */
+object BridgeOp {
+    /** Zoom optique d'un cran ; paramètre 1 : téléobjectif, 0 : grand-angle. */
+    const val ZOOM = 0x9F01
 }

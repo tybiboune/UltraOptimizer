@@ -93,10 +93,35 @@ object CameraSettings {
         "1/15", "1/13", "1/10", "1/8", "1/6", "1/5", "1/4", "1/3", "1/2,5", "1/2", "1/1,6", "1/1,3", "1 s", "1,3 s", "1,6 s",
         "2 s", "2,5 s", "3 s", "4 s", "5 s", "6 s", "8 s", "10 s", "13 s", "15 s", "20 s", "25 s", "30 s")
 
+    /**
+     * Anciens boîtiers : index de table (0..0x34). Z6 III : le boîtier annonce des vitesses codées sur 32 bits comme celle
+     * de l'obturateur (numérateur << 16 | dénominateur), 0xFFFFFFFF pour « auto » ; sans cela, des numéros fantaisistes.
+     */
+    private fun minShutterLabel(v: Long): String = when {
+        v in minShutter.indices.map { it.toLong() } -> minShutter[v.toInt()]
+        v == 0xFFFF_FFFFL -> "Auto"
+        v > 0xFFFF && (v and 0xFFFF) != 0L -> PropFormat.nikonShutterCode(v)
+        else -> "n° $v"
+    }
+
+    /** Vitesse minimale de l'ISO auto, en secondes (index de table ou code 32 bits) ; null : « auto » ou inconnue. */
+    fun minShutterSeconds(v: Long): Double? = when {
+        v in minShutter.indices.map { it.toLong() } -> minShutter[v.toInt()].removeSuffix(" s").replace(',', '.').let { t ->
+            if (t.startsWith("1/")) t.drop(2).toDoubleOrNull()?.let { 1 / it } else t.toDoubleOrNull()
+        }
+        v == 0xFFFF_FFFFL -> null
+        v > 0xFFFF && (v and 0xFFFF) != 0L -> ((v ushr 16) and 0xFFFF).toDouble() / (v and 0xFFFF)
+        else -> null
+    }
+
+    /** Plafond de l'ISO auto, en ISO (index de table, ou l'ISO même) ; null si inconnu. */
+    fun isoAutoMax(v: Long): Long? = hiIso(v)
+
     val ISO_SHUTTER = SubSetting("isoShutter", NikonProp.ISO_AUTO_SHUTTER_TIME, Txt("Vitesse minimale", "Minimum shutter speed"),
         Txt("en dessous, le boîtier monte les ISO plutôt que de ralentir", "below it, the camera raises ISO rather than slowing down"),
-        values = mapOf(0x34L to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal")),
-        format = { v -> minShutter.getOrNull(v.toInt()) ?: "n° $v" })
+        values = mapOf(0x34L to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal"),
+            0xFFFF_FFFFL to c("Auto", "Auto", "selon la focale : 1/focale", "from the focal length: 1/focal")),
+        format = ::minShutterLabel)
 
     /** Correction de l'éclair, en sixièmes d'IL (libgphoto2). */
     val FLASH_COMP = SubSetting("flashComp", NikonProp.FLASH_EXPOSURE_COMPENSATION, Txt("Correction flash", "Flash compensation"),
@@ -108,6 +133,22 @@ object CameraSettings {
 
     /** Valeur de la balance des blancs qui demande une température (Kelvin). */
     const val WB_KELVIN_VALUE = 0x8012L
+
+    /**
+     * Pré-déclenchement (SDK Nikon, repris par libgphoto2 : PreCapturePreReleaseBurst / PostReleaseBurst) : durées en
+     * dixièmes de seconde ; avant l'appui 0 (non), 3, 5, 10 ; après 10, 20, 30, 0xFFFFFFFF (max).
+     */
+    const val PRE_RELEASE_BURST = 0x1D025
+    const val POST_RELEASE_BURST = 0x1D026
+    /** Qualité d'image des modes C (ImageQualityHSFC) et état du tampon de pré-déclenchement (PreCaptureState), SDK Nikon. */
+    const val HSFC_QUALITY = 0x1D05C
+    const val PRE_CAPTURE_STATE = 0x1D05D
+
+    /**
+     * Cadence d'un mode « capture haute vitesse+ » du mode de déclenchement (0x5013), ou null : la valeur est 0x8100 +
+     * vues/s. Relevé gphoto2 : Z6 III 0x811E, 0x813C, 0x8178 (C30, C60, C120) ; Z5 II 0x810F, 0x811E (C15, C30).
+     */
+    fun highSpeedFps(drive: Long): Int? = if (drive in 0x8101L..0x81FFL) (drive - 0x8100L).toInt() else null
 
     private fun sixths(v: Long): String =
         if (v == 0L) "±0 IL" else String.format(java.util.Locale.ROOT, "%+.1f IL", v / 6.0).replace('.', ',').replace('-', '−')
@@ -155,7 +196,19 @@ object CameraSettings {
         CameraSetting("cdrive", Prop.STILL_CAPTURE_MODE, "exp", Txt("Cadence du boîtier", "Camera drive"),
             Txt("mode de déclenchement réglé sur le boîtier", "release mode set on the camera"), mapOf(
             1L to c("Vue par vue", "Single frame"), 2L to c("Continu H", "Continuous H"), 0x8010L to c("Continu L", "Continuous L"),
-            0x8011L to c("Retardateur", "Self-timer"))),
+            0x8011L to c("Retardateur", "Self-timer"),
+            // Z6 III, Z5 II (relevés gphoto2) : H étendu, puis capture haute vitesse+ = 0x8100 + cadence ([highSpeedFps])
+            0x8019L to c("Continu H (étendu)", "Continuous H (extended)"),
+            0x810FL to c("C15", "C15", "capture haute vitesse+ : 15 vues/s, JPEG, pré-déclenchement possible", "high-speed frame capture+: 15 fps, JPEG, pre-release capture available"),
+            0x811EL to c("C30", "C30", "capture haute vitesse+ : 30 vues/s, JPEG, pré-déclenchement possible", "high-speed frame capture+: 30 fps, JPEG, pre-release capture available"),
+            0x813CL to c("C60", "C60", "capture haute vitesse+ : 60 vues/s, JPEG, pré-déclenchement possible", "high-speed frame capture+: 60 fps, JPEG, pre-release capture available"),
+            0x8178L to c("C120", "C120", "capture haute vitesse+ : 120 vues/s, JPEG recadré, pré-déclenchement possible", "high-speed frame capture+: 120 fps, cropped JPEG, pre-release capture available"))),
+        CameraSetting("preRel", PRE_RELEASE_BURST, "exp", Txt("Pré-déclenchement", "Pre-release capture"),
+            Txt("vues gardées avant l'appui à fond (modes C15 à C120)", "frames kept before the full press (C15 to C120 modes)"), fine = true, values = mapOf(
+            0L to c("Non", "Off"), 3L to c("0,3 s", "0.3 s"), 5L to c("0,5 s", "0.5 s"), 10L to c("1 s", "1 s"))),
+        CameraSetting("postRel", POST_RELEASE_BURST, "exp", Txt("Après l'appui", "Post-release burst"),
+            Txt("durée de la rafale après l'appui à fond (modes C15 à C120)", "burst length after the full press (C15 to C120 modes)"), fine = true, values = mapOf(
+            10L to c("1 s", "1 s"), 20L to c("2 s", "2 s"), 30L to c("3 s", "3 s"), 0xFFFFFFFFL to c("Max", "Max"))),
         CameraSetting("isoA", NikonProp.ISO_AUTO, "exp", Txt("ISO auto", "Auto ISO"),
             Txt("le boîtier monte la sensibilité si la vitesse devient trop lente", "the camera raises sensitivity when the shutter gets too slow"), onOff,
             subs = listOf(ISO_MIN, ISO_MAX, ISO_SHUTTER), subsWhen = { it == 1L }),

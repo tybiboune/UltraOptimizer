@@ -79,6 +79,17 @@ class CameraControllerTest {
     }
 
     @Test
+    fun `loupe - zoom de visee par crans, cran inconnu refuse`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        assertTrue(Loupe.CHECK in ctl.loupeLevels())
+        assertTrue(ctl.setLoupe(Loupe.CHECK))
+        assertEquals(PtpValue.Num(Loupe.CHECK), sim.camera.current(NikonProp.LV_ZOOM_RATIO))
+        assertFalse(ctl.setLoupe(9L))
+        assertTrue(ctl.setLoupe(0L))
+        assertEquals(PtpValue.Num(0), sim.camera.current(NikonProp.LV_ZOOM_RATIO))
+    }
+
+    @Test
     fun `changement fait sur le boitier - canal d'evenements`() = run { ctl, sim ->
         ctl.connect(); ctl.awaitConnected()
         sim.changeFromCamera(Prop.EXPOSURE_INDEX, PtpValue.Num(1600))
@@ -170,10 +181,36 @@ class CameraControllerTest {
         ctl.connect(); ctl.awaitConnected()
         ctl.liveView().first() // fixe le repère de coordonnées
         assertTrue(ctl.focusAt(0.5f, 0.25f))
-        assertEquals(320 to 106, sim.camera.lastAfArea)
+        assertEquals(3024 to 1008, sim.camera.lastAfArea) // repère de l'image entière, pas celui du JPEG de visée
         sim.camera.focusSucceeds = false
         assertFalse(ctl.focusAt(1f, 1f))
-        assertEquals(639 to 425, sim.camera.lastAfArea) // bornée à l'image
+        assertEquals(6047 to 4031, sim.camera.lastAfArea) // bornée à l'image
+    }
+
+    @Test
+    fun `toucher - collimateur refuse, autofocus quand meme, rapport`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        ctl.liveView().first()
+        sim.camera.afAreaRefused = true
+        assertTrue(ctl.focusAt(0.5f, 0.5f))
+        val r = ctl.report()
+        assertTrue("0xA002" in r, r)
+        assertTrue("(3024, 2016)" in r, r)
+        assertTrue("90C2" in r, r)
+        assertTrue("Priorité : automatique, actuelle " in r, r)
+        assertTrue("En-tête (384 o) : 0000018000" in r, r)
+    }
+
+    @Test
+    fun `recherche de reglage - le changement fait sur le boitier ressort de la comparaison`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        val before = ctl.snapshotProps()
+        val noisy = SettingFinder.noisy(before, ctl.snapshotProps(before.keys))
+        ctl.setProperty(Prop.F_NUMBER, PtpValue.Num(560))               // « changement à la main sur le boîtier »
+        val after = ctl.snapshotProps()
+        val changes = SettingFinder.diff(before, after, noisy)
+        assertTrue(changes.any { it.code == Prop.F_NUMBER && it.kind == ChangeKind.CHANGED }, changes.toString())
+        assertEquals(PtpValue.Num(560), sim.camera.current(Prop.F_NUMBER))
     }
 
     @Test
@@ -200,21 +237,53 @@ class CameraControllerTest {
         val sport = ctl.applyScene(Scenes.SPORT)
         assertTrue(sport.fullyApplied, sport.summary())
         assertEquals(PtpValue.Num((1L shl 16) or 1000), sim.camera.current(NikonProp.SHUTTER_SPEED))
+        // Bloc 10.2–10.3 : ISO auto et vitesse mini, rafale, stabilisation Sport
+        assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.ISO_AUTO))
+        assertEquals(PtpValue.Num(6), sim.camera.current(NikonProp.ISO_AUTO_SHUTTER_TIME))   // 1/1000
+        assertEquals(PtpValue.Num(2), sim.camera.current(Prop.STILL_CAPTURE_MODE))           // continu H
+        assertEquals(PtpValue.Num(2), sim.camera.current(NikonProp.VIBRATION_REDUCTION))
         ctl.applyScene(Scenes.LANDSCAPE)
         assertEquals(PtpValue.Num(800), sim.camera.current(Prop.F_NUMBER))
         assertEquals(PtpValue.Num(100), sim.camera.current(Prop.EXPOSURE_INDEX))
+        assertEquals(PtpValue.Num(0), sim.camera.current(NikonProp.ISO_AUTO))                // ISO de base
+        assertEquals(PtpValue.Num(6), sim.camera.current(NikonProp.ACTIVE_PIC_CTRL))         // Picture Control Paysage
+        assertEquals(PtpValue.Num(1), sim.camera.current(Prop.STILL_CAPTURE_MODE))
+        assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.VIBRATION_REDUCTION))
+        ctl.applyScene(Scenes.PORTRAIT)
+        assertEquals(PtpValue.Num(5), sim.camera.current(NikonProp.ACTIVE_PIC_CTRL))
+        assertEquals(PtpValue.Num(2), sim.camera.current(Prop.EXPOSURE_METERING_MODE))       // pondérée centrale
     }
 
     @Test
     fun `scene avec mode fixe par la molette`() =
         run(sim = PtpIpSimulator(FakeCamera(programModeWritable = false))) { ctl, sim ->
             ctl.connect(); ctl.awaitConnected()
+            // Sélecteur sur P : Basse lumière s'y adapte (bloc 10.1), ISO auto jusqu'à 12800, vitesse mini 1/60
             val r = ctl.applyScene(Scenes.LOW_LIGHT)
-            val skipped = r.outcomes.filterIsInstance<StepOutcome.Skipped>()
-            assertEquals(listOf(Prop.EXPOSURE_PROGRAM_MODE), skipped.map { it.code })
-            assertTrue("réglé sur le boîtier" in r.summary())
-            assertEquals(PtpValue.Num(3200), sim.camera.current(Prop.EXPOSURE_INDEX))
+            assertEquals(Scenes.MODE_P, r.adaptedMode)
+            assertTrue(r.fullyApplied, r.summary())
+            assertTrue("adapté au mode P" in r.summary(), r.summary())
+            assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.ISO_AUTO))
+            assertEquals(PtpValue.Num(20), sim.camera.current(NikonProp.ISO_AUTO_HI_LIMIT))
+            assertEquals(PtpValue.Num(18), sim.camera.current(NikonProp.ISO_AUTO_SHUTTER_TIME))
+            // Sport en P : pas de vitesse imposée, mais ISO auto avec 1/1000 au minimum, rafale
+            val sport = ctl.applyScene(Scenes.SPORT)
+            assertEquals(Scenes.MODE_P, sport.adaptedMode)
+            assertTrue(sport.fullyApplied, sport.summary())
+            assertEquals(PtpValue.Num(6), sim.camera.current(NikonProp.ISO_AUTO_SHUTTER_TIME))
+            assertEquals(PtpValue.Num(2), sim.camera.current(Prop.STILL_CAPTURE_MODE))
         }
+
+    @Test
+    fun `scene traduite selon le mode`() {
+        // En A, Sport : ouverture max + ISO auto, 1/1000 en vitesse mini ; en M : 1/1000 + ISO auto
+        val inA = Scenes.SPORT.forMode!!(Scenes.MODE_A).flatMap { it.codes }
+        assertTrue(Prop.F_NUMBER in inA && NikonProp.ISO_AUTO_SHUTTER_TIME in inA && NikonProp.SHUTTER_SPEED !in inA, "$inA")
+        val inM = Scenes.SPORT.forMode!!(Scenes.MODE_M).flatMap { it.codes }
+        assertTrue(NikonProp.SHUTTER_SPEED in inM && NikonProp.ISO_AUTO in inM, "$inM")
+        // Paysage reste à l'ISO de base quel que soit le mode
+        assertTrue(Scenes.LANDSCAPE.forMode!!(Scenes.MODE_M).any { Prop.EXPOSURE_INDEX in it.codes })
+    }
 
     @Test
     fun `deconnexion volontaire - session fermee, plus de reconnexion`() = run { ctl, sim ->
@@ -224,6 +293,72 @@ class CameraControllerTest {
         assertFalse(sim.camera.sessionOpen)
         kotlinx.coroutines.delay(200)
         assertIs<ControllerState.Idle>(ctl.state.value)
+    }
+
+    @Test
+    fun `serie - reglages notes au journal puis retablis`() = run { ctl, sim ->
+        val file = java.io.File.createTempFile("journal", ".txt").also { it.delete() }
+        ctl.journal = SettingsJournal(file)
+        ctl.connect(); ctl.awaitConnected()
+        val f0 = ctl.properties.value.getValue(Prop.F_NUMBER).current
+        val iso0 = ctl.properties.value.getValue(Prop.EXPOSURE_INDEX).current
+        ctl.setProperty(Prop.EXPOSURE_INDEX, PtpValue.Num(if (iso0 == PtpValue.Num(1600)) 400 else 1600))   // hors série : rien de noté
+        assertTrue(ctl.journal!!.isEmpty)
+        val iso1 = ctl.properties.value.getValue(Prop.EXPOSURE_INDEX).current
+        ctl.beginSeries()
+        ctl.step(Prop.F_NUMBER, +1)
+        ctl.step(Prop.F_NUMBER, +1)                                   // seule la valeur d'origine compte
+        ctl.setProperty(Prop.EXPOSURE_INDEX, PtpValue.Num(if (iso1 == PtpValue.Num(100)) 400 else 100))
+        assertEquals(listOf(Prop.F_NUMBER, Prop.EXPOSURE_INDEX), ctl.journal!!.entries().map { it.code })
+        assertTrue(file.exists())                                     // écrit au fil de la série
+        assertEquals(listOf(PropFormat.label(Prop.EXPOSURE_INDEX), PropFormat.label(Prop.F_NUMBER)), ctl.endSeries())
+        assertEquals(f0, sim.camera.current(Prop.F_NUMBER))
+        assertEquals(iso1, sim.camera.current(Prop.EXPOSURE_INDEX))
+        assertTrue(ctl.journal!!.isEmpty)
+        assertFalse(file.exists())
+        ctl.step(Prop.F_NUMBER, +1)                                   // série finie : plus rien de noté
+        assertTrue(ctl.journal!!.isEmpty)
+    }
+
+    @Test
+    fun `serie - mise au point verrouillee en MF puis retablie`() = run { ctl, _ ->
+        ctl.journal = SettingsJournal(null)
+        ctl.connect(); ctl.awaitConnected()
+        val before = Focus.snapshot(ctl.properties.value).servo
+        ctl.beginSeries()
+        assertTrue(ctl.lockFocus())
+        assertEquals(AfServo.MANUAL, Focus.snapshot(ctl.properties.value).servo)
+        ctl.capture(autofocus = false)
+        assertTrue(ctl.lockFocus())                                   // déjà en MF : rien à faire
+        ctl.endSeries()
+        assertEquals(before, Focus.snapshot(ctl.properties.value).servo)
+    }
+
+    @Test
+    fun `obturateur electronique - prise de vue silencieuse`() = run { ctl, sim ->
+        ctl.connect(); ctl.awaitConnected()
+        assertTrue(ctl.setElectronicShutter(true))
+        assertEquals(PtpValue.Num(1), sim.camera.current(NikonProp.SILENT_PHOTOGRAPHY))
+        assertTrue(ctl.setElectronicShutter(true))                    // déjà réglé
+        assertTrue(ctl.setElectronicShutter(false))
+        assertEquals(PtpValue.Num(0), sim.camera.current(NikonProp.SILENT_PHOTOGRAPHY))
+    }
+
+    @Test
+    fun `retardateur du boitier - une vue, cadence et delai retablis`() = run { ctl, sim ->
+        ctl.journal = SettingsJournal(null)
+        ctl.connect(); ctl.awaitConnected()
+        val before = sim.camera.captures
+        ctl.beginSeries()
+        assertNotNull(ctl.captureWithCameraTimer(10))
+        assertEquals(before + 1, sim.camera.captures)
+        assertEquals(PtpValue.Num(1), sim.camera.current(Prop.STILL_CAPTURE_MODE))       // cadence d'avant, aussitôt
+        assertEquals(PtpValue.Num(2), sim.camera.current(CapabilityProbe.SELF_TIMER))    // 10 s pendant la série
+        assertEquals(PtpValue.Num(1), sim.camera.current(CapabilityProbe.SELF_TIMER_SHOTS))
+        assertNull(ctl.captureWithCameraTimer(3))                                      // pas de 3 s sur le boîtier
+        ctl.endSeries()
+        assertEquals(PtpValue.Num(1), sim.camera.current(CapabilityProbe.SELF_TIMER))    // délai et vues d'origine
+        assertEquals(PtpValue.Num(3), sim.camera.current(CapabilityProbe.SELF_TIMER_SHOTS))
     }
 
     @Test

@@ -13,9 +13,29 @@ lifecycle = "2.11.1"
 robolectric = "4.18.1"
 roborazzi = "1.80.0"
 junit4 = "4.13.2"
+androidx-test-runner = "1.7.0"
+androidx-test-junit = "1.3.0"
 glance = "1.2.0"
+mlkit-face = "16.1.7"
+mlkit-barcode = "17.3.0"
+mlkit-pose = "18.0.0-beta5"
+mlkit-selfie = "16.0.0-beta6"
+# 1.0.0 : les versions 1.1+ tirent en plus un moteur de LLM (litertlm), inutile ici
+mediapipe = "1.0.0"
+litert = "2.4.1"
+camerax = "1.4.2"
 
 [libraries]
+camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit-barcode" }
+camerax-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face" }
+litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
+litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
+mediapipe-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
+mlkit-pose = { module = "com.google.mlkit:pose-detection", version.ref = "mlkit-pose" }
+mlkit-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkit-selfie" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
@@ -41,6 +61,8 @@ glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = 
 glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 glance-testing = { module = "androidx.glance:glance-appwidget-testing", version.ref = "glance" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
+androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

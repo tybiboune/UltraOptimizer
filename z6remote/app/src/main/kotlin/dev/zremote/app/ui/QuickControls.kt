@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +59,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -125,7 +128,7 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
             val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX && it.length <= 4) "ISO $it" else it }
             val description = "${PropFormat.label(code)} : ${PropFormat.format(code, d.current)}"
             Column(
-                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).height(StripHeight).clip(RoundedCornerShape(5.dp))
+                Modifier.weight(if (code != Prop.EXPOSURE_PROGRAM_MODE) 1f else if (value.length > 2) 0.9f else 0.6f).height(StripHeight).clip(RoundedCornerShape(5.dp))
                     .clickable(enabled = ui.connected) { onItem(code) }
                     .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -317,10 +320,25 @@ internal fun ProShutter(ui: CameraUi, actions: CameraActions, video: Boolean, mo
             else -> Color.White.copy(alpha = 0.25f)
         }, tween(160), label = "shutterFill",
     )
+    // Série en cours : le déclencheur demande avant d'arrêter (un appui de trop ne perd plus la série) ; la rafale
+    // et le déclenchement auto s'arrêtent d'un appui, c'est leur geste
+    var askStop by remember { mutableStateOf(false) }
+    val seq = ui.sequence as? SequenceStatus.Running
+    val burstTitle = stringResource(R.string.seq_burst)
+    val autoTitle = stringResource(R.string.seq_auto)
+    val quickStop = seq != null && (seq.title == burstTitle || seq.title == autoTitle)
+    LaunchedEffect(seq == null) { if (seq == null) askStop = false }   // série finie : plus rien à demander
+    if (askStop && seq != null) {
+        ZConfirm(stringResource(R.string.seq_busy_title), stringResource(R.string.stop), onConfirm = { askStop = false; latest.cancelSequence() },
+            onDismiss = { askStop = false }, dismiss = stringResource(R.string.seq_continue), danger = true) {
+            Text(stringResource(R.string.seq_busy_text, seq.title, seq.done), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+        }
+    }
     val tap: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when {
-            running -> latest.cancelSequence()
+            running && quickStop -> latest.cancelSequence()
+            running -> askStop = true
             video -> latest.toggleRecording()
             latestDrive == Drive.BURST -> latest.startBurst()
             latestDrive.timer > 0 -> latest.startSelfTimer(latestDrive.timer)
@@ -416,8 +434,12 @@ internal fun LastShotButton(ui: CameraUi, onReview: () -> Unit, onGallery: () ->
         } else {
             Icon(ZIcons.Gallery, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
-        // Version au look en cours de calcul
-        if (ui.lookBusy > 0) {
+        // Fusion (ou autre calcul) en cours sur le téléphone : anneau animé ; sinon version au look en cours de calcul
+        val p = ui.processing
+        if (p != null) {
+            val busy = processingLabel(p)
+            ProcessingRing(size - 10.dp, Modifier.semantics { contentDescription = busy }.testTag("processing"))
+        } else if (ui.lookBusy > 0) {
             val busy = stringResource(R.string.look_saving)
             CircularProgressIndicator(Modifier.size(size - 10.dp).semantics { contentDescription = busy }, strokeWidth = 2.dp, color = Amber)
         }
@@ -436,19 +458,33 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
     LaunchedEffect(Unit) { image = actions.lastShotPreview(); failed = image == null }
     // Changer de look après coup : le look choisi est rendu sur l'aperçu ; l'enregistrement repart de l'original
     var picked by remember { mutableStateOf(ui.looks.current) }
+    val edits = remember { LookEdits() }
     val base = image ?: ui.lastShot
-    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, ui.looks) {
+    val st = ui.looks
+    val p = edits.params(st, picked); val k = edits.k(st, picked)
+    val looked by androidx.compose.runtime.produceState<ImageBitmap?>(null, base, picked, p, k) {
         val b = base ?: return@produceState
-        val st = ui.looks
-        val p = if (picked == st.current) st.params else st.base(picked)
-        value = if (p.neutral) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, st.k(picked) / 100f).asImageBitmap() }.getOrNull()
+        kotlinx.coroutines.delay(60) // curseur en mouvement : seul le dernier réglage est rendu
+        value = if (p.neutral || k <= 0) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { dev.zremote.app.LookImaging.render(b.asAndroidBitmap(), p, k / 100f).asImageBitmap() }.getOrNull()
         }
     }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var pull by remember { mutableFloatStateOf(0f) }
     val shown = looked ?: base
+    // Look à couleur partielle : un toucher sur la photo prend la couleur à garder
+    var pickNote by remember { mutableStateOf<Int?>(null) }
+    val onTapAt by rememberUpdatedState { o: Offset, box: Size ->
+        val b = base
+        if (p.pcA > 0f && b != null) {
+            val a = b.width.toFloat() / b.height
+            val fit = if (box.width / box.height > a) Size(box.height * a, box.height) else Size(box.width, box.width / a)
+            val hue = screenToImage(o, box, fit, zoom, pan + Offset(0f, pull), 0)?.let { dev.zremote.app.LookImaging.hueAt(b.asAndroidBitmap(), it.x, it.y) }
+            if (hue != null) edits.params = edits.params + (picked to p.copy(pcH = hue))
+            pickNote = if (hue != null) R.string.look_pick_done else R.string.look_pick_neutral
+        }
+    }
     // Fond réactif aux touchers : la visée dessous (élément recouvert) ne les reçoit pas
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.97f)).pointerInput(Unit) {
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
@@ -456,7 +492,7 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
         if (shown != null) {
             Image(shown, stringResource(R.string.last_shot), Modifier.fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { o ->
+                    detectTapGestures(onTap = { onTapAt(it, Size(size.width.toFloat(), size.height.toFloat())) }, onDoubleTap = { o ->
                         if (zoom > 1f) { zoom = 1f; pan = Offset.Zero } else { zoom = 2.5f; pan = (Offset(size.width / 2f, size.height / 2f) - o) * 1.5f }
                     })
                 }
@@ -476,8 +512,10 @@ internal fun ShotReview(ui: CameraUi, actions: CameraActions, onClose: () -> Uni
                 .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y + pull },
                 contentScale = ContentScale.Fit)
         }
-        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it }, onSave = { actions.saveShotWithLook(picked) },
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp))
+        if (shown != null) ReviewLooks(ui.looks, base, picked, onPick = { picked = it },
+            onSave = { if (edits.edited(picked)) actions.saveShotWithLookAs(picked, p, k / 100f) else actions.saveShotWithLook(picked) },
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).padding(8.dp), edits = edits, onSaveNew = actions::saveLookAs)
+        PickNote(pickNote, { pickNote = null }, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 76.dp))
         if (image == null) {
             Glass(Modifier.align(Alignment.Center).padding(24.dp), shape = CircleShape) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -503,17 +541,11 @@ internal fun SequencePill(seq: SequenceStatus, actions: CameraActions) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ErrorRed))
                 Text("${seq.title} · ${seq.detail}", Modifier.padding(start = 8.dp).weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = actions::cancelSequence) { Text(stringResource(R.string.stop), color = Amber) }
+                seq.paused?.let { p -> ZButton(stringResource(if (p) R.string.seq_resume else R.string.seq_pause), actions::pauseSequence, Modifier.padding(4.dp), quiet = true) }
+                ZButton(stringResource(R.string.stop), actions::cancelSequence, Modifier.padding(4.dp), quiet = true)
             }
         }
-        is SequenceStatus.Finished -> Glass(shape = CircleShape) {
-            Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.sequence_result, seq.title, seq.summary), Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.labelLarge, color = if (seq.ok) MaterialTheme.colorScheme.onSurface else ErrorRed,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = actions::dismissSequence) { Text(stringResource(R.string.ok), color = Amber) }
-            }
-        }
+        is SequenceStatus.Finished -> Unit   // fenêtre de fin (SeriesEndDialog), sur tous les écrans
     }
 }
 

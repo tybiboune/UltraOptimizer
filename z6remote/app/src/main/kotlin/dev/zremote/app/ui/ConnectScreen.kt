@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.rotate
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,21 +40,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +59,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import dev.zremote.app.R
 
 /** Paramètres saisis pour la connexion Wi-Fi. */
@@ -80,9 +79,12 @@ fun ConnectScreen(
     ui: ConnectUi,
     onConnect: (WifiRequest) -> Unit,
     onDemo: () -> Unit = {},
+    onSony: () -> Unit = {},
     onUsb: () -> Unit = {},
     onScan: () -> Unit = {},
     onForget: () -> Unit = {},
+    onShareLog: () -> Unit = {},
+    onRedoPairing: () -> Unit = {},
     passphrase: TextFieldState = rememberTextFieldState(),
 ) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { pad ->
@@ -100,7 +102,10 @@ fun ConnectScreen(
                     ApertureMark(40.dp, MaterialTheme.colorScheme.onPrimary)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+            // Marque du boîtier, dès le lancement : Nikon (cet écran) ou Sony RX10 IV (son propre écran)
+            CameraBrandSwitch(sony = false, onNikon = {}, onSony = onSony, enabled = !ui.connecting)
+            Spacer(Modifier.height(16.dp))
 
             // Bento : les trois façons de commencer ; le câble branché passe en tête
             val usbName = ui.usbCamera
@@ -120,9 +125,8 @@ fun ConnectScreen(
                         }
                     }
                     if (usbName != null) {
-                        Button(onClick = onUsb, enabled = !ui.connecting, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp)) {
-                            Text(stringResource(R.string.usb_offer_accept), style = MaterialTheme.typography.labelLarge)
-                        }
+                        ZButton(stringResource(R.string.usb_offer_accept), onUsb, Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp),
+                            enabled = !ui.connecting, primary = true)
                     }
                 }
             }
@@ -133,9 +137,35 @@ fun ConnectScreen(
             }
             Spacer(Modifier.height(20.dp))
 
-            WifiPanel(ui, onConnect, onScan, onForget, passphrase)
+            WifiPanel(ui, onConnect, onScan, onForget, passphrase, onShareLog, onRedoPairing)
             Text(stringResource(R.string.demo_hint), Modifier.padding(top = 16.dp, start = 8.dp, end = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Choix du boîtier en tête des écrans de connexion : Nikon (Wi-Fi direct, câble, démo) ou Sony RX10 IV (Camera
+ * Remote API, expérimental). Même sélecteur sur les deux écrans : on passe de l'un à l'autre d'un toucher.
+ */
+@Composable
+internal fun CameraBrandSwitch(sony: Boolean, onNikon: () -> Unit, onSony: () -> Unit, enabled: Boolean = true) {
+    Row(Modifier.fillMaxWidth().testTag("camera-brand"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BrandCell(stringResource(R.string.brand_nikon), stringResource(R.string.brand_nikon_sub), !sony, enabled, onNikon, "brand-nikon")
+        BrandCell(stringResource(R.string.connect_sony), stringResource(R.string.connect_sony_sub), sony, enabled, onSony, "brand-sony")
+    }
+}
+
+/** Case du choix du boîtier : contour ambre quand elle est choisie ; la toucher n'a d'effet que sur l'autre. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BrandCell(title: String, sub: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit, tag: String) {
+    Surface(onClick = { if (!chosen) onClick() }, enabled = enabled, modifier = Modifier.weight(1f).testTag(tag)
+        .semantics { selected = chosen }, shape = MaterialTheme.shapes.large,
+        color = if (chosen) Color(0xFF2B2410) else Graphite.mid, border = if (chosen) BorderStroke(2.dp, Amber) else null) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (chosen) Amber else MaterialTheme.colorScheme.onSurface)
+            Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -164,7 +194,8 @@ private fun androidx.compose.foundation.layout.RowScope.BentoTile(icon: androidx
  * (préparer le boîtier, choisir son réseau, saisir sa clé). Mode routeur dans les options avancées.
  */
 @Composable
-private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: () -> Unit, onForget: () -> Unit, passphrase: TextFieldState) {
+private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: () -> Unit, onForget: () -> Unit, passphrase: TextFieldState,
+    onShareLog: () -> Unit = {}, onRedoPairing: () -> Unit = {}) {
     var ssid by rememberSaveable(ui.ssid) { mutableStateOf(ui.ssid) }
     var host by rememberSaveable(ui.host) { mutableStateOf(ui.host) }
     var router by rememberSaveable(ui.routerMode) { mutableStateOf(ui.routerMode) }
@@ -195,20 +226,12 @@ private fun WifiPanel(ui: ConnectUi, onConnect: (WifiRequest) -> Unit, onScan: (
                     }
                 }
             }
-            if (ui.error != null && (router || !wizard || step == 2)) ErrorHelp(ui.error)
-            TextButton(onClick = { advanced = !advanced }, Modifier.padding(top = 6.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-                Text(stringResource(R.string.connect_advanced), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            if (ui.error != null && (router || !wizard || step == 2)) ErrorHelp(ui.error, ui.log, onShareLog, onRedoPairing)
+            ZButton(stringResource(R.string.connect_advanced), { advanced = !advanced }, Modifier.padding(top = 6.dp), quiet = true)
             AnimatedVisibility(advanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.connect_router), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(router, { router = it })
-                    }
-                    if (!router) OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(R.string.connect_host)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                    ZChoices(listOf(MenuOption(stringResource(R.string.connect_router), router) { router = !router }))
+                    if (!router) ZField(stringResource(R.string.connect_host), host, { host = it }, keyboard = KeyboardType.Uri)
                 }
             }
         }
@@ -249,10 +272,9 @@ private fun PrepareStep(onDone: () -> Unit) {
             CameraStep(3, stringResource(R.string.wifi_prepare_3), listOf(R.string.menu_connect_pc, R.string.menu_enable).map { stringResource(it) },
                 stringResource(R.string.wifi_prepare_3_sub))
         }
+        ZNote(stringResource(R.string.wifi_prepare_note), Modifier.padding(top = 12.dp))
         CameraLcd(Modifier.padding(top = 16.dp))
-        Button(onClick = onDone, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), shape = CircleShape) {
-            Text(stringResource(R.string.wifi_prepare_done), style = MaterialTheme.typography.titleSmall)
-        }
+        ZButton(stringResource(R.string.wifi_prepare_done), onDone, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), primary = true)
     }
 }
 
@@ -328,18 +350,12 @@ private fun NetworkStep(ui: ConnectUi, ssid: String, onSsid: (String) -> Unit, o
                     Text(stringResource(R.string.connect_scanning), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
-                if (ui.nearby != null && nets.isEmpty()) Text(stringResource(R.string.connect_scan_none), Modifier.padding(horizontal = 4.dp),
+                if (ui.nearby != null && nets.isEmpty()) Text(ui.scanIssue ?: stringResource(R.string.connect_scan_none), Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onScan, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-                    Icon(ZIcons.Refresh, null, Modifier.padding(end = 6.dp).size(16.dp))
-                    Text(stringResource(R.string.connect_scan))
-                }
+                ZButton(stringResource(R.string.connect_scan), onScan, Modifier.fillMaxWidth())
             }
-            if (manual) OutlinedTextField(ssid, onSsid, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(stringResource(R.string.connect_ssid)) })
-            else TextButton(onClick = { manual = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-                Text(stringResource(R.string.wifi_manual), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            if (manual) ZField(stringResource(R.string.connect_ssid), ssid, onSsid)
+            else ZButton(stringResource(R.string.wifi_manual), { manual = true }, quiet = true)
         }
         StepButtons(onBack, stringResource(R.string.wifi_continue), enabled = ssid.isNotBlank(), onNext = onNext)
     }
@@ -373,8 +389,7 @@ private fun KeyStep(ui: ConnectUi, ssid: String, passphrase: TextFieldState, onB
             Icon(ZIcons.Wifi, null, Modifier.size(16.dp), tint = Amber)
             Text(ssid, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
         }
-        OutlinedSecureTextField(passphrase, Modifier.padding(top = 12.dp).fillMaxWidth(), label = { Text(stringResource(R.string.connect_password)) },
-            supportingText = { Text(stringResource(R.string.wifi_key_hint)) })
+        ZSecureField(stringResource(R.string.connect_password), passphrase, Modifier.padding(top = 12.dp), stringResource(R.string.wifi_key_hint))
         StepButtons(onBack, stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button),
             enabled = !ui.connecting, busy = ui.connecting, onNext = onConnect)
     }
@@ -384,11 +399,8 @@ private fun KeyStep(ui: ConnectUi, ssid: String, passphrase: TextFieldState, onB
 @Composable
 private fun StepButtons(onBack: () -> Unit, next: String, enabled: Boolean, busy: Boolean = false, onNext: () -> Unit) {
     Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick = onBack, Modifier.height(56.dp), shape = CircleShape) { Text(stringResource(R.string.wifi_back)) }
-        Button(onClick = onNext, Modifier.weight(1f).height(56.dp), enabled = enabled, shape = CircleShape) {
-            if (busy) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            Text(next, style = MaterialTheme.typography.titleSmall)
-        }
+        ZButton(stringResource(R.string.wifi_back), onBack, Modifier.height(56.dp))
+        ZButton(next, onNext, Modifier.weight(1f).height(56.dp), enabled = enabled, primary = true, busy = busy)
     }
 }
 
@@ -408,17 +420,13 @@ private fun SavedCamera(ui: ConnectUi, passphrase: TextFieldState, onReconnect: 
             }
         }
         // Clé à saisir si aucune n'est retenue, ou à corriger après un échec (vide : la clé retenue)
-        if (!ui.savedKey || ui.error != null) OutlinedSecureTextField(passphrase, Modifier.padding(top = 12.dp).fillMaxWidth(),
-            label = { Text(stringResource(R.string.connect_password)) }, supportingText = { Text(stringResource(R.string.wifi_key_hint)) })
-        Button(onClick = onReconnect, Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting, shape = CircleShape) {
-            if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.saved_reconnect), style = MaterialTheme.typography.titleSmall)
-        }
-        Row(Modifier.padding(top = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onOther, enabled = !ui.connecting) { Text(stringResource(R.string.saved_other)) }
-            TextButton(onClick = onForget, enabled = !ui.connecting) {
-                Text(stringResource(R.string.saved_forget), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        if (!ui.savedKey || ui.error != null) ZSecureField(stringResource(R.string.connect_password), passphrase, Modifier.padding(top = 12.dp),
+            stringResource(R.string.wifi_key_hint))
+        ZButton(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.saved_reconnect), onReconnect,
+            Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting, primary = true, busy = ui.connecting)
+        Row(Modifier.padding(top = 5.dp).fillMaxWidth(), horizontalArrangement = ZGap) {
+            ZButton(stringResource(R.string.saved_other), onOther, Modifier.weight(1f), enabled = !ui.connecting)
+            ZButton(stringResource(R.string.saved_forget), onForget, Modifier.weight(1f), enabled = !ui.connecting, danger = true)
         }
     }
 }
@@ -430,19 +438,15 @@ private fun RouterForm(ui: ConnectUi, host: String, onHost: (String) -> Unit, on
         Text(stringResource(R.string.connect_wifi_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.connect_router_hint), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(host, onHost, Modifier.padding(top = 12.dp).fillMaxWidth(), singleLine = true,
-            label = { Text(stringResource(R.string.connect_host)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        Button(onClick = onConnect, Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting && host.isNotBlank(),
-            shape = CircleShape) {
-            if (ui.connecting) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            Text(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), style = MaterialTheme.typography.titleSmall)
-        }
+        ZField(stringResource(R.string.connect_host), host, onHost, Modifier.padding(top = 12.dp), KeyboardType.Uri)
+        ZButton(stringResource(if (ui.connecting) R.string.connect_connecting else R.string.connect_button), onConnect,
+            Modifier.padding(top = 14.dp).fillMaxWidth().height(56.dp), enabled = !ui.connecting, primary = true, busy = ui.connecting)
     }
 }
 
 /** Échec : la cause, puis les vérifications les plus fréquentes (dépliables). */
 @Composable
-private fun ErrorHelp(error: String) {
+private fun ErrorHelp(error: String, log: List<String> = emptyList(), onShareLog: () -> Unit = {}, onRedoPairing: () -> Unit = {}) {
     var open by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.padding(top = 14.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large) {
         Column(Modifier.padding(12.dp)) {
@@ -451,19 +455,33 @@ private fun ErrorHelp(error: String) {
                 Text(stringResource(R.string.connect_failed, error), Modifier.padding(start = 10.dp).weight(1f),
                     color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
             }
-            TextButton(onClick = { open = !open }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-                Text(stringResource(R.string.wifi_help), color = MaterialTheme.colorScheme.onErrorContainer)
+            Row(Modifier.padding(top = 6.dp).clip(ZShape).clickable(role = Role.Button) { open = !open }.heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.wifi_help), color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold))
                 Icon(ZIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp).rotate(if (open) 180f else 0f),
                     tint = MaterialTheme.colorScheme.onErrorContainer)
             }
             AnimatedVisibility(open) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4).forEach {
+                    listOf(R.string.wifi_help_1, R.string.wifi_help_2, R.string.wifi_help_3, R.string.wifi_help_4, R.string.wifi_help_5, R.string.wifi_help_6, R.string.wifi_help_7).forEach {
                         Row {
                             Text("•", Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
+                }
+            }
+            if (log.isNotEmpty()) {
+                Text(stringResource(R.string.log_title), Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = CapsLabel.copy(fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold))
+                Text(log.takeLast(14).joinToString("\n"), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp))
+            }
+            Column(Modifier.padding(top = 10.dp)) {
+                ZButtons {
+                    ZButton(stringResource(R.string.pair_redo), onRedoPairing, Modifier.weight(1f))
+                    ZButton(stringResource(R.string.log_share), onShareLog, Modifier.weight(1f), enabled = log.isNotEmpty())
                 }
             }
         }

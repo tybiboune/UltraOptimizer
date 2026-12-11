@@ -101,7 +101,12 @@ import dev.zremote.camera.AfServo
 import dev.zremote.camera.ControllerState
 import dev.zremote.camera.Focus
 import dev.zremote.camera.Histogram
+import dev.zremote.camera.Loupe
+import androidx.compose.ui.draw.clipToBounds
 import dev.zremote.camera.PeakingLevel
+import dev.zremote.camera.AdviceLever
+import dev.zremote.camera.AdviceReason
+import dev.zremote.camera.ExposureAdvice
 import dev.zremote.camera.PropFormat
 import dev.zremote.camera.SequenceStatus
 import dev.zremote.camera.stepped
@@ -122,7 +127,14 @@ fun CameraScreen(
 ) {
     val glass = remember { GlassBackdrop() }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Black) { pad ->
-        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) { ImmersiveCamera(ui, actions, glass) }
+        Box(Modifier.fillMaxSize().consumeWindowInsets(pad)) {
+            ImmersiveCamera(ui, actions, glass)
+            // Pinceau lumineux : plein écran, par-dessus la prise de vue
+            ui.lightPaint?.let { LightPaintLayer(it, ui, actions) }
+            SleepingView(ui, actions)
+            TimerCountdown(ui)
+            SeriesVeil(ui)
+        }
     }
 }
 
@@ -135,7 +147,7 @@ internal fun DemoHint(ui: CameraUi) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.demo_focus_hint), Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { show = false }) { Text(stringResource(R.string.ok), color = Amber) }
+            ZButton(stringResource(R.string.ok), { show = false }, Modifier.padding(6.dp))
         }
     }
 }
@@ -181,14 +193,8 @@ internal fun TopBar(ui: CameraUi, actions: CameraActions, extra: (@Composable ()
             Icon(ZIcons.Power, null, Modifier.size(16.dp), tint = Color.White)
         }
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        text = { Text(stringResource(R.string.disconnect_confirm)) },
-        confirmButton = { TextButton(onClick = { confirm = false; actions.disconnect() }) { Text(stringResource(R.string.disconnect_action), color = ErrorRed) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel_action)) } },
-        containerColor = Graphite.high,
-        shape = RoundedCornerShape(10.dp),
-    )
+    if (confirm) ZConfirm(stringResource(R.string.disconnect_confirm), stringResource(R.string.disconnect_action), { confirm = false; actions.disconnect() },
+        { confirm = false }, stringResource(R.string.cancel_action), danger = true)
 }
 
 @Composable
@@ -211,32 +217,51 @@ internal fun StudioLine(st: StudioUi) {
     }
 }
 
-/** Suggestion d'exposition tirée de l'histogramme : une seule à la fois, appliquée d'un geste. */
+/**
+ * Conseil d'exposition ([ExposureAdvisor]) : un seul à la fois, le levier adapté au mode (correction en P/A/S, ISO,
+ * vitesse ou ouverture en M), appliqué d'un geste.
+ */
 @Composable
 internal fun ExposureHint(ui: CameraUi, actions: CameraActions) {
-    val hint = ui.exposureHint
-    var dismissed by rememberSaveable { mutableStateOf<Int?>(null) }
-    val ev = ui.properties[Prop.EXPOSURE_BIAS_COMPENSATION]
-    val target = hint?.let { ev?.takeIf { d -> d.writable }?.stepped(it) }
-    AnimatedVisibility(ui.connected && hint != null && target != null && dismissed != hint) {
+    val advice = ui.advice
+    var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
+    var shown by remember { mutableStateOf(advice) }
+    if (advice != null) shown = advice
+    AnimatedVisibility(ui.connected && advice != null && dismissed != advice.key) {
+        val a = shown ?: return@AnimatedVisibility
         Glass(Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = CircleShape, contentAlignment = Alignment.CenterStart) {
             Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ZIcons.Spark, null, Modifier.size(18.dp), tint = Amber)
-                Text(stringResource(if ((hint ?: 0) < 0) R.string.hint_over else R.string.hint_under), Modifier.weight(1f).padding(horizontal = 10.dp),
-                    style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                if (target != null) {
-                    Surface(onClick = { actions.step(Prop.EXPOSURE_BIAS_COMPENSATION, hint!!) }, shape = CircleShape, color = Amber,
-                        contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.heightIn(min = 40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.hint_apply, PropFormat.compact(Prop.EXPOSURE_BIAS_COMPENSATION, target)),
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
-                        }
+                Text(stringResource(adviceText(a)), Modifier.weight(1f).padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Surface(onClick = { actions.set(a.code, a.target) }, shape = CircleShape, color = Amber,
+                    contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.heightIn(min = 40.dp).testTag("advice_apply")) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.hint_apply, PropFormat.compact(a.code, a.target)),
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                IconButton(onClick = { dismissed = hint }) { Icon(ZIcons.Close, stringResource(R.string.hint_dismiss), Modifier.size(18.dp)) }
+                IconButton(onClick = { dismissed = a.key }) { Icon(ZIcons.Close, stringResource(R.string.hint_dismiss), Modifier.size(18.dp)) }
             }
         }
     }
+}
+
+private fun adviceText(a: ExposureAdvice): Int = when (a.reason) {
+    AdviceReason.HIGHLIGHTS -> when (a.lever) {
+        AdviceLever.COMPENSATION -> R.string.advice_highlights_comp
+        AdviceLever.ISO -> R.string.advice_highlights_iso
+        AdviceLever.SHUTTER -> R.string.advice_highlights_shutter
+        AdviceLever.APERTURE -> R.string.advice_highlights_aperture
+    }
+    AdviceReason.SHADOWS -> when (a.lever) {
+        AdviceLever.COMPENSATION -> R.string.advice_shadows_comp
+        AdviceLever.ISO -> R.string.advice_shadows_iso
+        AdviceLever.SHUTTER -> R.string.advice_shadows_shutter
+        AdviceLever.APERTURE -> R.string.advice_shadows_aperture
+    }
+    AdviceReason.SHAKE -> R.string.advice_shake_iso
+    AdviceReason.NOISE -> R.string.advice_noise_iso
 }
 
 @Composable
@@ -249,6 +274,11 @@ internal fun LiveViewPanel(
     compare: Boolean = false,
     /** Hauteur réservée en haut de l'image (barre d'état posée dessus) : les étiquettes du rideau passent dessous. */
     tagsTop: androidx.compose.ui.unit.Dp = 8.dp,
+    /** Actions de la double exposition et du déclencheur auto, quand ils sont en cours ([CameraUi.dexp], [CameraUi.auto]). */
+    dexpActions: CameraActions? = null,
+    /** Loupe de mise au point : pincement, glisser, bague ; [doubleTap] : deux touchers l'ouvrent à 100 % (sinon le toucher déclenche). */
+    loupeActions: CameraActions? = null,
+    doubleTap: Boolean = false,
 ) {
     val frame = ui.frame
     val original = ui.original
@@ -260,10 +290,14 @@ internal fun LiveViewPanel(
     val lvDescription = stringResource(R.string.lv_description)
     val aspect = frame?.let { it.width.toFloat() / it.height } ?: (3f / 2f)
     val latestTap by androidx.compose.runtime.rememberUpdatedState(onTap)   // le geste garde le dernier comportement demandé
+    val latestLoupe by androidx.compose.runtime.rememberUpdatedState(loupeActions)
+    val latestLoupeUi by androidx.compose.runtime.rememberUpdatedState(ui.loupe)
+    val latestDouble by androidx.compose.runtime.rememberUpdatedState(doubleTap)
     Box(
         Modifier.aspectRatio(aspect)
             .onGloballyPositioned { c -> glass.origin?.takeIf { it.isAttached }?.let { o -> glass.imageRect = Rect(o.localPositionOf(c, Offset.Zero), c.size.toSize()) } }
             .background(Graphite.low)   // coins droits : le cadre se lit jusqu'aux angles
+            .clipToBounds()             // loupe du téléphone : l'image agrandie reste dans le cadre
             .semantics { contentDescription = lvDescription }
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
             .pointerInput(original != null) {
@@ -284,17 +318,44 @@ internal fun LiveViewPanel(
                     }
                 }
             }
+            .pointerInput(ui.connected, loupeActions != null) {
+                if (ui.connected && loupeActions != null) detectLoupeGestures(
+                    open = { latestLoupeUi != null }, onZoom = { latestLoupe?.loupeZoom(it) }, onPan = { dx, dy -> latestLoupe?.loupePan(dx, dy) })
+            }
             .pointerInput(ui.connected) {
-                if (ui.connected) detectStrictTap { o -> latestTap(o.x / size.width, o.y / size.height) }
+                if (ui.connected) {
+                    var last: Pair<Long, Offset>? = null
+                    detectStrictTap { o ->
+                        var nx = o.x / size.width
+                        var ny = o.y / size.height
+                        // Loupe du téléphone : le point touché ramené à l'image entière
+                        latestLoupeUi?.takeIf { it.phone }?.let { l ->
+                            Loupe.toImage(nx, ny, l.cx, l.cy, Loupe.phoneScale(l.level)).let { (x, y) -> nx = x; ny = y }
+                        }
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val prev = last
+                        val acts = latestLoupe
+                        if (acts != null && latestDouble && prev != null && now - prev.first < viewConfiguration.doubleTapTimeoutMillis
+                            && (o - prev.second).getDistance() < 48.dp.toPx()) {
+                            last = null
+                            acts.loupeToggle(nx, ny)
+                        } else {
+                            last = now to o
+                            latestTap(nx, ny)
+                        }
+                    }
+                }
             },
     ) {
         if (frame != null) {
-            if (direct) {
-                GlLiveView(Modifier.fillMaxSize())
-                val curtain = when { original == null -> -1f; holding -> 2f; compare -> split; else -> -1f }
-                SideEffect { LookGpu.view(curtain) }
-            } else Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            Box(Modifier.fillMaxSize().phoneLoupe(ui.loupe)) {
+                if (direct) {
+                    GlLiveView(Modifier.fillMaxSize())
+                    val curtain = when { original == null -> -1f; holding -> 2f; compare -> split; else -> -1f }
+                    SideEffect { LookGpu.view(curtain) }
+                } else Image(if (holding && original != null) original else frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                ui.overlay?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            }
             if (original != null && (holding || compare)) {
                 if (!holding) {
                     // Rideau : l'original à gauche du trait, le look à droite ; le trait se fait glisser (GPU : dans le shader)
@@ -316,6 +377,16 @@ internal fun LiveViewPanel(
                 Text(stringResource(R.string.look_original_tag), Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = tagsTop), color = Color.White, style = tag)
                 if (!holding) Text(lookLabel(ui.looks), Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = tagsTop), color = Amber, style = tag)
             }
+            if (ui.dexp != null && dexpActions != null) DoubleExposureLayer(ui.dexp, dexpActions)
+            if (ui.auto != null && dexpActions != null) AutoTriggerLayer(ui.auto, dexpActions)
+            if (ui.stackRange != null && dexpActions != null) StackRangeLayer(ui.stackRange, dexpActions)
+            // Réglage prêt en place (bloc 10.6), tant qu'aucun réglage n'a changé
+            ui.readyBadge?.let { name ->
+                Glass(Modifier.align(Alignment.TopCenter).padding(top = tagsTop), shape = CircleShape, veil = 0.5f) {
+                    Text(name, Modifier.padding(horizontal = 10.dp, vertical = 3.dp).testTag("ready-badge"), color = Amber, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
+            if (ui.loupe != null && loupeActions != null) LoupeLayer(ui, ui.loupe, loupeActions, tagsTop)
         } else if (ui.status !is ControllerState.Reconnecting) {
             Text(stringResource(if (ui.liveViewOn) R.string.lv_starting else R.string.lv_paused),
                 Modifier.align(Alignment.Center), color = Color.Gray)
@@ -338,9 +409,10 @@ internal fun LiveViewPanel(
                     }
                 }
             }
-            val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK -> OkGreen; FocusState.FAILED -> ErrorRed } }
+            val markColor = focus?.let { when (it.state) { FocusState.PENDING -> Color.White; FocusState.OK, FocusState.TRACKING -> OkGreen; FocusState.FAILED -> ErrorRed } }
             val af = ui.af
-            if (af != null && servo != AfServo.MANUAL) {
+            // Loupe ouverte : l'image elle-même montre la zone vérifiée, pas de cadre AF par-dessus
+            if (af != null && servo != AfServo.MANUAL && ui.loupe == null) {
                 // Zone AF du boîtier : ambre pendant la recherche, verte quand le suivi tient (AF-C), sinon blanche
                 val color = when {
                     af.driving -> Amber
@@ -352,10 +424,20 @@ internal fun LiveViewPanel(
                 val x = af.cx * size.width - w / 2; val y = af.cy * size.height - h / 2
                 val r = 3.dp.toPx()
                 drawRoundRect(color, Offset(x, y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(1.5.dp.toPx()))
-            } else if (focus != null && markColor != null) {
+            } else if (focus != null && markColor != null && ui.loupe == null) {
                 val side = 44.dp.toPx()
                 drawRoundRect(markColor, Offset(focus.nx * size.width - side / 2, focus.ny * size.height - side / 2), Size(side, side),
                     androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+            }
+            // Sujet suivi par l'appli : coins ambrés autour de lui
+            if (focus?.state == FocusState.TRACKING) {
+                val half = 30.dp.toPx(); val arm = 10.dp.toPx(); val sw = 2.dp.toPx()
+                val cx = focus.nx * size.width; val cy = focus.ny * size.height
+                for (sx in listOf(-1f, 1f)) for (sy in listOf(-1f, 1f)) {
+                    val c = Offset(cx + sx * half, cy + sy * half)
+                    drawLine(Amber, c, Offset(c.x - sx * arm, c.y), sw)
+                    drawLine(Amber, c, Offset(c.x, c.y - sy * arm), sw)
+                }
             }
         }
         ui.histogram?.takeIf { frame != null && histogram }?.let { HistogramView(it, Modifier.align(Alignment.TopEnd).padding(top = histogramTop, end = 8.dp)) }
@@ -403,32 +485,9 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectS
     }
 }
 
-/** Bouton partagé du niveau d'interface (Simple, Avancé, Pro) : libellé et menu. */
-@Composable
-internal fun LevelButton(level: UiLevel, onPick: (UiLevel) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Surface(onClick = { open = true }, shape = CircleShape, color = Graphite.highest, modifier = Modifier.height(48.dp)) {
-            Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(level.label), style = MaterialTheme.typography.labelLarge)
-                Icon(ZIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(20.dp))
-            }
-        }
-        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = Graphite.high) {
-            UiLevel.entries.forEach { l ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(l.label), style = MaterialTheme.typography.titleSmall, color = if (l == level) Amber else MaterialTheme.colorScheme.onSurface) },
-                    onClick = { open = false; if (l != level) onPick(l) },
-                    leadingIcon = { if (l == level) Icon(ZIcons.Check, null, tint = Amber) else Spacer(Modifier.size(24.dp)) },
-                )
-            }
-        }
-    }
-}
-
 /** Histogramme de luminance (blanc) et des trois couches, part écrêtée en rouge. */
 @Composable
-private fun HistogramView(h: Histogram, modifier: Modifier) {
+internal fun HistogramView(h: Histogram, modifier: Modifier) {
     val histDescription = stringResource(R.string.histogram)
     Glass(modifier, shape = RoundedCornerShape(2.dp), veil = 0.3f) {
         Column(Modifier.padding(2.dp)) {
@@ -449,17 +508,6 @@ private fun HistogramView(h: Histogram, modifier: Modifier) {
             if (h.clippedHigh > 0.01f) Text(stringResource(R.string.clipped, (h.clippedHigh * 100).toInt()), color = ErrorRed, style = MaterialTheme.typography.labelSmall)
         }
     }
-}
-
-/**
- * Suggestion d'exposition d'après l'histogramme : −1 hautes lumières brûlées (baisser), +1 ombres bouchées
- * sans hautes lumières écrêtées (monter), null sinon.
- */
-fun exposureHint(h: Histogram?): Int? = when {
-    h == null -> null
-    h.clippedHigh > 0.04f -> -1
-    h.clippedLow > 0.15f && h.clippedHigh < 0.005f -> +1
-    else -> null
 }
 
 /**
