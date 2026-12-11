@@ -10,6 +10,11 @@
 - **Guide des menus : navigation au doigt**. Sur l'écran simulé du boîtier, glisser vers le haut ou le bas parcourt
   la liste (ou les menus sur la colonne d'icônes), vers la gauche ouvre la ligne, vers la droite revient en arrière.
 
+- **Sony : toutes les commandes de l'appareil**. Mise au point au demi-appui (toucher de la visée, AF-ON, retardateur :
+  point trouvé ou non selon l'appareil), vidéo (bouton d'enregistrement du mode Pro), retardateur de l'appareil
+  (cadence « retardateur », délai 2, 5 ou 10 s), balance des blancs en Kelvin (2500 à 9900 K), point AF au toucher
+  sur les appareils qui l'ont.
+
 - **Sony : modes de prise de vue simulés, appareil laissé en M**. Sélecteur de l'appareil sur M : le mode de la
   bande d'exposition propose M, P, A, S, Auto et des programmes sujets (Portrait, Paysage, Macro, Sport, Nuit). La
   visée sert de cellule (mesure pondérée au centre) et l'application règle ouverture, vitesse et ISO selon le mode :

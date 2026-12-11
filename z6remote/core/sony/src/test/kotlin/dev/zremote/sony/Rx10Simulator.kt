@@ -49,7 +49,7 @@ class Rx10Simulator(
     var iso = "AUTO"; var ev = 0; var selfTimer = 0; var wb = "Auto WB"; var flash = "off"; var drive = "Single"; var zoom = 3
     val isoCandidates = listOf("AUTO", "64", "80", "100", "125", "160", "200", "250", "320", "400", "500", "640", "800", "1000", "1250", "1600",
         "2000", "2500", "3200", "4000", "5000", "6400", "8000", "10000", "12800")
-    val wbCandidates = listOf("Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Fluorescent: Warm White (-1)", "Flash")
+    val wbCandidates = listOf("Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Fluorescent: Warm White (-1)", "Flash", "Color Temperature")
     val flashCandidates = listOf("off", "auto", "on", "slowSync", "rearSync")
     val driveCandidates = listOf("Single", "Continuous", "Spd Priority Cont.")
 
@@ -69,8 +69,16 @@ class Rx10Simulator(
     /** Appareil occupé (prise de vue, mise au point) : réglages retirés un instant de la liste des API. */
     @Volatile var busy = false
     @Volatile var noCard = false
+    /** Mise au point au toucher (absente du RX10 IV), point non trouvé au demi-appui, vidéo en cours, dernier point touché. */
+    @Volatile var touch = false
+    @Volatile var focusFails = false
+    @Volatile var movie = false
+    @Volatile var focusStatus: String? = null
+    var touched: Pair<Double, Double>? = null
+    var wbK = 5500
     private fun available() = (if (manual) apis + manualApis else apis).let { if (events > warmup) it else it - "startLiveview" - lateApis }
         .let { if (busy) it - "setIsoSpeedRate" - "setShutterSpeed" - "setFNumber" else it }
+        .let { if (touch) it + "setTouchAFPosition" else it }
 
     /** Exposition des réglages en place (EV100) ; ISO « AUTO » vu comme 100. */
     fun settingsEv(): Double {
@@ -138,13 +146,22 @@ class Rx10Simulator(
             "setShutterSpeed" -> p[0].jsonPrimitive.content.let { if (it in shutterCandidates) { shutter = it; ok("0") } else err(3, "Illegal Argument") }
             "setFocusMode" -> p[0].jsonPrimitive.content.let { if (it in focusCandidates) { focus = it; ok("0") } else err(3, "Illegal Argument") }
             "setSelfTimer" -> { selfTimer = p[0].jsonPrimitive.content.toInt(); ok("0") }
-            "setWhiteBalance" -> { wb = p[0].jsonPrimitive.content; ok("0") }
+            "setWhiteBalance" -> {
+                wb = p[0].jsonPrimitive.content
+                if (p.getOrNull(1)?.jsonPrimitive?.content == "true") wbK = p[2].jsonPrimitive.content.toInt()
+                if (wb == "Color Temperature" && p.getOrNull(1)?.jsonPrimitive?.content != "true") err(3, "Illegal Argument") else ok("0")
+            }
+            "actHalfPressShutter" -> { focusStatus = if (focusFails) "Failed" else "Focused"; ok("0") }
+            "cancelHalfPressShutter" -> { focusStatus = "Not Focusing"; ok("0") }
+            "setTouchAFPosition" -> { touched = p[0].jsonPrimitive.content.toDouble() to p[1].jsonPrimitive.content.toDouble(); ok("0", """{"AFResult":true,"AFType":"Touch"}""") }
+            "startMovieRec" -> { movie = true; ok("0") }
+            "stopMovieRec" -> { movie = false; ok(q("")) }
             "setFlashMode" -> { flash = p[0].jsonPrimitive.content; ok("0") }
             // Comme le vrai boîtier : objet {"contShootingMode": …}, le texte seul est refusé
             "setContShootingMode" -> (p[0] as? kotlinx.serialization.json.JsonObject)?.get("contShootingMode")?.jsonPrimitive?.content
                 ?.let { drive = it; ok("0") } ?: err(3, "Illegal Argument")
             "getAvailableWhiteBalance" -> ok("""{"whiteBalanceMode":${q(wb)},"colorTemperature":-1}""",
-                wbCandidates.joinToString(",", "[", "]") { """{"whiteBalanceMode":${q(it)},"colorTemperatureRange":[]}""" })
+                wbCandidates.joinToString(",", "[", "]") { """{"whiteBalanceMode":${q(it)},"colorTemperatureRange":${if (it == "Color Temperature") "[9900,2500,100]" else "[]"}}""" })
             "getAvailableFlashMode" -> ok(q(flash), list(flashCandidates))
             "getAvailableContShootingMode" -> ok("""{"contShootingMode":${q(drive)}}""", """{"candidate":${list(driveCandidates)}}""")
             "actZoom" -> { zoom = (zoom + if (p[0].jsonPrimitive.content == "in") 10 else -10).coerceIn(0, 100); ok("0") }
@@ -189,9 +206,10 @@ class Rx10Simulator(
             "null",
             if (manual) """{"type":"shutterSpeed","currentShutterSpeed":${q(shutter)},"shutterSpeedCandidates":${list(shutterCandidates)}}"""
             else """{"type":"shutterSpeed","currentShutterSpeed":"1/30","shutterSpeedCandidates":[]}""",
-            """{"type":"whiteBalance","checkAvailability":true,"currentWhiteBalanceMode":${q(wb)},"currentColorTemperature":-1}""",
+            """{"type":"whiteBalance","checkAvailability":true,"currentWhiteBalanceMode":${q(wb)},"currentColorTemperature":${if (wb == "Color Temperature") wbK else -1}}""",
             "null", "null", "null", "null", "null", "null", "null", "null",
             if (rich) """{"type":"contShootingMode","contShootingMode":${q(drive)}}""" else "null",
+            focusStatus?.let { """{"type":"focusStatus","focusStatus":${q(it)}}""" } ?: "null",
         )
     }
 }

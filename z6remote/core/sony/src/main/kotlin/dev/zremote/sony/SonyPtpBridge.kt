@@ -134,6 +134,16 @@ class SonyPtpBridge(
     @Volatile private var verified = false
     @Volatile private var lastSimOn: Boolean? = null
 
+    // --- Mise au point, vidéo, balance K ---
+    /** Demi-appui tenu (AfDrive) et attente de son verdict ; point non trouvé : rendu une fois par DeviceReady. */
+    @Volatile private var halfHeld = false
+    @Volatile private var afJob: Job? = null
+    @Volatile private var afFailed = false
+    /** Appareil passé en mode vidéo pour l'enregistrement : remis en photo à la fin. */
+    @Volatile private var movieSwitched = false
+    /** Température choisie (K) quand la balance n'est pas en « Color Temperature » : appliquée en y passant. */
+    @Volatile private var kelvin: Int? = null
+
     override suspend fun connect() {
         _state.value = ConnectionState.Connecting
         try { camera.connect() } catch (e: SonyException) { _state.value = ConnectionState.Failed(e); throw PtpIpException(e.message ?: "Sony", e) }
@@ -186,7 +196,16 @@ class SonyPtpBridge(
         Op.GET_DEVICE_PROP_DESC -> props()[p.firstOrNull()]?.let { ok(it.encode()) } ?: no(Resp.DEVICE_PROP_NOT_SUPPORTED)
         Op.GET_DEVICE_PROP_VALUE -> props()[p.firstOrNull()]?.let { ok(encodeValue(it.dataType, it.current)) } ?: no(Resp.DEVICE_PROP_NOT_SUPPORTED)
         Op.SET_DEVICE_PROP_VALUE -> setProp(p.firstOrNull(), dataOut)
-        NikonOp.DEVICE_READY -> if (busy) no(Resp.DEVICE_BUSY) else ok()
+        NikonOp.DEVICE_READY -> when {
+            busy || afJob?.isActive == true -> no(Resp.DEVICE_BUSY)
+            afFailed -> { afFailed = false; no(NikonResp.OUT_OF_FOCUS) }
+            else -> ok()
+        }
+        NikonOp.AF_DRIVE -> { autofocus(); ok() }
+        NikonOp.AF_DRIVE_CANCEL -> { releaseHalf(); ok() }
+        NikonOp.CHANGE_AF_AREA -> touchAf(p)
+        NikonOp.START_MOVIE_REC_IN_CARD -> { startMovie(); ok() }
+        NikonOp.END_MOVIE_REC -> { stopMovie(); ok() }
         Op.INITIATE_CAPTURE, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA -> capture()
         NikonOp.START_LIVE_VIEW -> { appLive = true; startLive(); ok() }
         NikonOp.END_LIVE_VIEW -> { appLive = false; if (!simActive()) stopLive(); ok() }
@@ -222,6 +241,10 @@ class SonyPtpBridge(
             // La visée est annoncée d'emblée : l'appareil ne propose startLiveview qu'après quelques secondes
             addAll(listOf(NikonOp.START_LIVE_VIEW, NikonOp.END_LIVE_VIEW, NikonOp.GET_LIVE_VIEW_IMG))
             if (s.can("actZoom")) add(BridgeOp.ZOOM)
+            if (s.can("actHalfPressShutter")) addAll(listOf(NikonOp.AF_DRIVE, NikonOp.AF_DRIVE_CANCEL))
+            if (s.can("setTouchAFPosition")) add(NikonOp.CHANGE_AF_AREA)
+            if (s.can("startMovieRec") || (s.can("setShootMode") && s.param("shootMode")?.candidates?.contains("movie") == true))
+                addAll(listOf(NikonOp.START_MOVIE_REC_IN_CARD, NikonOp.END_MOVIE_REC))
         }
         return DeviceInfo(
             standardVersion = 100, vendorExtensionId = SONY_VENDOR, vendorExtensionVersion = 100, vendorExtensionDesc = "Sony Camera Remote API",
@@ -278,9 +301,25 @@ class SonyPtpBridge(
                 p.candidates.mapNotNull { it.toIntOrNull()?.let(::ev) })
         }
         enumProp(Prop.WHITE_BALANCE, SonyParams.WB, "setWhiteBalance", WB)
+        // Balance « K » : température de l'appareil, ou celle choisie d'avance (appliquée en passant en « K »)
+        s.param(SonyParams.WB)?.takeIf { KELVIN_WB in it.candidates || it.current == KELVIN_WB }?.let { wb ->
+            val (lo, hi, step) = s.kelvinRange ?: listOf(2500, 9900, 100)
+            val k = (if (wb.current == KELVIN_WB) s.kelvin else null) ?: kelvin ?: s.kelvin ?: 5500
+            out[NikonProp.WB_COLOR_TEMPERATURE] = DevicePropDesc(NikonProp.WB_COLOR_TEMPERATURE, DataType.UINT16, s.can("setWhiteBalance"),
+                PtpValue.Num(k.toLong()), PtpValue.Num(k.toLong()), PropForm.Range(PtpValue.Num(lo.toLong()), PtpValue.Num(hi.toLong()), PtpValue.Num(step.toLong())))
+        }
         enumProp(Prop.FOCUS_MODE, "focusMode", "setFocusMode", FOCUS)
         enumProp(Prop.FLASH_MODE, "flashMode", "setFlashMode", FLASH)
-        enumProp(Prop.STILL_CAPTURE_MODE, "contShootingMode", "setContShootingMode", DRIVE)
+        // Cadence : celles de l'appareil, plus « retardateur » (délai de l'appareil non nul)
+        val timer = s.param("selfTimer")
+        val timerOn = timer != null && timer.current != "0"
+        s.param("contShootingMode")?.let { p ->
+            val cur = if (timerOn) SELF_TIMER_DRIVE else named(Prop.STILL_CAPTURE_MODE, DRIVE, p.current)
+            val canTimer = timer != null && s.can("setSelfTimer") && timer.candidates.any { it != "0" }
+            add(Prop.STILL_CAPTURE_MODE, DataType.UINT16, s.can("setContShootingMode") || canTimer, cur,
+                p.candidates.map { named(Prop.STILL_CAPTURE_MODE, DRIVE, it) }.filter { it < EXTRA || it == cur } + (if (canTimer) listOf(SELF_TIMER_DRIVE) else emptyList()))
+        }
+        timer?.let { p -> add(SELF_TIMER_DELAY, DataType.UINT8, s.can("setSelfTimer"), p.current.toLongOrNull(), p.candidates.mapNotNull { it.toLongOrNull() }) }
         s.batteryPercent?.let { b ->
             out[Prop.BATTERY_LEVEL] = DevicePropDesc(Prop.BATTERY_LEVEL, DataType.UINT8, false, PtpValue.Num(b.toLong()), PtpValue.Num(b.toLong()),
                 PropForm.Range(PtpValue.Num(0), PtpValue.Num(100), PtpValue.Num(1)))
@@ -338,11 +377,93 @@ class SonyPtpBridge(
             Prop.EXPOSURE_INDEX -> exposeLock.withLock { camera.set("iso", pick("iso") { it.toLongOrNull() } ?: bad()) }.also { nudge() }
             NikonProp.ISO_AUTO -> camera.set("iso", if (v == 1L) "AUTO" else lastIso ?: s.param("iso")?.candidates?.firstOrNull { it.toLongOrNull() != null } ?: bad())
             Prop.EXPOSURE_BIAS_COMPENSATION -> camera.setExposureCompensation(pick(SonyParams.EV) { it.toIntOrNull()?.let(::ev) }?.toInt() ?: bad())
-            Prop.WHITE_BALANCE -> camera.setWhiteBalance(nameOf(code, WB, SonyParams.WB, v) ?: bad())
+            Prop.WHITE_BALANCE -> (nameOf(code, WB, SonyParams.WB, v) ?: bad()).let { name ->
+                camera.setWhiteBalance(name, if (name == KELVIN_WB) kelvin ?: s.kelvin ?: 5500 else null)
+            }
+            NikonProp.WB_COLOR_TEMPERATURE -> {
+                val (lo, hi, step) = s.kelvinRange ?: listOf(2500, 9900, 100)
+                val k = (lo + ((v - lo).toDouble() / step).roundToInt() * step).coerceIn(lo, hi)
+                kelvin = k
+                if (s.param(SonyParams.WB)?.current == KELVIN_WB) camera.setWhiteBalance(KELVIN_WB, k)
+            }
+            SELF_TIMER_DELAY -> camera.set("selfTimer", s.param("selfTimer")?.candidates?.firstOrNull { it.toLongOrNull() == v } ?: bad())
             Prop.FOCUS_MODE -> camera.set("focusMode", nameOf(code, FOCUS, "focusMode", v) ?: bad())
             Prop.FLASH_MODE -> camera.set("flashMode", nameOf(code, FLASH, "flashMode", v) ?: bad())
-            Prop.STILL_CAPTURE_MODE -> camera.set("contShootingMode", nameOf(code, DRIVE, "contShootingMode", v) ?: bad())
+            Prop.STILL_CAPTURE_MODE -> setDrive(v)
             else -> throw SonyException(12, "réglage non modifiable")
+        }
+    }
+
+    /**
+     * Cadence : « retardateur » met le délai de l'appareil (10 s de préférence, ou celui déjà choisi) et le vue par vue ;
+     * une autre cadence coupe le retardateur.
+     */
+    private suspend fun setDrive(v: Long) {
+        val s = camera.state.value
+        val timer = s.param("selfTimer")
+        val cont = s.param("contShootingMode")
+        if (v == SELF_TIMER_DRIVE) {
+            if (timer == null || !s.can("setSelfTimer")) bad()
+            if (timer.current == "0") camera.set("selfTimer", timer.candidates.firstOrNull { it == "10" }
+                ?: timer.candidates.filter { it != "0" }.maxByOrNull { it.toIntOrNull() ?: 0 } ?: bad())
+            if (cont != null && cont.current != "Single" && "Single" in cont.candidates && s.can("setContShootingMode")) camera.set("contShootingMode", "Single")
+            return
+        }
+        val name = nameOf(Prop.STILL_CAPTURE_MODE, DRIVE, "contShootingMode", v) ?: bad()
+        if (timer != null && timer.current != "0" && s.can("setSelfTimer")) camera.set("selfTimer", "0")
+        if (name != camera.state.value.param("contShootingMode")?.current) camera.set("contShootingMode", name)
+    }
+
+    // --- Mise au point et vidéo ---
+
+    /** AfDrive : demi-appui tenu ; DeviceReady occupé jusqu'au verdict de l'appareil (« Focused », « Failed »), 4 s au plus. */
+    private suspend fun autofocus() {
+        afJob?.cancel()
+        afFailed = false
+        camera.halfPress(true)
+        halfHeld = true
+        afJob = scope.launch {
+            var verdict: String? = null
+            withTimeoutOrNull(AF_MS) {
+                while (verdict == null) {
+                    verdict = runCatching { camera.refresh() }.getOrNull()?.focusStatus?.takeIf { it == "Focused" || it == "Failed" }
+                    if (verdict == null) delay(150)
+                }
+            }
+            afFailed = verdict == "Failed"
+        }
+    }
+
+    private suspend fun releaseHalf() {
+        afJob?.cancel()
+        if (!halfHeld) return
+        halfHeld = false
+        runCatching { camera.halfPress(false) }
+    }
+
+    /** ChangeAfArea : point en pixels de l'image de visée → pour-cent pour setTouchAFPosition. */
+    private suspend fun touchAf(p: List<Int>): PtpResponse {
+        val (w, h) = frame?.let(::jpegSize) ?: (640 to 480)
+        val x = p.getOrElse(0) { w / 2 }.toDouble() * 100 / w
+        val y = p.getOrElse(1) { h / 2 }.toDouble() * 100 / h
+        camera.touchAf(x.coerceIn(0.0, 100.0), y.coerceIn(0.0, 100.0))
+        return ok()
+    }
+
+    /** Vidéo : directement si l'appareil le permet en photo (RX10 IV), sinon en passant par le mode vidéo. */
+    private suspend fun startMovie() {
+        val s = camera.state.value
+        if (!s.can("startMovieRec") && s.param("shootMode")?.current != "movie") {
+            camera.set("shootMode", "movie")
+            movieSwitched = true
+            camera.awaitApi("startMovieRec", 5_000)
+        }
+        camera.startMovie()
+    }
+
+    private suspend fun stopMovie() {
+        try { camera.stopMovie() } finally {
+            if (movieSwitched) { movieSwitched = false; runCatching { camera.set("shootMode", "still") } }
         }
     }
 
@@ -517,7 +638,7 @@ class SonyPtpBridge(
         // Mode simulé : la correction en cours aboutit avant la vue (visée active, au plus 1,5 s)
         if (simActive() && System.currentTimeMillis() - lastFrameAt < 1_500) withTimeoutOrNull(1_500) { settled.first { it } }
         busy = true
-        val urls = try { camera.takePicture() } catch (t: Throwable) { busy = false; throw t }
+        val urls = try { camera.takePicture() } catch (t: Throwable) { busy = false; throw t } finally { releaseHalf() }
         // L'aperçu est rapatrié avant de rendre la main (DeviceReady occupé d'ici là) : la vue existe quand on l'annonce
         scope.launch {
             try {
@@ -607,6 +728,12 @@ class SonyPtpBridge(
         val FOCUS = mapOf("MF" to 1L, "AF-S" to 0x8010L, "AF-C" to 0x8011L, "AF-A" to 0x8012L)
         val FLASH = mapOf("auto" to 1L, "off" to 2L, "on" to 3L, "wireless" to 6L, "slowSync" to 0x8011L, "rearSync" to 0x8012L)
         val DRIVE = mapOf("Single" to 1L, "Spd Priority Cont." to 2L, "Continuous" to 0x8010L)
+        /** Cadence « retardateur » (code Nikon) et délai du retardateur en secondes (0xD06A, comme le Z6 III). */
+        const val SELF_TIMER_DRIVE = 0x8011L
+        const val SELF_TIMER_DELAY = 0xD06A
+        const val KELVIN_WB = "Color Temperature"
+        /** Attente du verdict de la mise au point (ms). */
+        const val AF_MS = 4_000L
         /** Programmes sujets simulés. */
         private val SCENES = setOf(SonyExposure.AUTO, SonyExposure.PORTRAIT, SonyExposure.LANDSCAPE, SonyExposure.MACRO, SonyExposure.NIGHT)
 

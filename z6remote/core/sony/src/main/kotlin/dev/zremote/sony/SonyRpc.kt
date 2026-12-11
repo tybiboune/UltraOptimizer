@@ -38,7 +38,8 @@ class SonyHttp(private val base: String, private val timeoutMs: Int = 10_000, pr
         val text = try {
             val c = open(URL("${base.trimEnd('/')}/$service")) as HttpURLConnection
             try {
-                c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
+                // Vue au retardateur, pose longue, fin de vidéo : l'appareil ne répond qu'après
+                c.connectTimeout = timeoutMs; c.readTimeout = if (method in SLOW) maxOf(timeoutMs, 45_000) else timeoutMs
                 c.requestMethod = "POST"; c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toByteArray()) }
@@ -51,6 +52,8 @@ class SonyHttp(private val base: String, private val timeoutMs: Int = 10_000, pr
     }
 
     companion object {
+        private val SLOW = setOf("actTakePicture", "awaitTakePicture", "stopMovieRec")
+
         /** `{"result":[…]}` → le tableau ; `{"error":[code,"texte"]}` → [SonyException]. */
         fun parseResponse(text: String): JsonArray {
             val o = try { Json.parseToJsonElement(text).jsonObject } catch (e: Exception) { throw SonyException(-1, "réponse illisible") }

@@ -24,6 +24,11 @@ data class SonyState(
     val recordable: Int? = null,
     /** L'appareil signale l'absence de carte (storageID « No Media »). */
     val noCard: Boolean = false,
+    /** Mise au point du demi-appui : « Focusing », « Focused », « Failed » (null : rien de signalé depuis l'appui). */
+    val focusStatus: String? = null,
+    /** Température de couleur en cours (K) et plage permise [min, max, pas] (balance « Color Temperature »). */
+    val kelvin: Int? = null,
+    val kelvinRange: List<Int>? = null,
 ) {
     fun can(api: String) = api in apis
     fun param(key: String) = params[key]
@@ -57,6 +62,7 @@ object SonyParams {
                 "cameraStatus" -> o["cameraStatus"].text()?.let { s = s.copy(status = it) }
                 "zoomInformation" -> o["zoomPosition"].int()?.let { s = s.copy(zoom = it) }
                 "liveviewStatus" -> s = s.copy(liveview = o["liveviewStatus"].text() == "true")
+                "focusStatus" -> s = s.copy(focusStatus = o["focusStatus"].text())
                 "takePicture" -> s = s.copy(shots = o["takePictureUrl"].strings())
                 // À plat ou imbriqué (« batteryInfo »: [{levelNumer, levelDenom…}]) selon l'appareil ; -1 : niveau inconnu
                 "batteryInfo" -> (o["batteryInfo"].list().firstOrNull()?.obj() ?: o).let { b ->
@@ -69,6 +75,7 @@ object SonyParams {
                     if (cur != null && min != null && max != null) params[EV] = SonyParam(cur.toString(), (min..max).map { it.toString() })
                 }
                 WB -> o["currentWhiteBalanceMode"].text()?.let { cur ->
+                    o["currentColorTemperature"].int()?.takeIf { it > 0 }?.let { s = s.copy(kelvin = it) }
                     params[WB] = SonyParam(cur, o["whiteBalanceCandidates"].list().mapNotNull { it.obj()?.get("whiteBalanceMode").text() }
                         .ifEmpty { params[WB]?.candidates.orEmpty() })
                 }

@@ -55,7 +55,16 @@ class SonyCamera(private val rpc: SonyRpc) {
                 .ifEmpty { r.firstNotNullOfOrNull { it.obj()?.get("candidate") }.strings() }
             val cur = name(r.getOrNull(0)) ?: s.param(key)?.current ?: continue
             if (cands.isNotEmpty()) _state.value = s.copy(params = s.params + (key to SonyParam(cur, cands)))
+            if (key == SonyParams.WB) kelvinRange(r.getOrNull(1))?.let { _state.value = _state.value.copy(kelvinRange = it) }
         }
+    }
+
+    /** Plage de la balance « Color Temperature » ([max, min, pas] ou [min, max, pas] selon l'appareil) → [min, max, pas]. */
+    private fun kelvinRange(cands: kotlinx.serialization.json.JsonElement?): List<Int>? {
+        val r = cands.list().firstNotNullOfOrNull { e -> e.obj()?.takeIf { it["whiteBalanceMode"].text() == "Color Temperature" }?.get("colorTemperatureRange") }
+            .list().mapNotNull { it.int() }
+        if (r.size < 3 || r[2] <= 0) return null
+        return listOf(minOf(r[0], r[1]), maxOf(r[0], r[1]), r[2])
     }
 
     /** getEvent : état courant ([longPoll] vrai : attend un changement, jusqu'à ~20 s). */
@@ -120,7 +129,14 @@ class SonyCamera(private val rpc: SonyRpc) {
 
     private companion object { const val STILL_CAPTURING = 40403 }
 
-    suspend fun halfPress(on: Boolean) { rpc.call(if (on) "actHalfPressShutter" else "cancelHalfPressShutter") }
+    /** Demi-appui (mise au point) : l'état de la mise au point repart de zéro, getEvent dira « Focused » ou « Failed ». */
+    suspend fun halfPress(on: Boolean) {
+        if (on) { need("actHalfPressShutter"); _state.value = _state.value.copy(focusStatus = null) }
+        rpc.call(if (on) "actHalfPressShutter" else "cancelHalfPressShutter")
+    }
+
+    suspend fun startMovie() { need("startMovieRec"); rpc.call("startMovieRec") }
+    suspend fun stopMovie() { rpc.call("stopMovieRec") }
 
     /** Mise au point au toucher, en pour-cent de l'image (0..100). */
     suspend fun touchAf(xPercent: Double, yPercent: Double) { need("setTouchAFPosition"); rpc.call("setTouchAFPosition", JsonPrimitive(xPercent), JsonPrimitive(yPercent)) }
