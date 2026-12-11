@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Un run normal prend 10 à 15 min : au-delà, quelque chose est bloqué
+    timeout-minutes: 45
     # Maven Central répond parfois 429 (trop de requêtes) aux exécuteurs GitHub : miroir Google de Central en premier
     env:
       ZREMOTE_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
