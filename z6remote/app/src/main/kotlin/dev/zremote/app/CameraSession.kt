@@ -540,7 +540,7 @@ class CameraSession(private val app: Application) {
     val connectLog = MutableStateFlow<List<String>>(emptyList())
     private var logStart = 0L
 
-    private fun log(line: String) {
+    internal fun log(line: String) {
         val now = System.currentTimeMillis()
         if (connectLog.value.isEmpty()) logStart = now
         connectLog.update { (it + "+%.1f s  %s".format((now - logStart) / 1000.0, line)).takeLast(120) }

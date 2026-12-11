@@ -10,6 +10,14 @@
 - **Guide des menus : navigation au doigt**. Sur l'écran simulé du boîtier, glisser vers le haut ou le bas parcourt
   la liste (ou les menus sur la colonne d'icônes), vers la gauche ouvre la ligne, vers la droite revient en arrière.
 
+- **Sony : modes de prise de vue simulés, appareil laissé en M**. Sélecteur de l'appareil sur M : le mode de la
+  bande d'exposition propose M, P, A, S, Auto et des programmes sujets (Portrait, Paysage, Macro, Sport, Nuit). La
+  visée sert de cellule (mesure pondérée au centre) et l'application règle ouverture, vitesse et ISO selon le mode :
+  programme qui ouvre puis accélère, vitesse de sécurité selon la focale, ISO auto plafonné par mode, correction
+  d'exposition ±3 IL. A garde l'ouverture choisie, S la vitesse ; Sport passe en AF-C et rafale. En M, la mesure
+  devient le posemètre. Le mode choisi est retenu. Si la visée ne montre pas l'exposition (« Effet des réglages »
+  coupé), la simulation s'arrête et le journal l'explique.
+
 - **Sony : même interface de prise de vue que les Nikon**. Une fois relié (QR code ou saisie), l'appareil Sony est
   présenté comme un boîtier : visée plein écran, lecture et réglettes de l'exposition, menu rapide, séries, galerie
   (l'aperçu de chaque vue y arrive). Réglages repris : mode, ouverture, vitesse, ISO et ISO auto, correction,

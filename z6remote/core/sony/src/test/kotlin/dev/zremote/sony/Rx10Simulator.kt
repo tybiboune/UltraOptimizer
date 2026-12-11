@@ -29,10 +29,23 @@ class Rx10Simulator(
     var eventVersions: List<String> = listOf("1.0", "1.1", "1.2"),
     /** API annoncées seulement après la mise en route (le vrai boîtier complète sa liste au fil des getEvent). */
     var lateApis: Set<String> = emptySet(),
+    /** Sélecteur sur M : ouverture et vitesse modifiables (setFNumber, setShutterSpeed), valeurs permises données. */
+    var manual: Boolean = false,
+    /** Lumière de la scène (EV100) ; la visée montre l'exposition des réglages en place (« Effet des réglages »). */
+    var sceneEv: Double = 12.0,
+    var viewFollows: Boolean = true,
+    /** Images répétées par connexion au flux de visée, et pause entre deux (ms). */
+    var liveRepeat: Int = 1,
+    var frameGapMs: Long = 0,
 ) {
     val calls = mutableListOf<String>()
     var versions = mutableListOf<String>()
     private var events = 0
+    var fNumber = "4.0"; var shutter = "1/125"; var focus = "AF-S"
+    val fCandidates = listOf("2.4", "2.8", "3.2", "3.5", "4.0", "4.5", "5.0", "5.6", "6.3", "7.1", "8.0", "9.0", "10", "11", "13", "14", "16")
+    val shutterCandidates = listOf("30\"", "15\"", "8\"", "4\"", "2\"", "1\"", "0.5\"", "1/4", "1/8", "1/15", "1/30", "1/60", "1/80", "1/100", "1/125",
+        "1/160", "1/200", "1/250", "1/320", "1/400", "1/500", "1/640", "1/800", "1/1000", "1/1250", "1/1600", "1/2000", "1/4000", "1/8000", "1/16000", "1/32000")
+    val focusCandidates = listOf("AF-S", "AF-C", "DMF", "MF")
     var iso = "AUTO"; var ev = 0; var selfTimer = 0; var wb = "Auto WB"; var flash = "off"; var drive = "Single"; var zoom = 3
     val isoCandidates = listOf("AUTO", "64", "80", "100", "125", "160", "200", "250", "320", "400", "500", "640", "800", "1000", "1250", "1600",
         "2000", "2500", "3200", "4000", "5000", "6400", "8000", "10000", "12800")
@@ -52,8 +65,18 @@ class Rx10Simulator(
         "getSupportedWhiteBalance", "getTemporarilyUnavailableApiList", "getWhiteBalance", "setContShootingMode", "setExposureCompensation",
         "setFlashMode", "setIsoSpeedRate", "setSelfTimer", "setWhiteBalance", "startLiveview", "startMovieRec", "stopLiveview", "stopMovieRec")
 
-    private fun available() = if (events > warmup) apis else apis - "startLiveview" - lateApis
-    private fun q(s: String) = "\"$s\""
+    private val manualApis = listOf("setFNumber", "setShutterSpeed", "setFocusMode")
+    private fun available() = (if (manual) apis + manualApis else apis).let { if (events > warmup) it else it - "startLiveview" - lateApis }
+
+    /** Exposition des réglages en place (EV100) ; ISO « AUTO » vu comme 100. */
+    fun settingsEv(): Double {
+        val t = SonyExposure.seconds(shutter)!!
+        return SonyExposure.Exposure(fNumber.toDouble(), t, iso.toIntOrNull() ?: 100).ev100
+    }
+
+    /** Luminance moyenne (linéaire) de la visée : gris moyen décalé de l'écart scène/réglages, écrêtée à 1. */
+    fun luminance(): Float = if (!viewFollows) 0.18f else (0.18 * Math.pow(2.0, sceneEv - settingsEv())).coerceIn(0.0, 1.0).toFloat()
+    private fun q(s: String) = "\"" + s.replace("\"", "\\\"") + "\""
     private fun list(l: List<String>) = l.joinToString(",", "[", "]") { q(it) }
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -69,12 +92,28 @@ class Rx10Simulator(
             ex.sendResponseHeaders(200, bytes.size.toLong()); ex.responseBody.use { it.write(bytes) }
         }
         createContext("/liveview/liveviewstream") { ex ->
+            if (liveRepeat > 1) {
+                // Flux continu : images envoyées une à une, comme la visée du boîtier
+                ex.sendResponseHeaders(200, 0)
+                runCatching {
+                    ex.responseBody.use { out ->
+                        repeat(liveRepeat) { i ->
+                            val j = frames[i % frames.size]
+                            out.write(SonyLiveview.packet(i, j, pad = 0)); out.flush()
+                            Thread.sleep(frameGapMs)
+                        }
+                    }
+                }
+                return@createContext
+            }
             var data = frames.withIndex().flatMap { (i, j) ->
                 SonyLiveview.packet(2 * i, byteArrayOf(0, 1, 2, 3), type = 2).toList() + SonyLiveview.packet(2 * i + 1, j, pad = i).toList()
             }.toByteArray()
             if (truncateLiveview) data = data.copyOf(data.size - 3)
             ex.sendResponseHeaders(200, data.size.toLong()); ex.responseBody.use { it.write(data) }
         }
+        // Flux de visée continu en parallèle des requêtes JSON
+        executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
         start()
     }
     val base get() = "http://127.0.0.1:${server.address.port}/sony"
@@ -84,13 +123,16 @@ class Rx10Simulator(
     private fun err(code: Int, text: String) = """{"error":[$code,"$text"],"id":1}"""
 
     private fun answer(method: String, p: JsonArray, version: String): String {
-        if (method != "getEvent" && method != "getVersions" && method !in available()) return err(if (method in apis) 40401 else 12, "No Such Method")
+        if (method != "getEvent" && method != "getVersions" && method !in available()) return err(if (method in apis || method in manualApis) 40401 else 12, "No Such Method")
         return when (method) {
             "getVersions" -> ok(list(listOf("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8")))
             "getApplicationInfo" -> ok(q("Smart Remote Control __SAK__"), q("2.1.7"))
             "getEvent" -> { events++; event(version >= "1.2") }
             "setIsoSpeedRate" -> p[0].jsonPrimitive.content.let { if (it in isoCandidates) { iso = it; ok("0") } else err(3, "Illegal Argument") }
             "setExposureCompensation" -> p[0].jsonPrimitive.content.toInt().let { if (it in -9..9) { ev = it; ok("0") } else err(3, "Illegal Argument") }
+            "setFNumber" -> p[0].jsonPrimitive.content.let { if (it in fCandidates) { fNumber = it; ok("0") } else err(3, "Illegal Argument") }
+            "setShutterSpeed" -> p[0].jsonPrimitive.content.let { if (it in shutterCandidates) { shutter = it; ok("0") } else err(3, "Illegal Argument") }
+            "setFocusMode" -> p[0].jsonPrimitive.content.let { if (it in focusCandidates) { focus = it; ok("0") } else err(3, "Illegal Argument") }
             "setSelfTimer" -> { selfTimer = p[0].jsonPrimitive.content.toInt(); ok("0") }
             "setWhiteBalance" -> { wb = p[0].jsonPrimitive.content; ok("0") }
             "setFlashMode" -> { flash = p[0].jsonPrimitive.content; ok("0") }
@@ -128,18 +170,20 @@ class Rx10Simulator(
             """[{"type":"storageInformation","storageID":"Memory Card 1","recordTarget":true,"numberOfRecordableImages":812,"recordableTime":-1,"storageDescription":"Memory Card"}]""",
             bat,
             "null", "null", "null", "null", "null", "null",
-            """{"type":"exposureMode","currentExposureMode":"Aperture","exposureModeCandidates":[]}""",
+            """{"type":"exposureMode","currentExposureMode":${q(if (manual) "Manual" else "Aperture")},"exposureModeCandidates":[]}""",
             "null",
             """{"type":"selfTimer","currentSelfTimer":$selfTimer,"selfTimerCandidates":[0,2,5,10]}""",
             """{"type":"shootMode","currentShootMode":"still","shootModeCandidates":["still","movie","super slow rec"]}""",
             "null", "null", "null",
             """{"type":"exposureCompensation","currentExposureCompensation":$ev,"maxExposureCompensation":9,"minExposureCompensation":-9,"stepIndexOfExposureCompensation":1}""",
             """{"type":"flashMode","currentFlashMode":${q(flash)},"flashModeCandidates":[]}""",
-            """{"type":"fNumber","currentFNumber":"2.5","fNumberCandidates":[]}""",
-            """{"type":"focusMode","currentFocusMode":"AF-S","focusModeCandidates":[]}""",
+            if (manual) """{"type":"fNumber","currentFNumber":${q(fNumber)},"fNumberCandidates":${list(fCandidates)}}"""
+            else """{"type":"fNumber","currentFNumber":"2.5","fNumberCandidates":[]}""",
+            """{"type":"focusMode","currentFocusMode":${q(focus)},"focusModeCandidates":${if (manual) list(focusCandidates) else "[]"}}""",
             """{"type":"isoSpeedRate","currentIsoSpeedRate":${q(iso)},"isoSpeedRateCandidates":${list(isoCandidates)}}""",
             "null",
-            """{"type":"shutterSpeed","currentShutterSpeed":"1/30","shutterSpeedCandidates":[]}""",
+            if (manual) """{"type":"shutterSpeed","currentShutterSpeed":${q(shutter)},"shutterSpeedCandidates":${list(shutterCandidates)}}"""
+            else """{"type":"shutterSpeed","currentShutterSpeed":"1/30","shutterSpeedCandidates":[]}""",
             """{"type":"whiteBalance","checkAvailability":true,"currentWhiteBalanceMode":${q(wb)},"currentColorTemperature":-1}""",
             "null", "null", "null", "null", "null", "null", "null", "null",
             if (rich) """{"type":"contShootingMode","contShootingMode":${q(drive)}}""" else "null",

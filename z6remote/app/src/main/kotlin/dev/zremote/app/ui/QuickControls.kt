@@ -128,7 +128,7 @@ internal fun ExposureReadout(ui: CameraUi, selected: Int?, onItem: (Int) -> Unit
             val value = PropFormat.compact(code, d.current).let { if (code == Prop.EXPOSURE_INDEX && it.length <= 4) "ISO $it" else it }
             val description = "${PropFormat.label(code)} : ${PropFormat.format(code, d.current)}"
             Column(
-                Modifier.weight(if (code == Prop.EXPOSURE_PROGRAM_MODE) 0.6f else 1f).height(StripHeight).clip(RoundedCornerShape(5.dp))
+                Modifier.weight(if (code != Prop.EXPOSURE_PROGRAM_MODE) 1f else if (value.length > 2) 0.9f else 0.6f).height(StripHeight).clip(RoundedCornerShape(5.dp))
                     .clickable(enabled = ui.connected) { onItem(code) }
                     .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description; this.selected = active },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,

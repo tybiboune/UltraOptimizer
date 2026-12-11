@@ -433,6 +433,21 @@ class ScreensTest {
         assertEquals(listOf("zoom true", "zoom false", "capture"), rec.calls)
     }
 
+    /** Sony en M, mode Paysage simulé : forme courte dans la bande, nom entier pour l'accessibilité. */
+    @Test
+    fun cameraSonyPaysage() {
+        val sony = setOf(Prop.EXPOSURE_PROGRAM_MODE, Prop.F_NUMBER, NikonProp.SHUTTER_SPEED, Prop.EXPOSURE_INDEX, NikonProp.ISO_AUTO,
+            Prop.EXPOSURE_BIAS_COMPENSATION, Prop.WHITE_BALANCE, Prop.FOCUS_MODE, Prop.BATTERY_LEVEL)
+        val modes = dev.zremote.sony.SonyExposure.MODES
+        val mode = DevicePropDesc(Prop.EXPOSURE_PROGRAM_MODE, DataType.UINT16, true, PtpValue.Num(modes[6]), PtpValue.Num(modes[6]),
+            PropForm.Enumeration(modes.map { PtpValue.Num(it) }))
+        val ui = connected(UiLevel.ADVANCED).copy(properties = props.filterKeys { it in sony } + (Prop.EXPOSURE_PROGRAM_MODE to mode), opticalZoom = true)
+        compose.setContent { ZRemoteTheme { CameraScreen(ui, Recorder()) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/camera_sony_paysage.png")
+        compose.onNodeWithContentDescription("Mode : Paysage").assertExists()
+        compose.onNodeWithText("Pays.").assertExists()
+    }
+
     @Test
     fun cameraAvance() {
         val rec = Recorder()

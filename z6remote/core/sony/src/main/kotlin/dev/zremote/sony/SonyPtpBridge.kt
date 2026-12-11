@@ -60,9 +60,12 @@ import kotlin.math.roundToLong
  *  - déclenchement : actTakePicture, puis l'aperçu (postview) devient un fichier de la « carte » (vignette, galerie) ;
  *  - visée : le flux JPEG de l'appareil, une image par GetLiveViewImg ;
  *  - zoom optique : opération [BridgeOp.ZOOM] (1 : téléobjectif, 0 : grand-angle) ;
- *  - événements : getEvent interrogé chaque seconde, changements traduits en DevicePropChanged.
+ *  - événements : getEvent interrogé chaque seconde, changements traduits en DevicePropChanged ;
+ *  - modes simulés (appareil en M, [meter] fourni) : P, A, S, Auto et programmes sujets ; la visée sert de cellule et
+ *    le pont choisit ouverture, vitesse et ISO ([SonyExposure]) ; correction et ISO auto sont tenus par le pont.
  *
- * [fetch] télécharge une URL de l'appareil (aperçu) sur son réseau ; [frames] lit le flux de visée.
+ * [fetch] télécharge une URL de l'appareil (aperçu) sur son réseau ; [frames] lit le flux de visée ; [meter] rend la
+ * grille de luminances d'une image de visée ; [onMode] mémorise le mode simulé choisi ; [note] journal de connexion.
  */
 class SonyPtpBridge(
     private val camera: SonyCamera,
@@ -72,6 +75,10 @@ class SonyPtpBridge(
     private val pollMs: Long = 1_000,
     /** Aperçus gardés en mémoire (les plus anciens sont retirés de la « carte »). */
     private val keep: Int = 60,
+    private val meter: ((ByteArray) -> FloatArray?)? = null,
+    initialMode: Long = SonyExposure.M,
+    private val onMode: (Long) -> Unit = {},
+    private val note: (String) -> Unit = {},
 ) : PtpTransport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
@@ -98,12 +105,43 @@ class SonyPtpBridge(
     @Volatile private var lastIso: String? = null
     private var previous: Map<Int, DevicePropDesc> = emptyMap()
 
+    // --- Modes simulés ---
+    /** Mode simulé (codes [SonyExposure]) ; M : l'appareil est piloté tel quel. */
+    @Volatile var simMode: Long = initialMode.takeIf { it in SonyExposure.MODES } ?: SonyExposure.M; private set
+    /** Correction simulée (index 1/3 IL) et ISO auto simulé, valables hors M. */
+    @Volatile private var comp = 0
+    @Volatile private var autoIso = true
+    /** La visée est demandée par l'interface (sinon gardée pour la seule mesure). */
+    @Volatile private var appLive = false
+    @Volatile private var meterLive = false
+    private val exposeLock = Mutex()
+    /** Changement de mode ou de réglage : nouvelle exposition calculée même dans la tolérance. */
+    private val kick = MutableStateFlow(0)
+    /** Exposition stable (mesure dans la tolérance ou butée) : le déclenchement n'attend plus. */
+    private val settled = MutableStateFlow(true)
+    @Volatile private var settleFrame = 0L
+    @Volatile private var settleAt = 0L
+    @Volatile private var lastFrameAt = 0L
+    /** Dernier écart mesuré (IL, positif : trop clair). */
+    @Volatile var lastOffset: Double? = null; private set
+    /** Contrôle de la visée : décalage attendu après une correction, écart d'avant, corrections restées sans effet. */
+    private var expected: Double? = null
+    private var offsetBefore = 0.0
+    private var strikes = 0
+    /** La visée ne suit pas les réglages (« Effet des réglages » coupé) : plus de correction. */
+    @Volatile var blind = false; private set
+    /** Une correction s'est vue dans la visée : la mesure est fiable pour la session. */
+    @Volatile private var verified = false
+    @Volatile private var lastSimOn: Boolean? = null
+
     override suspend fun connect() {
         _state.value = ConnectionState.Connecting
         try { camera.connect() } catch (e: SonyException) { _state.value = ConnectionState.Failed(e); throw PtpIpException(e.message ?: "Sony", e) }
         previous = props()
         _state.value = ConnectionState.Connected(1, model)
+        noteSim()
         scope.launch { poll() }
+        if (meter != null) scope.launch { expose() }
     }
 
     /** getEvent régulier : changements faits sur l'appareil → DevicePropChanged ; liaison perdue → échec. */
@@ -111,7 +149,7 @@ class SonyPtpBridge(
         var lost = 0
         while (scope.isActive) {
             delay(pollMs)
-            try { camera.refresh(); lost = 0; publishChanges() }
+            try { camera.refresh(); lost = 0; noteSim(); publishChanges() }
             catch (e: CancellationException) { throw e }
             catch (e: SonyException) {
                 if (e.code == -1 && ++lost >= 3) { _state.value = ConnectionState.Failed(PtpIpException(e.message ?: "Sony", e)); return }
@@ -150,8 +188,8 @@ class SonyPtpBridge(
         Op.SET_DEVICE_PROP_VALUE -> setProp(p.firstOrNull(), dataOut)
         NikonOp.DEVICE_READY -> if (busy) no(Resp.DEVICE_BUSY) else ok()
         Op.INITIATE_CAPTURE, NikonOp.INITIATE_CAPTURE_REC_IN_MEDIA -> capture()
-        NikonOp.START_LIVE_VIEW -> { startLive(); ok() }
-        NikonOp.END_LIVE_VIEW -> { stopLive(); ok() }
+        NikonOp.START_LIVE_VIEW -> { appLive = true; startLive(); ok() }
+        NikonOp.END_LIVE_VIEW -> { appLive = false; if (!simActive()) stopLive(); ok() }
         NikonOp.GET_LIVE_VIEW_IMG -> liveFrame()
         BridgeOp.ZOOM -> { camera.zoom(if (p.firstOrNull() == 1) "in" else "out", "1shot"); ok() }
         Op.GET_STORAGE_IDS -> ok(encodeU32Array(listOf(STORAGE)))
@@ -212,19 +250,30 @@ class SonyPtpBridge(
             val cur = named(code, table, p.current)
             add(code, DataType.UINT16, s.can(setter), cur, p.candidates.map { named(code, table, it) }.filter { it < EXTRA || it == cur })
         }
-        enumProp(Prop.EXPOSURE_PROGRAM_MODE, "exposureMode", "setExposureMode", PROGRAMS)
-        s.param("fNumber")?.let { p -> add(Prop.F_NUMBER, DataType.UINT16, s.can("setFNumber"), fNumber(p.current), p.candidates.mapNotNull(::fNumber)) }
-        s.param("shutter")?.let { p -> add(NikonProp.SHUTTER_SPEED, DataType.UINT32, s.can("setShutterSpeed"), shutter(p.current), p.candidates.mapNotNull(::shutter)) }
+        // Appareil en M : le mode présenté est celui que le pont simule
+        val sim = simOn()
+        val active = sim && simMode != SonyExposure.M
+        if (sim) add(Prop.EXPOSURE_PROGRAM_MODE, DataType.UINT16, true, simMode, SonyExposure.MODES)
+        else enumProp(Prop.EXPOSURE_PROGRAM_MODE, "exposureMode", "setExposureMode", PROGRAMS)
+        // Hors M, ouverture (A) et vitesse (S) restent à la main ; le reste est calculé
+        s.param("fNumber")?.let { p -> add(Prop.F_NUMBER, DataType.UINT16, s.can("setFNumber") && (!active || simMode == SonyExposure.A),
+            fNumber(p.current), p.candidates.mapNotNull(::fNumber)) }
+        s.param("shutter")?.let { p -> add(NikonProp.SHUTTER_SPEED, DataType.UINT32, s.can("setShutterSpeed") && (!active || simMode == SonyExposure.S),
+            shutter(p.current), p.candidates.mapNotNull(::shutter)) }
         s.param("iso")?.let { p ->
             val auto = p.current.equals("AUTO", true)
             if (!auto) p.current.toLongOrNull()?.let { lastIso = p.current }
             val numbers = p.candidates.mapNotNull { it.toLongOrNull() }
             val shown = (if (auto) lastIso else p.current)?.toLongOrNull() ?: numbers.firstOrNull()
-            add(Prop.EXPOSURE_INDEX, DataType.UINT16, s.can("setIsoSpeedRate"), shown, numbers)
-            if (auto || p.candidates.any { it.equals("AUTO", true) })
+            add(Prop.EXPOSURE_INDEX, DataType.UINT16, s.can("setIsoSpeedRate") && !(active && autoIso), shown, numbers)
+            if (active) add(NikonProp.ISO_AUTO, DataType.UINT8, s.can("setIsoSpeedRate"), if (autoIso) 1 else 0, listOf(0, 1))
+            else if (auto || p.candidates.any { it.equals("AUTO", true) })
                 add(NikonProp.ISO_AUTO, DataType.UINT8, s.can("setIsoSpeedRate"), if (auto) 1 else 0, listOf(0, 1))
         }
-        s.param(SonyParams.EV)?.let { p ->
+        if (active) add(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, true, ev(comp), (-9..9).map(::ev))
+        // Posemètre du mode M : écart mesuré dans la visée, en sixièmes d'IL (positif : trop clair), arrondi au tiers
+        if (sim && !active) lastOffset?.let { o -> add(NikonProp.EXPOSURE_INDICATE, DataType.INT8, false, ((o * 3).roundToLong() * 2).coerceIn(-126, 126), emptyList()) }
+        else s.param(SonyParams.EV)?.let { p ->
             add(Prop.EXPOSURE_BIAS_COMPENSATION, DataType.INT16, s.can("setExposureCompensation"), p.current.toIntOrNull()?.let(::ev),
                 p.candidates.mapNotNull { it.toIntOrNull()?.let(::ev) })
         }
@@ -267,29 +316,202 @@ class SonyPtpBridge(
             ?: return no(Resp.INVALID_DEVICE_PROP_FORMAT)
         val s = camera.state.value
         fun pick(key: String, conv: (String) -> Long?) = s.param(key)?.let { p -> (p.candidates + p.current).firstOrNull { conv(it) == v } }
-        when (code) {
-            Prop.EXPOSURE_PROGRAM_MODE -> camera.set("exposureMode", nameOf(code, PROGRAMS, "exposureMode", v) ?: return bad())
-            Prop.F_NUMBER -> camera.set("fNumber", pick("fNumber", ::fNumber) ?: return bad())
-            NikonProp.SHUTTER_SPEED -> camera.set("shutter", pick("shutter", ::shutter) ?: return bad())
-            Prop.EXPOSURE_INDEX -> camera.set("iso", pick("iso") { it.toLongOrNull() } ?: return bad())
-            NikonProp.ISO_AUTO -> camera.set("iso", if (v == 1L) "AUTO" else lastIso ?: s.param("iso")?.candidates?.firstOrNull { it.toLongOrNull() != null } ?: return bad())
-            Prop.EXPOSURE_BIAS_COMPENSATION -> camera.setExposureCompensation(pick(SonyParams.EV) { it.toIntOrNull()?.let(::ev) }?.toInt() ?: return bad())
-            Prop.WHITE_BALANCE -> camera.setWhiteBalance(nameOf(code, WB, SonyParams.WB, v) ?: return bad())
-            Prop.FOCUS_MODE -> camera.set("focusMode", nameOf(code, FOCUS, "focusMode", v) ?: return bad())
-            Prop.FLASH_MODE -> camera.set("flashMode", nameOf(code, FLASH, "flashMode", v) ?: return bad())
-            Prop.STILL_CAPTURE_MODE -> camera.set("contShootingMode", nameOf(code, DRIVE, "contShootingMode", v) ?: return bad())
-            else -> return no(Resp.ACCESS_DENIED)
+        val active = simActive()
+        when {
+            code == Prop.EXPOSURE_PROGRAM_MODE && simOn() -> { if (v !in SonyExposure.MODES) return bad(); setMode(v) }
+            code == NikonProp.ISO_AUTO && active -> { autoIso = v == 1L; nudge() }
+            code == Prop.EXPOSURE_BIAS_COMPENSATION && active -> {
+                comp = (-9..9).firstOrNull { ev(it) == v } ?: return bad(); nudge()
+            }
+            else -> setCamera(code, v, ::pick)
         }
         publishChanges()
         return ok()
     }
 
-    private fun bad() = no(Resp.INVALID_DEVICE_PROP_VALUE)
+    private suspend fun setCamera(code: Int?, v: Long, pick: (String, (String) -> Long?) -> String?) {
+        val s = camera.state.value
+        when (code) {
+            Prop.EXPOSURE_PROGRAM_MODE -> camera.set("exposureMode", nameOf(code, PROGRAMS, "exposureMode", v) ?: throw SonyException(3, "mode"))
+            Prop.F_NUMBER -> exposeLock.withLock { camera.set("fNumber", pick("fNumber", ::fNumber) ?: bad()) }.also { nudge() }
+            NikonProp.SHUTTER_SPEED -> exposeLock.withLock { camera.set("shutter", pick("shutter", ::shutter) ?: bad()) }.also { nudge() }
+            Prop.EXPOSURE_INDEX -> exposeLock.withLock { camera.set("iso", pick("iso") { it.toLongOrNull() } ?: bad()) }.also { nudge() }
+            NikonProp.ISO_AUTO -> camera.set("iso", if (v == 1L) "AUTO" else lastIso ?: s.param("iso")?.candidates?.firstOrNull { it.toLongOrNull() != null } ?: bad())
+            Prop.EXPOSURE_BIAS_COMPENSATION -> camera.setExposureCompensation(pick(SonyParams.EV) { it.toIntOrNull()?.let(::ev) }?.toInt() ?: bad())
+            Prop.WHITE_BALANCE -> camera.setWhiteBalance(nameOf(code, WB, SonyParams.WB, v) ?: bad())
+            Prop.FOCUS_MODE -> camera.set("focusMode", nameOf(code, FOCUS, "focusMode", v) ?: bad())
+            Prop.FLASH_MODE -> camera.set("flashMode", nameOf(code, FLASH, "flashMode", v) ?: bad())
+            Prop.STILL_CAPTURE_MODE -> camera.set("contShootingMode", nameOf(code, DRIVE, "contShootingMode", v) ?: bad())
+            else -> throw SonyException(12, "réglage non modifiable")
+        }
+    }
+
+    /** Valeur sans équivalent sur l'appareil : refus « valeur invalide » (erreur 3 traduite par [transaction]). */
+    private fun bad(): Nothing = throw SonyException(3, "valeur refusée")
+
+    // --- Modes simulés ---
+
+    /** Appareil en M avec ISO ou vitesse modifiables, et mesure disponible : le pont peut simuler les autres modes. */
+    fun simOn(): Boolean {
+        val s = camera.state.value
+        return meter != null && s.param("exposureMode")?.current == "Manual" && (s.can("setIsoSpeedRate") || s.can("setShutterSpeed"))
+    }
+
+    private fun simActive() = simOn() && simMode != SonyExposure.M
+
+    /** Journal : simulation possible ou non (sélecteur de l'appareil), annoncé à chaque changement. */
+    private fun noteSim() {
+        if (meter == null) return
+        val on = simOn()
+        if (on == lastSimOn) return
+        lastSimOn = on
+        val s = camera.state.value
+        note(if (on) "Modes simulés : disponibles (appareil en M) · ouverture ${if (s.can("setFNumber")) "pilotée" else "à la bague"}" +
+            " · vitesse ${if (s.can("setShutterSpeed")) "pilotée" else "fixe"} · ISO ${if (s.can("setIsoSpeedRate")) "piloté" else "fixe"}"
+        else "Modes simulés : indisponibles, appareil en ${s.param("exposureMode")?.current ?: "?"} (mettre le sélecteur sur M)")
+    }
+
+    private suspend fun setMode(v: Long) {
+        val before = simMode
+        simMode = v
+        onMode(v)
+        if (v != SonyExposure.M) { blind = false; strikes = 0; expected = null }
+        sceneExtras(v, before)
+        nudge()
+    }
+
+    /** Programmes sujets : mise au point et cadence qui vont avec (Sport : AF-C et rafale ; retour au vue par vue ensuite). */
+    private suspend fun sceneExtras(mode: Long, before: Long) {
+        suspend fun maybe(key: String, setter: String, value: String) {
+            val s = camera.state.value
+            val p = s.param(key) ?: return
+            if (s.can(setter) && p.current != value && value in p.candidates) runCatching { camera.set(key, value) }
+        }
+        when {
+            mode == SonyExposure.SPORT -> { maybe("focusMode", "setFocusMode", "AF-C"); maybe("contShootingMode", "setContShootingMode", "Continuous") }
+            before == SonyExposure.SPORT -> { maybe("focusMode", "setFocusMode", "AF-S"); maybe("contShootingMode", "setContShootingMode", "Single") }
+            mode in SCENES -> maybe("focusMode", "setFocusMode", "AF-S")
+        }
+    }
+
+    /** Réglage changé : nouvelle exposition calculée (même dans la tolérance) sur une image prise après le changement. */
+    private fun nudge() { settle(); kick.value++ }
+
+    /** Les prochaines images précèdent peut-être le changement : la mesure reprend deux images et 300 ms plus tard. */
+    private fun settle() {
+        settleFrame = frameNo + 2; settleAt = System.currentTimeMillis() + 300
+        settled.value = false
+    }
+
+    /** Réglages en place (ISO « AUTO » de l'appareil : dernière ISO chiffrée). */
+    private fun current(): SonyExposure.Exposure? {
+        val s = camera.state.value
+        val f = s.param("fNumber")?.current?.toDoubleOrNull() ?: return null
+        val t = s.param("shutter")?.current?.let(SonyExposure::seconds) ?: return null
+        val iso = s.param("iso")?.current?.toIntOrNull() ?: lastIso?.toIntOrNull() ?: 100
+        return SonyExposure.Exposure(f, t, iso)
+    }
+
+    private fun choices(): SonyExposure.Choices {
+        val s = camera.state.value
+        fun <T> of(key: String, setter: String, conv: (String) -> T?) = if (s.can(setter)) s.param(key)?.candidates.orEmpty().mapNotNull(conv) else emptyList()
+        return SonyExposure.Choices(of("fNumber", "setFNumber") { it.toDoubleOrNull() }, of("shutter", "setShutterSpeed", SonyExposure::seconds),
+            of("iso", "setIsoSpeedRate") { it.toIntOrNull() })
+    }
+
+    /**
+     * Boucle de mesure : à chaque image de visée (une fois la dernière correction visible), écart au gris moyen,
+     * puis réglages du mode ([SonyExposure.plan]) écrits sur l'appareil s'ils changent. La visée tourne tant qu'un
+     * mode simulé est actif, même si l'interface ne l'affiche pas.
+     */
+    private suspend fun expose() {
+        var seen = 0L; var force = true; var kicked = kick.value
+        while (scope.isActive) {
+            // En M (simulé), la mesure sert de posemètre tant que la visée est affichée
+            val gauge = simOn() && simMode == SonyExposure.M && appLive && live?.isActive == true
+            if ((!simActive() || blind) && !gauge) {
+                settled.value = true; force = true
+                if (meterLive && !appLive && live?.isActive == true) stopLive()
+                delay(300); continue
+            }
+            if (live?.isActive != true) { meterLive = true; startLive() }
+            val n = withTimeoutOrNull(2_000) { frameFlow.first { it > seen } } ?: continue
+            seen = n
+            if (kick.value != kicked) { kicked = kick.value; force = true }
+            if (n <= settleFrame || System.currentTimeMillis() < settleAt) continue
+            val jpeg = frame ?: continue
+            val grid = try { meter?.invoke(jpeg) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null } ?: continue
+            val mode = simMode
+            val offset = SonyExposure.offset(grid, mode) ?: continue
+            lastOffset = offset
+            if (mode == SonyExposure.M) { publishChanges(); continue }
+            val wasVerified = verified
+            checkResponse(offset)
+            // Essai réussi : les réglages reviennent à ceux du mode (l'essai a pu laisser un cran d'ISO de trop)
+            if (verified && !wasVerified) force = true
+            if (blind) { note("Modes simulés suspendus : la visée ne suit pas les réglages (activer « Effet des réglages » de l'affichage Live View)"); continue }
+            val now = current() ?: continue
+            // ISO auto de l'appareil : remplacé par une valeur chiffrée avant toute mesure (le pont tient l'ISO auto)
+            if (camera.state.value.param("iso")?.current.equals("AUTO", true)) {
+                try { apply(now, now, true) } catch (e: CancellationException) { throw e } catch (_: SonyException) { continue }
+                settle(); publishChanges(); continue
+            }
+            // Première fois : un cran d'ISO doit se voir dans la visée, sinon elle ne montre pas l'exposition
+            if (!verified && kotlin.math.abs(offset) <= 2) {
+                val probe = probe(now)
+                if (probe != null) {
+                    try { apply(now, probe, false) } catch (e: CancellationException) { throw e } catch (_: SonyException) { continue }
+                    expected = probe.ev100 - now.ev100; offsetBefore = offset
+                    settle(); publishChanges(); continue
+                }
+            }
+            val bias = comp / 3.0
+            if (!force && kotlin.math.abs(offset - bias) < SonyExposure.DEADBAND) { settled.value = true; continue }
+            force = false
+            val target = SonyExposure.plan(mode, now.ev100 + offset - bias, now, choices(), autoIso, SonyExposure.safeShutter(camera.state.value.zoom))
+            if (target == now) { settled.value = true; continue }
+            try { apply(now, target, false) } catch (e: CancellationException) { throw e } catch (_: SonyException) { continue }
+            expected = target.ev100 - now.ev100; offsetBefore = offset
+            settle()
+            publishChanges()
+        }
+    }
+
+    private suspend fun apply(now: SonyExposure.Exposure, target: SonyExposure.Exposure, isoAuto: Boolean) = exposeLock.withLock {
+        val s = camera.state.value
+        fun text(key: String, conv: (String) -> Double?, v: Double) = s.param(key)?.candidates?.firstOrNull { conv(it) == v }
+        if (target.f != now.f) text("fNumber", { it.toDoubleOrNull() }, target.f)?.let { camera.set("fNumber", it) }
+        if (target.t != now.t) text("shutter", SonyExposure::seconds, target.t)?.let { camera.set("shutter", it) }
+        if (target.iso != now.iso || isoAuto) camera.set("iso", target.iso.toString())
+    }
+
+    /** Essai : ISO d'un cran d'1 IL (vers le haut jusqu'à 1600, vers le bas au-delà) ; null si l'ISO n'est pas modifiable. */
+    private fun probe(now: SonyExposure.Exposure): SonyExposure.Exposure? {
+        val isos = choices().isos.filter { it >= 100 }.ifEmpty { return null }
+        val want = if (now.iso <= 1600) now.iso * 2.0 else now.iso / 2.0
+        val iso = isos.minBy { kotlin.math.abs(kotlin.math.ln(it / want)) }
+        return if (iso == now.iso) null else now.copy(iso = iso)
+    }
+
+    /**
+     * Une correction d'au moins 1 IL doit se voir dans la visée (lectures non écrêtées) : vue, la mesure est fiable ;
+     * deux sans effet avant toute réussite : la visée ne montre pas l'exposition, la simulation s'arrête.
+     */
+    private fun checkResponse(offset: Double) {
+        val e = expected ?: return
+        expected = null
+        if (verified || kotlin.math.abs(e) < 0.9 || kotlin.math.abs(offsetBefore) > 2.2 || kotlin.math.abs(offset) > 2.2) return
+        val seen = offsetBefore - offset
+        if (seen * e > 0 && kotlin.math.abs(seen) >= 0.5 * kotlin.math.abs(e)) { verified = true; strikes = 0 }
+        else if (++strikes >= 2) blind = true
+    }
 
     // --- Déclenchement et fichiers ---
 
     private suspend fun capture(): PtpResponse {
         if (busy) return no(Resp.DEVICE_BUSY)
+        // Mode simulé : la correction en cours aboutit avant la vue (visée active, au plus 1,5 s)
+        if (simActive() && System.currentTimeMillis() - lastFrameAt < 1_500) withTimeoutOrNull(1_500) { settled.first { it } }
         busy = true
         val urls = try { camera.takePicture() } catch (t: Throwable) { busy = false; throw t }
         // L'aperçu est rapatrié avant de rendre la main (DeviceReady occupé d'ici là) : la vue existe quand on l'annonce
@@ -342,7 +564,7 @@ class SonyPtpBridge(
             while (isActive) {
                 try {
                     if (!camera.awaitApi("startLiveview")) continue
-                    frames(camera.startLiveview()).collect { j -> frame = j; frameNo++; frameFlow.value = frameNo }
+                    frames(camera.startLiveview()).collect { j -> frame = j; frameNo++; lastFrameAt = System.currentTimeMillis(); frameFlow.value = frameNo }
                 } catch (e: CancellationException) { throw e } catch (_: Throwable) { }
                 delay(1_000)
             }
@@ -350,7 +572,7 @@ class SonyPtpBridge(
     }
 
     private suspend fun stopLive() {
-        live?.cancel(); live = null; frame = null
+        live?.cancel(); live = null; frame = null; meterLive = false
         runCatching { camera.stopLiveview() }
     }
 
@@ -381,6 +603,8 @@ class SonyPtpBridge(
         val FOCUS = mapOf("MF" to 1L, "AF-S" to 0x8010L, "AF-C" to 0x8011L, "AF-A" to 0x8012L)
         val FLASH = mapOf("auto" to 1L, "off" to 2L, "on" to 3L, "wireless" to 6L, "slowSync" to 0x8011L, "rearSync" to 0x8012L)
         val DRIVE = mapOf("Single" to 1L, "Spd Priority Cont." to 2L, "Continuous" to 0x8010L)
+        /** Programmes sujets simulés. */
+        private val SCENES = setOf(SonyExposure.AUTO, SonyExposure.PORTRAIT, SonyExposure.LANDSCAPE, SonyExposure.MACRO, SonyExposure.NIGHT)
 
         /** « 2.8 » → 280. */
         fun fNumber(s: String): Long? = s.toDoubleOrNull()?.let { (it * 100).roundToLong() }

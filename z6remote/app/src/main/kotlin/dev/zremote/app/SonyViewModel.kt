@@ -1,6 +1,7 @@
 package dev.zremote.app
 
 import android.app.Application
+import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zremote.app.ui.SonyActions
@@ -8,6 +9,7 @@ import dev.zremote.app.ui.SonyStep
 import dev.zremote.app.ui.SonyUi
 import dev.zremote.sony.SonyCamera
 import dev.zremote.sony.SonyDiscovery
+import dev.zremote.sony.SonyExposure
 import dev.zremote.sony.SonyException
 import dev.zremote.sony.SonyHttp
 import dev.zremote.sony.SonyPtpBridge
@@ -85,7 +87,9 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
                 val wifi = w
                 session.connectSony(_ui.value.log + probe.report().lines().filter { it.isNotBlank() }, release = { wifi.release() }) {
                     val cam = SonyCamera(SonyHttp(base, open = viaNet))
-                    SonyPtpBridge(cam, fetch = { download(it, viaNet) }, frames = { cam.liveview(it, viaNet) }, model = model).also { it.connect() }
+                    SonyPtpBridge(cam, fetch = { download(it, viaNet) }, frames = { cam.liveview(it, viaNet) }, model = model,
+                        meter = ::meter, initialMode = prefs.getLong(MODE, SonyExposure.M),
+                        onMode = { prefs.edit().putLong(MODE, it).apply() }, note = session::log).also { it.connect() }
                 }
                 w = null
                 _ui.value = SonyUi(saved = ssid)
@@ -105,5 +109,15 @@ class SonyViewModel(app: Application) : AndroidViewModel(app), SonyActions {
         try { c.connectTimeout = 5_000; c.readTimeout = 15_000; c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
     }
 
-    private companion object { const val SAVED = "sony_ssid" }
+    /** Mesure d'une image de visée (640×424) : réduite au quart, grille 8×8 de luminances linéaires. */
+    private fun meter(jpeg: ByteArray): FloatArray? {
+        val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = 4 }) ?: return null
+        try {
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            return SonyExposure.grid(px, b.width, b.height)
+        } finally { b.recycle() }
+    }
+
+    private companion object { const val SAVED = "sony_ssid"; const val MODE = "sony_mode" }
 }
