@@ -66,7 +66,11 @@ class Rx10Simulator(
         "setFlashMode", "setIsoSpeedRate", "setSelfTimer", "setWhiteBalance", "startLiveview", "startMovieRec", "stopLiveview", "stopMovieRec")
 
     private val manualApis = listOf("setFNumber", "setShutterSpeed", "setFocusMode")
+    /** Appareil occupé (prise de vue, mise au point) : réglages retirés un instant de la liste des API. */
+    @Volatile var busy = false
+    @Volatile var noCard = false
     private fun available() = (if (manual) apis + manualApis else apis).let { if (events > warmup) it else it - "startLiveview" - lateApis }
+        .let { if (busy) it - "setIsoSpeedRate" - "setShutterSpeed" - "setFNumber" else it }
 
     /** Exposition des réglages en place (EV100) ; ISO « AUTO » vu comme 100. */
     fun settingsEv(): Double {
@@ -167,7 +171,8 @@ class Rx10Simulator(
             "null", "[]",
             """[{"type":"zoomInformation","zoomPosition":$zoom,"zoomNumberBox":1,"zoomIndexCurrentBox":0,"zoomPositionCurrentBox":$zoom}]""".removePrefix("[").removeSuffix("]"),
             "null", "null", "null",
-            """[{"type":"storageInformation","storageID":"Memory Card 1","recordTarget":true,"numberOfRecordableImages":812,"recordableTime":-1,"storageDescription":"Memory Card"}]""",
+            if (noCard) """[{"type":"storageInformation","storageID":"No Media","recordTarget":true,"numberOfRecordableImages":-1,"recordableTime":-1,"storageDescription":""}]"""
+            else """[{"type":"storageInformation","storageID":"Memory Card 1","recordTarget":true,"numberOfRecordableImages":812,"recordableTime":-1,"storageDescription":"Memory Card"}]""",
             bat,
             "null", "null", "null", "null", "null", "null",
             """{"type":"exposureMode","currentExposureMode":${q(if (manual) "Manual" else "Aperture")},"exposureModeCandidates":[]}""",

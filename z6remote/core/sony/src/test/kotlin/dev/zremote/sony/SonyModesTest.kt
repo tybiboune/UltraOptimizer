@@ -138,6 +138,19 @@ class SonyModesTest {
         ctl.disconnect()
     }
 
+    @Test fun `reglages retires un instant par l'appareil - simulation maintenue`() = runBlocking {
+        val ctl = connected()
+        exposed()
+        sim.busy = true
+        delay(600)
+        assertTrue(ctl.properties.value[Prop.EXPOSURE_PROGRAM_MODE]!!.writable)
+        sim.busy = false
+        delay(300)
+        assertTrue(ctl.properties.value[Prop.EXPOSURE_PROGRAM_MODE]!!.writable)
+        assertFalse(notes.any { it.contains("indisponibles") }, notes.toString())
+        ctl.disconnect()
+    }
+
     @Test fun `appareil hors M - mode de l'appareil, rien de simule`() = runBlocking {
         sim.manual = false
         val ctl = connected()

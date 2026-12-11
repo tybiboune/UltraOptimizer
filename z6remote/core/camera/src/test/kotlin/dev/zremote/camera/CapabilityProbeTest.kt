@@ -33,7 +33,8 @@ class CapabilityProbeTest {
         DevicePropDesc(code, DataType.UINT16, writable, n(cur), n(cur), PropForm.Enumeration(values.map(::n)))
 
     /** Boîtier simulé : l'obturateur silencieux fait passer le RAW en 12 bits et plafonne l'ISO à 25600. */
-    private inner class Fake(val writableMode: Boolean = false, val refuseSilent: Boolean = false) : ProbeTarget {
+    private inner class Fake(val writableMode: Boolean = false, val refuseSilent: Boolean = false,
+        val space: List<StorageSpace> = listOf(StorageSpace(1, "SD", 64_000_000_000, 32_000_000_000, 1234))) : ProbeTarget {
         val props = mutableMapOf(
             Prop.EXPOSURE_PROGRAM_MODE to pd(Prop.EXPOSURE_PROGRAM_MODE, 1, writableMode, 1, 2, 3, 4),
             Prop.STILL_CAPTURE_MODE to pd(Prop.STILL_CAPTURE_MODE, 1, true, 1, 2, 0x8010, 0x8011, 0x8019, 0x811E, 0x813C, 0x8178),
@@ -57,7 +58,7 @@ class CapabilityProbeTest {
             }
             return value
         }
-        override suspend fun storage() = listOf(StorageSpace(1, "SD", 64_000_000_000, 32_000_000_000, 1234))
+        override suspend fun storage() = space
         var direct = false
         val rawWrites = mutableListOf<Int>()
         override suspend fun rawValue(code: Int): ByteArray? = if (direct && code in listOf(CapabilityProbe.PRE_CAPTURE_BEFORE, CapabilityProbe.PRE_CAPTURE_AFTER)) byteArrayOf(10, 0)
@@ -94,6 +95,13 @@ class CapabilityProbeTest {
         assertEquals(Verdict.UNKNOWN, r.item("gps").verdict)
         assertEquals(Verdict.YES, r.item("storage").verdict)
         assertTrue("32.0" in r.item("storage").detail && "1234" in r.item("storage").detail)
+    }
+
+    @Test
+    fun `carte sans place communiquee - inconnu, pas 0 Go`() = runBlocking {
+        val r = CapabilityProbe(Fake(space = listOf(StorageSpace(1, "Memory Card", 0, 0, -1)))).run(writeTest = false)
+        assertEquals(Verdict.UNKNOWN, r.item("storage").verdict)
+        assertTrue("non communiqué" in r.item("storage").detail, r.item("storage").detail)
     }
 
     @Test

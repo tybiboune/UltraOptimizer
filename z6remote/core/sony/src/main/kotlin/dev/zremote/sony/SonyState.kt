@@ -22,6 +22,8 @@ data class SonyState(
     val storage: String = "",
     /** Vues restantes sur la carte selon l'appareil (null : inconnu). */
     val recordable: Int? = null,
+    /** L'appareil signale l'absence de carte (storageID « No Media »). */
+    val noCard: Boolean = false,
 ) {
     fun can(api: String) = api in apis
     fun param(key: String) = params[key]
@@ -61,7 +63,7 @@ object SonyParams {
                     b["levelNumer"].int()?.takeIf { it >= 0 }?.let { n -> b["levelDenom"].int()?.takeIf { it > 0 }?.let { d -> s = s.copy(batteryPercent = n * 100 / d) } }
                 }
                 "storageInformation" -> s = s.copy(storage = o["storageDescription"].text() ?: o["recordTarget"].text().orEmpty(),
-                    recordable = o["numberOfRecordableImages"].int()?.takeIf { it >= 0 })
+                    recordable = o["numberOfRecordableImages"].int()?.takeIf { it >= 0 }, noCard = o["storageID"].text() == "No Media")
                 EV -> {
                     val cur = o["currentExposureCompensation"].int(); val min = o["minExposureCompensation"].int(); val max = o["maxExposureCompensation"].int()
                     if (cur != null && min != null && max != null) params[EV] = SonyParam(cur.toString(), (min..max).map { it.toString() })

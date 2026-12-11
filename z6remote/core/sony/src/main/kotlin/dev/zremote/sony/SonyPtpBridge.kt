@@ -192,7 +192,7 @@ class SonyPtpBridge(
         NikonOp.END_LIVE_VIEW -> { appLive = false; if (!simActive()) stopLive(); ok() }
         NikonOp.GET_LIVE_VIEW_IMG -> liveFrame()
         BridgeOp.ZOOM -> { camera.zoom(if (p.firstOrNull() == 1) "in" else "out", "1shot"); ok() }
-        Op.GET_STORAGE_IDS -> ok(encodeU32Array(listOf(STORAGE)))
+        Op.GET_STORAGE_IDS -> ok(encodeU32Array(if (camera.state.value.noCard && lock.withLock { shots.isEmpty() }) emptyList() else listOf(STORAGE)))
         Op.GET_STORAGE_INFO -> if (p.firstOrNull() != STORAGE) no(Resp.INVALID_PARAMETER) else ok(storageInfo())
         Op.GET_OBJECT_HANDLES -> ok(encodeU32Array(lock.withLock { shots.keys.toList() }))
         Op.GET_OBJECT_INFO -> shot(p)?.let { ok(it.info.encode()) } ?: no(Resp.INVALID_OBJECT_HANDLE)
@@ -354,8 +354,11 @@ class SonyPtpBridge(
     /** Appareil en M avec ISO ou vitesse modifiables, et mesure disponible : le pont peut simuler les autres modes. */
     fun simOn(): Boolean {
         val s = camera.state.value
-        return meter != null && s.param("exposureMode")?.current == "Manual" && (s.can("setIsoSpeedRate") || s.can("setShutterSpeed"))
+        // Les API de réglage disparaissent un instant (prise de vue, mise au point) : acquises tant que l'appareil reste en M.
+        settable = s.param("exposureMode")?.current == "Manual" && (settable || s.can("setIsoSpeedRate") || s.can("setShutterSpeed"))
+        return meter != null && settable
     }
+    @Volatile private var settable = false
 
     private fun simActive() = simOn() && simMode != SonyExposure.M
 
@@ -368,6 +371,7 @@ class SonyPtpBridge(
         val s = camera.state.value
         note(if (on) "Modes simulés : disponibles (appareil en M) · ouverture ${if (s.can("setFNumber")) "pilotée" else "à la bague"}" +
             " · vitesse ${if (s.can("setShutterSpeed")) "pilotée" else "fixe"} · ISO ${if (s.can("setIsoSpeedRate")) "piloté" else "fixe"}"
+        else if (s.param("exposureMode")?.current == "Manual") "Modes simulés : indisponibles, ni ISO ni vitesse modifiables à distance"
         else "Modes simulés : indisponibles, appareil en ${s.param("exposureMode")?.current ?: "?"} (mettre le sélecteur sur M)")
     }
 

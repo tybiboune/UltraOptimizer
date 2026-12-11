@@ -598,6 +598,8 @@ class CapabilityProbe(private val target: ProbeTarget) {
             when {
                 storage == null -> ProbeItem("storage", Verdict.NO, Tr.t("probe.refused"))
                 storage.isEmpty() -> ProbeItem("storage", Verdict.NO, Tr.t("probe.no_card"))
+                storage.all { it.maxBytes <= 0 && it.freeImages < 0 } -> ProbeItem("storage", Verdict.UNKNOWN,
+                    storage.joinToString(" · ") { Tr.t("probe.card_unknown", it.label.ifBlank { "%X".format(it.id) }) })
                 else -> ProbeItem("storage", Verdict.YES, storage.joinToString(" · ") { s ->
                     Tr.t("probe.card", s.label.ifBlank { "%X".format(s.id) }, gb(s.freeBytes), gb(s.maxBytes)) +
                         (if (s.freeImages >= 0) " " + Tr.t("probe.card_shots", s.freeImages) else "")

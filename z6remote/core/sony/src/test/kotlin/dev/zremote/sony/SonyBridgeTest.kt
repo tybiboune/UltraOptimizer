@@ -75,6 +75,14 @@ class SonyBridgeTest {
         ctl.disconnect()
     }
 
+    @Test fun `appareil sans carte - aucune carte annoncee`() = runBlocking {
+        sim.noCard = true
+        val ctl = connected()
+        delay(400)   // premier getEvent avec storageInformation
+        assertTrue(ctl.storage().isEmpty())
+        ctl.disconnect()
+    }
+
     @Test fun `reglages ecrits sur l'appareil, lecture seule refusee`() = runBlocking {
         val ctl = connected()
         ctl.setProperty(Prop.EXPOSURE_INDEX, PtpValue.Num(400)); assertEquals("400", sim.iso)
