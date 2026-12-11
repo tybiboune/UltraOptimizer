@@ -34,7 +34,10 @@ jobs:
         # Blocage : vidage des threads des JVM de test à 25 min, avant la limite de 30 min de la tâche de test
         run: |
           ( sleep 1500; for p in $(pgrep -f "Gradle Test Executor"); do echo "=== jstack $p"; jstack "$p"; done ) &
-          ./gradlew build assembleDebugAndroidTest -Proborazzi.test.record=true
+          watchdog=$!
+          rc=0; ./gradlew build assembleDebugAndroidTest -Proborazzi.test.record=true || rc=$?
+          kill "$watchdog" 2>/dev/null || true
+          exit $rc
       - uses: actions/upload-artifact@v7
         if: always()
         with:
