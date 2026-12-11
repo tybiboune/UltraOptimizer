@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.time.Duration
 
 plugins {
     alias(libs.plugins.android.application)
@@ -176,7 +177,7 @@ tasks.withType<Test>().configureEach {
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     // CI : un test bloqué fait échouer la tâche en 30 min (au lieu des 6 h de GitHub) et le journal nomme le dernier test lancé
     if (System.getenv("CI") != null) {
-        timeout.set(java.time.Duration.ofMinutes(30))
+        timeout.set(Duration.ofMinutes(30))
         testLogging { events("started", "failed") }
     }
 }
